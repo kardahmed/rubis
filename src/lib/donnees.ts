@@ -1,5 +1,5 @@
 import { createClient } from './supabase/server'
-import type { Annuel, Client, Devis, DevisResume, Ligne, Profil, Service } from './types'
+import type { Annuel, Client, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -116,4 +116,51 @@ export async function lireDevis(id: string): Promise<Devis | null> {
     lignes: (lignes.data as Ligne[]).map(enLigne),
     annuels: annuels.data as Annuel[],
   }
+}
+
+// ---------- Factures et paiements ----------
+
+const PAIEMENT = 'id,facture_id,date,libelle,mode,montant,timbre,cheque_numero,cheque_banque,cheque_date,justificatif'
+
+export async function listerFactures(): Promise<FactureResume[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('factures_vue')
+    .select('*')
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des factures : ${error.message}`)
+  return data as FactureResume[]
+}
+
+export async function lireFacture(id: string): Promise<Facture | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const [facture, lignes, paiements] = await Promise.all([
+    supabase.from('factures_vue').select('*').eq('id', id).maybeSingle(),
+    supabase.from('facture_lignes').select(LIGNE).eq('facture_id', id).order('position'),
+    supabase.from('paiements').select(PAIEMENT).eq('facture_id', id).order('date').order('created_at'),
+  ])
+  const erreur = facture.error ?? lignes.error ?? paiements.error
+  if (erreur) throw new Error(`Lecture de la facture : ${erreur.message}`)
+  if (!facture.data) return null
+  return {
+    ...(facture.data as FactureResume),
+    lignes: (lignes.data as Ligne[]).map(enLigne),
+    paiements: paiements.data as Paiement[],
+  }
+}
+
+// Paiements reçus entre deux dates, du plus récent au plus ancien, avec leur facture et leur client.
+export async function listerPaiements(depuis: string, jusqu: string): Promise<PaiementJournal[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('paiements_vue')
+    .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
+    .gte('date', depuis)
+    .lte('date', jusqu)
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des paiements : ${error.message}`)
+  return data as PaiementJournal[]
 }

@@ -236,16 +236,18 @@ export function Segment({
   label,
   options,
   valeur,
+  surChoix,
 }: {
   nom: string
   label: string
   options: [string, string][]
   valeur: string
+  surChoix?: (valeur: string) => void
 }) {
   return (
     <fieldset className="champ">
       <legend>{label}</legend>
-      <div className="segment controle">
+      <div className="segment controle" onChange={surChoix ? (e) => surChoix((e.target as HTMLInputElement).value) : undefined}>
         {options.map(([v, l]) => (
           <label key={v}>
             <input type="radio" name={nom} value={v} defaultChecked={v === valeur} />
@@ -273,5 +275,25 @@ export function BaseAbsente() {
       La base de données n’est pas encore branchée. Il manque les deux clés Supabase dans les variables
       d’environnement.
     </Message>
+  )
+}
+
+// Chiffres clés : tuiles opaques (Surface secondaire, rayon 18 px), libellé 13 px puis valeur 28 px.
+export type Chiffre = { label: string; valeur: string; note?: string; ton?: 'alerte' | 'vert'; icone?: NomIcone }
+
+export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
+  return (
+    <div className="tuiles">
+      {chiffres.map((c) => (
+        <div key={c.label} className={c.ton ? `tuile-chiffre ${c.ton}` : 'tuile-chiffre'}>
+          <div className="label">
+            {c.icone && <Icone nom={c.icone} taille={15} />}
+            {c.label}
+          </div>
+          <div className="valeur">{c.valeur}</div>
+          {c.note && <div className="petit">{c.note}</div>}
+        </div>
+      ))}
+    </div>
   )
 }

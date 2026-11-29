@@ -1,0 +1,253 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { PastilleFacture } from '@/components/pastilles'
+import { Entete, Icone, classeBouton } from '@/components/ui'
+import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
+import { lireClient, lireFacture, lireProfil } from '@/lib/donnees'
+import { da, taux } from '@/lib/format'
+
+export const metadata: Metadata = { title: 'Facture' }
+
+const MODES = { virement: 'Virement', cheque: 'Chèque', especes: 'Espèces' } as const
+const PREUVES = { virement: 'Avis de virement', cheque: 'Image du chèque', especes: 'Reçu signé' } as const
+
+export default async function FicheFacture({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const facture = await lireFacture(id)
+  if (!facture) notFound()
+  const [client, profil] = await Promise.all([lireClient(facture.client_id), lireProfil()])
+
+  const jour = aujourdhui()
+  const { etat, retard } = etatFacture(facture, jour)
+  const t = totaux(facture.lignes)
+  const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
+  const aPayer = t.total + facture.timbre
+  const regle = facture.paye + facture.timbre
+  const pct = aPayer > 0 ? Math.round((regle / aPayer) * 100) : 0
+  const dans = joursEntre(jour, facture.echeance)
+  const echeance =
+    facture.reste <= 0 ? '' : dans < 0 ? `En retard de ${-dans} jour${dans < -1 ? 's' : ''}` : dans === 0 ? 'Aujourd’hui' : dans === 1 ? 'Demain' : `Dans ${dans} jours`
+  const paiement = (
+    <Link href={`/factures/${facture.id}/paiement`} className={classeBouton('principal')}>
+      <Icone nom="plus" />
+      Enregistrer un paiement
+    </Link>
+  )
+
+  return (
+    <>
+      <Entete
+        retour={{ href: '/factures', label: 'Factures' }}
+        titre={`Facture ${facture.numero}`}
+        etiquette={<PastilleFacture etat={etat} retard={retard} />}
+        sous={`${facture.client_nom}, émise le ${dateFr(facture.date)}`}
+        actions={
+          <>
+            <a href={`/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
+              <Icone nom="telecharger" />
+              Télécharger le PDF
+            </a>
+            {facture.reste > 0 && paiement}
+          </>
+        }
+      />
+      <div className="colonnes">
+        <div className="principal-col">
+          <dl className="reperes">
+            <div>
+              <dt>Client</dt>
+              <dd>
+                <Link href={`/clients/${facture.client_id}`} className="fort">
+                  {facture.client_nom}
+                </Link>
+                {client && <div className="petit">{[client.contact, client.adresse].filter(Boolean).join(', ')}</div>}
+              </dd>
+            </div>
+            <div>
+              <dt>Émise le</dt>
+              <dd>{dateFr(facture.date)}</dd>
+            </div>
+            <div>
+              <dt>Échéance</dt>
+              <dd>
+                {dateFr(facture.echeance)}
+                {echeance && (
+                  <div className="petit fort" style={{ color: dans < 0 ? 'var(--sombre)' : 'var(--ambre)' }}>
+                    {echeance}
+                  </div>
+                )}
+              </dd>
+            </div>
+            {facture.devis_id && (
+              <div>
+                <dt>Devis d’origine</dt>
+                <dd>
+                  <Link href={`/devis/${facture.devis_id}`} className="numero">
+                    {facture.devis_numero}
+                  </Link>
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          <section className="pile">
+            <h2>Lignes</h2>
+            <div className="tableau bloc">
+              <table style={{ minWidth: 600 }}>
+                <thead>
+                  <tr>
+                    <th scope="col">Désignation</th>
+                    <th scope="col" className="num">
+                      Quantité
+                    </th>
+                    <th scope="col" className="num">
+                      Prix unitaire
+                    </th>
+                    <th scope="col" className="num">
+                      Remise
+                    </th>
+                    <th scope="col" className="num">
+                      Total
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {facture.lignes.map((l, i) => (
+                    <tr key={i}>
+                      <td>
+                        <div className="deux-lignes">
+                          <span className="fort">{l.designation}</span>
+                          {l.description && <span className="petit">{l.description}</span>}
+                        </div>
+                      </td>
+                      <td className="num">{ecrireQuantite(l.quantite, l.unite)}</td>
+                      <td className="num">{da(l.prix_unitaire)}</td>
+                      <td className={l.remise ? 'num' : 'num sous'}>
+                        {l.remise ? `${ecrireRemise(l.remise_type, l.remise_valeur)}${l.remise_type === 'da' ? ' DA' : ''}` : 'Aucune'}
+                      </td>
+                      <td className="num fort">{da(l.net)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="totaux">
+              <div>
+                <span>Total</span>
+                <span className="chiffre">{da(t.total)}</span>
+              </div>
+              {facture.timbre > 0 && (
+                <div>
+                  <span>Droit de timbre (espèces)</span>
+                  <span className="chiffre">{da(facture.timbre)}</span>
+                </div>
+              )}
+              <div className="trait" />
+              <div className="grand">
+                <span>Total à payer</span>
+                <span className="chiffre">{da(aPayer)}</span>
+              </div>
+              <div className="petit" style={{ textAlign: 'right' }}>
+                TVA non applicable
+              </div>
+            </div>
+          </section>
+
+          <section className="pile">
+            <h2>Paiements reçus</h2>
+            {facture.paiements.length === 0 ? (
+              <p className="sous">Aucun paiement enregistré pour l’instant.</p>
+            ) : (
+              <div className="tableau bloc">
+                <table style={{ minWidth: 620 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Paiement</th>
+                      <th scope="col">Mode</th>
+                      <th scope="col" className="num">
+                        Montant
+                      </th>
+                      <th scope="col" className="num">
+                        Droit de timbre
+                      </th>
+                      <th scope="col">Justificatif</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {facture.paiements.map((p) => (
+                      <tr key={p.id}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{dateFr(p.date)}</td>
+                        <td>
+                          <div className="deux-lignes">
+                            <span>{p.libelle || 'Paiement'}</span>
+                            {p.mode === 'cheque' && (p.cheque_numero || p.cheque_banque) && (
+                              <span className="petit">{[p.cheque_numero && `n° ${p.cheque_numero}`, p.cheque_banque].filter(Boolean).join(', ')}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="puce fort">{MODES[p.mode]}</span>
+                        </td>
+                        <td className="num">{da(p.montant)}</td>
+                        <td className={p.timbre ? 'num' : 'num sous'}>
+                          {p.timbre ? `${da(p.timbre)} (${taux(tauxTimbre(p.montant, bareme))} %)` : 'Aucun'}
+                        </td>
+                        <td>
+                          {p.justificatif ? (
+                            <a href={`/justificatifs/${p.id}`} target="_blank" rel="noreferrer" className="lien-action">
+                              <Icone nom="image" taille={16} />
+                              {PREUVES[p.mode]}
+                            </a>
+                          ) : (
+                            <span className="sous">Aucun</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="remarque">
+              <Icone nom="coche" taille={16} />
+              <span>
+                Chaque paiement est compté dans le chiffre d’affaires à déclarer, espèces comprises. Le droit de timbre s’ajoute
+                seulement aux paiements en espèces.
+              </span>
+            </p>
+          </section>
+        </div>
+
+        <aside className="cote" aria-label="Reste à payer">
+          <div className="tuile">
+            <div className="deux-lignes">
+              <span className="chiffre-titre">Reste à payer</span>
+              <span className="chiffre-grand">{da(facture.reste)}</span>
+              <span className="petit">
+                {facture.reste > 0 ? `Échéance le ${dateFr(facture.echeance)}${echeance ? `, ${echeance[0].toLowerCase()}${echeance.slice(1)}` : ''}` : 'Facture réglée en totalité'}
+              </span>
+            </div>
+            <div className="pile" style={{ gap: 6 }}>
+              <div className="jauge" role="img" aria-label={`${pct} % déjà réglé`}>
+                <div style={{ width: `${pct}%` }} />
+              </div>
+              <span className="petit">{pct}&nbsp;% déjà réglé</span>
+            </div>
+            <hr />
+            <div className="cle-valeur">
+              <span>Total à payer</span>
+              <span>{da(aPayer)}</span>
+            </div>
+            <div className="cle-valeur">
+              <span>Déjà réglé</span>
+              <span>{da(regle)}</span>
+            </div>
+            {facture.reste > 0 && paiement}
+          </div>
+        </aside>
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,22 @@
+import { renderToBuffer } from '@react-pdf/renderer'
+import { pdfFacture } from '@/lib/documents'
+import { lireClient, lireFacture, lireProfil } from '@/lib/donnees'
+import { documentPdf } from '@/lib/pdf'
+
+// La facture en PDF, avec les règlements reçus et le reste à payer.
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const facture = await lireFacture(id)
+  if (!facture) return new Response('Facture introuvable', { status: 404 })
+  const [client, profil] = await Promise.all([lireClient(facture.client_id), lireProfil()])
+
+  const pdf = await renderToBuffer(documentPdf(pdfFacture(facture, client, profil)))
+  const nom = `Facture ${facture.numero}`.replace(/[^\w\- ]+/g, ' ').trim()
+  return new Response(new Uint8Array(pdf), {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${nom}.pdf"`,
+      'Cache-Control': 'private, no-store',
+    },
+  })
+}

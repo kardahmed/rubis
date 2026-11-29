@@ -1040,3 +1040,144 @@ fieldset.champ {
 .unite > span {
   font-size: 14px;
 }
+
+/* ---------- Chiffres clés ---------- */
+
+.tuiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.tuile-chiffre {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px 18px;
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.tuile-chiffre .label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}
+.tuile-chiffre .valeur {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  font-variant-numeric: tabular-nums;
+}
+.tuile-chiffre.alerte .label,
+.tuile-chiffre.alerte .valeur {
+  color: var(--sombre);
+}
+.tuile-chiffre.vert .valeur {
+  color: var(--vert);
+}
+
+/* ---------- Facture ---------- */
+
+.reperes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 16px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--filet);
+  border-bottom: 1px solid var(--filet);
+}
+.reperes > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.reperes dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gris);
+}
+.totaux {
+  align-self: flex-end;
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px;
+}
+.totaux > div:not(.trait):not(.petit) {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.totaux .chiffre,
+.cle-valeur .chiffre {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.totaux .grand {
+  font-weight: 700;
+}
+.totaux .grand .chiffre {
+  font-size: 24px;
+  line-height: 1.1;
+}
+.jauge {
+  height: 8px;
+  border-radius: 999px;
+  background: #dcdce2;
+}
+.jauge > div {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--vert);
+}
+.jauge.neutre {
+  background: var(--fond);
+}
+.jauge.neutre > div {
+  background: #8e8e98;
+}
+.remarque {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--gris);
+  max-width: 72ch;
+}
+.encart {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.encart.timbre {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--ambre-fond);
+}
+.encart.timbre > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.encart.timbre .trait {
+  background: #e7cd9a;
+}
+.encart .montant {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
