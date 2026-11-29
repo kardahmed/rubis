@@ -1,0 +1,90 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { ajouterJours, aujourdhui, estDate } from '@/lib/calculs'
+import { estIdentifiant, lireProfil } from '@/lib/donnees'
+import { lireMontant, saisies, texte } from '@/lib/format'
+import { utilisateur } from '@/lib/supabase/server'
+import type { Etat } from '@/lib/types'
+
+function lireElements(brut: FormDataEntryValue | null) {
+  let liste: unknown = []
+  try {
+    liste = JSON.parse(String(brut ?? '[]'))
+  } catch {
+    liste = []
+  }
+  if (!Array.isArray(liste)) return []
+  return liste
+    .slice(0, 30)
+    .map((e) => {
+      const ligne = (e ?? {}) as Record<string, unknown>
+      return { nom: texte(String(ligne.nom ?? ''), 120), prix_an: lireMontant(String(ligne.prix ?? '')), cout_an: lireMontant(String(ligne.cout ?? '')) }
+    })
+    .filter((e) => e.nom)
+    .map((e, position) => ({ ...e, position }))
+}
+
+// Crée ou met à jour l'abonnement annuel d'un client, avec ses éléments.
+export async function enregistrerAbonnement(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.', valeurs }
+
+  const clientId = String(formData.get('client_id') ?? '')
+  if (!estIdentifiant(clientId)) return { erreur: 'Choisis le client.', valeurs }
+  const echeance = String(formData.get('echeance') ?? '')
+  if (!estDate(echeance)) return { erreur: 'Saisis la prochaine échéance.', valeurs }
+  const elements = lireElements(formData.get('elements'))
+  if (!elements.length) return { erreur: 'Ajoute au moins un élément annuel.', valeurs }
+
+  const echec = { erreur: 'L’abonnement n’a pas pu être enregistré. Réessaie.', valeurs }
+  let id = String(formData.get('id') ?? '')
+  if (id) {
+    if (!estIdentifiant(id)) return { erreur: 'Cet abonnement est introuvable.', valeurs }
+    const { error } = await supabase.from('abonnements').update({ client_id: clientId, echeance }).eq('id', id)
+    if (error) return echec
+  } else {
+    const { data, error } = await supabase.from('abonnements').insert({ client_id: clientId, echeance }).select('id').single()
+    if (error || !data) return echec
+    id = data.id as string
+  }
+  const { error: retrait } = await supabase.from('abonnement_elements').delete().eq('abonnement_id', id)
+  if (retrait) return echec
+  const { error } = await supabase.from('abonnement_elements').insert(elements.map((e) => ({ ...e, abonnement_id: id })))
+  if (error) return echec
+
+  revalidatePath('/abonnements')
+  redirect('/abonnements')
+}
+
+export async function supprimerAbonnement(formData: FormData) {
+  const id = String(formData.get('id') ?? '')
+  const { supabase, id: moi } = await utilisateur()
+  if (moi && estIdentifiant(id)) {
+    await supabase.from('abonnements').delete().eq('id', id)
+    revalidatePath('/abonnements')
+  }
+  redirect('/abonnements')
+}
+
+// Facture de renouvellement : une ligne par élément, puis l'échéance avance d'un an.
+export async function facturerAbonnement(formData: FormData) {
+  const id = String(formData.get('id') ?? '')
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi || !estIdentifiant(id)) redirect('/abonnements')
+
+  const profil = await lireProfil()
+  const jour = aujourdhui()
+  const { data, error } = await supabase.rpc('facturer_abonnement', {
+    p_id: id,
+    p_date: jour,
+    p_echeance: ajouterJours(jour, profil.delai_jours),
+    p_mention: profil.mention_tva,
+  })
+  revalidatePath('/abonnements')
+  revalidatePath('/factures')
+  if (error || !data) redirect('/abonnements?erreur=facture')
+  redirect(`/factures/${data as string}`)
+}

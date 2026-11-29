@@ -11,6 +11,7 @@ const ENTREES: { href: string; label: string; icone: NomIcone }[] = [
   { href: '/factures', label: 'Factures', icone: 'facture' },
   { href: '/clients', label: 'Clients', icone: 'clients' },
   { href: '/services', label: 'Services', icone: 'services' },
+  { href: '/abonnements', label: 'Abonnements', icone: 'cycle' },
 ]
 
 function Lien({ href, label, icone, chemin }: { href: string; label: string; icone: NomIcone; chemin: string }) {

@@ -138,3 +138,16 @@ export type FactureResume = {
 export type Facture = FactureResume & { lignes: Ligne[]; paiements: Paiement[] }
 
 export type PaiementJournal = Paiement & { facture_numero: string; client_id: string; client_nom: string }
+
+// ---------- Abonnements clients ----------
+
+export type Abonnement = {
+  id: string
+  client_id: string
+  client_nom: string
+  devis_id: string | null
+  echeance: string
+  elements: { nom: string; prix_an: number; cout_an: number }[]
+  prix: number
+  cout: number
+}

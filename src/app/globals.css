@@ -1181,3 +1181,8 @@ fieldset.champ {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Une boîte de dialogue qui contient un tableau prend plus de largeur. */
+.dialogue:has(.tableau) {
+  width: min(980px, 100%);
+}

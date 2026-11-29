@@ -1,5 +1,5 @@
 import { createClient } from './supabase/server'
-import type { Annuel, Client, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
+import type { Abonnement, Annuel, Client, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -163,4 +163,21 @@ export async function listerPaiements(depuis: string, jusqu: string): Promise<Pa
     .order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des paiements : ${error.message}`)
   return data as PaiementJournal[]
+}
+
+// ---------- Abonnements clients ----------
+
+export async function listerAbonnements(): Promise<Abonnement[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('abonnements_vue').select('*').order('echeance')
+  if (error) throw new Error(`Lecture des abonnements : ${error.message}`)
+  return data as Abonnement[]
+}
+
+export async function lireAbonnement(id: string): Promise<Abonnement | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('abonnements_vue').select('*').eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture de l’abonnement : ${error.message}`)
+  return data as Abonnement | null
 }
