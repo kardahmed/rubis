@@ -1,0 +1,210 @@
+import Image from 'next/image'
+import Link from 'next/link'
+import type { InputHTMLAttributes, ReactNode } from 'react'
+
+// Icônes de la charte : trait de 1,75 px sur une grille de 24 px, bouts et angles arrondis, sans aplat.
+const ICONES = {
+  clients: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5" />
+    </>
+  ),
+  services: (
+    <>
+      <path d="M3 12V4h8l10 10-8 8z" />
+      <circle cx="7.5" cy="8.5" r="1.3" />
+    </>
+  ),
+  personne: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+  sortie: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  recherche: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </>
+  ),
+  coche: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  alerte: (
+    <>
+      <path d="M12 4l9 16H3z" />
+      <path d="M12 10v4M12 17.2v.3" />
+    </>
+  ),
+  crayon: <path d="M4 20l1-4L16.5 4.5l3 3L8 19z" />,
+  croix: <path d="M6 6l12 12M18 6L6 18" />,
+  droite: <path d="M9 6l6 6-6 6" />,
+  gauche: <path d="M15 6l-6 6 6 6" />,
+} as const
+
+export type NomIcone = keyof typeof ICONES
+
+export function Icone({ nom, taille = 18 }: { nom: NomIcone; taille?: number }) {
+  return (
+    <svg
+      width={taille}
+      height={taille}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flex: 'none' }}
+    >
+      {ICONES[nom]}
+    </svg>
+  )
+}
+
+// Logo horizontal : monogramme en verre de côté C, nom en 700 à 54 % de C, placé à C / 4.
+export function Logo({ href = '/clients', grand = false }: { href?: string; grand?: boolean }) {
+  const cote = grand ? 48 : 36
+  return (
+    <Link href={href} className={grand ? 'logo grand' : 'logo'}>
+      <Image src="/logo-rubis.png" alt="" width={cote} height={cote} priority />
+      Rubis
+    </Link>
+  )
+}
+
+export type Genre = 'principal' | 'secondaire' | 'action' | 'nu'
+
+// Principal : Rouge soutenu, texte blanc. Secondaire et action : verre Remplissage.
+export const classeBouton = (genre: Genre = 'secondaire', extra = '') =>
+  [
+    'btn',
+    genre === 'principal' ? 'principal' : genre === 'nu' ? 'nu' : genre === 'action' ? 'controle action' : 'controle',
+    extra,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+export function LienBouton({
+  href,
+  genre,
+  icone,
+  children,
+}: {
+  href: string
+  genre?: Genre
+  icone?: NomIcone
+  children: ReactNode
+}) {
+  return (
+    <Link href={href} className={classeBouton(genre)}>
+      {icone && <Icone nom={icone} />}
+      {children}
+    </Link>
+  )
+}
+
+export function Entete({
+  titre,
+  sous,
+  actions,
+  retour,
+}: {
+  titre: ReactNode
+  sous?: ReactNode
+  actions?: ReactNode
+  retour?: { href: string; label: string }
+}) {
+  return (
+    <>
+      {retour && (
+        <Link href={retour.href} className="retour">
+          <Icone nom="gauche" />
+          {retour.label}
+        </Link>
+      )}
+      <header className="entete">
+        <div className="entete-titre">
+          <h1>{titre}</h1>
+          {sous && <p className="sous">{sous}</p>}
+        </div>
+        {actions && <div className="actions">{actions}</div>}
+      </header>
+    </>
+  )
+}
+
+type PropsChamp = {
+  id: string
+  label: string
+  taille?: 'plein' | 'moyen' | 'court'
+  droite?: boolean
+  unite?: string
+} & InputHTMLAttributes<HTMLInputElement>
+
+// Champ de saisie : libellé au-dessus, fond blanc, bord de 1 px. Avec `unite`, l'unité (%, jours) s'affiche dans le champ.
+export function Champ({ id, label, taille, droite, unite, ...props }: PropsChamp) {
+  const saisie = <input id={id} name={id} className={droite ? 'droite' : undefined} {...props} />
+  return (
+    <div className={taille ? `champ ${taille}` : 'champ'}>
+      <label htmlFor={id}>{label}</label>
+      {unite ? (
+        <div className="unite">
+          {saisie}
+          <span>{unite}</span>
+        </div>
+      ) : (
+        saisie
+      )}
+    </div>
+  )
+}
+
+// Choix entre deux ou trois options : piste en verre, option choisie en blanc.
+export function Segment({
+  nom,
+  label,
+  options,
+  valeur,
+}: {
+  nom: string
+  label: string
+  options: [string, string][]
+  valeur: string
+}) {
+  return (
+    <fieldset className="champ">
+      <legend>{label}</legend>
+      <div className="segment controle">
+        {options.map(([v, l]) => (
+          <label key={v}>
+            <input type="radio" name={nom} value={v} defaultChecked={v === valeur} />
+            {l}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+export function Message({ genre, children }: { genre: 'erreur' | 'ok'; children: ReactNode }) {
+  return (
+    <p className={`message ${genre}`} role={genre === 'erreur' ? 'alert' : 'status'}>
+      <Icone nom={genre === 'erreur' ? 'alerte' : 'coche'} />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+// Affiché tant que la base de données n'est pas branchée.
+export function BaseAbsente() {
+  return (
+    <Message genre="erreur">
+      La base de données n’est pas encore branchée. Il manque les deux clés Supabase dans les variables
+      d’environnement.
+    </Message>
+  )
+}

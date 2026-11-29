@@ -1,0 +1,83 @@
+import { createClient } from './supabase/server'
+import type { Client, Profil, Service } from './types'
+
+// Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const estIdentifiant = (id: string) => UUID.test(id)
+
+const CLIENT = 'id,type,nom,nif,contact,adresse,telephone,email'
+const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
+
+type LigneService = Omit<Service, 'service_elements'> & {
+  service_elements: (Service['service_elements'][number] & { position: number })[]
+}
+const ranger = (s: LigneService): Service => ({
+  ...s,
+  service_elements: [...s.service_elements].sort((a, b) => a.position - b.position),
+})
+
+export async function listerClients(): Promise<Client[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select(CLIENT).order('nom')
+  if (error) throw new Error(`Lecture des clients : ${error.message}`)
+  return data as Client[]
+}
+
+export async function lireClient(id: string): Promise<Client | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select(CLIENT).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du client : ${error.message}`)
+  return data as Client | null
+}
+
+export async function listerServices(): Promise<Service[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('services').select(SERVICE).order('nom')
+  if (error) throw new Error(`Lecture des services : ${error.message}`)
+  return (data as LigneService[]).map(ranger)
+}
+
+export async function lireService(id: string): Promise<Service | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('services').select(SERVICE).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du service : ${error.message}`)
+  return data ? ranger(data as LigneService) : null
+}
+
+// Mes informations : la ligne enregistrée, ou les valeurs de départ tant que rien n'est enregistré.
+export async function lireProfil(): Promise<Profil> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('profil').select('*').maybeSingle()
+  if (error) throw new Error(`Lecture de mes informations : ${error.message}`)
+  if (data) return data as Profil
+  const annee = new Date().getFullYear()
+  return {
+    nom: '',
+    activite: '',
+    adresse: '',
+    telephone: '',
+    email: '',
+    nif: '',
+    carte_numero: '',
+    carte_valide: null,
+    activites: [],
+    banque: '',
+    rib: '',
+    ordre_cheque: '',
+    timbre_1: 1,
+    timbre_2: 1.5,
+    timbre_3: 2,
+    prefixe_devis: `DEV ${annee}-`,
+    prochain_devis: 1,
+    prefixe_facture: `FAC ${annee}-`,
+    prochain_facture: 1,
+    mention_tva: 'TVA non applicable, régime de l’auto-entrepreneur (IFU)',
+    validite_jours: 30,
+    acompte_pct: 50,
+    delai_jours: 15,
+    alerte_jours: 30,
+  }
+}

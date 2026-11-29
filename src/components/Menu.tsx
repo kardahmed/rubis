@@ -1,0 +1,51 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { seDeconnecter } from '@/app/(acces)/actions'
+import { Icone, type NomIcone } from './ui'
+
+// Le menu grandit lot par lot : chaque entrée arrive avec ses écrans.
+const ENTREES: { href: string; label: string; icone: NomIcone }[] = [
+  { href: '/clients', label: 'Clients', icone: 'clients' },
+  { href: '/services', label: 'Services', icone: 'services' },
+]
+
+function Lien({ href, label, icone, chemin }: { href: string; label: string; icone: NomIcone; chemin: string }) {
+  const actif = chemin === href || chemin.startsWith(`${href}/`)
+  return (
+    <Link href={href} className="lien" aria-current={actif ? 'page' : undefined}>
+      <span className="ic">
+        <Icone nom={icone} />
+      </span>
+      {label}
+    </Link>
+  )
+}
+
+// Lignes de 40 px, icônes Rouge Rubis. La ligne active passe sur blanc, en graisse 600.
+export function MenuLiens({ chemin }: { chemin: string }) {
+  return (
+    <>
+      <div className="liens">
+        {ENTREES.map((e) => (
+          <Lien key={e.href} {...e} chemin={chemin} />
+        ))}
+      </div>
+      <div className="menu-bas">
+        <Lien href="/mes-informations" label="Mes informations" icone="personne" chemin={chemin} />
+        <form action={seDeconnecter}>
+          <button type="submit" className="lien discret">
+            <Icone nom="sortie" />
+            Déconnexion
+          </button>
+        </form>
+      </div>
+    </>
+  )
+}
+
+// Lit l'adresse de la page pour marquer la ligne active.
+export function MenuActif() {
+  return <MenuLiens chemin={usePathname()} />
+}

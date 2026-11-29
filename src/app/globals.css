@@ -1,0 +1,810 @@
+/* Charte Rubis, édition Liquid Glass. Les valeurs viennent de la charte, page par page. */
+
+:root {
+  /* Marque */
+  --rubis: #e45c5f; /* tuile du logo, icônes du menu, anneau de focus */
+  --rouge: #d34048; /* bouton principal : seul rouge sous du texte blanc */
+  --rouge-profond: #c2343b; /* actions, liens, profondeur du verre */
+  --rouge-clair: #fce9e9; /* élément en cours, lumière diffuse */
+  /* Neutres */
+  --encre: #1b1b1f;
+  --gris: #66666e;
+  --fond: #f2f2f4;
+  --surface: #ffffff;
+  --surface-2: #f6f6f8;
+  --remplissage: #ebebef;
+  --filet: #e4e4e9;
+  --bord: #c4c4cc;
+  /* États */
+  --vert: #1b7a3d;
+  --vert-fond: #e2f4e7;
+  --ambre: #955000;
+  --ambre-fond: #fdeed3;
+  --sombre: #a3201a;
+  --sombre-fond: #fbe4e2;
+  /* Matière : liseré de 1 px (blanc à 86 % en haut à gauche, Bord de champ à 40 % en bas à droite), ombre noire à 4 % */
+  --lisere: inset 1px 1px 0 rgba(255, 255, 255, 0.86), inset -1px -1px 0 rgba(196, 196, 204, 0.4);
+  --ombre: 0 1px 3px rgba(0, 0, 0, 0.04);
+  /* Police du système d'abord, Inter en remplacement */
+  --police: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter Variable', Inter, system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  font-family: var(--police);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--encre);
+  background: var(--fond);
+}
+h1,
+h2,
+p,
+dl,
+dd,
+ol,
+fieldset {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  color: var(--rouge-profond);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+:focus-visible {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+
+/* ---------- Matière ---------- */
+
+/* Lumière du fond : halo Rouge très clair en haut à droite, ombre douce en bas à droite, reflet blanc en diagonale. */
+.fond {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background:
+    radial-gradient(54% 460px at 100% 0%, rgba(252, 233, 233, 0.94) 0%, rgba(252, 233, 233, 0) 72%),
+    radial-gradient(58% 520px at 100% 100%, rgba(228, 228, 233, 0.9) 0%, rgba(228, 228, 233, 0) 70%),
+    linear-gradient(158deg, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.72) 63%, rgba(255, 255, 255, 0) 76%),
+    var(--fond);
+}
+/* Panneau vitré : voile blanc à 64 %, flou d'arrière-plan 28 px, bande claire de 12 px sur les bords. */
+.verre {
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.64);
+  -webkit-backdrop-filter: blur(28px);
+  backdrop-filter: blur(28px);
+  box-shadow: var(--lisere), inset 0 0 12px rgba(255, 255, 255, 0.55), var(--ombre);
+}
+/* Contrôle en verre : Remplissage à 68 %, flou 16 px, bande de 8 px. */
+.controle {
+  background: rgba(235, 235, 239, 0.68);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--lisere), inset 0 0 8px rgba(255, 255, 255, 0.35), var(--ombre);
+}
+/* Surface de lecture : opaque, filet fin, ombre légère. */
+.bloc {
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: 12px;
+  box-shadow: var(--ombre);
+}
+
+/* ---------- Structure : menu sur le fond, contenu sur le grand panneau vitré ---------- */
+
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+}
+.menu {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 6px 8px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  font-size: 19px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--encre);
+}
+.logo:hover {
+  color: var(--encre);
+}
+.logo img {
+  flex: none;
+  display: block;
+}
+.logo.grand {
+  gap: 12px;
+  font-size: 26px;
+}
+.liens {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lien {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--encre);
+  text-align: left;
+}
+.lien .ic {
+  display: inline-flex;
+  color: var(--rubis);
+}
+.lien[aria-current='page'] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  font-weight: 600;
+}
+.lien.discret {
+  color: var(--gris);
+}
+.menu-bas {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid #dadae0;
+}
+.panneau {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px 34px 30px;
+}
+
+/* ---------- Titres ---------- */
+
+.retour {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  margin: 0 0 -8px -6px;
+  font-weight: 500;
+  color: var(--rouge-profond);
+}
+.entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.entete-titre {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+h1 {
+  font-size: 32px;
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.sous,
+.note {
+  color: var(--gris);
+}
+.note {
+  font-size: 14px;
+  max-width: 72ch;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.entre {
+  justify-content: space-between;
+}
+
+/* ---------- Boutons : capsule de 44 px, texte 15 px / 600 ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--encre);
+}
+.btn:hover {
+  color: var(--encre);
+}
+.btn.controle:hover {
+  background: rgba(235, 235, 239, 0.92);
+}
+.btn.principal {
+  background: var(--rouge);
+  color: #fff;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.28), inset -1px -1px 0 var(--rouge-profond), var(--ombre);
+}
+.btn.principal:hover {
+  background: var(--rouge-profond);
+  color: #fff;
+}
+.btn.action,
+.btn.action:hover {
+  color: var(--rouge-profond);
+}
+.btn.nu {
+  background: transparent;
+  color: var(--rouge-profond);
+}
+.btn.large {
+  width: 100%;
+}
+.btn.haut {
+  height: 48px;
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.btn-icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gris);
+}
+.btn-icone:hover {
+  color: var(--rouge-profond);
+}
+
+/* ---------- Saisie : 44 px de haut, rayon 12 px, libellé 13 px / 500 ---------- */
+
+.rangee {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.champ {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.champ.plein {
+  flex-basis: 100%;
+}
+.champ.moyen {
+  flex-basis: 260px;
+}
+.champ.court {
+  flex-basis: 180px;
+}
+.etiquette,
+.champ > label,
+.champ > legend {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}
+.saisie,
+.champ input:not([type='radio']) {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 15px;
+  color: var(--encre);
+}
+.haut .saisie,
+.champ.haut input {
+  height: 48px;
+  font-size: 16px;
+}
+.saisie::placeholder,
+.champ input::placeholder {
+  color: var(--gris);
+}
+.droite {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* Champ avec unité (%, jours) */
+.unite {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.unite:focus-within {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+.champ .unite input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 6px 0 14px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.unite span {
+  padding-right: 14px;
+  color: var(--gris);
+}
+fieldset.champ {
+  border: 0;
+  padding: 0;
+}
+
+/* Recherche : verre Remplissage, loupe grise */
+.recherche {
+  flex: 1 1 280px;
+  max-width: 420px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: var(--gris);
+}
+.recherche input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--encre);
+  outline-offset: -2px;
+}
+.recherche input::placeholder {
+  color: var(--gris);
+}
+
+/* Contrôle segmenté : piste en verre (rayon 12 px), option choisie blanche opaque (rayon 9 px), ombre légère */
+.segment {
+  display: flex;
+  gap: 2px;
+  height: 44px;
+  padding: 3px;
+  border-radius: 12px;
+}
+.segment label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segment input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segment label:has(input:checked) {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.segment label:has(input:focus-visible) {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+
+/* ---------- Tableau : bloc opaque, en-têtes 13 px / 500 en Gris, filets de 1 px, montants à droite ---------- */
+
+.tableau {
+  overflow-x: auto;
+}
+.tableau th {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--filet);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+  text-align: left;
+  white-space: nowrap;
+}
+.tableau td {
+  padding: 12px;
+  border-bottom: 1px solid var(--filet);
+  font-size: 15px;
+  vertical-align: middle;
+}
+.tableau.serre td {
+  padding: 10px 12px;
+}
+.tableau table:not(:has(tfoot)) tbody tr:last-child td,
+.tableau tfoot td {
+  border-bottom: 0;
+}
+.tableau tfoot td {
+  padding: 14px 12px;
+  font-weight: 700;
+}
+.tableau .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fort {
+  font-weight: 600;
+}
+.petit {
+  font-size: 13px;
+  color: var(--gris);
+}
+.deux-lignes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ouvrir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--gris);
+}
+.puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.puce {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--remplissage);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.marge {
+  font-weight: 600;
+  color: var(--vert);
+}
+
+/* Pastille d'état : capsule de 28 px, icône puis libellé 13 px / 600 */
+.pastille {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  background: var(--remplissage);
+  color: var(--encre);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Fiches ---------- */
+
+.coordonnees {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 16px 24px;
+}
+.coordonnees > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.coordonnees dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gris);
+}
+.coordonnees dd {
+  overflow-wrap: anywhere;
+}
+.section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--filet);
+}
+.section-titre {
+  flex: 1 1 220px;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.section-corps {
+  flex: 3 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.section.colonne {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 16px;
+}
+.legende {
+  flex: 1 1 100%;
+  padding-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.liste {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px;
+}
+.liste > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--filet);
+}
+.liste > div:last-child {
+  border-bottom: 0;
+}
+
+/* ---------- Messages ---------- */
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-weight: 600;
+}
+.message.erreur {
+  background: var(--sombre-fond);
+  color: var(--sombre);
+}
+.message.ok {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.vide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px;
+}
+.attente {
+  color: var(--gris);
+}
+
+/* ---------- Connexion : panneau vitré à gauche, deux documents posés sur le fond à droite ---------- */
+
+.acces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+}
+.acces-panneau {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 36px;
+  padding: 56px 9%;
+}
+.acces-panneau .logo {
+  margin-left: -10px;
+}
+.acces-titre {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 400px;
+}
+.acces-titre h1 {
+  font-size: 44px;
+  line-height: 1.05;
+  letter-spacing: -0.032em;
+}
+.acces-titre p {
+  font-size: 16px;
+  color: var(--gris);
+}
+.acces-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 400px;
+}
+.acces-form .champ {
+  flex: none;
+}
+.lien-rouge {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rouge-profond);
+}
+.decor {
+  flex: 1.35 1 460px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding: 56px 32px;
+}
+.feuille {
+  width: 290px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 24px;
+  font-size: 13px;
+}
+.feuille.un {
+  transform: rotate(-2.5deg);
+  margin-bottom: 72px;
+}
+.feuille.deux {
+  transform: rotate(2deg);
+  margin-top: 72px;
+}
+.feuille .tete,
+.feuille .total,
+.feuille .rang {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.feuille .tete b {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.feuille .rang {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--filet);
+}
+.feuille .total {
+  font-weight: 700;
+}
+.feuille .total span:last-child {
+  font-size: 20px;
+}
+.feuille .chiffre {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Boîte de dialogue : panneau vitré arrondi, champs opaques, actions en bas ---------- */
+
+.scene {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.dialogue {
+  width: min(592px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px;
+}
+.dialogue h1 {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.dialogue form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dialogue .actions {
+  justify-content: flex-end;
+  padding-top: 4px;
+}
