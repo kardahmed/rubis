@@ -577,7 +577,7 @@ fieldset.champ {
 
 .coordonnees {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 16px 24px;
 }
 .coordonnees > div {
@@ -804,6 +804,10 @@ fieldset.champ {
   flex-direction: column;
   gap: 18px;
 }
+/* Un champ posé seul dans la fenêtre (choix du type, du mode, du rythme) garde sa hauteur naturelle. */
+.dialogue form > .champ {
+  flex: none;
+}
 .dialogue .actions {
   justify-content: flex-end;
   padding-top: 4px;
@@ -892,7 +896,7 @@ fieldset.champ {
   gap: 32px;
 }
 .principal-col {
-  flex: 3 1 520px;
+  flex: 3 1 640px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1231,6 +1235,10 @@ fieldset.champ {
   color: var(--gris);
   font-variant-numeric: tabular-nums;
 }
+/* Nom du mois : abrégé (janv.), ou réduit à son initiale sur un écran étroit. */
+.barres .mois > :last-child {
+  display: none;
+}
 .barres .barre-mois {
   width: 100%;
   max-width: 44px;
@@ -1425,4 +1433,86 @@ fieldset.champ {
   border: 1px solid var(--filet);
   border-radius: 12px;
   background: var(--surface);
+}
+
+/* Lignes d'un devis ou d'une facture : colonnes de saisie à largeur fixe, le service prend le reste. */
+.tableau table.lignes {
+  table-layout: fixed;
+}
+.tableau table.lignes th:not(:first-child),
+.tableau table.lignes td:not(:first-child) {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.tableau table.lignes .saisie,
+.tableau table.lignes .unite input {
+  padding-left: 8px;
+  padding-right: 10px;
+}
+.tableau table.lignes .unite span {
+  padding-right: 10px;
+}
+
+/* ---------- Téléphone : le menu devient un bandeau qui défile, le contenu prend toute la largeur ---------- */
+
+@media (max-width: 760px) {
+  .app {
+    gap: 6px;
+    padding: 8px;
+  }
+  .menu {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .menu::-webkit-scrollbar {
+    display: none;
+  }
+  .menu .logo {
+    flex: none;
+    gap: 0;
+    padding: 0 8px 0 4px;
+    font-size: 0;
+  }
+  .menu .liens,
+  .menu .menu-bas,
+  .menu .menu-bas form {
+    display: contents;
+  }
+  .menu .lien {
+    flex: none;
+    width: auto;
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .panneau {
+    flex-basis: 100%;
+    gap: 20px;
+    padding: 22px 16px 24px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  .scene {
+    padding: 8px;
+  }
+  .dialogue {
+    padding: 22px 18px;
+  }
+  .barres {
+    gap: 4px;
+  }
+  .barres > div {
+    font-size: 11px;
+  }
+  .barres .mois > :first-child {
+    display: none;
+  }
+  .barres .mois > :last-child {
+    display: inline;
+  }
 }

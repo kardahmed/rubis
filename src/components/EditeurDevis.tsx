@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
 import { enregistrerDevis } from '@/app/(app)/devis/actions'
-import { ajouterAns, ajouterJours, calculerLigne, dateFr, estDate, totaux } from '@/lib/calculs'
+import { ajouterAns, ajouterJours, calculerLigne, dateFr, estDate, jourDe, totaux } from '@/lib/calculs'
 import { da, lireMontant, nombre } from '@/lib/format'
 import type { Client, Devis, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
@@ -95,7 +95,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
         retour={{ href: '/devis', label: 'Devis' }}
         titre={devis ? `Devis ${devis.numero}` : 'Nouveau devis'}
         etiquette={statut && <PastilleDevis statut={statut} />}
-        sous={devis ? `${devis.client_nom}, créé le ${dateFr(devis.created_at.slice(0, 10))}` : 'Il prend son numéro au premier enregistrement.'}
+        sous={devis ? `${devis.client_nom}, créé le ${dateFr(jourDe(devis.created_at))}` : 'Il prend son numéro au premier enregistrement.'}
         actions={
           <>
             {devis && (
@@ -298,7 +298,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             <div className="pile">
               <h2>Suivi</h2>
               <ol className="etapes">
-                <Etape etat={statut === 'brouillon' ? 'encours' : 'faite'} titre="Brouillon" note={`Créé le ${dateFr(devis.created_at.slice(0, 10))}`} />
+                <Etape etat={statut === 'brouillon' ? 'encours' : 'faite'} titre="Brouillon" note={`Créé le ${dateFr(jourDe(devis.created_at))}`} />
                 <Etape
                   etat={statut === 'envoye' ? 'encours' : statut === 'brouillon' ? 'avenir' : 'faite'}
                   titre="Envoyé"

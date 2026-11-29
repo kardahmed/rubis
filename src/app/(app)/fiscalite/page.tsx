@@ -77,7 +77,7 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
       texte: `Chiffre d’affaires encaissé en ${exercice}. À déposer avant le ${dateFr(limiteG12bis(exercice))}.`,
       limite: limiteG12bis(exercice),
       libelles: ['Déposée', 'À déposer'],
-      action: 'Marquer comme déposée',
+      action: 'C’est déposé',
     },
     {
       type: 'g12',
@@ -85,14 +85,14 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
       texte: `Date limite en ${exercice} : le ${dateFr(limiteG12(exercice))}.`,
       limite: limiteG12(exercice),
       libelles: ['Déposée', 'À déposer'],
-      action: 'Marquer comme déposée',
+      action: 'C’est déposé',
     },
     {
       type: 'casnos',
       titre: 'CASNOS',
       texte: `Forfait annuel de ${da(profil.casnos)}.`,
       libelles: ['Payée', 'À payer'],
-      action: 'Marquer comme payée',
+      action: 'C’est payé',
     },
   ]
 

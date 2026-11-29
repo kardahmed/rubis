@@ -178,7 +178,10 @@ export default async function TableauDeBord() {
               <div key={i} className={i === moisCourant ? 'ce-mois' : undefined}>
                 <span>{v ? milliers(v) : ''}</span>
                 <span className="barre-mois" style={{ height: Math.max(2, Math.round((v / max) * 150)) }} />
-                <span>{MOIS_COURTS[i]}</span>
+                <span className="mois">
+                  <span>{MOIS_COURTS[i]}</span>
+                  <span aria-hidden="true">{MOIS_COURTS[i][0].toUpperCase()}</span>
+                </span>
               </div>
             ))}
           </div>

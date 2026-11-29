@@ -56,14 +56,14 @@ export function TableLignes({
   if (!lignes.length) return <p className="sous">Aucun service pour l’instant. Ajoute-en un depuis ton catalogue.</p>
   return (
     <div className="tableau serre bloc">
-      <table style={{ minWidth: 620 }}>
+      <table className="lignes" style={{ minWidth: 640 }}>
         <thead>
           <tr>
             <th scope="col">Service</th>
-            <th scope="col" className="num" style={{ width: 110 }}>
+            <th scope="col" className="num" style={{ width: 96 }}>
               Quantité
             </th>
-            <th scope="col" className="num" style={{ width: 132 }}>
+            <th scope="col" className="num" style={{ width: 120 }}>
               Prix unitaire (DA)
             </th>
             <th scope="col" className="num" style={{ width: 100 }}>
@@ -102,7 +102,6 @@ export function TableLignes({
                   ) : (
                     <input
                       className="saisie droite"
-                      style={{ minWidth: 70 }}
                       aria-label={`Quantité, ${l.designation}`}
                       inputMode="decimal"
                       value={l.quantite}
@@ -114,7 +113,6 @@ export function TableLignes({
                 <td>
                   <input
                     className="saisie droite"
-                    style={{ minWidth: 100 }}
                     aria-label={`Prix unitaire, ${l.designation}`}
                     inputMode="numeric"
                     value={l.prix}
@@ -125,7 +123,6 @@ export function TableLignes({
                 <td>
                   <input
                     className="saisie droite"
-                    style={{ minWidth: 70 }}
                     aria-label={`Remise en % ou en DA, ${l.designation}`}
                     placeholder="% ou DA"
                     value={l.remise}

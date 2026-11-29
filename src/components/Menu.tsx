@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect } from 'react'
 import { seDeconnecter } from '@/app/(acces)/actions'
 import { Icone, type NomIcone } from './ui'
 
@@ -52,5 +53,14 @@ export function MenuLiens({ chemin }: { chemin: string }) {
 
 // Lit l'adresse de la page pour marquer la ligne active.
 export function MenuActif() {
-  return <MenuLiens chemin={usePathname()} />
+  const chemin = usePathname()
+  // Sur téléphone, le menu est un bandeau qui défile : la ligne active est ramenée au milieu.
+  useEffect(() => {
+    const lien = document.querySelector<HTMLElement>('.menu .lien[aria-current="page"]')
+    const menu = lien?.closest<HTMLElement>('.menu')
+    if (lien && menu && menu.scrollWidth > menu.clientWidth) {
+      menu.scrollTo({ left: lien.offsetLeft - (menu.clientWidth - lien.offsetWidth) / 2 })
+    }
+  }, [chemin])
+  return <MenuLiens chemin={chemin} />
 }

@@ -2,11 +2,16 @@
 
 // ---------- Dates (chaînes AAAA-MM-JJ, comme dans la base) ----------
 
+const EN_ALGERIE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Algiers', year: 'numeric', month: '2-digit', day: '2-digit' })
+
 // La date du jour en Algérie, quel que soit le fuseau du serveur.
-export const aujourdhui = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Algiers', year: 'numeric', month: '2-digit', day: '2-digit' }).format(
-    new Date(),
-  )
+export const aujourdhui = () => EN_ALGERIE.format(new Date())
+
+// Le jour, en Algérie, d'un instant enregistré par la base (2026-11-29T23:30:00Z -> 2026-11-30).
+export const jourDe = (instant: string) => {
+  const d = new Date(instant)
+  return Number.isNaN(d.getTime()) ? instant.slice(0, 10) : EN_ALGERIE.format(d)
+}
 
 const versDate = (iso: string) => new Date(`${iso}T00:00:00Z`)
 const versIso = (d: Date) => d.toISOString().slice(0, 10)
