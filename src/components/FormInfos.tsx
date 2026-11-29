@@ -2,7 +2,7 @@
 
 import { useActionState, type ReactNode } from 'react'
 import { enregistrerInfos } from '@/app/(app)/mes-informations/actions'
-import { taux } from '@/lib/format'
+import { nombre, taux } from '@/lib/format'
 import type { Profil } from '@/lib/types'
 import { Champ, Entete, Icone, Message, classeBouton } from './ui'
 
@@ -113,6 +113,16 @@ export function FormInfos({ profil }: { profil: Profil }) {
       <Section titre="Alertes" aide="Pour les abonnements annuels des clients.">
         <Champ id="alerte_jours" label="Prévenir avant une échéance" taille="moyen" unite="jours" droite inputMode="numeric" defaultValue={v('alerte_jours')} />
         <div className="champ moyen" aria-hidden="true" />
+      </Section>
+
+      <Section
+        titre="Repères fiscaux"
+        aide="Ils servent aux estimations de l’écran Fiscalité. À confirmer auprès de la recette des impôts ou d’un comptable."
+      >
+        <Champ id="ifu_taux" label="Taux de l’IFU" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('ifu_taux', taux)} />
+        <Champ id="ifu_minimum" label="Minimum de l’IFU par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('ifu_minimum', nombre)} />
+        <Champ id="casnos" label="CASNOS par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('casnos', nombre)} />
+        <Champ id="plafond" label="Plafond du chiffre d’affaires par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('plafond', nombre)} />
       </Section>
     </form>
   )

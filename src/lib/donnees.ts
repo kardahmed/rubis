@@ -205,6 +205,15 @@ export async function lireFrais(id: string): Promise<Frais | null> {
 
 // ---------- Fiscalité ----------
 
+// Année du premier encaissement enregistré, pour proposer les exercices. null tant qu'il n'y en a aucun.
+export async function premierExercice(): Promise<number | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('paiements').select('date').order('date').limit(1)
+  if (error) throw new Error(`Lecture des paiements : ${error.message}`)
+  const date = (data as { date: string }[])[0]?.date
+  return date ? Number(date.slice(0, 4)) : null
+}
+
 // Démarches déjà faites dans l'exercice : type -> date.
 export async function lireDeclarations(exercice: number): Promise<Record<string, string>> {
   const supabase = await createClient()

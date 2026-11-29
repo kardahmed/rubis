@@ -6,11 +6,9 @@ import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
 import { lireClient, lireFacture, lireProfil } from '@/lib/donnees'
 import { da, taux } from '@/lib/format'
+import { MODES, PREUVES } from '@/lib/modes'
 
 export const metadata: Metadata = { title: 'Facture' }
-
-const MODES = { virement: 'Virement', cheque: 'Chèque', especes: 'Espèces' } as const
-const PREUVES = { virement: 'Avis de virement', cheque: 'Image du chèque', especes: 'Reçu signé' } as const
 
 export default async function FicheFacture({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

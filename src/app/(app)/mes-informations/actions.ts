@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { lireDecimal, lireEntier, saisies, texte } from '@/lib/format'
+import { lireDecimal, lireEntier, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -37,6 +37,10 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
     acompte_pct: lireEntier(formData.get('acompte_pct'), 50, 100),
     delai_jours: lireEntier(formData.get('delai_jours'), 15, 365),
     alerte_jours: lireEntier(formData.get('alerte_jours'), 30, 365),
+    ifu_taux: lireDecimal(formData.get('ifu_taux'), 0.5),
+    ifu_minimum: lireMontant(formData.get('ifu_minimum')),
+    casnos: lireMontant(formData.get('casnos')),
+    plafond: lireMontant(formData.get('plafond')) || 5_000_000,
     updated_at: new Date().toISOString(),
   }
 
@@ -44,5 +48,6 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
   if (error) return { erreur: 'Tes informations n’ont pas pu être enregistrées. Réessaie.', valeurs }
 
   revalidatePath('/mes-informations')
+  revalidatePath('/fiscalite')
   return { ok: 'Informations enregistrées.', valeurs }
 }
