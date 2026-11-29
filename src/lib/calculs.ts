@@ -199,3 +199,22 @@ export const enDinars = (montant: number) => {
   const liaison = /(million|milliard)s?$/.test(lettres) ? ' de' : ''
   return `${lettres}${liaison} dinar${Math.round(montant) > 1 ? 's' : ''} algérien${Math.round(montant) > 1 ? 's' : ''}`
 }
+
+// ---------- Mes frais ----------
+
+// Prochain paiement d'un abonnement : la date enregistrée, avancée d'un mois ou d'un an tant qu'elle est passée.
+export const prochainPaiement = (date: string | null, rythme: 'mensuel' | 'annuel', jour: string) => {
+  if (!date) return null
+  let d = date
+  for (let i = 0; d < jour && i < 600; i++) {
+    if (rythme === 'annuel') d = ajouterAns(d, 1)
+    else {
+      const x = new Date(`${d}T00:00:00Z`)
+      x.setUTCMonth(x.getUTCMonth() + 1)
+      d = x.toISOString().slice(0, 10)
+    }
+  }
+  return d
+}
+
+export const parAn = (f: { rythme: 'mensuel' | 'annuel'; montant: number }) => (f.rythme === 'mensuel' ? f.montant * 12 : f.montant)

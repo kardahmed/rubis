@@ -5,9 +5,9 @@ import { createClient } from '@/lib/supabase/server'
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const suite = searchParams.get('suite') ?? '/clients'
+  const suite = searchParams.get('suite') ?? '/tableau-de-bord'
   // Seulement une page de l'application, jamais une adresse extérieure.
-  const cible = suite.startsWith('/') && !suite.startsWith('//') ? suite : '/clients'
+  const cible = suite.startsWith('/') && !suite.startsWith('//') ? suite : '/tableau-de-bord'
 
   if (code) {
     const supabase = await createClient()

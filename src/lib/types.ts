@@ -47,6 +47,11 @@ export type Profil = {
   acompte_pct: number
   delai_jours: number
   alerte_jours: number
+  // Repères fiscaux (lot 6)
+  ifu_taux: number
+  ifu_minimum: number
+  casnos: number
+  plafond: number
 }
 
 // Résultat d'un enregistrement : un message d'erreur ou une confirmation,
@@ -150,4 +155,14 @@ export type Abonnement = {
   elements: { nom: string; prix_an: number; cout_an: number }[]
   prix: number
   cout: number
+}
+
+// ---------- Mes frais ----------
+
+export type Frais = {
+  id: string
+  nom: string
+  rythme: 'mensuel' | 'annuel'
+  montant: number
+  prochain_paiement: string | null
 }

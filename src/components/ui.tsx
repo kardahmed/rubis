@@ -128,7 +128,7 @@ export function Icone({ nom, taille = 18 }: { nom: NomIcone; taille?: number }) 
 }
 
 // Logo horizontal : monogramme en verre de côté C, nom en 700 à 54 % de C, placé à C / 4.
-export function Logo({ href = '/clients', grand = false }: { href?: string; grand?: boolean }) {
+export function Logo({ href = '/tableau-de-bord', grand = false }: { href?: string; grand?: boolean }) {
   const cote = grand ? 48 : 36
   return (
     <Link href={href} className={grand ? 'logo grand' : 'logo'}>

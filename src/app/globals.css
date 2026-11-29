@@ -1186,3 +1186,108 @@ fieldset.champ {
 .dialogue:has(.tableau) {
   width: min(980px, 100%);
 }
+
+/* ---------- Tableau de bord ---------- */
+
+.large-col {
+  flex: 3 1 620px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.etroite-col {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.liste.blocs > div {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px 0;
+}
+/* Encaissé par mois : une barre par mois, à la même échelle, la valeur écrite au-dessus. */
+.barres {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  height: 214px;
+  padding: 8px 4px 0;
+  border-bottom: 1px solid var(--filet);
+}
+.barres > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gris);
+  font-variant-numeric: tabular-nums;
+}
+.barres .barre-mois {
+  width: 100%;
+  max-width: 44px;
+  border-radius: 6px 6px 0 0;
+  background: #8e8e98;
+}
+.barres .ce-mois {
+  font-weight: 700;
+  color: var(--encre);
+}
+.barres .ce-mois .barre-mois {
+  background: var(--encre);
+}
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mode .cle-valeur > :first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.chiffre-moyen {
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  font-variant-numeric: tabular-nums;
+}
+.pied-bloc {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--filet);
+  font-size: 14px;
+}
+.pied-bloc > :last-child {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.titre-lien {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.titre-lien a,
+.titre-lien .petit {
+  font-size: 14px;
+}
+.titre-lien a {
+  font-weight: 600;
+  color: var(--rouge-profond);
+}

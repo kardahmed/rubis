@@ -1,5 +1,5 @@
 import { createClient } from './supabase/server'
-import type { Abonnement, Annuel, Client, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
+import type { Abonnement, Annuel, Client, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -79,6 +79,10 @@ export async function lireProfil(): Promise<Profil> {
     acompte_pct: 50,
     delai_jours: 15,
     alerte_jours: 30,
+    ifu_taux: 0.5,
+    ifu_minimum: 10000,
+    casnos: 24000,
+    plafond: 5_000_000,
   }
 }
 
@@ -180,4 +184,31 @@ export async function lireAbonnement(id: string): Promise<Abonnement | null> {
   const { data, error } = await supabase.from('abonnements_vue').select('*').eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture de l’abonnement : ${error.message}`)
   return data as Abonnement | null
+}
+
+// ---------- Mes frais ----------
+
+export async function listerFrais(): Promise<Frais[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('frais').select('id,nom,rythme,montant,prochain_paiement').order('nom')
+  if (error) throw new Error(`Lecture des frais : ${error.message}`)
+  return data as Frais[]
+}
+
+export async function lireFrais(id: string): Promise<Frais | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('frais').select('id,nom,rythme,montant,prochain_paiement').eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du frais : ${error.message}`)
+  return data as Frais | null
+}
+
+// ---------- Fiscalité ----------
+
+// Démarches déjà faites dans l'exercice : type -> date.
+export async function lireDeclarations(exercice: number): Promise<Record<string, string>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('declarations').select('type,fait_le').eq('exercice', exercice)
+  if (error) throw new Error(`Lecture des déclarations : ${error.message}`)
+  return Object.fromEntries((data as { type: string; fait_le: string }[]).map((d) => [d.type, d.fait_le]))
 }

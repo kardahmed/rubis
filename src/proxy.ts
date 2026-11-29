@@ -38,7 +38,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!connecte && !libre) return vers('/connexion')
-  if (connecte && chemin === '/connexion') return vers('/clients')
+  if (connecte && chemin === '/connexion') return vers('/tableau-de-bord')
   return response
 }
 

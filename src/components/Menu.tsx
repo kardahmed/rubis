@@ -5,13 +5,14 @@ import { usePathname } from 'next/navigation'
 import { seDeconnecter } from '@/app/(acces)/actions'
 import { Icone, type NomIcone } from './ui'
 
-// Le menu grandit lot par lot : chaque entrée arrive avec ses écrans.
 const ENTREES: { href: string; label: string; icone: NomIcone }[] = [
+  { href: '/tableau-de-bord', label: 'Tableau de bord', icone: 'tableau' },
   { href: '/devis', label: 'Devis', icone: 'devis' },
   { href: '/factures', label: 'Factures', icone: 'facture' },
   { href: '/clients', label: 'Clients', icone: 'clients' },
   { href: '/services', label: 'Services', icone: 'services' },
   { href: '/abonnements', label: 'Abonnements', icone: 'cycle' },
+  { href: '/frais', label: 'Mes frais', icone: 'carte' },
 ]
 
 function Lien({ href, label, icone, chemin }: { href: string; label: string; icone: NomIcone; chemin: string }) {

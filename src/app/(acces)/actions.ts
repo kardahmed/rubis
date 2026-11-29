@@ -15,7 +15,7 @@ export async function seConnecter(_: Etat, formData: FormData): Promise<Etat> {
   const { error } = await supabase.auth.signInWithPassword({ email, password: mdp })
   if (error) return { erreur: 'Adresse e-mail ou mot de passe incorrect.', valeurs: { email } }
 
-  redirect('/clients')
+  redirect('/tableau-de-bord')
 }
 
 export async function seDeconnecter() {
@@ -47,5 +47,5 @@ export async function changerMotDePasse(_: Etat, formData: FormData): Promise<Et
   const { error } = await supabase.auth.updateUser({ password: mdp })
   if (error) return { erreur: 'Le mot de passe n’a pas pu être changé. Réessaie.' }
 
-  redirect('/clients')
+  redirect('/tableau-de-bord')
 }
