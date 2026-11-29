@@ -1,0 +1,50 @@
+'use server'
+
+import { deposer, lireEnvoi, retirer } from '@/lib/fichiers'
+import { lectureActive, lireDocument, type ChampsLus } from '@/lib/lecture'
+import { utilisateur } from '@/lib/supabase/server'
+
+// `piece` : image jointe à un paiement, gardée sans lecture. `cheque` : gardée et lue.
+// `client` et `carte` : lues pour remplir un formulaire, sans être gardées.
+const GENRES = ['piece', 'cheque', 'client', 'carte'] as const
+export type GenreScan = (typeof GENRES)[number]
+
+export type ResultatScan = {
+  erreur?: string
+  // Chemin de l'image gardée, à enregistrer avec le paiement.
+  chemin?: string
+  // Champs lus sur le document, quand la lecture automatique a abouti.
+  champs?: ChampsLus
+  avis?: string
+}
+
+export async function scanner(formData: FormData): Promise<ResultatScan> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const genre = String(formData.get('genre') ?? '') as GenreScan
+  if (!GENRES.includes(genre)) return { erreur: 'Ce document ne peut pas être scanné ici.' }
+  const envoi = await lireEnvoi(formData.get('fichier'))
+  if ('erreur' in envoi) return { erreur: envoi.erreur }
+
+  const lecture = genre !== 'piece' && (await lectureActive())
+  if ((genre === 'client' || genre === 'carte') && !lecture) return { erreur: 'La lecture automatique n’est pas activée.' }
+
+  let chemin: string | undefined
+  if (genre === 'piece' || genre === 'cheque') {
+    chemin = (await deposer(supabase, moi, 'paiements', envoi.octets, envoi.format)) ?? undefined
+    if (!chemin) return { erreur: 'L’image n’a pas pu être enregistrée. Réessaie.' }
+    // L'image remplacée est retirée du casier, sauf si un paiement enregistré la porte encore.
+    const ancien = String(formData.get('ancien') ?? '')
+    if (ancien && ancien !== chemin) {
+      const { data } = await supabase.from('paiements').select('id').eq('justificatif', ancien).limit(1)
+      if (data && data.length === 0) await retirer(supabase, moi, ancien)
+    }
+  }
+  if (!lecture) return { chemin }
+
+  const champs = await lireDocument(genre as 'cheque' | 'client' | 'carte', envoi.octets, envoi.format.type)
+  if (champs) return { chemin, champs }
+  return chemin
+    ? { chemin, avis: 'L’image est jointe, mais la lecture automatique n’a pas abouti. Remplis les champs à la main.' }
+    : { erreur: 'La lecture automatique n’a pas abouti. Remplis les champs à la main.' }
+}

@@ -47,6 +47,8 @@ export type Profil = {
   acompte_pct: number
   delai_jours: number
   alerte_jours: number
+  // Chemin du logo dans le casier de fichiers.
+  logo: string
   // Repères fiscaux (lot 6)
   ifu_taux: number
   ifu_minimum: number
@@ -97,6 +99,8 @@ export type DevisResume = {
   total_annuel: number
   facture_id?: string | null
   facture_numero?: string | null
+  // Désignation de la première ligne.
+  objet?: string | null
 }
 
 export type Devis = DevisResume & { lignes: Ligne[]; annuels: Annuel[] }

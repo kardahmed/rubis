@@ -1,6 +1,6 @@
 // Devis et factures en PDF (A4). Noir sur blanc, au nom de l'auto-entrepreneur, sans le logo Rubis.
 // Ce fichier ne reçoit que des textes déjà mis en forme : il ne fait que la mise en page.
-import { Document, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
+import { Document, Image, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
 import { createElement as h, type ComponentProps, type ReactElement } from 'react'
 
 export type Rang = { label: string; valeur: string; fort?: boolean }
@@ -8,7 +8,8 @@ export type Rang = { label: string; valeur: string; fort?: boolean }
 export type DonneesPdf = {
   genre: 'Devis' | 'Facture'
   numero: string
-  emetteur: { nom: string; activite: string; adresse: string; pied: string; telephone: string }
+  // `logo` : image PNG ou JPEG en adresse « data: », posée au-dessus du nom.
+  emetteur: { nom: string; activite: string; adresse: string; pied: string; telephone: string; logo?: string }
   client: { nom: string; lignes: string[] }
   meta: [string, string][]
   lignes: { designation: string; description: string; quantite: string; prix: string; remise: string; total: string }[]
@@ -34,6 +35,7 @@ const s = StyleSheet.create({
   page: { paddingTop: 33, paddingHorizontal: 39, paddingBottom: 24, fontFamily: 'Helvetica', fontSize: 10.5, lineHeight: 1.45, color: ENCRE },
   bloc: { marginBottom: 12 },
   entre: { flexDirection: 'row', justifyContent: 'space-between' },
+  logo: { height: 42, maxWidth: 180, objectFit: 'contain', objectPosition: 'left', alignSelf: 'flex-start', marginBottom: 8 },
   nom: { fontFamily: GRAS, fontSize: 15.75, lineHeight: 1.2 },
   genre: { fontFamily: GRAS, fontSize: 31.5, lineHeight: 1, textAlign: 'right' },
   numero: { fontFamily: GRAS, fontSize: 12, textAlign: 'right', marginTop: 3 },
@@ -83,7 +85,14 @@ export function documentPdf(d: DonneesPdf): ReactElement<DocumentProps> {
   const entete = h(
     View,
     { style: [s.entre, s.bloc] },
-    h(View, { style: { flexShrink: 1, paddingRight: 18 } }, t(s.nom, d.emetteur.nom), t({}, d.emetteur.activite), t(s.gris, d.emetteur.adresse)),
+    h(
+      View,
+      { style: { flexShrink: 1, paddingRight: 18 } },
+      d.emetteur.logo ? h(Image, { src: d.emetteur.logo, style: s.logo }) : null,
+      t(s.nom, d.emetteur.nom),
+      t({}, d.emetteur.activite),
+      t(s.gris, d.emetteur.adresse),
+    ),
     h(View, {}, t(s.genre, d.genre), t(s.numero, d.numero)),
   )
 

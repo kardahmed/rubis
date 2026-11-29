@@ -79,6 +79,7 @@ export async function lireProfil(): Promise<Profil> {
     acompte_pct: 50,
     delai_jours: 15,
     alerte_jours: 30,
+    logo: '',
     ifu_taux: 0.5,
     ifu_minimum: 10000,
     casnos: 24000,
@@ -93,13 +94,12 @@ const LIGNE = 'service_id,designation,description,quantite,unite,prix_unitaire,r
 // Les nombres à virgule de la base arrivent parfois en texte : on les remet en nombres.
 const enLigne = (l: Ligne): Ligne => ({ ...l, quantite: Number(l.quantite), remise_valeur: Number(l.remise_valeur) })
 
-export async function listerDevis(): Promise<DevisResume[]> {
+// Tous les devis, ou ceux d'un seul client.
+export async function listerDevis(clientId?: string): Promise<DevisResume[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('devis_vue')
-    .select('*')
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false })
+  let demande = supabase.from('devis_vue').select('*')
+  if (clientId) demande = demande.eq('client_id', clientId)
+  const { data, error } = await demande.order('date', { ascending: false }).order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des devis : ${error.message}`)
   return data as DevisResume[]
 }
@@ -126,13 +126,12 @@ export async function lireDevis(id: string): Promise<Devis | null> {
 
 const PAIEMENT = 'id,facture_id,date,libelle,mode,montant,timbre,cheque_numero,cheque_banque,cheque_date,justificatif'
 
-export async function listerFactures(): Promise<FactureResume[]> {
+// Toutes les factures, ou celles d'un seul client.
+export async function listerFactures(clientId?: string): Promise<FactureResume[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('factures_vue')
-    .select('*')
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false })
+  let demande = supabase.from('factures_vue').select('*')
+  if (clientId) demande = demande.eq('client_id', clientId)
+  const { data, error } = await demande.order('date', { ascending: false }).order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
   return data as FactureResume[]
 }
@@ -169,11 +168,27 @@ export async function listerPaiements(depuis: string, jusqu: string): Promise<Pa
   return data as PaiementJournal[]
 }
 
+// Un paiement, avec sa facture et son client.
+export async function lirePaiement(id: string): Promise<PaiementJournal | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('paiements_vue')
+    .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(`Lecture du paiement : ${error.message}`)
+  return data as PaiementJournal | null
+}
+
 // ---------- Abonnements clients ----------
 
-export async function listerAbonnements(): Promise<Abonnement[]> {
+// Tous les abonnements, ou ceux d'un seul client, de l'échéance la plus proche à la plus lointaine.
+export async function listerAbonnements(clientId?: string): Promise<Abonnement[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('abonnements_vue').select('*').order('echeance')
+  let demande = supabase.from('abonnements_vue').select('*')
+  if (clientId) demande = demande.eq('client_id', clientId)
+  const { data, error } = await demande.order('echeance')
   if (error) throw new Error(`Lecture des abonnements : ${error.message}`)
   return data as Abonnement[]
 }

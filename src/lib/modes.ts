@@ -7,3 +7,10 @@ export const PREUVES: Record<ModePaiement, string> = {
   cheque: 'Image du chèque',
   especes: 'Reçu signé',
 }
+
+// Libellé du bouton qui photographie ou joint ce justificatif.
+export const SCANNER: Record<ModePaiement, string> = {
+  virement: 'Joindre l’avis de virement',
+  cheque: 'Scanner le chèque',
+  especes: 'Scanner le reçu signé',
+}

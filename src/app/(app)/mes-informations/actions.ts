@@ -1,9 +1,27 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { deposer, lireEnvoi, retirer } from '@/lib/fichiers'
 import { lireDecimal, lireEntier, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
+
+function lireActivites(brut: FormDataEntryValue | null) {
+  if (typeof brut !== 'string' || !brut) return null
+  try {
+    const liste: unknown = JSON.parse(brut)
+    if (!Array.isArray(liste)) return null
+    return liste
+      .slice(0, 20)
+      .map((a) => {
+        const x = (a ?? {}) as Record<string, unknown>
+        return { nom: texte(String(x.nom ?? ''), 160), code: texte(String(x.code ?? ''), 12) }
+      })
+      .filter((a) => a.nom)
+  } catch {
+    return null
+  }
+}
 
 // Enregistre « Mes informations » : une seule ligne, créée au premier enregistrement.
 export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Etat> {
@@ -12,6 +30,8 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.', valeurs }
 
   const date = texte(formData.get('carte_valide'), 10)
+  // Les activités ne sont envoyées que si un scan de la carte vient de les relever.
+  const activites = lireActivites(formData.get('activites'))
   const fiche = {
     user_id: moi,
     nom: texte(formData.get('nom'), 160),
@@ -37,6 +57,7 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
     acompte_pct: lireEntier(formData.get('acompte_pct'), 50, 100),
     delai_jours: lireEntier(formData.get('delai_jours'), 15, 365),
     alerte_jours: lireEntier(formData.get('alerte_jours'), 30, 365),
+    ...(activites ? { activites } : {}),
     ifu_taux: lireDecimal(formData.get('ifu_taux'), 0.5),
     ifu_minimum: lireMontant(formData.get('ifu_minimum')),
     casnos: lireMontant(formData.get('casnos')),
@@ -50,4 +71,34 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
   revalidatePath('/mes-informations')
   revalidatePath('/fiscalite')
   return { ok: 'Informations enregistrées.', valeurs }
+}
+
+// Logo : une image PNG (préparée dans le navigateur), reprise en tête des devis et des factures.
+export async function enregistrerLogo(formData: FormData): Promise<{ erreur?: string; chemin?: string }> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const envoi = await lireEnvoi(formData.get('fichier'))
+  if ('erreur' in envoi) return { erreur: envoi.erreur }
+  if (envoi.format.type !== 'image/png') return { erreur: 'Le logo doit être une image JPEG, PNG ou WebP.' }
+
+  const chemin = await deposer(supabase, moi, 'logo', envoi.octets, envoi.format)
+  if (!chemin) return { erreur: 'Le logo n’a pas pu être enregistré. Réessaie.' }
+  const { data: avant } = await supabase.from('profil').select('logo').maybeSingle()
+  const { error } = await supabase.from('profil').upsert({ user_id: moi, logo: chemin }, { onConflict: 'user_id' })
+  if (error) {
+    await retirer(supabase, moi, chemin)
+    return { erreur: 'Le logo n’a pas pu être enregistré. Réessaie.' }
+  }
+  await retirer(supabase, moi, (avant as { logo: string } | null)?.logo ?? '')
+  return { chemin }
+}
+
+export async function retirerLogo(): Promise<{ erreur?: string }> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const { data: avant } = await supabase.from('profil').select('logo').maybeSingle()
+  const { error } = await supabase.from('profil').update({ logo: '' }).eq('user_id', moi)
+  if (error) return { erreur: 'Le logo n’a pas pu être retiré. Réessaie.' }
+  await retirer(supabase, moi, (avant as { logo: string } | null)?.logo ?? '')
+  return {}
 }

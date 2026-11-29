@@ -1,20 +1,30 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Entete, Icone, LienBouton } from '@/components/ui'
-import { listerClients } from '@/lib/donnees'
+import { listerAbonnements, listerClients, listerFactures } from '@/lib/donnees'
 import { da } from '@/lib/format'
+import { jourCourant } from '@/lib/jour'
 
 export const metadata: Metadata = { title: 'Clients' }
 
 export default async function Clients({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const jour = await jourCourant()
   const { q } = await searchParams
   const recherche = (Array.isArray(q) ? q[0] : q) ?? ''
-  const tous = await listerClients()
+  const [tous, factures, abonnements] = await Promise.all([listerClients(), listerFactures(), listerAbonnements()])
   const mot = recherche.trim().toLowerCase()
-  const clients = mot
-    ? tous.filter((c) => [c.nom, c.contact, c.adresse].some((t) => t.toLowerCase().includes(mot)))
-    : tous
-  const annee = new Date().getFullYear()
+  const annee = jour.slice(0, 4)
+  // Pour chaque client : facturé dans l'année, reste à payer (toutes années), abonnements par an.
+  const clients = (mot ? tous.filter((c) => [c.nom, c.contact, c.adresse].some((t) => t.toLowerCase().includes(mot))) : tous).map((c) => {
+    const siennes = factures.filter((f) => f.client_id === c.id)
+    return {
+      ...c,
+      facture: siennes.filter((f) => f.date.startsWith(annee)).reduce((a, f) => a + f.total, 0),
+      reste: siennes.reduce((a, f) => a + f.reste, 0),
+      abonnements: abonnements.filter((a) => a.client_id === c.id).reduce((a, x) => a + x.prix, 0),
+    }
+  })
+  const somme = (cle: 'facture' | 'reste' | 'abonnements') => clients.reduce((a, c) => a + c[cle], 0)
 
   return (
     <>
@@ -73,10 +83,11 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                         </Link>
                       </td>
                       <td>{c.contact || <span className="sous">Non renseigné</span>}</td>
-                      {/* Les montants arrivent avec les factures (lot 3) et les abonnements (lot 4). */}
-                      <td className="num sous">{da(0)}</td>
-                      <td className="num sous">{da(0)}</td>
-                      <td className="num sous">Aucun</td>
+                      <td className={c.facture ? 'num' : 'num sous'}>{da(c.facture)}</td>
+                      <td className={c.reste ? 'num' : 'num sous'} style={c.reste ? { fontWeight: 700 } : undefined}>
+                        {da(c.reste)}
+                      </td>
+                      <td className={c.abonnements ? 'num' : 'num sous'}>{c.abonnements ? da(c.abonnements) : 'Aucun'}</td>
                       <td>
                         <Link href={`/clients/${c.id}`} className="ouvrir" aria-label={`Ouvrir la fiche de ${c.nom}`}>
                           <Icone nom="droite" />
@@ -85,6 +96,16 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total</td>
+                    <td />
+                    <td className="num">{da(somme('facture'))}</td>
+                    <td className="num">{da(somme('reste'))}</td>
+                    <td className="num">{da(somme('abonnements'))}</td>
+                    <td />
+                  </tr>
+                </tfoot>
               </table>
             </div>
           )}

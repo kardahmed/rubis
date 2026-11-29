@@ -4,7 +4,7 @@ import { da, taux } from './format'
 import type { DonneesPdf } from './pdf'
 import type { Client, Devis, Facture, Profil } from './types'
 
-const emetteur = (p: Profil): DonneesPdf['emetteur'] => {
+const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
   const activite = p.activite ? `Auto-entrepreneur, ${p.activite[0].toLowerCase()}${p.activite.slice(1)}` : 'Auto-entrepreneur'
   const pied = [
     `${p.nom || 'Auto-entrepreneur'}${p.nom ? ', auto-entrepreneur' : ''}.`,
@@ -13,7 +13,7 @@ const emetteur = (p: Profil): DonneesPdf['emetteur'] => {
   ]
     .filter(Boolean)
     .join(' ')
-  return { nom: p.nom || 'Auto-entrepreneur', activite, adresse: p.adresse, pied, telephone: p.telephone }
+  return { nom: p.nom || 'Auto-entrepreneur', activite, adresse: p.adresse, pied, telephone: p.telephone, logo }
 }
 
 const lignesClient = (c: Client | null) =>
@@ -21,7 +21,7 @@ const lignesClient = (c: Client | null) =>
 
 const moins = (n: number) => `- ${da(n)}`
 
-export function pdfDevis(devis: Devis, client: Client | null, profil: Profil): DonneesPdf {
+export function pdfDevis(devis: Devis, client: Client | null, profil: Profil, logo?: string): DonneesPdf {
   const t = totaux(devis.lignes)
   const acompte = Math.round((t.total * devis.acompte_pct) / 100)
   const conditions = [
@@ -40,7 +40,7 @@ export function pdfDevis(devis: Devis, client: Client | null, profil: Profil): D
   return {
     genre: 'Devis',
     numero: devis.numero,
-    emetteur: emetteur(profil),
+    emetteur: emetteur(profil, logo),
     client: { nom: client?.nom ?? devis.client_nom, lignes: lignesClient(client) },
     meta,
     lignes: devis.lignes.map((l) => ({
@@ -76,7 +76,7 @@ export function pdfDevis(devis: Devis, client: Client | null, profil: Profil): D
 
 const MODES = { virement: 'par virement', cheque: 'par chèque', especes: 'en espèces' } as const
 
-export function pdfFacture(facture: Facture, client: Client | null, profil: Profil): DonneesPdf {
+export function pdfFacture(facture: Facture, client: Client | null, profil: Profil, logo?: string): DonneesPdf {
   const t = totaux(facture.lignes)
   const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
   const aPayer = t.total + facture.timbre
@@ -102,7 +102,7 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
   return {
     genre: 'Facture',
     numero: facture.numero,
-    emetteur: emetteur(profil),
+    emetteur: emetteur(profil, logo),
     client: { nom: client?.nom ?? facture.client_nom, lignes: lignesClient(client) },
     meta,
     lignes: facture.lignes.map((l) => ({

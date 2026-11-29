@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { calculerLigne, estDate, timbre, totaux, type Taux } from '@/lib/calculs'
-import { estIdentifiant, lireFacture, lireProfil } from '@/lib/donnees'
+import { estIdentifiant, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
+import { estAMoi, retirer } from '@/lib/fichiers'
 import { lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat, ModePaiement } from '@/lib/types'
@@ -116,4 +117,22 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
   revalidatePath('/factures')
   revalidatePath(`/factures/${facture.id}`)
   redirect(`/factures/${facture.id}`)
+}
+
+// Joint ou remplace l'image d'un paiement déjà enregistré : chèque, reçu signé ou avis de virement.
+export async function joindreJustificatif(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const paiement = await lirePaiement(String(formData.get('id') ?? ''))
+  if (!paiement) return { erreur: 'Ce paiement est introuvable.' }
+  const chemin = texte(formData.get('justificatif'), 300)
+  if (!chemin || !estAMoi(chemin, moi)) return { erreur: 'Scanne d’abord le document à joindre.' }
+
+  const { error } = await supabase.from('paiements').update({ justificatif: chemin }).eq('id', paiement.id)
+  if (error) return { erreur: 'L’image n’a pas pu être jointe. Réessaie.' }
+  if (paiement.justificatif && paiement.justificatif !== chemin) await retirer(supabase, moi, paiement.justificatif)
+
+  revalidatePath(`/factures/${paiement.facture_id}`)
+  revalidatePath('/fiscalite')
+  redirect(formData.get('retour') === 'fiscalite' ? '/fiscalite' : `/factures/${paiement.facture_id}`)
 }

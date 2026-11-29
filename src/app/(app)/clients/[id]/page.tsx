@@ -1,7 +1,11 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Entete, LienBouton } from '@/components/ui'
-import { lireClient } from '@/lib/donnees'
+import { PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
+import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
+import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
+import { lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures } from '@/lib/donnees'
+import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Fiche client' }
 
@@ -12,10 +16,45 @@ const Ligne = ({ label, valeur }: { label: string; valeur: string }) => (
   </div>
 )
 
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
+
 export default async function FicheClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const client = await lireClient(id)
   if (!client) notFound()
+  const [brutes, devis, abonnements, profil] = await Promise.all([
+    listerFactures(client.id),
+    listerDevis(client.id),
+    listerAbonnements(client.id),
+    lireProfil(),
+  ])
+
+  const jour = aujourdhui()
+  const annee = jour.slice(0, 4)
+  const factures = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }))
+  const deLAnnee = factures.filter((f) => f.date.startsWith(annee))
+  const ouvertes = factures.filter((f) => f.reste > 0)
+  const enRetard = ouvertes.filter((f) => f.etat === 'retard')
+  const reste = ouvertes.reduce((a, f) => a + f.reste, 0)
+
+  const elements = abonnements.flatMap((a) => a.elements.map((e) => ({ ...e, echeance: a.echeance, dans: joursEntre(jour, a.echeance) })))
+  const echeancesEnRetard = abonnements.filter((a) => a.echeance < jour).length
+  const prix = elements.reduce((a, e) => a + e.prix_an, 0)
+  const cout = elements.reduce((a, e) => a + e.cout_an, 0)
+
+  const chiffres: Chiffre[] = [
+    { label: `Facturé en ${annee}`, valeur: da(deLAnnee.reduce((a, f) => a + f.total, 0)), note: deLAnnee.length ? pluriel(deLAnnee.length, 'facture') : 'Aucune facture cette année' },
+    enRetard.length
+      ? { label: 'Reste à payer', valeur: da(reste), note: `${pluriel(enRetard.length, 'facture')} en retard`, ton: 'alerte', icone: 'alerte' }
+      : { label: 'Reste à payer', valeur: da(reste), note: ouvertes.length ? `${pluriel(ouvertes.length, 'facture')} en attente` : 'Aucune facture en attente' },
+    {
+      label: 'Abonnements par an',
+      valeur: da(prix),
+      note: elements.length
+        ? `${pluriel(elements.length, 'élément')}${echeancesEnRetard ? `, dont ${pluriel(echeancesEnRetard, 'échéance')} en retard` : ''}`
+        : 'Aucun abonnement annuel',
+    },
+  ]
 
   return (
     <>
@@ -34,7 +73,8 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           </>
         }
       />
-      {/* Les chiffres clés, les factures, les devis et les abonnements du client arrivent avec les lots 2 à 4. */}
+      <Tuiles chiffres={chiffres} />
+
       <section className="pile">
         <h2>Coordonnées</h2>
         <dl className="coordonnees">
@@ -45,6 +85,147 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           <Ligne label="Téléphone" valeur={client.telephone} />
           <Ligne label="E-mail" valeur={client.email} />
         </dl>
+      </section>
+
+      <section className="pile">
+        <h2>Factures</h2>
+        {factures.length === 0 ? (
+          <p className="sous">Aucune facture pour ce client pour l’instant.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table style={{ minWidth: 760 }}>
+              <thead>
+                <tr>
+                  <th scope="col">N°</th>
+                  <th scope="col">Objet</th>
+                  <th scope="col">Date</th>
+                  <th scope="col" className="num">
+                    Montant
+                  </th>
+                  <th scope="col" className="num">
+                    Reste à payer
+                  </th>
+                  <th scope="col">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {factures.map((f) => (
+                  <tr key={f.id}>
+                    <td>
+                      <Link href={`/factures/${f.id}`} className="numero">
+                        {f.numero}
+                      </Link>
+                    </td>
+                    <td>{f.objet}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.date)}</td>
+                    <td className="num">{da(f.total)}</td>
+                    <td className={f.reste > 0 ? 'num' : 'num sous'} style={f.reste > 0 ? { fontWeight: 700 } : undefined}>
+                      {da(Math.max(f.reste, 0))}
+                    </td>
+                    <td>
+                      <PastilleFacture etat={f.etat} retard={f.retard} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="pile">
+        <h2>Devis</h2>
+        {devis.length === 0 ? (
+          <p className="sous">Aucun devis pour ce client pour l’instant.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table style={{ minWidth: 640 }}>
+              <thead>
+                <tr>
+                  <th scope="col">N°</th>
+                  <th scope="col">Objet</th>
+                  <th scope="col">Date</th>
+                  <th scope="col" className="num">
+                    Montant
+                  </th>
+                  <th scope="col">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {devis.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <Link href={`/devis/${d.id}`} className="numero">
+                        {d.numero}
+                      </Link>
+                    </td>
+                    <td>{d.objet || <span className="sous">Sans ligne</span>}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dateFr(d.date)}</td>
+                    <td className="num">{da(d.total)}</td>
+                    <td>
+                      <PastilleDevis statut={d.statut} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="pile">
+        <div className="titre-lien">
+          <h2>Abonnements annuels</h2>
+          <Link href="/abonnements">Voir toutes les échéances</Link>
+        </div>
+        {elements.length === 0 ? (
+          <p className="sous">Aucun abonnement annuel pour ce client.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table style={{ minWidth: 760 }}>
+              <thead>
+                <tr>
+                  <th scope="col">Élément</th>
+                  <th scope="col" className="num">
+                    Prix par an
+                  </th>
+                  <th scope="col" className="num">
+                    Coût par an
+                  </th>
+                  <th scope="col" className="num">
+                    Marge par an
+                  </th>
+                  <th scope="col">Prochaine échéance</th>
+                  <th scope="col">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {elements.map((e, i) => (
+                  <tr key={i}>
+                    <td className="fort">{e.nom}</td>
+                    <td className="num">{da(e.prix_an)}</td>
+                    <td className="num">{da(e.cout_an)}</td>
+                    <td className="num">{da(e.prix_an - e.cout_an)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dateFr(e.echeance)}</td>
+                    <td>
+                      <PastilleEcheance dans={e.dans} alerte={profil.alerte_jours} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td className="num">{da(prix)}</td>
+                  <td className="num">{da(cout)}</td>
+                  <td className="num">{da(prix - cout)}</td>
+                  <td />
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
       </section>
     </>
   )

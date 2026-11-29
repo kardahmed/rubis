@@ -1,10 +1,17 @@
 'use client'
 
-import { useActionState, type ReactNode } from 'react'
+import { useActionState, useState, type ReactNode } from 'react'
+import type { ResultatScan } from '@/actions/scan'
 import { enregistrerInfos } from '@/app/(app)/mes-informations/actions'
 import { nombre, taux } from '@/lib/format'
-import type { Profil } from '@/lib/types'
+import type { ChampsCarte } from '@/lib/lecture'
+import type { Activite, Profil } from '@/lib/types'
+import { ChoixLogo } from './ChoixLogo'
 import { Champ, Entete, Icone, Message, classeBouton } from './ui'
+import { ZoneScan, type Joint } from './ZoneScan'
+
+// Champs que le scan de la carte peut remplir.
+type CleCarte = 'nom' | 'activite' | 'adresse' | 'nif' | 'carte_numero' | 'carte_valide'
 
 function Section({ titre, aide, children }: { titre: string; aide: string; children: ReactNode }) {
   return (
@@ -18,7 +25,8 @@ function Section({ titre, aide, children }: { titre: string; aide: string; child
   )
 }
 
-export function FormInfos({ profil }: { profil: Profil }) {
+// `lecture` : la lecture automatique est activée, le bouton « Scanner ma carte » s'affiche.
+export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolean }) {
   const [etat, action, enCours] = useActionState(enregistrerInfos, {})
   // Valeur affichée : la dernière saisie si elle existe, sinon ce qui est enregistré.
   const v = (cle: keyof Profil, format: (x: number) => string = String) => {
@@ -28,8 +36,36 @@ export function FormInfos({ profil }: { profil: Profil }) {
     return typeof valeur === 'number' ? format(valeur) : typeof valeur === 'string' ? valeur : ''
   }
 
+  // Scan de la carte : les champs lus sont reposés dans le formulaire, avec la marque « Scan », jusqu'à l'enregistrement.
+  const [lu, setLu] = useState<Partial<Record<CleCarte, string>>>({})
+  const [versions, setVersions] = useState<Partial<Record<CleCarte, number>>>({})
+  const [activitesLues, setActivitesLues] = useState<Activite[] | null>(null)
+  const [joint, setJoint] = useState<Joint | null>(null)
+  const activites = activitesLues ?? profil.activites
+  // Un champ lu est recréé avec sa nouvelle valeur ; les autres gardent ce qui a été saisi.
+  const cleDe = (cle: CleCarte) => `${cle}-${versions[cle] ?? 0}`
+  const carte = (cle: CleCarte) => ({ defaultValue: lu[cle] ?? v(cle), scan: lu[cle] !== undefined })
+
+  function surScan(resultat: ResultatScan, nouveau: Joint) {
+    const c = (resultat.champs ?? {}) as Partial<ChampsCarte>
+    const lus: Partial<Record<CleCarte, string>> = {}
+    if (c.nom) lus.nom = c.nom
+    if (c.adresse) lus.adresse = c.adresse
+    if (c.nif) lus.nif = c.nif
+    if (c.carte_numero) lus.carte_numero = c.carte_numero
+    if (c.carte_valide) lus.carte_valide = c.carte_valide
+    if (c.activites?.length) {
+      lus.activite = c.activites[0].nom
+      setActivitesLues(c.activites)
+    }
+    setLu(lus)
+    setVersions((avant) => ({ ...avant, ...Object.fromEntries(Object.keys(lus).map((cle) => [cle, (avant[cle as CleCarte] ?? 0) + 1])) }))
+    setJoint(nouveau)
+  }
+
   return (
-    <form action={action} className="pile" style={{ gap: 24 }}>
+    <form action={action} className="pile" style={{ gap: 24 }} onSubmit={() => setLu({})}>
+      {activitesLues && <input type="hidden" name="activites" value={JSON.stringify(activitesLues)} />}
       <Entete
         titre="Mes informations"
         sous="Elles apparaissent sur les devis et les factures."
@@ -44,23 +80,24 @@ export function FormInfos({ profil }: { profil: Profil }) {
       {etat.ok && <Message genre="ok">{etat.ok}</Message>}
 
       <Section titre="Identité" aide="Reprise en tête de chaque devis et de chaque facture.">
-        <Champ id="nom" label="Nom et prénom" taille="moyen" defaultValue={v('nom')} maxLength={160} />
-        <Champ id="activite" label="Activité" taille="moyen" defaultValue={v('activite')} maxLength={160} />
-        <Champ id="adresse" label="Adresse du lieu d’activité" taille="plein" defaultValue={v('adresse')} maxLength={240} />
+        <Champ key={cleDe('nom')} id="nom" label="Nom et prénom" taille="moyen" maxLength={160} {...carte('nom')} />
+        <Champ key={cleDe('activite')} id="activite" label="Activité" taille="moyen" maxLength={160} {...carte('activite')} />
+        <Champ key={cleDe('adresse')} id="adresse" label="Adresse du lieu d’activité" taille="plein" maxLength={240} {...carte('adresse')} />
         <Champ id="telephone" label="Téléphone" taille="moyen" type="tel" placeholder="0555 00 00 00" defaultValue={v('telephone')} maxLength={40} />
         <Champ id="email" label="E-mail" taille="moyen" type="email" placeholder="nom@exemple.com" defaultValue={v('email')} maxLength={160} />
-        <Champ id="nif" label="NIF" placeholder="15 chiffres" defaultValue={v('nif')} maxLength={40} />
-        <Champ id="carte_numero" label="N° de carte auto-entrepreneur" defaultValue={v('carte_numero')} maxLength={40} />
-        <Champ id="carte_valide" label="Carte valide jusqu’au" type="date" defaultValue={v('carte_valide')} />
+        <Champ key={cleDe('nif')} id="nif" label="NIF" placeholder="15 chiffres" maxLength={40} {...carte('nif')} />
+        <Champ key={cleDe('carte_numero')} id="carte_numero" label="N° de carte auto-entrepreneur" maxLength={40} {...carte('carte_numero')} />
+        <Champ key={cleDe('carte_valide')} id="carte_valide" label="Carte valide jusqu’au" type="date" {...carte('carte_valide')} />
+        <ChoixLogo logo={profil.logo} />
       </Section>
 
       <Section
         titre="Activités de la carte"
         aide="L’activité choisie sert d’intitulé pour la déclaration du chiffre d’affaires."
       >
-        {profil.activites.length ? (
+        {activites.length ? (
           <div className="liste bloc">
-            {profil.activites.map((a, i) => (
+            {activites.map((a, i) => (
               <div key={a.code || a.nom}>
                 <span className="fort">{a.nom}</span>
                 <div className="ligne" style={{ gap: 8 }}>
@@ -76,7 +113,23 @@ export function FormInfos({ profil }: { profil: Profil }) {
             ))}
           </div>
         ) : (
-          <p className="sous">Aucune activité enregistrée pour l’instant.</p>
+          <p className="sous" style={{ flex: '1 1 100%' }}>
+            Aucune activité enregistrée pour l’instant.
+          </p>
+        )}
+        {lecture && (
+          <div className="pile" style={{ flex: '1 1 100%' }}>
+            <ZoneScan
+              genre="carte"
+              bouton="Scanner ma carte"
+              document="Carte"
+              titre="Carte scannée"
+              texte={() => 'Les informations lues sur la carte sont reprises ci-dessus. Vérifie-les, puis enregistre.'}
+              remplacer="Scanner de nouveau"
+              joint={joint}
+              surResultat={surScan}
+            />
+          </div>
         )}
       </Section>
 

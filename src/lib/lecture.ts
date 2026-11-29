@@ -1,0 +1,144 @@
+// Lecture automatique d'un document photographié : chèque, document d'un client, carte d'auto-entrepreneur.
+// Elle demande une clé d'API Claude dans la variable d'environnement ANTHROPIC_API_KEY (jamais dans git).
+// Sans cette clé, l'application fonctionne normalement : les images se joignent, les champs se remplissent à la main.
+import { connection } from 'next/server'
+import { estDate } from './calculs'
+
+export type GenreLecture = 'cheque' | 'client' | 'carte'
+
+export type ChampsCheque = { numero: string; banque: string; montant: number; date: string }
+export type ChampsClient = { nom: string; nif: string; adresse: string; contact: string; telephone: string; email: string }
+export type ChampsCarte = {
+  nom: string
+  carte_numero: string
+  carte_valide: string
+  adresse: string
+  nif: string
+  activites: { nom: string; code: string }[]
+}
+export type ChampsLus = ChampsCheque | ChampsClient | ChampsCarte
+
+const ADRESSE = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`
+const VERSION = '2026-10-21'
+const MODELE = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5'
+
+// À lire au moment de la requête : la clé peut être posée chez l'hébergeur après la construction du site.
+export async function lectureActive() {
+  await connection()
+  return Boolean(process.env.ANTHROPIC_API_KEY)
+}
+
+const texte = { type: 'string' } as const
+const objet = (properties: Record<string, unknown>) => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+})
+
+const REGLES =
+  'Relève uniquement ce qui est écrit sur le document. Quand une information manque ou reste illisible, rends une chaîne vide (0 pour un montant) : ne devine rien. ' +
+  'Les dates sont au format AAAA-MM-JJ. Quand un texte figure en arabe et en français, garde la version française.'
+
+const DEMANDES: Record<GenreLecture, { consigne: string; schema: unknown }> = {
+  cheque: {
+    consigne:
+      'Ce document est un chèque bancaire algérien. Relève le numéro du chèque, le nom de la banque, le montant en chiffres (un entier en dinars, sans les centimes) et la date d’émission. ' +
+      REGLES,
+    schema: objet({ numero: texte, banque: texte, montant: { type: 'integer' }, date: texte }),
+  },
+  client: {
+    consigne:
+      'Ce document appartient à une entreprise ou à un particulier en Algérie : carte fiscale, registre du commerce, en-tête, cachet ou carte de visite. ' +
+      'Relève le nom ou la raison sociale, le NIF (numéro d’identification fiscale), l’adresse, le nom de la personne à contacter, le téléphone et l’e-mail. ' +
+      REGLES,
+    schema: objet({ nom: texte, nif: texte, adresse: texte, contact: texte, telephone: texte, email: texte }),
+  },
+  carte: {
+    consigne:
+      'Ce document est une carte d’auto-entrepreneur algérienne. Relève le nom et le prénom du titulaire, le numéro de la carte, sa date de fin de validité, ' +
+      'l’adresse du lieu d’activité, le NIF s’il figure, et la liste des activités dans l’ordre de la carte, chacune avec son intitulé et son code. ' +
+      REGLES,
+    schema: objet({
+      nom: texte,
+      carte_numero: texte,
+      carte_valide: texte,
+      adresse: texte,
+      nif: texte,
+      activites: { type: 'array', items: objet({ nom: texte, code: texte }) },
+    }),
+  },
+}
+
+const court = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const jour = (v: unknown) => {
+  const d = court(v, 10)
+  return estDate(d) ? d : ''
+}
+
+// Ne garde que les champs attendus, bornés : la réponse de l'IA n'est jamais reprise telle quelle.
+export function nettoyer(genre: GenreLecture, brut: unknown): ChampsLus {
+  const r = (brut && typeof brut === 'object' ? brut : {}) as Record<string, unknown>
+  if (genre === 'cheque') {
+    const montant = typeof r.montant === 'number' && Number.isFinite(r.montant) ? Math.round(r.montant) : 0
+    return { numero: court(r.numero, 40), banque: court(r.banque, 120), montant: montant > 0 && montant <= 2_000_000_000 ? montant : 0, date: jour(r.date) }
+  }
+  if (genre === 'client') {
+    return {
+      nom: court(r.nom, 160),
+      nif: court(r.nif, 40),
+      adresse: court(r.adresse, 240),
+      contact: court(r.contact, 120),
+      telephone: court(r.telephone, 40),
+      email: court(r.email, 160),
+    }
+  }
+  const activites = (Array.isArray(r.activites) ? r.activites : [])
+    .slice(0, 20)
+    .map((a) => {
+      const x = (a && typeof a === 'object' ? a : {}) as Record<string, unknown>
+      return { nom: court(x.nom, 160), code: court(x.code, 12) }
+    })
+    .filter((a) => a.nom)
+  return {
+    nom: court(r.nom, 160),
+    carte_numero: court(r.carte_numero, 40),
+    carte_valide: jour(r.carte_valide),
+    adresse: court(r.adresse, 240),
+    nif: court(r.nif, 40),
+    activites,
+  }
+}
+
+// Envoie l'image ou le PDF à l'IA et rend les champs lus, ou null si la lecture n'a pas abouti.
+export async function lireDocument(genre: GenreLecture, octets: Uint8Array, type: string): Promise<ChampsLus | null> {
+  const cle = process.env.ANTHROPIC_API_KEY
+  if (!cle) return null
+  const demande = DEMANDES[genre]
+  const source = { type: 'base64', media_type: type, data: Buffer.from(octets).toString('base64') }
+  try {
+    const reponse = await fetch(ADRESSE, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cle}`, 'anthropic-version': VERSION, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: MODELE,
+        max_tokens: 2000,
+        messages: [
+          {
+            role: 'user',
+            content: [type === 'application/pdf' ? { type: 'document', source } : { type: 'image', source }, { type: 'text', text: demande.consigne }],
+          },
+        ],
+        output_config: { format: { type: 'json_schema', schema: demande.schema } },
+      }),
+      signal: AbortSignal.timeout(40_000),
+    })
+    if (!reponse.ok) return null
+    const corps = (await reponse.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] }
+    if (corps.stop_reason !== 'end_turn') return null
+    const json = corps.content?.find((b) => b.type === 'text')?.text
+    return json ? nettoyer(genre, JSON.parse(json)) : null
+  } catch {
+    return null
+  }
+}

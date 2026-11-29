@@ -199,7 +199,10 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                               {PREUVES[p.mode]}
                             </a>
                           ) : (
-                            <span className="sous">Aucun</span>
+                            <Link href={`/paiements/${p.id}/justificatif`} className={classeBouton('secondaire', 'bas')}>
+                              <Icone nom="scan" />
+                              Scanner
+                            </Link>
                           )}
                         </td>
                       </tr>

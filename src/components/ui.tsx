@@ -75,6 +75,7 @@ const ICONES = {
   ),
   banque: <path d="M12 3l9 5H3zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" />,
   telecharger: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
+  televerser: <path d="M12 20V9M7 13l5-5 5 5M5 4h14" />,
   horloge: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -210,14 +211,28 @@ type PropsChamp = {
   taille?: 'plein' | 'moyen' | 'court'
   droite?: boolean
   unite?: string
+  // Champ rempli par un scan : une marque « Scan » le signale à côté du libellé.
+  scan?: boolean
 } & InputHTMLAttributes<HTMLInputElement>
 
 // Champ de saisie : libellé au-dessus, fond blanc, bord de 1 px. Avec `unite`, l'unité (%, jours) s'affiche dans le champ.
-export function Champ({ id, label, taille, droite, unite, ...props }: PropsChamp) {
+export function Champ({ id, label, taille, droite, unite, scan, ...props }: PropsChamp) {
   const saisie = <input id={id} name={id} className={droite ? 'droite' : undefined} {...props} />
   return (
     <div className={taille ? `champ ${taille}` : 'champ'}>
-      <label htmlFor={id}>{label}</label>
+      {scan ? (
+        <div className="ligne" style={{ gap: 8 }}>
+          <label htmlFor={id} className="etiquette">
+            {label}
+          </label>
+          <span className="marque-scan">
+            <Icone nom="scan" taille={11} />
+            Scan
+          </span>
+        </div>
+      ) : (
+        <label htmlFor={id}>{label}</label>
+      )}
       {unite ? (
         <div className="unite">
           {saisie}

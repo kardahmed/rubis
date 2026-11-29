@@ -201,7 +201,10 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
                             {PREUVES[p.mode]}
                           </a>
                         ) : (
-                          <span className="sous">Aucun</span>
+                          <Link href={`/paiements/${p.id}/justificatif?retour=fiscalite`} className={classeBouton('secondaire', 'bas')}>
+                            <Icone nom="scan" />
+                            Scanner
+                          </Link>
                         )}
                       </td>
                     </tr>
