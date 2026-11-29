@@ -808,3 +808,235 @@ fieldset.champ {
   justify-content: flex-end;
   padding-top: 4px;
 }
+
+/* ---------- États ---------- */
+
+.pastille.ok {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.pastille.attention {
+  background: var(--ambre-fond);
+  color: var(--ambre);
+}
+.pastille.alerte {
+  background: var(--sombre-fond);
+  color: var(--sombre);
+}
+.pastille.discret {
+  color: var(--gris);
+}
+
+/* Filtres par état : piste en verre, option choisie en blanc */
+.onglets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+}
+.onglets a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+}
+.onglets a span {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--gris);
+}
+.onglets a[aria-current='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.suite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.lien-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rouge-profond);
+  white-space: nowrap;
+}
+.numero {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Devis et factures : deux colonnes, résumé à droite ---------- */
+
+.colonnes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+}
+.principal-col {
+  flex: 3 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.cote {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+/* Tuile de résumé : surface secondaire opaque */
+.tuile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 20px;
+  border-radius: 20px;
+  background: var(--surface-2);
+}
+.tuile.serree {
+  padding: 20px;
+}
+.tuile hr,
+.trait {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--filet);
+}
+.chiffre-titre {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gris);
+}
+.chiffre-grand {
+  font-size: 38px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  font-variant-numeric: tabular-nums;
+}
+.cle-valeur {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.cle-valeur > :last-child {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.carte-client {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 18px;
+}
+.choix {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 15px;
+  color: var(--encre);
+}
+.barre {
+  text-decoration: line-through;
+}
+.ajouts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.btn.bas {
+  height: 40px;
+}
+/* Suivi du devis : étapes faites, en cours, à venir */
+.etapes {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.etapes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.etapes .rond {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--bord);
+}
+.etapes .faite .rond {
+  border-color: var(--rubis);
+  background: var(--rubis);
+  color: #fff;
+}
+.etapes .encours .rond {
+  border-color: var(--rubis);
+  background: var(--rouge-clair);
+}
+.etapes .encours .rond::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rubis);
+}
+.etapes .avenir span.fort {
+  font-weight: 500;
+  color: var(--gris);
+}
+.saisie:disabled,
+.choix:disabled,
+.champ input:disabled {
+  background: var(--surface-2);
+  color: var(--gris);
+}
+
+.unite > input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 6px 0 12px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.unite > span {
+  font-size: 14px;
+}

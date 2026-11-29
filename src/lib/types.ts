@@ -52,3 +52,87 @@ export type Profil = {
 // Résultat d'un enregistrement : un message d'erreur ou une confirmation,
 // avec les valeurs saisies pour que le formulaire les garde affichées.
 export type Etat = { erreur?: string; ok?: string; valeurs?: Record<string, string> }
+
+// ---------- Devis ----------
+
+export type StatutDevis = 'brouillon' | 'envoye' | 'accepte' | 'refuse'
+
+// Ligne de devis ou de facture, telle qu'enregistrée (montants calculés par l'application).
+export type Ligne = {
+  service_id: string | null
+  designation: string
+  description: string
+  quantite: number
+  unite: string
+  prix_unitaire: number
+  remise_type: 'pct' | 'da' | null
+  remise_valeur: number
+  brut: number
+  remise: number
+  net: number
+}
+
+export type Annuel = { nom: string; prix_an: number; cout_an: number }
+
+export type DevisResume = {
+  id: string
+  numero: string
+  client_id: string
+  client_nom: string
+  date: string
+  valable_jusqu: string | null
+  statut: StatutDevis
+  acompte_pct: number
+  premiere_echeance: string | null
+  mention_tva: string
+  envoye_le: string | null
+  repondu_le: string | null
+  created_at: string
+  total: number
+  total_annuel: number
+  facture_id?: string | null
+  facture_numero?: string | null
+}
+
+export type Devis = DevisResume & { lignes: Ligne[]; annuels: Annuel[] }
+
+// ---------- Factures et paiements ----------
+
+export type ModePaiement = 'virement' | 'cheque' | 'especes'
+
+export type Paiement = {
+  id: string
+  facture_id: string
+  date: string
+  libelle: string
+  mode: ModePaiement
+  montant: number
+  // Droit de timbre, pour un paiement en espèces.
+  timbre: number
+  cheque_numero: string
+  cheque_banque: string
+  cheque_date: string | null
+  // Chemin de l'image jointe (chèque, reçu signé, avis de virement).
+  justificatif: string
+}
+
+export type FactureResume = {
+  id: string
+  numero: string
+  client_id: string
+  client_nom: string
+  devis_id: string | null
+  devis_numero: string | null
+  abonnement_id: string | null
+  date: string
+  echeance: string
+  objet: string
+  mention_tva: string
+  created_at: string
+  total: number
+  paye: number
+  timbre: number
+  reste: number
+}
+
+export type Facture = FactureResume & { lignes: Ligne[]; paiements: Paiement[] }

@@ -7,7 +7,7 @@ Devis, factures et paiements. Outil privé d'un auto-entrepreneur : devis, factu
 | Lot | Écrans | État |
 |---|---|---|
 | 1 | Connexion, mes informations, clients, catalogue de services | En place |
-| 2 | Devis et PDF | À venir |
+| 2 | Devis et PDF | En place |
 | 3 | Factures et paiements | À venir |
 | 4 | Abonnements clients et échéances | À venir |
 | 5 | Mes frais et tableau de bord | À venir |

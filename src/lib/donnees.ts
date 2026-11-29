@@ -1,5 +1,5 @@
 import { createClient } from './supabase/server'
-import type { Client, Profil, Service } from './types'
+import type { Annuel, Client, Devis, DevisResume, Ligne, Profil, Service } from './types'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -79,5 +79,41 @@ export async function lireProfil(): Promise<Profil> {
     acompte_pct: 50,
     delai_jours: 15,
     alerte_jours: 30,
+  }
+}
+
+// ---------- Devis ----------
+
+const LIGNE = 'service_id,designation,description,quantite,unite,prix_unitaire,remise_type,remise_valeur,brut,remise,net'
+
+// Les nombres à virgule de la base arrivent parfois en texte : on les remet en nombres.
+const enLigne = (l: Ligne): Ligne => ({ ...l, quantite: Number(l.quantite), remise_valeur: Number(l.remise_valeur) })
+
+export async function listerDevis(): Promise<DevisResume[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('devis_vue')
+    .select('*')
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des devis : ${error.message}`)
+  return data as DevisResume[]
+}
+
+export async function lireDevis(id: string): Promise<Devis | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const [devis, lignes, annuels] = await Promise.all([
+    supabase.from('devis_vue').select('*').eq('id', id).maybeSingle(),
+    supabase.from('devis_lignes').select(LIGNE).eq('devis_id', id).order('position'),
+    supabase.from('devis_annuels').select('nom,prix_an,cout_an').eq('devis_id', id).order('position'),
+  ])
+  const erreur = devis.error ?? lignes.error ?? annuels.error
+  if (erreur) throw new Error(`Lecture du devis : ${erreur.message}`)
+  if (!devis.data) return null
+  return {
+    ...(devis.data as DevisResume),
+    lignes: (lignes.data as Ligne[]).map(enLigne),
+    annuels: annuels.data as Annuel[],
   }
 }

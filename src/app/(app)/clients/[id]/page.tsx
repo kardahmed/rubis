@@ -24,9 +24,14 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
         titre={client.nom}
         sous={[client.contact, client.adresse].filter(Boolean).join(', ') || undefined}
         actions={
-          <LienBouton href={`/clients/${client.id}/modifier`} icone="crayon">
-            Modifier
-          </LienBouton>
+          <>
+            <LienBouton href={`/devis/nouveau?client=${client.id}`} genre="principal" icone="plus">
+              Nouveau devis
+            </LienBouton>
+            <LienBouton href={`/clients/${client.id}/modifier`} icone="crayon">
+              Modifier
+            </LienBouton>
+          </>
         }
       />
       {/* Les chiffres clés, les factures, les devis et les abonnements du client arrivent avec les lots 2 à 4. */}

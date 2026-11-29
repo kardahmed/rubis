@@ -1,0 +1,340 @@
+'use client'
+
+import Link from 'next/link'
+import { useActionState, useState, type ReactNode } from 'react'
+import { enregistrerDevis } from '@/app/(app)/devis/actions'
+import { ajouterAns, ajouterJours, calculerLigne, dateFr, estDate, totaux } from '@/lib/calculs'
+import { da, lireMontant, nombre } from '@/lib/format'
+import type { Client, Devis, Service } from '@/lib/types'
+import { ANeuf } from './ANeuf'
+import { AjoutServices, TableLignes, depuisService, versSaisie, type LigneSaisie } from './Lignes'
+import { PastilleDevis } from './pastilles'
+import { Champ, Entete, Icone, Message, classeBouton } from './ui'
+
+type AnnuelSaisie = { cle: number; nom: string; prix: string; cout: number }
+
+type Props = {
+  devis?: Devis
+  clients: Client[]
+  services: Service[]
+  defauts: { acompte_pct: number; validite_jours: number; mention_tva: string }
+  jour: string
+  clientInitial?: string
+  // Bloc « Créer la facture », fourni par la page selon l'état du devis.
+  facturation?: ReactNode
+}
+
+function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; titre: string; note?: string }) {
+  return (
+    <li className={etat}>
+      <span className="rond">{etat === 'faite' && <Icone nom="coche" taille={14} />}</span>
+      <div className="deux-lignes">
+        <span className="fort">{titre}</span>
+        {note && <span className="petit">{note}</span>}
+      </div>
+    </li>
+  )
+}
+
+function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation }: Props) {
+  const [etat, action, enCours] = useActionState(enregistrerDevis, {})
+  const fige = devis ? devis.statut === 'accepte' || devis.statut === 'refuse' : false
+
+  const [clientId, setClientId] = useState(devis?.client_id ?? clientInitial ?? '')
+  const [choix, setChoix] = useState(false)
+  const [date, setDate] = useState(devis?.date ?? jour)
+  const [valable, setValable] = useState(devis?.valable_jusqu ?? ajouterJours(jour, defauts.validite_jours))
+  const [acompte, setAcompte] = useState(String(devis?.acompte_pct ?? defauts.acompte_pct))
+  const [echeance, setEcheance] = useState(devis?.premiere_echeance ?? '')
+  const [lignes, setLignes] = useState<LigneSaisie[]>(() => versSaisie(devis?.lignes ?? []))
+  const [annuels, setAnnuels] = useState<AnnuelSaisie[]>(() =>
+    (devis?.annuels ?? []).map((a, i) => ({ cle: i, nom: a.nom, prix: nombre(a.prix_an), cout: a.cout_an })),
+  )
+  const [suivante, setSuivante] = useState(lignes.length + annuels.length)
+
+  const client = clients.find((c) => c.id === clientId)
+  const t = totaux(lignes.map(calculerLigne))
+  const totalAnnuel = annuels.reduce((a, x) => a + lireMontant(x.prix), 0)
+  const pct = Math.min(100, lireMontant(acompte))
+  const partAcompte = Math.round((t.total * pct) / 100)
+  const echeanceEffective = echeance || (estDate(date) ? ajouterAns(date, 1) : '')
+
+  const ajouterService = (s: Service) => {
+    setLignes((l) => [...l, depuisService(s, suivante)])
+    // Les éléments annuels du service suivent sur le devis.
+    const noms = annuels.map((a) => a.nom)
+    const nouveaux = s.service_elements.filter((e) => !noms.includes(e.nom))
+    setAnnuels((a) => [...a, ...nouveaux.map((e, i) => ({ cle: suivante + 1 + i, nom: e.nom, prix: nombre(e.prix_an), cout: e.cout_an }))])
+    setSuivante((n) => n + 1 + nouveaux.length)
+  }
+
+  const donnees = JSON.stringify({
+    client_id: clientId,
+    date,
+    valable_jusqu: valable,
+    acompte,
+    premiere_echeance: annuels.length ? echeanceEffective : '',
+    mention_tva: devis?.mention_tva ?? defauts.mention_tva,
+    lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
+    annuels: annuels.map(({ nom, prix, cout }) => ({ nom, prix, cout })),
+  })
+
+  const bouton = (intention: string, label: string, genre: 'principal' | 'secondaire' | 'nu' = 'secondaire', icone?: 'coche' | 'envoi') => (
+    <button type="submit" name="intention" value={intention} className={classeBouton(genre)} disabled={enCours}>
+      {icone && <Icone nom={icone} />}
+      {label}
+    </button>
+  )
+  const statut = devis?.statut
+
+  return (
+    <form action={action} className="pile" style={{ gap: 24 }}>
+      {devis && <input type="hidden" name="id" value={devis.id} />}
+      <input type="hidden" name="donnees" value={donnees} />
+      <Entete
+        retour={{ href: '/devis', label: 'Devis' }}
+        titre={devis ? `Devis ${devis.numero}` : 'Nouveau devis'}
+        etiquette={statut && <PastilleDevis statut={statut} />}
+        sous={devis ? `${devis.client_nom}, créé le ${dateFr(devis.created_at.slice(0, 10))}` : 'Il prend son numéro au premier enregistrement.'}
+        actions={
+          <>
+            {devis && (
+              <a href={`/devis/${devis.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
+                <Icone nom="telecharger" />
+                Télécharger le PDF
+              </a>
+            )}
+            {!devis && bouton('enregistrer', 'Enregistrer le devis', 'principal', 'coche')}
+            {statut === 'brouillon' && (
+              <>
+                {bouton('enregistrer', 'Enregistrer')}
+                {bouton('envoyer', 'Marquer comme envoyé', 'principal', 'envoi')}
+              </>
+            )}
+            {statut === 'envoye' && (
+              <>
+                {bouton('enregistrer', 'Enregistrer')}
+                {bouton('accepter', 'Marquer comme accepté', 'principal', 'coche')}
+              </>
+            )}
+          </>
+        }
+      />
+      {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+      {etat.ok && <Message genre="ok">{etat.ok}</Message>}
+
+      <div className="colonnes">
+        <div className="principal-col">
+          <section className="pile">
+            <h2>Client et dates</h2>
+            {clients.length === 0 ? (
+              <div className="bloc vide">
+                <p>Il faut d’abord un client pour préparer un devis.</p>
+                <Link href="/clients/nouveau" className={classeBouton()}>
+                  <Icone nom="plus" />
+                  Nouveau client
+                </Link>
+              </div>
+            ) : client && !choix ? (
+              <div className="bloc carte-client">
+                <div className="deux-lignes">
+                  <span className="fort">{client.nom}</span>
+                  <span className="petit">{[client.contact, client.adresse].filter(Boolean).join(', ')}</span>
+                </div>
+                {!fige && (
+                  <button type="button" className="btn nu" onClick={() => setChoix(true)}>
+                    Changer de client
+                  </button>
+                )}
+              </div>
+            ) : (
+              <select
+                className="choix"
+                aria-label="Client du devis"
+                value={clientId}
+                onChange={(e) => {
+                  setClientId(e.target.value)
+                  setChoix(false)
+                }}
+              >
+                <option value="">Choisir un client</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nom}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="rangee">
+              <Champ id="date" label="Date du devis" type="date" value={date} disabled={fige} onChange={(e) => setDate(e.target.value)} />
+              <Champ id="valable" label="Valable jusqu’au" type="date" value={valable} disabled={fige} onChange={(e) => setValable(e.target.value)} />
+            </div>
+          </section>
+
+          <section className="pile">
+            <h2>Services</h2>
+            <TableLignes
+              lignes={lignes}
+              fige={fige}
+              changer={(cle, champ, valeur) => setLignes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)))}
+              retirer={(cle) => setLignes((l) => l.filter((x) => x.cle !== cle))}
+            />
+            {!fige && <AjoutServices services={services} pris={lignes.map((l) => l.service_id)} ajouter={ajouterService} />}
+          </section>
+
+          {annuels.length > 0 && (
+            <section className="tuile serree">
+              <div className="pile" style={{ gap: 4 }}>
+                <h2>Paiements annuels</h2>
+                <p className="note">Le client les paie chaque année, en plus du projet.</p>
+              </div>
+              <div className="tableau serre bloc">
+                <table style={{ minWidth: 440 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Élément</th>
+                      <th scope="col" className="num" style={{ width: 190 }}>
+                        Prix par an (DA)
+                      </th>
+                      {!fige && <th scope="col" aria-label="Retirer" style={{ width: 60 }} />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {annuels.map((a) => (
+                      <tr key={a.cle}>
+                        <td className="fort">{a.nom}</td>
+                        <td>
+                          <input
+                            className="saisie droite"
+                            aria-label={`Prix par an, ${a.nom}`}
+                            inputMode="numeric"
+                            value={a.prix}
+                            disabled={fige}
+                            onChange={(e) => setAnnuels((l) => l.map((x) => (x.cle === a.cle ? { ...x, prix: e.target.value } : x)))}
+                          />
+                        </td>
+                        {!fige && (
+                          <td>
+                            <button type="button" className="btn-icone" aria-label={`Retirer ${a.nom}`} onClick={() => setAnnuels((l) => l.filter((x) => x.cle !== a.cle))}>
+                              <Icone nom="croix" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Total par an</td>
+                      <td className="num">{da(totalAnnuel)}</td>
+                      {!fige && <td />}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              <div className="rangee" style={{ alignItems: 'flex-end' }}>
+                <Champ id="echeance" label="Première échéance" taille="court" type="date" value={echeanceEffective} disabled={fige} onChange={(e) => setEcheance(e.target.value)} />
+                <p className="note" style={{ flex: '2 1 260px', marginBottom: 12 }}>
+                  Un an après le devis par défaut. Chaque échéance apparaît ensuite dans Abonnements.
+                </p>
+              </div>
+            </section>
+          )}
+
+          <section className="pile">
+            <h2>Conditions</h2>
+            <div className="rangee" style={{ alignItems: 'flex-end' }}>
+              <Champ id="acompte" label="Acompte à la commande" taille="court" unite="%" droite inputMode="numeric" value={acompte} disabled={fige} onChange={(e) => setAcompte(e.target.value)} />
+              <p style={{ flex: '2 1 260px', marginBottom: 12 }}>
+                Soit {da(partAcompte)} à la commande, puis {da(t.total - partAcompte)} à la livraison.
+              </p>
+            </div>
+            <p className="note">
+              Paiement par virement, par chèque ou en espèces. Un paiement en espèces ajoute le droit de timbre à la facture.
+            </p>
+          </section>
+        </div>
+
+        <aside className="cote" aria-label="Résumé du devis">
+          <div className="tuile">
+            <div className="deux-lignes">
+              <span className="chiffre-titre">Total du devis</span>
+              <span className="chiffre-grand">{da(t.total)}</span>
+              <span className="petit">TVA non applicable</span>
+            </div>
+            <hr />
+            <div className="cle-valeur">
+              <span>Sous-total</span>
+              <span>{da(t.brut)}</span>
+            </div>
+            <div className="cle-valeur">
+              <span>Remises</span>
+              <span>{t.remise ? `− ${da(t.remise)}` : da(0)}</span>
+            </div>
+            <hr />
+            <div className="cle-valeur">
+              <span>Acompte à la commande</span>
+              <span>{da(partAcompte)}</span>
+            </div>
+            <div className="cle-valeur">
+              <span>Solde à la livraison</span>
+              <span>{da(t.total - partAcompte)}</span>
+            </div>
+            {annuels.length > 0 && (
+              <>
+                <hr />
+                <div className="cle-valeur">
+                  <div className="deux-lignes">
+                    <span>Puis chaque année</span>
+                    {echeanceEffective && <span className="petit">à partir du {dateFr(echeanceEffective)}</span>}
+                  </div>
+                  <span>{da(totalAnnuel)}</span>
+                </div>
+              </>
+            )}
+          </div>
+
+          {devis && (
+            <div className="pile">
+              <h2>Suivi</h2>
+              <ol className="etapes">
+                <Etape etat={statut === 'brouillon' ? 'encours' : 'faite'} titre="Brouillon" note={`Créé le ${dateFr(devis.created_at.slice(0, 10))}`} />
+                <Etape
+                  etat={statut === 'envoye' ? 'encours' : statut === 'brouillon' ? 'avenir' : 'faite'}
+                  titre="Envoyé"
+                  note={devis.envoye_le ? `Le ${dateFr(devis.envoye_le)}` : undefined}
+                />
+                {statut === 'refuse' ? (
+                  <Etape etat="encours" titre="Refusé" note={devis.repondu_le ? `Le ${dateFr(devis.repondu_le)}` : undefined} />
+                ) : (
+                  <>
+                    <Etape
+                      etat={statut === 'accepte' ? (devis.facture_id ? 'faite' : 'encours') : 'avenir'}
+                      titre="Accepté"
+                      note={statut === 'accepte' && devis.repondu_le ? `Le ${dateFr(devis.repondu_le)}` : undefined}
+                    />
+                    <Etape etat={devis.facture_id ? 'encours' : 'avenir'} titre="Facturé" note={devis.facture_numero ?? undefined} />
+                  </>
+                )}
+              </ol>
+              {(statut === 'brouillon' || statut === 'envoye') && (
+                <div>{bouton('refuser', 'Marquer comme refusé', 'nu')}</div>
+              )}
+            </div>
+          )}
+          {devis && facturation}
+        </aside>
+      </div>
+    </form>
+  )
+}
+
+// Nouveau devis : le formulaire repart de zéro après l'enregistrement.
+export function EditeurDevis(props: Props) {
+  if (props.devis) return <Editeur {...props} />
+  return (
+    <ANeuf>
+      <Editeur {...props} />
+    </ANeuf>
+  )
+}

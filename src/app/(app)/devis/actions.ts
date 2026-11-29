@@ -1,0 +1,110 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { aujourdhui, calculerLigne, estDate } from '@/lib/calculs'
+import { estIdentifiant } from '@/lib/donnees'
+import { lireEntier, lireMontant, texte } from '@/lib/format'
+import { utilisateur } from '@/lib/supabase/server'
+import type { Etat } from '@/lib/types'
+
+type Saisie = {
+  client_id?: string
+  date?: string
+  valable_jusqu?: string
+  acompte?: string
+  premiere_echeance?: string
+  mention_tva?: string
+  lignes?: { service_id?: string | null; designation?: string; description?: string; quantite?: string; unite?: string; prix?: string; remise?: string }[]
+  annuels?: { nom?: string; prix?: string; cout?: number }[]
+}
+
+// Enregistre un devis, puis applique l'action demandée : envoyé, accepté ou refusé.
+export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.' }
+
+  let saisie: Saisie
+  try {
+    saisie = JSON.parse(String(formData.get('donnees') ?? '')) as Saisie
+  } catch {
+    return { erreur: 'Le devis n’a pas pu être lu. Recharge la page et réessaie.' }
+  }
+  const id = String(formData.get('id') ?? '')
+  const intention = String(formData.get('intention') ?? 'enregistrer')
+  if (id && !estIdentifiant(id)) return { erreur: 'Ce devis est introuvable.' }
+
+  const clientId = String(saisie.client_id ?? '')
+  if (!estIdentifiant(clientId)) return { erreur: 'Choisis le client du devis.' }
+  const date = String(saisie.date ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date du devis.' }
+
+  const lignes = (Array.isArray(saisie.lignes) ? saisie.lignes : [])
+    .slice(0, 50)
+    .map((l) =>
+      calculerLigne({
+        service_id: l.service_id && estIdentifiant(l.service_id) ? l.service_id : null,
+        designation: String(l.designation ?? ''),
+        description: String(l.description ?? ''),
+        quantite: String(l.quantite ?? '1'),
+        unite: l.unite === 'mois' ? 'mois' : '',
+        prix: String(l.prix ?? ''),
+        remise: String(l.remise ?? ''),
+      }),
+    )
+    .filter((l) => l.designation)
+  if (!lignes.length) return { erreur: 'Ajoute au moins un service au devis.' }
+
+  const annuels = (Array.isArray(saisie.annuels) ? saisie.annuels : [])
+    .slice(0, 30)
+    .map((a) => ({ nom: texte(String(a.nom ?? ''), 120), prix_an: lireMontant(String(a.prix ?? '')), cout_an: lireMontant(String(a.cout ?? 0)) }))
+    .filter((a) => a.nom)
+    .map((a, position) => ({ ...a, position }))
+
+  const valable = String(saisie.valable_jusqu ?? '')
+  const echeance = String(saisie.premiere_echeance ?? '')
+  const { data: enregistre, error } = await supabase.rpc('enregistrer_devis', {
+    p_id: id || null,
+    p_devis: {
+      client_id: clientId,
+      date,
+      valable_jusqu: estDate(valable) ? valable : '',
+      acompte_pct: lireEntier(String(saisie.acompte ?? ''), 50, 100),
+      premiere_echeance: annuels.length && estDate(echeance) ? echeance : '',
+      mention_tva: texte(String(saisie.mention_tva ?? ''), 240),
+    },
+    p_lignes: lignes.map((l, position) => ({ ...l, position })),
+    p_annuels: annuels,
+  })
+  if (error || !enregistre) return { erreur: 'Le devis n’a pas pu être enregistré. Réessaie.' }
+  const devisId = enregistre as string
+
+  const suite = await changerStatut(supabase, devisId, intention)
+  if (suite) return { erreur: suite }
+
+  revalidatePath('/devis')
+  if (!id) redirect(`/devis/${devisId}`)
+  revalidatePath(`/devis/${devisId}`)
+  return { ok: 'Devis enregistré.' }
+}
+
+type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
+
+async function changerStatut(supabase: Base, id: string, intention: string): Promise<string | null> {
+  const jour = aujourdhui()
+  if (intention === 'envoyer') {
+    const { error } = await supabase.from('devis').update({ statut: 'envoye', envoye_le: jour }).eq('id', id).eq('statut', 'brouillon')
+    return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme envoyé.' : null
+  }
+  if (intention === 'accepter') {
+    // Accepte le devis et crée l'abonnement du client s'il y a des paiements annuels.
+    const { error } = await supabase.rpc('accepter_devis', { p_id: id })
+    if (!error) revalidatePath('/abonnements')
+    return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme accepté.' : null
+  }
+  if (intention === 'refuser') {
+    const { error } = await supabase.from('devis').update({ statut: 'refuse', repondu_le: jour }).eq('id', id).in('statut', ['brouillon', 'envoye'])
+    return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme refusé.' : null
+  }
+  return null
+}

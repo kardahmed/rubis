@@ -7,6 +7,7 @@ import { Icone, type NomIcone } from './ui'
 
 // Le menu grandit lot par lot : chaque entrée arrive avec ses écrans.
 const ENTREES: { href: string; label: string; icone: NomIcone }[] = [
+  { href: '/devis', label: 'Devis', icone: 'devis' },
   { href: '/clients', label: 'Clients', icone: 'clients' },
   { href: '/services', label: 'Services', icone: 'services' },
 ]
