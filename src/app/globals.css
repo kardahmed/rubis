@@ -1878,3 +1878,79 @@ fieldset.champ {
   background: var(--rouge-clair);
   color: var(--rouge-profond);
 }
+
+/* ---------- Vérifications avant de valider une facture ---------- */
+
+.verification {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+.verification > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.verification > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+}
+.verification .titre {
+  font-size: 15px;
+  font-weight: 700;
+}
+.verification a {
+  align-self: flex-start;
+  font-weight: 600;
+  color: var(--rouge-profond);
+}
+.verification.bloque {
+  background: var(--sombre-fond);
+}
+.verification.bloque > svg,
+.verification.bloque .titre {
+  color: var(--sombre);
+}
+.verification.attention {
+  background: var(--ambre-fond);
+}
+.verification.attention > svg,
+.verification.attention .titre {
+  color: var(--ambre);
+}
+.verification.ok {
+  background: var(--vert-fond);
+}
+.verification.ok > svg,
+.verification.ok .titre {
+  color: var(--vert);
+}
+
+/* Fenêtre posée sur la page, au-dessus d'un voile. */
+.fenetre {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(20, 20, 28, 0.28);
+}
+.fenetre .dialogue {
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+}
+.coche-lu {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.coche-lu input {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  flex: none;
+  accent-color: var(--rouge);
+}

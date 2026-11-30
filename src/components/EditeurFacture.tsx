@@ -1,9 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { enregistrerFacture, supprimerBrouillon } from '@/app/(app)/factures/actions'
 import { ajouterJours, calculerLigne, totaux } from '@/lib/calculs'
+import { controlerFacture, type Controle, type Reperes } from '@/lib/controles'
 import { da } from '@/lib/format'
 import type { Client, Facture, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
@@ -23,13 +25,45 @@ type Props = {
   // Total du devis d'origine, quand le brouillon est une tranche d'un devis.
   totalDevis?: number
   clientInitial?: string
+  // Repères des vérifications faites avant la validation.
+  reperes: Reperes
+}
+
+// Une vérification : icône, titre, explication, lien pour corriger.
+function Verification({ c }: { c: Controle }) {
+  return (
+    <div className={`verification ${c.genre}`}>
+      <Icone nom={c.genre === 'ok' ? 'coche' : 'alerte'} />
+      <div>
+        <span className="titre">{c.titre}</span>
+        <span>{c.texte}</span>
+        {c.lien && <Link href={c.lien.href}>{c.lien.label}</Link>}
+      </div>
+    </div>
+  )
+}
+
+// Fenêtre posée sur la page : se ferme avec Échap ou le bouton de retour.
+function Fenetre({ fermer, children }: { fermer: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => e.key === 'Escape' && fermer()
+    window.addEventListener('keydown', touche)
+    return () => window.removeEventListener('keydown', touche)
+  }, [fermer])
+  // Posée sur le corps de la page, au-dessus de tout le reste, barres comprises.
+  return createPortal(
+    <div className="fenetre scene" role="dialog" aria-modal="true">
+      <div className="verre dialogue">{children}</div>
+    </div>,
+    document.body,
+  )
 }
 
 // « 50 % », « 33,3 % »
 const part = (montant: number, total: number) => `${String(Math.round((montant / total) * 1000) / 10).replace('.', ',')} %`
 
 // Une facture en brouillon : tout se modifie. Elle prend son numéro quand on la valide, puis ne change plus.
-function Editeur({ clients, services, defauts, jour, facture, prochainNumero, totalDevis, clientInitial }: Props) {
+function Editeur({ clients, services, defauts, jour, facture, prochainNumero, totalDevis, clientInitial, reperes }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerFacture, {})
   const [clientId, setClientId] = useState(facture?.client_id ?? clientInitial ?? '')
   const [choix, setChoix] = useState(false)
@@ -38,9 +72,16 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
   const [objet, setObjet] = useState(facture?.objet ?? '')
   const [lignes, setLignes] = useState<LigneSaisie[]>(() => versSaisie(facture?.lignes ?? []))
   const [suivante, setSuivante] = useState(lignes.length)
+  const [fenetre, setFenetre] = useState<'bloque' | 'attention' | null>(null)
+  const [lu, setLu] = useState(false)
+  const formulaire = useRef<HTMLFormElement>(null)
+  const valider = useRef<HTMLButtonElement>(null)
 
   const client = clients.find((c) => c.id === clientId)
   const t = totaux(lignes.map(calculerLigne))
+  const controles = controlerFacture(reperes, client, date, t.total, prochainNumero)
+  const aBloquer = controles.filter((c) => c.genre === 'bloque')
+  const aAvertir = controles.filter((c) => c.genre === 'attention')
   const donnees = JSON.stringify({
     client_id: clientId,
     date,
@@ -54,6 +95,21 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
     <button type="submit" name="intention" value={intention} className={classeBouton(genre, extra)} disabled={enCours}>
       {icone && <Icone nom={icone} />}
       {label}
+    </button>
+  )
+  // Valider : impossible s'il manque une information obligatoire, confirmé s'il reste des avertissements.
+  const demanderValidation = () => {
+    if (aBloquer.length) return setFenetre('bloque')
+    if (aAvertir.length) {
+      setLu(false)
+      return setFenetre('attention')
+    }
+    formulaire.current?.requestSubmit(valider.current)
+  }
+  const boutonValider = (extra = '') => (
+    <button type="button" className={classeBouton('principal', extra)} disabled={enCours} onClick={demanderValidation}>
+      <Icone nom="coche" />
+      Valider la facture
     </button>
   )
   const enTranches = !!facture?.devis_id && (facture.tranches ?? 1) > 1
@@ -73,8 +129,9 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
           <input type="hidden" name="id" value={facture.id} />
         </form>
       )}
-      <form action={action} className="pile" style={{ gap: 24 }}>
+      <form ref={formulaire} action={action} className="pile" style={{ gap: 24 }}>
         {facture && <input type="hidden" name="id" value={facture.id} />}
+        <button ref={valider} type="submit" name="intention" value="valider" hidden tabIndex={-1} aria-hidden="true" />
         <input type="hidden" name="donnees" value={donnees} />
         <Entete
           retour={{ href: '/factures', label: 'Factures' }}
@@ -90,7 +147,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                 </button>
               )}
               {bouton('enregistrer', facture ? 'Enregistrer' : 'Enregistrer le brouillon')}
-              {bouton('valider', 'Valider la facture', 'principal', 'coche')}
+              {boutonValider()}
             </>
           }
         />
@@ -210,21 +267,17 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
 
           <aside className="cote" aria-label="Validation de la facture">
             <div className="pile carte">
-              <h2>Validation</h2>
-              <div className="cle-valeur">
-                <span>Numéro</span>
-                <span className="sous">À la validation</span>
-              </div>
+              <h2>Avant de valider</h2>
+              {controles.map((c) => (
+                <Verification key={c.titre} c={c} />
+              ))}
+              {!client && <p className="petit">Choisis le client pour vérifier ses informations.</p>}
+              <div className="trait" />
               <div className="cle-valeur">
                 <span>Prochain numéro</span>
                 <span>{prochainNumero}</span>
               </div>
-              <div className="trait" />
-              <p className="remarque">
-                <Icone nom="cadenas" taille={16} />
-                <span>Un brouillon se modifie et se supprime. Une facture validée ne se modifie plus.</span>
-              </p>
-              {bouton('valider', 'Valider la facture', 'principal', 'coche', 'large')}
+              {boutonValider('large')}
             </div>
             {facture?.devis_id && facture.devis_numero && (
               <div className="pile carte">
@@ -258,6 +311,53 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
           </aside>
         </div>
       </form>
+      {fenetre === 'bloque' && (
+        <Fenetre fermer={() => setFenetre(null)}>
+          <h1>Impossible de valider pour l’instant</h1>
+          <p className="sous">Il manque des informations obligatoires sur une facture.</p>
+          {aBloquer.map((c) => (
+            <Verification key={c.titre} c={c} />
+          ))}
+          <p className="petit">Enregistre ton brouillon pour le retrouver dans Factures.</p>
+          <div className="actions rangee">
+            <button type="button" className={classeBouton()} onClick={() => setFenetre(null)}>
+              Revenir au brouillon
+            </button>
+          </div>
+        </Fenetre>
+      )}
+      {fenetre === 'attention' && (
+        <Fenetre fermer={() => setFenetre(null)}>
+          <h1>
+            Valider malgré {aAvertir.length} avertissement{aAvertir.length > 1 ? 's' : ''} ?
+          </h1>
+          <p className="sous">La facture prendra le numéro {prochainNumero} et ne se modifiera plus.</p>
+          {aAvertir.map((c) => (
+            <Verification key={c.titre} c={c} />
+          ))}
+          <label className="coche-lu">
+            <input type="checkbox" checked={lu} onChange={(e) => setLu(e.target.checked)} />
+            <span>J’ai lu ces avertissements et je valide quand même.</span>
+          </label>
+          <div className="actions rangee">
+            <button type="button" className={classeBouton()} onClick={() => setFenetre(null)}>
+              Revenir au brouillon
+            </button>
+            <button
+              type="button"
+              className={classeBouton('principal')}
+              disabled={!lu || enCours}
+              onClick={() => {
+                setFenetre(null)
+                formulaire.current?.requestSubmit(valider.current)
+              }}
+            >
+              <Icone nom="coche" />
+              Valider la facture
+            </button>
+          </div>
+        </Fenetre>
+      )}
     </>
   )
 }

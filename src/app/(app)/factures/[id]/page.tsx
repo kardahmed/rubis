@@ -5,7 +5,7 @@ import { EditeurFacture } from '@/components/EditeurFacture'
 import { PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
-import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices } from '@/lib/donnees'
+import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
 import { da, taux } from '@/lib/format'
 import { MODES, PREUVES } from '@/lib/modes'
 
@@ -18,10 +18,11 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
 
   // Un brouillon s'ouvre dans l'éditeur : tout se modifie jusqu'à la validation.
   if (facture.statut === 'brouillon') {
-    const [clients, services, devis] = await Promise.all([
+    const [clients, services, devis, reperes] = await Promise.all([
       listerClients(),
       listerServices(),
       facture.devis_id ? lireDevis(facture.devis_id) : Promise.resolve(null),
+      reperesValidation(profil),
     ])
     const profilBrouillon = profil
     return (
@@ -34,6 +35,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
         jour={aujourdhui()}
         prochainNumero={`${profilBrouillon.prefixe_facture}${String(profilBrouillon.prochain_facture).padStart(3, '0')}`}
         totalDevis={devis?.total}
+        reperes={reperes}
       />
     )
   }

@@ -1,5 +1,6 @@
 import { createClient } from './supabase/server'
 import type { Abonnement, Annuel, Client, Depense, Groupe, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
+import type { Reperes } from './controles'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -164,6 +165,24 @@ export async function listerFactures(filtre: { clientId?: string; clientIds?: st
   const { data, error } = await demande.order('date', { ascending: false }).order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
   return data as FactureResume[]
+}
+
+// Repères des factures validées pour les vérifications avant validation : total facturé par année, dernière facture.
+export async function reperesFactures(): Promise<Pick<Reperes, 'parAnnee' | 'derniere'>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('factures_vue').select('numero, date, total').eq('statut', 'validee').order('date', { ascending: false }).order('numero', { ascending: false })
+  if (error) throw new Error(`Lecture des factures : ${error.message}`)
+  const lignes = data as { numero: string; date: string; total: number }[]
+  const parAnnee: Record<string, number> = {}
+  for (const f of lignes) parAnnee[f.date.slice(0, 4)] = (parAnnee[f.date.slice(0, 4)] ?? 0) + Number(f.total)
+  return { parAnnee, derniere: lignes[0] ? { numero: lignes[0].numero, date: lignes[0].date } : null }
+}
+
+// Les vérifications avant validation, prêtes pour l'éditeur de facture.
+export async function reperesValidation(profil: Profil): Promise<Reperes> {
+  const { parAnnee, derniere } = await reperesFactures()
+  const { nom, nif, nin, carte_numero, adresse, rib } = profil
+  return { profil: { nom, nif, nin, carte_numero, adresse, rib }, plafond: profil.plafond, parAnnee, derniere }
 }
 
 export async function lireFacture(id: string): Promise<Facture | null> {

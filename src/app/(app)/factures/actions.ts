@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, timbre, totaux, type Taux } from '@/lib/calculs'
-import { estIdentifiant, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
+import { bloquants } from '@/lib/controles'
+import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
 import { estAMoi, retirer } from '@/lib/fichiers'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -77,6 +78,14 @@ export async function enregistrerFacture(_: Etat, formData: FormData): Promise<E
   revalidatePath('/factures')
   revalidatePath('/devis')
   if (intention === 'valider') {
+    // Ce qui doit figurer sur toute facture : sans cela, elle reste en brouillon.
+    const [profil, client] = await Promise.all([lireProfil(), lireClient(clientId)])
+    const manque = bloquants(profil, client ?? undefined)
+    if (manque.length) {
+      if (!id) redirect(`/factures/${factureId}`)
+      revalidatePath(`/factures/${factureId}`)
+      return { erreur: `Le brouillon est enregistré, mais il ne peut pas être validé : ${manque.map((c) => c.titre.charAt(0).toLowerCase() + c.titre.slice(1)).join(', ')}.` }
+    }
     const { error: refus } = await supabase.rpc('valider_facture', { p_id: factureId })
     if (refus) {
       if (!id) redirect(`/factures/${factureId}`)
