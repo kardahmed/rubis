@@ -102,10 +102,17 @@ export type DevisResume = {
   created_at: string
   total: number
   total_annuel: number
+  // Première facture du devis (la seule quand il n'est pas facturé en tranches).
   facture_id?: string | null
   facture_numero?: string | null
   // Désignation de la première ligne.
   objet?: string | null
+  // Factures du devis : combien, combien de validées, et pour quel montant validé.
+  nb_factures?: number
+  nb_validees?: number
+  montant_valide?: number
+  // Brouillons compris : ce qui est déjà réparti en factures.
+  montant_facture?: number
 }
 
 export type Devis = DevisResume & { lignes: Ligne[]; annuels: Annuel[] }
@@ -130,9 +137,17 @@ export type Paiement = {
   justificatif: string
 }
 
+// Brouillon : pas de numéro, tout se modifie. Validée : numéro pris, plus rien ne change.
+export type StatutFacture = 'brouillon' | 'validee'
+
 export type FactureResume = {
   id: string
-  numero: string
+  // Vide tant que la facture est en brouillon.
+  numero: string | null
+  statut: StatutFacture
+  // Tranche d'un devis facturé en plusieurs fois : rang et nombre de tranches.
+  tranche: number | null
+  tranches: number | null
   client_id: string
   client_nom: string
   devis_id: string | null

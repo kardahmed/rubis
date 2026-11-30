@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: 'Factures' }
 
 const ETATS: [string, string, EtatFacture | null][] = [
   ['', 'Toutes', null],
+  ['brouillon', 'Brouillons', 'brouillon'],
   ['nonpayee', 'Non payées', 'nonpayee'],
   ['partielle', 'Partielles', 'partielle'],
   ['retard', 'En retard', 'retard'],
@@ -18,6 +19,14 @@ const ETATS: [string, string, EtatFacture | null][] = [
 const PAGE = 20
 const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
 const pluriel = (n: number) => `${n} facture${n > 1 ? 's' : ''}`
+// « 4 factures et 2 brouillons affichés »
+const affiches = (liste: { etat: EtatFacture }[]) => {
+  const b = liste.filter((f) => f.etat === 'brouillon').length
+  const n = liste.length - b
+  if (!b) return `${pluriel(n)} affichée${n > 1 ? 's' : ''}`
+  const brouillons = `${b} brouillon${b > 1 ? 's' : ''}`
+  return n ? `${pluriel(n)} et ${brouillons} affichés` : `${brouillons} affiché${b > 1 ? 's' : ''}`
+}
 
 export default async function Factures({
   searchParams,
@@ -30,13 +39,17 @@ export default async function Factures({
   const tout = un(params.tout) === '1'
   const jour = aujourdhui()
   const annee = jour.slice(0, 4)
-  const [brutes, paiements] = await Promise.all([listerFactures(), listerPaiements(`${annee}-01-01`, `${annee}-12-31`)])
-  const factures = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }))
+  const [brutes, paiements] = await Promise.all([listerFactures({ brouillons: true }), listerPaiements(`${annee}-01-01`, `${annee}-12-31`)])
+  // Les brouillons passent en tête : ils attendent d'être validés. Ils ne comptent dans aucun total.
+  const toutes = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }))
+  const brouillons = toutes.filter((f) => f.etat === 'brouillon')
+  const factures = toutes.filter((f) => f.etat !== 'brouillon')
+  const liste = [...brouillons, ...factures]
 
   const mot = recherche.trim().toLowerCase()
-  const filtres = factures
+  const filtres = liste
     .filter((f) => !etat || f.etat === etat)
-    .filter((f) => !mot || f.numero.toLowerCase().includes(mot) || f.client_nom.toLowerCase().includes(mot))
+    .filter((f) => !mot || (f.numero ?? 'brouillon').toLowerCase().includes(mot) || f.client_nom.toLowerCase().includes(mot))
   const affichees = tout ? filtres : filtres.slice(0, PAGE)
 
   const ouvertes = factures.filter((f) => f.reste > 0)
@@ -56,14 +69,18 @@ export default async function Factures({
     <>
       <Entete
         titre="Factures"
-        sous={factures.length ? `${pluriel(factures.filter((f) => f.date.startsWith(annee)).length)} en ${annee}` : 'Aucune facture pour l’instant'}
+        sous={
+          liste.length
+            ? `${pluriel(factures.filter((f) => f.date.startsWith(annee)).length)} en ${annee}${brouillons.length ? `, ${brouillons.length} brouillon${brouillons.length > 1 ? 's' : ''}` : ''}`
+            : 'Aucune facture pour l’instant'
+        }
         actions={
           <LienBouton href="/factures/nouvelle" genre="principal" icone="plus">
             Nouvelle facture
           </LienBouton>
         }
       />
-      {factures.length === 0 ? (
+      {liste.length === 0 ? (
         <div className="bloc vide">
           <p>Crée ta première facture, directement ou à partir d’un devis accepté.</p>
           <LienBouton href="/factures/nouvelle" icone="plus">
@@ -74,7 +91,7 @@ export default async function Factures({
         <>
           <Tuiles
             chiffres={[
-              { label: 'À encaisser', valeur: da(somme(ouvertes)), note: pluriel(ouvertes.length) },
+              { label: 'À encaisser', valeur: da(somme(ouvertes)), note: `${pluriel(ouvertes.length)}${brouillons.length ? ', brouillons non comptés' : ''}` },
               { label: 'En retard', valeur: da(somme(enRetard)), note: pluriel(enRetard.length), ...(enRetard.length ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}) },
               { label: `Encaissé en ${nomMois(jour)}`, valeur: da(duMois), note: `${da(delAnnee)} depuis janvier` },
             ]}
@@ -84,7 +101,7 @@ export default async function Factures({
               {ETATS.map(([cle, label, e]) => (
                 <Link key={cle} href={lien(cle)} aria-current={etat === cle ? 'true' : undefined}>
                   {label}
-                  <span>{e ? factures.filter((f) => f.etat === e).length : factures.length}</span>
+                  <span>{e ? liste.filter((f) => f.etat === e).length : liste.length}</span>
                 </Link>
               ))}
             </nav>
@@ -123,16 +140,38 @@ export default async function Factures({
                   {affichees.map((f) => (
                     <tr key={f.id}>
                       <td>
-                        <Link href={`/factures/${f.id}`} className="numero">
-                          {f.numero}
-                        </Link>
+                        {f.etat === 'brouillon' ? (
+                          <div className="deux-lignes">
+                            <Link href={`/factures/${f.id}`} className="fort">
+                              Sans numéro
+                            </Link>
+                            {f.devis_numero && (
+                              <span className="petit">
+                                {(f.tranches ?? 1) > 1 ? `Tranche ${f.tranche} sur ${f.tranches}, ${f.devis_numero}` : `Devis ${f.devis_numero}`}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <Link href={`/factures/${f.id}`} className="numero">
+                            {f.numero}
+                          </Link>
+                        )}
                       </td>
                       <td className="fort">{f.client_nom}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.date)}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.echeance)}</td>
                       <td className="num">{da(f.total)}</td>
-                      <td className={f.paye ? 'num' : 'num sous'}>{da(f.paye)}</td>
-                      <td className={f.reste ? 'num fort' : 'num sous'}>{da(f.reste)}</td>
+                      {f.etat === 'brouillon' ? (
+                        <>
+                          <td className="num sous">—</td>
+                          <td className="num sous">—</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className={f.paye ? 'num' : 'num sous'}>{da(f.paye)}</td>
+                          <td className={f.reste ? 'num fort' : 'num sous'}>{da(f.reste)}</td>
+                        </>
+                      )}
                       <td>
                         <PastilleFacture etat={f.etat} retard={f.retard} />
                       </td>
@@ -145,7 +184,7 @@ export default async function Factures({
           {filtres.length > 0 && (
             <div className="suite">
               <div>
-                {affichees.length} facture{affichees.length > 1 ? 's affichées' : ' affichée'} sur {filtres.length}
+                {affiches(affichees)} sur {filtres.length}
               </div>
               {!tout && filtres.length > PAGE && (
                 <Link href={lien(etat, `${etat || recherche ? '&' : ''}tout=1`)} className="lien-action">

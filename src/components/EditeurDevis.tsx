@@ -20,8 +20,10 @@ type Props = {
   defauts: { acompte_pct: number; validite_jours: number; mention_tva: string }
   jour: string
   clientInitial?: string
-  // Bloc « Créer la facture », fourni par la page selon l'état du devis.
+  // Carte « Facturation », fournie par la page selon l'état du devis et ses factures.
   facturation?: ReactNode
+  // Bouton « Facturer ce devis » de l'en-tête, tant que le devis accepté n'est pas facturé.
+  actionFacturer?: ReactNode
 }
 
 function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; titre: string; note?: string }) {
@@ -36,7 +38,7 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
   )
 }
 
-function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation }: Props) {
+function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
   const fige = devis ? devis.statut === 'accepte' || devis.statut === 'refuse' : false
 
@@ -86,6 +88,20 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     </button>
   )
   const statut = devis?.statut
+  // Où en est la facturation : rien, des brouillons, une partie validée, tout validé.
+  const nbFactures = devis?.nb_factures ?? 0
+  const nbValidees = devis?.nb_validees ?? 0
+  const s = (n: number) => (n > 1 ? 's' : '')
+  const noteFacture =
+    nbFactures === 0
+      ? undefined
+      : nbValidees === 0
+        ? `${nbFactures} brouillon${s(nbFactures)}, aucune facture validée`
+        : nbValidees < nbFactures
+          ? `${nbValidees} facture${s(nbValidees)} validée${s(nbValidees)} sur ${nbFactures}`
+          : nbFactures === 1
+            ? (devis?.facture_numero ?? undefined)
+            : `${nbFactures} factures validées`
 
   return (
     <form action={action} className="pile" style={{ gap: 24 }}>
@@ -117,6 +133,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 {bouton('accepter', 'Marquer comme accepté', 'principal', 'coche')}
               </>
             )}
+            {statut === 'accepte' && actionFacturer}
           </>
         }
       />
@@ -309,11 +326,11 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 ) : (
                   <>
                     <Etape
-                      etat={statut === 'accepte' ? (devis.facture_id ? 'faite' : 'encours') : 'avenir'}
+                      etat={statut === 'accepte' ? (nbFactures ? 'faite' : 'encours') : 'avenir'}
                       titre="Accepté"
                       note={statut === 'accepte' && devis.repondu_le ? `Le ${dateFr(devis.repondu_le)}` : undefined}
                     />
-                    <Etape etat={devis.facture_id ? 'encours' : 'avenir'} titre="Facturé" note={devis.facture_numero ?? undefined} />
+                    <Etape etat={nbFactures ? 'encours' : 'avenir'} titre="Facturé" note={noteFacture} />
                   </>
                 )}
               </ol>

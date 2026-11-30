@@ -149,13 +149,76 @@ export const timbre = (montant: number, taux: Taux = TAUX_DEFAUT) => {
 
 // ---------- État d'une facture ----------
 
-export type EtatFacture = 'payee' | 'partielle' | 'nonpayee' | 'retard'
+export type EtatFacture = 'brouillon' | 'payee' | 'partielle' | 'nonpayee' | 'retard'
 
-export const etatFacture = (f: { reste: number; paye: number; echeance: string }, jour: string) => {
+export const etatFacture = (f: { statut?: string; reste: number; paye: number; echeance: string }, jour: string) => {
+  if (f.statut === 'brouillon') return { etat: 'brouillon' as EtatFacture, retard: 0 }
   if (f.reste <= 0) return { etat: 'payee' as EtatFacture, retard: 0 }
   const retard = joursEntre(f.echeance, jour)
   if (retard > 0) return { etat: 'retard' as EtatFacture, retard }
   return { etat: (f.paye > 0 ? 'partielle' : 'nonpayee') as EtatFacture, retard: 0 }
+}
+
+// ---------- Tranches d'un devis ----------
+
+// Ce qui est écrit par défaut sur une facture de tranche quand on choisit « une seule ligne ».
+export const LIGNE_UNIQUE = {
+  designation: 'Prestation de publicité en ligne',
+  description: 'Conception, gestion et optimisation de campagnes publicitaires en ligne',
+}
+
+// Montants proposés : deux tranches suivent l'acompte du devis, sinon des parts égales. La dernière prend le reste.
+export const tranchesParDefaut = (total: number, nombre: number, acomptePct: number): number[] => {
+  if (nombre <= 1) return [total]
+  if (nombre === 2 && acomptePct > 0 && acomptePct < 100) {
+    const premiere = Math.round((total * acomptePct) / 100)
+    return [premiere, total - premiere]
+  }
+  const part = Math.floor(total / nombre)
+  return Array.from({ length: nombre }, (_, i) => (i === nombre - 1 ? total - part * (nombre - 1) : part))
+}
+
+const ligneSimple = (designation: string, description: string, montant: number, service_id: string | null = null): LigneCalculee => ({
+  service_id,
+  designation,
+  description,
+  quantite: 1,
+  unite: '',
+  prix_unitaire: montant,
+  remise_type: null,
+  remise_valeur: 0,
+  brut: montant,
+  remise: 0,
+  net: montant,
+})
+
+// Lignes de chaque facture de tranche. La somme des montants doit valoir le total des lignes du devis.
+// « unique » : une seule ligne, du montant de la tranche.
+// « detail » : les lignes du devis. En plusieurs tranches, chaque ligne est partagée au prorata :
+// chaque facture tombe juste sur le montant de sa tranche, et chaque ligne retrouve son total sur l'ensemble.
+// Rend null si le partage ne tombe pas juste (montants trop petits).
+export const lignesDesTranches = (
+  lignes: LigneCalculee[],
+  montants: number[],
+  mode: 'unique' | 'detail',
+  unique: { designation: string; description: string },
+): LigneCalculee[][] | null => {
+  if (mode === 'unique') return montants.map((m) => [ligneSimple(unique.designation, unique.description, m)])
+  if (montants.length === 1) return [lignes]
+  const total = lignes.reduce((a, l) => a + l.net, 0)
+  if (total <= 0) return null
+  const derniere = lignes.length - 1
+  const pris = lignes.map(() => 0)
+  const tranches = montants.map((montant, i) => {
+    let reste = montant
+    return lignes.map((l, j) => {
+      const part = i === montants.length - 1 ? l.net - pris[j] : j === derniere ? reste : Math.round((l.net * montant) / total)
+      pris[j] += part
+      reste -= part
+      return ligneSimple(l.designation, l.description, part, l.service_id)
+    })
+  })
+  return tranches.every((t) => t.every((l) => l.net >= 0)) ? tranches : null
 }
 
 // ---------- Montant en lettres ----------

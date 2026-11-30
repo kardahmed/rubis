@@ -1284,6 +1284,7 @@ fieldset.champ {
 }
 /* Un encadré posé dans une carte (client choisi, invitation à commencer) : surface secondaire, sans ombre. */
 .panneau section .bloc:where(.vide, .carte-client),
+.panneau .carte .bloc.carte-client,
 .panneau section .tuile {
   border-radius: 14px;
   background: var(--surface-2);
@@ -1781,4 +1782,13 @@ fieldset.champ {
   .barres .mois > :last-child {
     display: inline;
   }
+}
+
+/* Une tranche listée dans la carte « Facturation » d'un devis : bloc cliquable. */
+.panneau .carte a.bloc.carte-client {
+  color: var(--encre);
+  border: 1px solid var(--filet);
+}
+.panneau .carte a.bloc.carte-client:hover {
+  background: var(--surface);
 }

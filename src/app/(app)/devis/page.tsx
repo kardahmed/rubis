@@ -114,13 +114,17 @@ export default async function ListeDevis({
                         <PastilleDevis statut={d.statut} />
                       </td>
                       <td>
-                        {d.facture_id ? (
+                        {(d.nb_factures ?? 0) > 1 ? (
+                          <Link href={`/devis/${d.id}`} className="numero">
+                            {d.nb_validees ?? 0} sur {d.nb_factures} validées
+                          </Link>
+                        ) : d.facture_id ? (
                           <Link href={`/factures/${d.facture_id}`} className="numero">
-                            {d.facture_numero}
+                            {d.facture_numero ?? 'Brouillon'}
                           </Link>
                         ) : d.statut === 'accepte' ? (
-                          <Link href={`/factures/nouvelle?devis=${d.id}`} className={classeBouton('action', 'bas')}>
-                            Créer la facture
+                          <Link href={`/devis/${d.id}/facturer`} className={classeBouton('action', 'bas')}>
+                            Facturer ce devis
                           </Link>
                         ) : (
                           <span className="sous">{d.statut === 'refuse' ? 'Aucune' : 'Pas encore'}</span>

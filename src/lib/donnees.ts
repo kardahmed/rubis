@@ -127,11 +127,14 @@ export async function lireDevis(id: string): Promise<Devis | null> {
 
 const PAIEMENT = 'id,facture_id,date,libelle,mode,montant,timbre,cheque_numero,cheque_banque,cheque_date,justificatif'
 
-// Toutes les factures, ou celles d'un seul client.
-export async function listerFactures(clientId?: string): Promise<FactureResume[]> {
+// Les factures validées, ou celles d'un seul client ou d'un seul devis.
+// Les brouillons n'ont pas de numéro et ne comptent dans aucun total : ils ne viennent que si on les demande.
+export async function listerFactures(filtre: { clientId?: string; devisId?: string; brouillons?: boolean } = {}): Promise<FactureResume[]> {
   const supabase = await createClient()
   let demande = supabase.from('factures_vue').select('*')
-  if (clientId) demande = demande.eq('client_id', clientId)
+  if (filtre.clientId) demande = demande.eq('client_id', filtre.clientId)
+  if (filtre.devisId) demande = demande.eq('devis_id', filtre.devisId)
+  if (!filtre.brouillons) demande = demande.eq('statut', 'validee')
   const { data, error } = await demande.order('date', { ascending: false }).order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
   return data as FactureResume[]

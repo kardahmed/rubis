@@ -9,6 +9,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const { id } = await params
   const facture = await lireFacture(id)
   if (!facture) return new Response('Facture introuvable', { status: 404 })
+  if (facture.statut !== 'validee') return new Response('Un brouillon n’a pas de PDF : valide d’abord la facture.', { status: 404 })
   const [client, profil] = await Promise.all([lireClient(facture.client_id), lireProfil()])
 
   const logo = await logoPourPdf(profil.logo)

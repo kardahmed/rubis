@@ -23,7 +23,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const client = await lireClient(id)
   if (!client) notFound()
   const [brutes, devis, abonnements, profil] = await Promise.all([
-    listerFactures(client.id),
+    listerFactures({ clientId: client.id, brouillons: true }),
     listerDevis(client.id),
     listerAbonnements(client.id),
     lireProfil(),
@@ -32,8 +32,10 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const jour = aujourdhui()
   const annee = jour.slice(0, 4)
   const factures = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }))
-  const deLAnnee = factures.filter((f) => f.date.startsWith(annee))
-  const ouvertes = factures.filter((f) => f.reste > 0)
+  // Les brouillons s'affichent dans la liste, mais ne comptent dans aucun total.
+  const validees = factures.filter((f) => f.etat !== 'brouillon')
+  const deLAnnee = validees.filter((f) => f.date.startsWith(annee))
+  const ouvertes = validees.filter((f) => f.reste > 0)
   const enRetard = ouvertes.filter((f) => f.etat === 'retard')
   const reste = ouvertes.reduce((a, f) => a + f.reste, 0)
 
@@ -115,16 +117,20 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                 {factures.map((f) => (
                   <tr key={f.id}>
                     <td>
-                      <Link href={`/factures/${f.id}`} className="numero">
-                        {f.numero}
+                      <Link href={`/factures/${f.id}`} className={f.etat === 'brouillon' ? 'fort' : 'numero'}>
+                        {f.numero ?? 'Sans numéro'}
                       </Link>
                     </td>
                     <td>{f.objet}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.date)}</td>
                     <td className="num">{da(f.total)}</td>
-                    <td className={f.reste > 0 ? 'num' : 'num sous'} style={f.reste > 0 ? { fontWeight: 700 } : undefined}>
-                      {da(Math.max(f.reste, 0))}
-                    </td>
+                    {f.etat === 'brouillon' ? (
+                      <td className="num sous">—</td>
+                    ) : (
+                      <td className={f.reste > 0 ? 'num' : 'num sous'} style={f.reste > 0 ? { fontWeight: 700 } : undefined}>
+                        {da(Math.max(f.reste, 0))}
+                      </td>
+                    )}
                     <td>
                       <PastilleFacture etat={f.etat} retard={f.retard} />
                     </td>

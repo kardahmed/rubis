@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { EditeurFacture } from '@/components/EditeurFacture'
 import { PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
-import { lireClient, lireFacture, lireProfil } from '@/lib/donnees'
+import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices } from '@/lib/donnees'
 import { da, taux } from '@/lib/format'
 import { MODES, PREUVES } from '@/lib/modes'
 
@@ -14,6 +15,29 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
   const { id } = await params
   const facture = await lireFacture(id)
   if (!facture) notFound()
+
+  // Un brouillon s'ouvre dans l'éditeur : tout se modifie jusqu'à la validation.
+  if (facture.statut === 'brouillon') {
+    const [clients, services, profilBrouillon, devis] = await Promise.all([
+      listerClients(),
+      listerServices(),
+      lireProfil(),
+      facture.devis_id ? lireDevis(facture.devis_id) : Promise.resolve(null),
+    ])
+    return (
+      <EditeurFacture
+        key={facture.id}
+        facture={facture}
+        clients={clients}
+        services={services}
+        defauts={{ delai_jours: profilBrouillon.delai_jours, mention_tva: profilBrouillon.mention_tva }}
+        jour={aujourdhui()}
+        prochainNumero={`${profilBrouillon.prefixe_facture}${String(profilBrouillon.prochain_facture).padStart(3, '0')}`}
+        totalDevis={devis?.total}
+      />
+    )
+  }
+
   const [client, profil] = await Promise.all([lireClient(facture.client_id), lireProfil()])
 
   const jour = aujourdhui()
@@ -84,6 +108,11 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                   <Link href={`/devis/${facture.devis_id}`} className="numero">
                     {facture.devis_numero}
                   </Link>
+                  {(facture.tranches ?? 1) > 1 && (
+                    <div className="petit">
+                      Tranche {facture.tranche} sur {facture.tranches}
+                    </div>
+                  )}
                 </dd>
               </div>
             )}

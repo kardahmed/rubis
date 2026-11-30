@@ -109,7 +109,7 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
 
   return {
     genre: 'Facture',
-    numero: facture.numero,
+    numero: facture.numero ?? '',
     emetteur: emetteur(profil, logo),
     client: { nom: client?.nom ?? facture.client_nom, lignes: lignesClient(client) },
     meta,

@@ -111,6 +111,19 @@ const ICONES = {
   ),
   droite: <path d="M9 6l6 6-6 6" />,
   gauche: <path d="M15 6l-6 6 6 6" />,
+  corbeille: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
+  cadenas: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5M12 7.8v.3" />
+    </>
+  ),
 } as const
 
 export type NomIcone = keyof typeof ICONES

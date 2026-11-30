@@ -41,25 +41,41 @@ export const depuisService = (s: Service, cle: number): LigneSaisie => ({
   remise: '',
 })
 
+// Ligne libre, saisie à la main sur un brouillon de facture.
+export const ligneLibre = (cle: number): LigneSaisie => ({
+  cle,
+  service_id: null,
+  designation: '',
+  description: '',
+  quantite: '1',
+  unite: '',
+  prix: '',
+  remise: '',
+})
+
 // Tableau des services d'un devis ou d'une facture : quantité, prix unitaire et remise se modifient en place.
+// Avec `libre` (brouillon de facture), la désignation et la description se modifient aussi.
 export function TableLignes({
   lignes,
   changer,
   retirer,
   fige,
+  libre,
 }: {
   lignes: LigneSaisie[]
-  changer: (cle: number, champ: 'quantite' | 'prix' | 'remise', valeur: string) => void
+  changer: (cle: number, champ: 'quantite' | 'prix' | 'remise' | 'designation' | 'description', valeur: string) => void
   retirer: (cle: number) => void
   fige?: boolean
+  libre?: boolean
 }) {
-  if (!lignes.length) return <p className="sous">Aucun service pour l’instant. Ajoute-en un depuis ton catalogue.</p>
+  if (!lignes.length)
+    return <p className="sous">{libre ? 'Aucune ligne pour l’instant.' : 'Aucun service pour l’instant. Ajoute-en un depuis ton catalogue.'}</p>
   return (
     <div className="tableau serre bloc">
       <table className="lignes" style={{ minWidth: 640 }}>
         <thead>
           <tr>
-            <th scope="col">Service</th>
+            <th scope="col">{libre ? 'Désignation' : 'Service'}</th>
             <th scope="col" className="num" style={{ width: 96 }}>
               Quantité
             </th>
@@ -81,10 +97,31 @@ export function TableLignes({
             return (
               <tr key={l.cle}>
                 <td>
-                  <div className="deux-lignes">
-                    <span className="fort">{l.designation}</span>
-                    {l.description && <span className="petit">{l.description}</span>}
-                  </div>
+                  {libre && !fige ? (
+                    <div className="pile" style={{ gap: 6 }}>
+                      <input
+                        className="saisie"
+                        aria-label="Désignation"
+                        placeholder="Désignation"
+                        maxLength={160}
+                        value={l.designation}
+                        onChange={(e) => changer(l.cle, 'designation', e.target.value)}
+                      />
+                      <input
+                        className="saisie"
+                        aria-label={`Description, ${l.designation || 'ligne'}`}
+                        placeholder="Description (facultative)"
+                        maxLength={300}
+                        value={l.description}
+                        onChange={(e) => changer(l.cle, 'description', e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="deux-lignes">
+                      <span className="fort">{l.designation}</span>
+                      {l.description && <span className="petit">{l.description}</span>}
+                    </div>
+                  )}
                 </td>
                 <td>
                   {l.unite ? (

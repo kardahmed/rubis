@@ -2,27 +2,33 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { calculerLigne, estDate, timbre, totaux, type Taux } from '@/lib/calculs'
-import { estIdentifiant, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
+import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, timbre, totaux, type Taux } from '@/lib/calculs'
+import { estIdentifiant, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
 import { estAMoi, retirer } from '@/lib/fichiers'
-import { lireMontant, saisies, texte } from '@/lib/format'
+import { da, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat, ModePaiement } from '@/lib/types'
 
+type LigneSaisie = { service_id?: string | null; designation?: string; description?: string; quantite?: string; unite?: string; prix?: string; remise?: string }
+
 type Saisie = {
   client_id?: string
-  devis_id?: string
   date?: string
   echeance?: string
   objet?: string
   mention_tva?: string
-  lignes?: { service_id?: string | null; designation?: string; description?: string; quantite?: string; unite?: string; prix?: string; remise?: string }[]
+  lignes?: LigneSaisie[]
 }
 
-// Crée une facture : elle prend son numéro et ne se modifie plus ensuite.
-export async function creerFacture(_: Etat, formData: FormData): Promise<Etat> {
+// Enregistre un brouillon de facture et, si c'est demandé, le valide.
+// Un brouillon n'a pas de numéro et se modifie librement. Validée, la facture prend son numéro et ne change plus.
+export async function enregistrerFacture(_: Etat, formData: FormData): Promise<Etat> {
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+
+  const id = String(formData.get('id') ?? '')
+  const intention = String(formData.get('intention') ?? 'enregistrer')
+  if (id && !estIdentifiant(id)) return { erreur: 'Cette facture est introuvable.' }
 
   let saisie: Saisie
   try {
@@ -36,7 +42,6 @@ export async function creerFacture(_: Etat, formData: FormData): Promise<Etat> {
   const echeance = String(saisie.echeance ?? '')
   if (!estDate(date)) return { erreur: 'Saisis la date de la facture.' }
   if (!estDate(echeance) || echeance < date) return { erreur: 'Saisis une échéance, le jour de la facture ou après.' }
-  const devisId = String(saisie.devis_id ?? '')
 
   const lignes = (Array.isArray(saisie.lignes) ? saisie.lignes : [])
     .slice(0, 50)
@@ -52,13 +57,13 @@ export async function creerFacture(_: Etat, formData: FormData): Promise<Etat> {
       }),
     )
     .filter((l) => l.designation)
-  if (!lignes.length) return { erreur: 'Ajoute au moins un service à la facture.' }
+  if (!lignes.length) return { erreur: 'Ajoute au moins une ligne à la facture.' }
   if (totaux(lignes).total <= 0) return { erreur: 'Le total de la facture doit dépasser 0 DA.' }
 
-  const { data: id, error } = await supabase.rpc('creer_facture', {
+  const { data: enregistre, error } = await supabase.rpc('enregistrer_facture', {
+    p_id: id || null,
     p_facture: {
       client_id: clientId,
-      devis_id: estIdentifiant(devisId) ? devisId : '',
       date,
       echeance,
       objet: texte(String(saisie.objet ?? ''), 160) || lignes[0].designation,
@@ -66,11 +71,92 @@ export async function creerFacture(_: Etat, formData: FormData): Promise<Etat> {
     },
     p_lignes: lignes.map((l, position) => ({ ...l, position })),
   })
-  if (error || !id) return { erreur: 'La facture n’a pas pu être créée. Réessaie.' }
+  if (error || !enregistre) return { erreur: 'Le brouillon n’a pas pu être enregistré. Réessaie.' }
+  const factureId = enregistre as string
 
   revalidatePath('/factures')
   revalidatePath('/devis')
-  redirect(`/factures/${id as string}`)
+  if (intention === 'valider') {
+    const { error: refus } = await supabase.rpc('valider_facture', { p_id: factureId })
+    if (refus) {
+      if (!id) redirect(`/factures/${factureId}`)
+      revalidatePath(`/factures/${factureId}`)
+      return { erreur: 'Le brouillon est enregistré, mais il n’a pas pu être validé. Réessaie.' }
+    }
+    redirect(`/factures/${factureId}`)
+  }
+  if (!id) redirect(`/factures/${factureId}`)
+  revalidatePath(`/factures/${factureId}`)
+  return { ok: 'Brouillon enregistré.' }
+}
+
+// Supprime un brouillon. S'il venait d'un devis, on y retourne : le montant redevient à facturer.
+export async function supprimerBrouillon(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const facture = await lireFacture(String(formData.get('id') ?? ''))
+  if (!facture) redirect('/factures')
+  if (facture.statut !== 'brouillon') redirect(`/factures/${facture.id}`)
+  const { error } = await supabase.rpc('supprimer_brouillon', { p_id: facture.id })
+  if (error) throw new Error('Le brouillon n’a pas pu être supprimé.')
+  revalidatePath('/factures')
+  revalidatePath('/devis')
+  redirect(facture.devis_id ? `/devis/${facture.devis_id}` : '/factures')
+}
+
+// Facture un devis accepté : un brouillon par tranche, avec une seule ligne ou le détail du devis.
+export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+
+  const devis = await lireDevis(String(formData.get('devis_id') ?? ''))
+  if (!devis) return { erreur: 'Ce devis est introuvable.', valeurs }
+  if (devis.statut !== 'accepte') return { erreur: 'Seul un devis accepté se facture.', valeurs }
+  // Ce qui reste à facturer : le devis, moins ce qui est déjà réparti en factures (brouillons compris).
+  const deja = devis.montant_facture ?? 0
+  const reste = devis.total - deja
+  if (reste <= 0) return { erreur: 'Ce devis est déjà facturé.', valeurs }
+
+  let montants: number[]
+  try {
+    const lus: unknown = JSON.parse(String(formData.get('montants') ?? ''))
+    montants = Array.isArray(lus) ? lus.map((m) => lireMontant(String(m))) : []
+  } catch {
+    return { erreur: 'Les tranches n’ont pas pu être lues. Recharge la page et réessaie.', valeurs }
+  }
+  if (montants.length < 1 || montants.length > 4) return { erreur: 'Choisis de 1 à 4 tranches.', valeurs }
+  if (montants.some((m) => m <= 0)) return { erreur: 'Chaque tranche doit dépasser 0 DA.', valeurs }
+  const somme = montants.reduce((a, m) => a + m, 0)
+  if (somme !== reste) return { erreur: `Les tranches font ${da(somme)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
+
+  const mode = formData.get('mode') === 'detail' ? 'detail' : 'unique'
+  const designation = texte(formData.get('designation'), 160)
+  const description = texte(formData.get('description'), 300)
+  if (mode === 'unique' && !designation) return { erreur: 'Saisis la désignation écrite sur la facture.', valeurs }
+  // En détail, la part déjà facturée compte comme une première tranche, puis elle est écartée.
+  const partage = lignesDesTranches(devis.lignes, deja > 0 ? [deja, ...montants] : montants, mode, { designation, description })
+  const parTranche = partage && deja > 0 ? partage.slice(1) : partage
+  if (!parTranche) return { erreur: 'Ces montants ne se partagent pas ligne par ligne. Choisis « Une seule ligne ».', valeurs }
+
+  const profil = await lireProfil()
+  const jour = aujourdhui()
+  const { error } = await supabase.rpc('facturer_devis', {
+    p_id: devis.id,
+    p_factures: parTranche.map((lignes) => ({
+      date: jour,
+      echeance: ajouterJours(jour, profil.delai_jours),
+      objet: mode === 'unique' ? designation : (lignes[0]?.designation ?? ''),
+      mention_tva: devis.mention_tva || profil.mention_tva,
+      lignes: lignes.map((l, position) => ({ ...l, position })),
+    })),
+  })
+  if (error) return { erreur: 'Les brouillons n’ont pas pu être créés. Réessaie.', valeurs }
+
+  revalidatePath('/factures')
+  revalidatePath('/devis')
+  revalidatePath(`/devis/${devis.id}`)
+  redirect(`/devis/${devis.id}`)
 }
 
 const MODES: ModePaiement[] = ['virement', 'cheque', 'especes']
@@ -84,6 +170,7 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
   const factureId = String(formData.get('facture_id') ?? '')
   const facture = await lireFacture(factureId)
   if (!facture) return { erreur: 'Cette facture est introuvable.', valeurs }
+  if (facture.statut !== 'validee') return { erreur: 'Valide d’abord la facture : un brouillon ne reçoit pas de paiement.', valeurs }
 
   const mode = String(formData.get('mode') ?? '') as ModePaiement
   if (!MODES.includes(mode)) return { erreur: 'Choisis le mode de paiement.', valeurs }

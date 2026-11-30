@@ -10,13 +10,13 @@ export default async function PaiementFacture({ params }: { params: Promise<{ id
   const { id } = await params
   const [facture, profil] = await Promise.all([lireFacture(id), lireProfil()])
   if (!facture) notFound()
-  if (facture.reste <= 0) redirect(`/factures/${facture.id}`)
+  if (facture.statut !== 'validee' || facture.reste <= 0) redirect(`/factures/${facture.id}`)
   const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
 
   return (
     <FormPaiement
       key={`${facture.id}-${facture.reste}`}
-      facture={{ id: facture.id, numero: facture.numero, client_nom: facture.client_nom, reste: facture.reste }}
+      facture={{ id: facture.id, numero: facture.numero ?? '', client_nom: facture.client_nom, reste: facture.reste }}
       bareme={bareme}
       jour={aujourdhui()}
     />
