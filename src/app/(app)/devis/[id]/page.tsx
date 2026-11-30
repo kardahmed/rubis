@@ -5,7 +5,7 @@ import { EditeurDevis } from '@/components/EditeurDevis'
 import { PastilleFacture } from '@/components/pastilles'
 import { Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, etatFacture } from '@/lib/calculs'
-import { lireDevis, lireProfil, listerClients, listerFactures, listerServices } from '@/lib/donnees'
+import { estIdentifiant, lireDevis, lireProfil, listerClients, listerFactures, listerServices } from '@/lib/donnees'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Devis' }
@@ -15,16 +15,19 @@ const part = (montant: number, total: number) => (total > 0 ? `${String(Math.rou
 
 export default async function FicheDevis({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [devis, clients, services, profil] = await Promise.all([lireDevis(id), listerClients(), listerServices(), lireProfil()])
+  // Tout est lu en une seule fois, en parallèle : le devis, ses factures, les listes de l'éditeur.
+  const [devis, liees, clients, services, profil] = await Promise.all([
+    lireDevis(id),
+    estIdentifiant(id) ? listerFactures({ devisId: id, brouillons: true }) : Promise.resolve([]),
+    listerClients(),
+    listerServices(),
+    lireProfil(),
+  ])
   if (!devis) notFound()
 
   // Les factures du devis : une seule, ou une par tranche. Les brouillons comptent comme « à valider ».
   const jour = aujourdhui()
-  const factures = (devis.nb_factures ?? 0) > 0
-    ? (await listerFactures({ devisId: devis.id, brouillons: true }))
-        .map((f) => ({ ...f, ...etatFacture(f, jour) }))
-        .sort((a, b) => (a.tranche ?? 0) - (b.tranche ?? 0))
-    : []
+  const factures = liees.map((f) => ({ ...f, ...etatFacture(f, jour) })).sort((a, b) => (a.tranche ?? 0) - (b.tranche ?? 0))
   const valide = devis.montant_valide ?? 0
   const reste = devis.total - (devis.montant_facture ?? 0)
   const pct = devis.total > 0 ? Math.round((valide / devis.total) * 100) : 0

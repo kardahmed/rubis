@@ -13,17 +13,17 @@ export const metadata: Metadata = { title: 'Facture' }
 
 export default async function FicheFacture({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const facture = await lireFacture(id)
+  const [facture, profil] = await Promise.all([lireFacture(id), lireProfil()])
   if (!facture) notFound()
 
   // Un brouillon s'ouvre dans l'éditeur : tout se modifie jusqu'à la validation.
   if (facture.statut === 'brouillon') {
-    const [clients, services, profilBrouillon, devis] = await Promise.all([
+    const [clients, services, devis] = await Promise.all([
       listerClients(),
       listerServices(),
-      lireProfil(),
       facture.devis_id ? lireDevis(facture.devis_id) : Promise.resolve(null),
     ])
+    const profilBrouillon = profil
     return (
       <EditeurFacture
         key={facture.id}
@@ -38,7 +38,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
     )
   }
 
-  const [client, profil] = await Promise.all([lireClient(facture.client_id), lireProfil()])
+  const client = await lireClient(facture.client_id)
 
   const jour = aujourdhui()
   const { etat, retard } = etatFacture(facture, jour)

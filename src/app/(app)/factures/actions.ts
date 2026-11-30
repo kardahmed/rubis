@@ -110,7 +110,7 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
 
-  const devis = await lireDevis(String(formData.get('devis_id') ?? ''))
+  const [devis, profil] = await Promise.all([lireDevis(String(formData.get('devis_id') ?? '')), lireProfil()])
   if (!devis) return { erreur: 'Ce devis est introuvable.', valeurs }
   if (devis.statut !== 'accepte') return { erreur: 'Seul un devis accepté se facture.', valeurs }
   // Ce qui reste à facturer : le devis, moins ce qui est déjà réparti en factures (brouillons compris).
@@ -139,7 +139,6 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   const parTranche = partage && deja > 0 ? partage.slice(1) : partage
   if (!parTranche) return { erreur: 'Ces montants ne se partagent pas ligne par ligne. Choisis « Une seule ligne ».', valeurs }
 
-  const profil = await lireProfil()
   const jour = aujourdhui()
   const { error } = await supabase.rpc('facturer_devis', {
     p_id: devis.id,
@@ -168,7 +167,7 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
 
   const factureId = String(formData.get('facture_id') ?? '')
-  const facture = await lireFacture(factureId)
+  const [facture, profil] = await Promise.all([lireFacture(factureId), lireProfil()])
   if (!facture) return { erreur: 'Cette facture est introuvable.', valeurs }
   if (facture.statut !== 'validee') return { erreur: 'Valide d’abord la facture : un brouillon ne reçoit pas de paiement.', valeurs }
 
@@ -180,7 +179,6 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
   const date = String(formData.get('date') ?? '')
   if (!estDate(date)) return { erreur: 'Saisis la date du paiement.', valeurs }
 
-  const profil = await lireProfil()
   const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
   const solde = montant === facture.reste
   const libelle = solde ? (facture.paye > 0 ? 'Solde' : 'Paiement') : facture.paye > 0 ? 'Paiement partiel' : 'Acompte'

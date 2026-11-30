@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
-import { lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures } from '@/lib/donnees'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Fiche client' }
@@ -20,14 +20,16 @@ const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
 export default async function FicheClient({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const client = await lireClient(id)
-  if (!client) notFound()
-  const [brutes, devis, abonnements, profil] = await Promise.all([
-    listerFactures({ clientId: client.id, brouillons: true }),
-    listerDevis(client.id),
-    listerAbonnements(client.id),
+  if (!estIdentifiant(id)) notFound()
+  // Le client et tout ce qui le concerne, lus en parallèle.
+  const [client, brutes, devis, abonnements, profil] = await Promise.all([
+    lireClient(id),
+    listerFactures({ clientId: id, brouillons: true }),
+    listerDevis(id),
+    listerAbonnements(id),
     lireProfil(),
   ])
+  if (!client) notFound()
 
   const jour = aujourdhui()
   const annee = jour.slice(0, 4)
