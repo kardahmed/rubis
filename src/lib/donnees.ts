@@ -1,5 +1,5 @@
 import { createClient } from './supabase/server'
-import type { Abonnement, Annuel, Client, Groupe, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
+import type { Abonnement, Annuel, Client, Depense, Groupe, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -246,6 +246,19 @@ export async function lireFrais(id: string): Promise<Frais | null> {
   const { data, error } = await supabase.from('frais').select('id,nom,rythme,montant,prochain_paiement').eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture du frais : ${error.message}`)
   return data as Frais | null
+}
+
+// Dépenses réelles d'une année, de la plus récente à la plus ancienne.
+export async function listerDepenses(annee: number): Promise<Depense[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('depenses')
+    .select('id,date,libelle,marchand,montant,categorie')
+    .gte('date', `${annee}-01-01`)
+    .lte('date', `${annee}-12-31`)
+    .order('date', { ascending: false })
+  if (error) throw new Error(`Lecture des dépenses : ${error.message}`)
+  return (data as Depense[]).map((d) => ({ ...d, montant: Number(d.montant) }))
 }
 
 // ---------- Fiscalité ----------

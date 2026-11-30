@@ -75,9 +75,14 @@ export default async function Factures({
             : 'Aucune facture pour l’instant'
         }
         actions={
-          <LienBouton href="/factures/nouvelle" genre="principal" icone="plus">
-            Nouvelle facture
-          </LienBouton>
+          <>
+            <LienBouton href="/factures/releve" icone="televerser">
+              Importer un relevé
+            </LienBouton>
+            <LienBouton href="/factures/nouvelle" genre="principal" icone="plus">
+              Nouvelle facture
+            </LienBouton>
+          </>
         }
       />
       {liste.length === 0 ? (

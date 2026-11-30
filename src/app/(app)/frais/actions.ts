@@ -41,3 +41,13 @@ export async function supprimerFrais(formData: FormData) {
   }
   redirect('/frais')
 }
+
+// Retire une dépense lue sur un relevé (classée par erreur, par exemple).
+export async function supprimerDepense(formData: FormData) {
+  const id = String(formData.get('id') ?? '')
+  const { supabase, id: moi } = await utilisateur()
+  if (moi && estIdentifiant(id)) {
+    await supabase.from('depenses').delete().eq('id', id)
+    revalidatePath('/frais')
+  }
+}

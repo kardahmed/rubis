@@ -133,7 +133,7 @@ const RUBRIQUES: Record<string, string> = {
 export function BarreHaut({ chemin = '' }: { chemin?: string }) {
   const [un, deux] = chemin.split('/').filter(Boolean)
   const rubrique = un ? RUBRIQUES[un] : undefined
-  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : 'Détail'
+  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : deux === 'releve' ? 'Relevé bancaire' : deux === 'groupe' ? 'Groupe' : 'Détail'
   return (
     <header className="barre-haut">
       <nav className="fil" aria-label="Fil d’Ariane">

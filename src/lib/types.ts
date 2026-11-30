@@ -187,6 +187,9 @@ export type Abonnement = {
 
 // ---------- Mes frais ----------
 
+// Dépense réelle, lue sur un relevé bancaire.
+export type Depense = { id: string; date: string; libelle: string; marchand: string; montant: number; categorie: string }
+
 export type Frais = {
   id: string
   nom: string
