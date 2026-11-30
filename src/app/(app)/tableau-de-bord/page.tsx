@@ -165,26 +165,26 @@ export default async function TableauDeBord() {
             <h2>Encaissé par mois en {annee}</h2>
             <span className="petit">En milliers de DA</span>
           </div>
-          <div
-            className="barres"
-            role="img"
-            aria-label={
-              encaisse
-                ? `Encaissé par mois en ${annee}, en milliers de dinars. Le mois le plus fort est ${nomMois(`${annee}-${String(meilleur + 1).padStart(2, '0')}-01`)} avec ${milliers(parMois[meilleur])}.`
-                : `Aucun encaissement en ${annee} pour l’instant.`
-            }
-          >
-            {parMois.map((v, i) => (
-              <div key={i} className={i === moisCourant ? 'ce-mois' : undefined}>
-                <span>{v ? milliers(v) : ''}</span>
-                <span className="barre-mois" style={{ height: Math.max(2, Math.round((v / max) * 150)) }} />
-                <span className="mois">
-                  <span>{MOIS_COURTS[i]}</span>
-                  <span aria-hidden="true">{MOIS_COURTS[i][0].toUpperCase()}</span>
-                </span>
-              </div>
-            ))}
-          </div>
+          {encaisse === 0 ? (
+            <p className="sous">Aucun encaissement en {annee} pour l’instant. Le graphique se remplit au premier paiement reçu.</p>
+          ) : (
+            <div
+              className="barres"
+              role="img"
+              aria-label={`Encaissé par mois en ${annee}, en milliers de dinars. Le mois le plus fort est ${nomMois(`${annee}-${String(meilleur + 1).padStart(2, '0')}-01`)} avec ${milliers(parMois[meilleur])}.`}
+            >
+              {parMois.map((v, i) => (
+                <div key={i} className={i === moisCourant ? 'ce-mois' : undefined}>
+                  <span>{v ? milliers(v) : ''}</span>
+                  <span className="barre-mois" style={{ height: Math.max(2, Math.round((v / max) * 150)) }} />
+                  <span className="mois">
+                    <span>{MOIS_COURTS[i]}</span>
+                    <span aria-hidden="true">{MOIS_COURTS[i][0].toUpperCase()}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="etroite-col" style={{ gap: 14 }}>
