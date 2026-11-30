@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { SUPABASE_KEY, SUPABASE_URL, basePrete } from '@/lib/supabase/config'
 
 // Pages ouvertes sans être connecté.
-const LIBRES = ['/connexion', '/mot-de-passe-oublie', '/auth']
+const LIBRES = ['/connexion', '/mot-de-passe-oublie', '/auth', '/sante']
 
 // Avant chaque page : rafraîchit la session, renvoie vers la connexion si personne n'est connecté.
 export async function proxy(request: NextRequest) {
