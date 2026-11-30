@@ -26,6 +26,7 @@ const jours = (n: number) => `${n} jour${n > 1 ? 's' : ''}`
 
 export function PastilleFacture({ etat, retard = 0 }: { etat: EtatFacture; retard?: number }) {
   if (etat === 'brouillon') return <Pastille genre="discret" icone="crayon">Brouillon</Pastille>
+  if (etat === 'annulee') return <Pastille genre="discret" icone="croix">Annulée par avoir</Pastille>
   if (etat === 'payee') return <Pastille genre="ok" icone="coche">Payée</Pastille>
   if (etat === 'partielle') return <Pastille genre="attention" icone="demi">Partielle</Pastille>
   if (etat === 'retard') return <Pastille genre="alerte" icone="alerte">En retard de {jours(retard)}</Pastille>

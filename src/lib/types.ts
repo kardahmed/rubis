@@ -51,6 +51,8 @@ export type Profil = {
   prochain_devis: number
   prefixe_facture: string
   prochain_facture: number
+  prefixe_avoir: string
+  prochain_avoir: number
   mention_tva: string
   validite_jours: number
   acompte_pct: number
@@ -166,9 +168,14 @@ export type FactureResume = {
   paye: number
   timbre: number
   reste: number
+  // Total des avoirs faits sur la facture.
+  avoir: number
 }
 
-export type Facture = FactureResume & { lignes: Ligne[]; paiements: Paiement[] }
+// Avoir : annule tout ou partie d'une facture validée. Il a son propre numéro et ne se modifie plus.
+export type Avoir = { id: string; facture_id: string; numero: string; date: string; montant: number; motif: string }
+
+export type Facture = FactureResume & { lignes: Ligne[]; paiements: Paiement[]; avoirs: Avoir[] }
 
 export type PaiementJournal = Paiement & { facture_numero: string; client_id: string; client_nom: string }
 

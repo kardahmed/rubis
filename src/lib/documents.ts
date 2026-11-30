@@ -2,7 +2,7 @@
 import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, tauxTimbre, totaux, type Taux } from './calculs'
 import { da, taux } from './format'
 import type { DonneesPdf } from './pdf'
-import type { Client, Devis, Facture, Profil } from './types'
+import type { Avoir, Client, Devis, Facture, Profil } from './types'
 
 const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
   const activite = p.activite ? `Auto-entrepreneur, ${p.activite[0].toLowerCase()}${p.activite.slice(1)}` : 'Auto-entrepreneur'
@@ -131,18 +131,60 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
     total: { label: facture.timbre > 0 ? 'Total à payer' : 'Total', valeur: da(aPayer) },
     mention: facture.mention_tva || profil.mention_tva,
     enLettres: enDinars(aPayer),
-    encadre: facture.paiements.length
-      ? {
-          titre: 'Règlements',
-          rangs: [
-            ...rangs,
-            facture.reste > 0
-              ? { label: `Reste à payer avant le ${dateFr(facture.echeance)}`, valeur: da(facture.reste), fort: true }
-              : { label: 'Facture réglée en totalité', valeur: da(0), fort: true },
-          ],
-        }
-      : undefined,
+    encadre:
+      facture.paiements.length || facture.avoirs.length
+        ? {
+            titre: facture.paiements.length ? 'Règlements' : 'Avoirs',
+            rangs: [
+              ...rangs,
+              ...facture.avoirs.map((a) => ({ label: `Avoir ${a.numero} du ${dateFr(a.date)}`, valeur: moins(a.montant) })),
+              facture.reste > 0
+                ? { label: `Reste à payer avant le ${dateFr(facture.echeance)}`, valeur: da(facture.reste), fort: true }
+                : {
+                    label: facture.avoir >= t.total ? 'Facture annulée par avoir' : 'Facture réglée en totalité',
+                    valeur: da(0),
+                    fort: true,
+                  },
+            ],
+          }
+        : undefined,
     paiement: facture.reste > 0 ? solde : undefined,
+    signatures: [
+      ['Le prestataire', profil.nom],
+      ['Reçu par le client', 'Date et signature'],
+    ],
+  }
+}
+
+// L'avoir en PDF : une ligne qui renvoie à la facture d'origine, et son montant.
+export function pdfAvoir(avoir: Avoir, facture: Facture, client: Client | null, profil: Profil, logo?: string): DonneesPdf {
+  const total = facture.lignes.reduce((a, l) => a + l.net, 0)
+  const toute = avoir.montant >= total
+  return {
+    genre: 'Avoir',
+    numero: avoir.numero,
+    emetteur: emetteur(profil, logo),
+    client: { nom: client?.nom ?? facture.client_nom, lignes: lignesClient(client) },
+    meta: [
+      ['Date', dateFr(avoir.date)],
+      ['Facture', facture.numero ?? ''],
+      ['Du', dateFr(facture.date)],
+    ],
+    lignes: [
+      {
+        designation: toute ? `Annulation de la facture ${facture.numero}` : `Avoir partiel sur la facture ${facture.numero}`,
+        description: avoir.motif,
+        quantite: '1',
+        prix: da(avoir.montant),
+        remise: '',
+        total: da(avoir.montant),
+      },
+    ],
+    avecRemise: false,
+    totaux: [{ label: `Montant de la facture ${facture.numero}`, valeur: da(total) }],
+    total: { label: 'Montant de l’avoir', valeur: da(avoir.montant) },
+    mention: facture.mention_tva || profil.mention_tva,
+    enLettres: enDinars(avoir.montant),
     signatures: [
       ['Le prestataire', profil.nom],
       ['Reçu par le client', 'Date et signature'],

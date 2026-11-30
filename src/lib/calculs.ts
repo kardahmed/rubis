@@ -149,10 +149,12 @@ export const timbre = (montant: number, taux: Taux = TAUX_DEFAUT) => {
 
 // ---------- État d'une facture ----------
 
-export type EtatFacture = 'brouillon' | 'payee' | 'partielle' | 'nonpayee' | 'retard'
+export type EtatFacture = 'brouillon' | 'annulee' | 'payee' | 'partielle' | 'nonpayee' | 'retard'
 
-export const etatFacture = (f: { statut?: string; reste: number; paye: number; echeance: string }, jour: string) => {
+export const etatFacture = (f: { statut?: string; reste: number; paye: number; echeance: string; total?: number; avoir?: number }, jour: string) => {
   if (f.statut === 'brouillon') return { etat: 'brouillon' as EtatFacture, retard: 0 }
+  // Annulée quand ses avoirs couvrent tout son montant.
+  if ((f.avoir ?? 0) > 0 && (f.avoir ?? 0) >= (f.total ?? Infinity)) return { etat: 'annulee' as EtatFacture, retard: 0 }
   if (f.reste <= 0) return { etat: 'payee' as EtatFacture, retard: 0 }
   const retard = joursEntre(f.echeance, jour)
   if (retard > 0) return { etat: 'retard' as EtatFacture, retard }

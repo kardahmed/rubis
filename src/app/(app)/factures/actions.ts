@@ -230,3 +230,32 @@ export async function joindreJustificatif(_: Etat, formData: FormData): Promise<
   revalidatePath('/fiscalite')
   redirect(formData.get('retour') === 'fiscalite' ? '/fiscalite' : `/factures/${paiement.facture_id}`)
 }
+
+// Crée un avoir sur une facture validée : il prend le prochain numéro de la série et ne change plus.
+export async function creerAvoir(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+
+  const facture = await lireFacture(String(formData.get('facture_id') ?? ''))
+  if (!facture) return { erreur: 'Cette facture est introuvable.', valeurs }
+  if (facture.statut !== 'validee') return { erreur: 'Un avoir se fait sur une facture validée.', valeurs }
+  if (facture.reste <= 0) return { erreur: 'Il ne reste rien à payer sur cette facture.', valeurs }
+
+  const date = String(formData.get('date') ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date de l’avoir.', valeurs }
+  const montant = formData.get('portee') === 'partie' ? lireMontant(formData.get('montant')) : facture.reste
+  if (montant <= 0) return { erreur: 'Saisis le montant de l’avoir.', valeurs }
+  if (montant > facture.reste) return { erreur: `L’avoir ne peut pas dépasser le reste à payer, ${da(facture.reste)}.`, valeurs }
+
+  const { error } = await supabase.rpc('creer_avoir', {
+    p_facture: facture.id,
+    p_date: date,
+    p_montant: montant,
+    p_motif: texte(String(formData.get('motif') ?? ''), 240),
+  })
+  if (error) return { erreur: 'L’avoir n’a pas pu être créé. Réessaie.', valeurs }
+
+  revalidatePath('/', 'layout')
+  redirect(`/factures/${facture.id}`)
+}

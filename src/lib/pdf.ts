@@ -6,7 +6,7 @@ import { createElement as h, type ComponentProps, type ReactElement } from 'reac
 export type Rang = { label: string; valeur: string; fort?: boolean }
 
 export type DonneesPdf = {
-  genre: 'Devis' | 'Facture'
+  genre: 'Devis' | 'Facture' | 'Avoir'
   numero: string
   // `logo` : image PNG ou JPEG en adresse « data: », posée au-dessus du nom.
   emetteur: { nom: string; activite: string; adresse: string; pied: string; telephone: string; logo?: string }
@@ -159,7 +159,7 @@ export function documentPdf(d: DonneesPdf): ReactElement<DocumentProps> {
     : h(View, { style: [s.bloc, { alignItems: 'flex-end' }], wrap: false }, totaux)
 
   const lettres = d.enLettres
-    ? h(Text, { style: s.bloc }, 'Arrêtée la présente facture à la somme de ', h(Text, { style: s.gras }, d.enLettres), '.')
+    ? h(Text, { style: s.bloc }, d.genre === 'Avoir' ? 'Arrêté le présent avoir à la somme de ' : 'Arrêtée la présente facture à la somme de ', h(Text, { style: s.gras }, d.enLettres), '.')
     : null
 
   const encadre = d.encadre
