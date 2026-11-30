@@ -1,12 +1,12 @@
 import { createClient } from './supabase/server'
-import type { Abonnement, Annuel, Client, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
+import type { Abonnement, Annuel, Client, Groupe, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const estIdentifiant = (id: string) => UUID.test(id)
 
-const CLIENT = 'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email'
+const CLIENT = 'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id'
 const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
 
 type LigneService = Omit<Service, 'service_elements'> & {
@@ -30,6 +30,31 @@ export async function lireClient(id: string): Promise<Client | null> {
   const { data, error } = await supabase.from('clients').select(CLIENT).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture du client : ${error.message}`)
   return data as Client | null
+}
+
+// Groupes de sociétés, par nom.
+export async function listerGroupes(): Promise<Groupe[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('groupes').select('id,nom').order('nom')
+  if (error) throw new Error(`Lecture des groupes : ${error.message}`)
+  return data as Groupe[]
+}
+
+export async function lireGroupe(id: string): Promise<Groupe | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('groupes').select('id,nom').eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du groupe : ${error.message}`)
+  return data as Groupe | null
+}
+
+// Les sociétés d'un groupe.
+export async function listerClientsDuGroupe(groupeId: string): Promise<Client[]> {
+  if (!estIdentifiant(groupeId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select(CLIENT).eq('groupe_id', groupeId).order('nom')
+  if (error) throw new Error(`Lecture des sociétés du groupe : ${error.message}`)
+  return data as Client[]
 }
 
 export async function listerServices(): Promise<Service[]> {
@@ -129,10 +154,11 @@ const PAIEMENT = 'id,facture_id,date,libelle,mode,montant,timbre,cheque_numero,c
 
 // Les factures validées, ou celles d'un seul client ou d'un seul devis.
 // Les brouillons n'ont pas de numéro et ne comptent dans aucun total : ils ne viennent que si on les demande.
-export async function listerFactures(filtre: { clientId?: string; devisId?: string; brouillons?: boolean } = {}): Promise<FactureResume[]> {
+export async function listerFactures(filtre: { clientId?: string; clientIds?: string[]; devisId?: string; brouillons?: boolean } = {}): Promise<FactureResume[]> {
   const supabase = await createClient()
   let demande = supabase.from('factures_vue').select('*')
   if (filtre.clientId) demande = demande.eq('client_id', filtre.clientId)
+  if (filtre.clientIds) demande = demande.in('client_id', filtre.clientIds.length ? filtre.clientIds : ['00000000-0000-0000-0000-000000000000'])
   if (filtre.devisId) demande = demande.eq('devis_id', filtre.devisId)
   if (!filtre.brouillons) demande = demande.eq('statut', 'validee')
   const { data, error } = await demande.order('date', { ascending: false }).order('created_at', { ascending: false })

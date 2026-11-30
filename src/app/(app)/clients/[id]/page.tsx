@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
-import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Fiche client' }
@@ -22,14 +22,16 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const { id } = await params
   if (!estIdentifiant(id)) notFound()
   // Le client et tout ce qui le concerne, lus en parallèle.
-  const [client, brutes, devis, abonnements, profil] = await Promise.all([
+  const [client, brutes, devis, abonnements, profil, groupes] = await Promise.all([
     lireClient(id),
     listerFactures({ clientId: id, brouillons: true }),
     listerDevis(id),
     listerAbonnements(id),
     lireProfil(),
+    listerGroupes(),
   ])
   if (!client) notFound()
+  const groupe = groupes.find((g) => g.id === client.groupe_id)
 
   const jour = aujourdhui()
   const annee = jour.slice(0, 4)
@@ -63,7 +65,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   return (
     <>
       <Entete
-        retour={{ href: '/clients', label: 'Clients' }}
+        retour={groupe ? { href: `/clients/groupe/${groupe.id}`, label: groupe.nom } : { href: '/clients', label: 'Clients' }}
         titre={client.nom}
         sous={[client.contact, client.adresse].filter(Boolean).join(', ') || undefined}
         actions={
@@ -83,6 +85,16 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
         <h2>Coordonnées</h2>
         <dl className="coordonnees">
           <Ligne label={client.type === 'pro' ? 'Raison sociale' : 'Nom'} valeur={client.nom} />
+          {groupe && (
+            <div>
+              <dt>Groupe</dt>
+              <dd>
+                <Link href={`/clients/groupe/${groupe.id}`} className="fort">
+                  {groupe.nom}
+                </Link>
+              </dd>
+            </div>
+          )}
           <Ligne label="NIF" valeur={client.nif} />
           <Ligne label="NIS" valeur={client.nis} />
           <Ligne label="Registre du commerce" valeur={client.rc} />

@@ -1792,3 +1792,26 @@ fieldset.champ {
 .panneau .carte a.bloc.carte-client:hover {
   background: var(--surface);
 }
+
+/* Clients rangés par groupe : la ligne du groupe porte les totaux, ses sociétés suivent en retrait. */
+.societe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--encre);
+}
+.trait-societe {
+  flex: none;
+  width: 10px;
+  height: 1px;
+  margin-left: 30px;
+  background: var(--bord);
+}
+.ic-groupe {
+  flex: none;
+  display: inline-flex;
+  color: var(--rubis);
+}
+.ligne-groupe td {
+  background: var(--surface-2);
+}

@@ -11,7 +11,11 @@ export type Client = {
   adresse: string
   telephone: string
   email: string
+  // Groupe de sociétés auquel appartient ce client (vide s'il est seul).
+  groupe_id: string | null
 }
+
+export type Groupe = { id: string; nom: string }
 
 export type Element = { id?: string; nom: string; prix_an: number; cout_an: number }
 

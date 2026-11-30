@@ -5,7 +5,7 @@ import { useActionState, useState } from 'react'
 import type { ResultatScan } from '@/actions/scan'
 import { enregistrerClient } from '@/app/(app)/clients/actions'
 import type { ChampsClient } from '@/lib/lecture'
-import type { Client } from '@/lib/types'
+import type { Client, Groupe } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 import { ZoneScan, type Joint } from './ZoneScan'
@@ -32,8 +32,13 @@ function resume(lus: Cle[]) {
   return `${liste[0].toUpperCase()}${liste.slice(1)} remplis par le scan. À vérifier avant d’enregistrer.`
 }
 
-function Formulaire({ client, lecture }: { client?: Client; lecture?: boolean }) {
+type Props = { client?: Client; lecture?: boolean; groupes: Groupe[]; groupeInitial?: string }
+
+function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerClient, {})
+  const [groupe, setGroupe] = useState(
+    etat.valeurs?.groupe ?? groupes.find((g) => g.id === (client?.groupe_id ?? groupeInitial))?.nom ?? '',
+  )
   const [saisie, setSaisie] = useState<Record<Cle, string>>({
     nom: client?.nom ?? '',
     nif: client?.nif ?? '',
@@ -93,6 +98,27 @@ function Formulaire({ client, lecture }: { client?: Client; lecture?: boolean })
         <Champ id="nom" label="Nom ou raison sociale" maxLength={160} required {...champ('nom')} />
       </div>
       <div className="rangee">
+        <Champ
+          id="groupe"
+          label="Groupe"
+          taille="plein"
+          maxLength={120}
+          list="groupes-existants"
+          autoComplete="off"
+          placeholder="Laisse vide si la société est seule"
+          value={groupe}
+          onChange={(e) => setGroupe(e.target.value)}
+        />
+        <datalist id="groupes-existants">
+          {groupes.map((g) => (
+            <option key={g.id} value={g.nom} />
+          ))}
+        </datalist>
+      </div>
+      <p className="petit" style={{ marginTop: -8 }}>
+        Choisis un groupe existant ou tape un nouveau nom pour le créer.
+      </p>
+      <div className="rangee">
         <Champ id="nif" label="NIF" maxLength={40} {...champ('nif')} />
         <Champ id="nis" label="NIS" maxLength={40} {...champ('nis')} />
       </div>
@@ -126,11 +152,11 @@ function Formulaire({ client, lecture }: { client?: Client; lecture?: boolean })
 
 // Nouveau client : le formulaire repart de zéro après chaque enregistrement.
 // `lecture` : la lecture automatique est activée, le bouton « Scanner un document » s'affiche.
-export function FormClient({ client, lecture }: { client?: Client; lecture?: boolean }) {
-  if (client) return <Formulaire client={client} />
+export function FormClient(props: Props) {
+  if (props.client) return <Formulaire {...props} />
   return (
     <ANeuf>
-      <Formulaire lecture={lecture} />
+      <Formulaire {...props} />
     </ANeuf>
   )
 }
