@@ -3,6 +3,10 @@ export type Client = {
   type: 'pro' | 'particulier'
   nom: string
   nif: string
+  // Identifiants d'une entreprise : NIS, registre du commerce, article d'imposition.
+  nis: string
+  rc: string
+  article_imposition: string
   contact: string
   adresse: string
   telephone: string
@@ -29,6 +33,7 @@ export type Profil = {
   telephone: string
   email: string
   nif: string
+  nin: string
   carte_numero: string
   carte_valide: string | null
   activites: Activite[]

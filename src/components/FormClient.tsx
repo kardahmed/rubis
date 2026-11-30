@@ -10,9 +10,19 @@ import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 import { ZoneScan, type Joint } from './ZoneScan'
 
-const CHAMPS = ['nom', 'nif', 'contact', 'adresse', 'telephone', 'email'] as const
+const CHAMPS = ['nom', 'nif', 'nis', 'rc', 'article_imposition', 'contact', 'adresse', 'telephone', 'email'] as const
 type Cle = (typeof CHAMPS)[number]
-const NOMS: Record<Cle, string> = { nom: 'raison sociale', nif: 'NIF', contact: 'contact', adresse: 'adresse', telephone: 'téléphone', email: 'e-mail' }
+const NOMS: Record<Cle, string> = {
+  nom: 'raison sociale',
+  nif: 'NIF',
+  nis: 'NIS',
+  rc: 'registre du commerce',
+  article_imposition: 'article d’imposition',
+  contact: 'contact',
+  adresse: 'adresse',
+  telephone: 'téléphone',
+  email: 'e-mail',
+}
 
 // « Raison sociale, NIF et adresse remplis par le scan. »
 function resume(lus: Cle[]) {
@@ -27,6 +37,9 @@ function Formulaire({ client, lecture }: { client?: Client; lecture?: boolean })
   const [saisie, setSaisie] = useState<Record<Cle, string>>({
     nom: client?.nom ?? '',
     nif: client?.nif ?? '',
+    nis: client?.nis ?? '',
+    rc: client?.rc ?? '',
+    article_imposition: client?.article_imposition ?? '',
     contact: client?.contact ?? '',
     adresse: client?.adresse ?? '',
     telephone: client?.telephone ?? '',
@@ -81,13 +94,20 @@ function Formulaire({ client, lecture }: { client?: Client; lecture?: boolean })
       </div>
       <div className="rangee">
         <Champ id="nif" label="NIF" maxLength={40} {...champ('nif')} />
-        <Champ id="contact" label="Contact" maxLength={120} {...champ('contact')} />
+        <Champ id="nis" label="NIS" maxLength={40} {...champ('nis')} />
+      </div>
+      <div className="rangee">
+        <Champ id="rc" label="Registre du commerce" maxLength={60} {...champ('rc')} />
+        <Champ id="article_imposition" label="Article d’imposition" maxLength={40} {...champ('article_imposition')} />
       </div>
       <div className="rangee">
         <Champ id="adresse" label="Adresse" maxLength={240} {...champ('adresse')} />
       </div>
       <div className="rangee">
+        <Champ id="contact" label="Contact" maxLength={120} {...champ('contact')} />
         <Champ id="telephone" label="Téléphone" type="tel" placeholder="0550 00 00 00" maxLength={40} {...champ('telephone')} />
+      </div>
+      <div className="rangee">
         <Champ id="email" label="E-mail" type="email" placeholder="nom@exemple.com" maxLength={160} {...champ('email')} />
       </div>
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}

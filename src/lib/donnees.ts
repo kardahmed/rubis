@@ -6,7 +6,7 @@ import type { Abonnement, Annuel, Client, Frais, Devis, DevisResume, Facture, Fa
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const estIdentifiant = (id: string) => UUID.test(id)
 
-const CLIENT = 'id,type,nom,nif,contact,adresse,telephone,email'
+const CLIENT = 'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email'
 const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
 
 type LigneService = Omit<Service, 'service_elements'> & {
@@ -61,6 +61,7 @@ export async function lireProfil(): Promise<Profil> {
     telephone: '',
     email: '',
     nif: '',
+    nin: '',
     carte_numero: '',
     carte_valide: null,
     activites: [],

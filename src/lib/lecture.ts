@@ -7,7 +7,17 @@ import { estDate } from './calculs'
 export type GenreLecture = 'cheque' | 'client' | 'carte'
 
 export type ChampsCheque = { numero: string; banque: string; montant: number; date: string }
-export type ChampsClient = { nom: string; nif: string; adresse: string; contact: string; telephone: string; email: string }
+export type ChampsClient = {
+  nom: string
+  nif: string
+  nis: string
+  rc: string
+  article_imposition: string
+  adresse: string
+  contact: string
+  telephone: string
+  email: string
+}
 export type ChampsCarte = {
   nom: string
   carte_numero: string
@@ -50,9 +60,10 @@ const DEMANDES: Record<GenreLecture, { consigne: string; schema: unknown }> = {
   client: {
     consigne:
       'Ce document appartient à une entreprise ou à un particulier en Algérie : carte fiscale, registre du commerce, en-tête, cachet ou carte de visite. ' +
-      'Relève le nom ou la raison sociale, le NIF (numéro d’identification fiscale), l’adresse, le nom de la personne à contacter, le téléphone et l’e-mail. ' +
+      'Relève le nom ou la raison sociale, le NIF (numéro d’identification fiscale), le NIS (numéro d’identification statistique), le numéro du registre du commerce (RC), ' +
+      'l’article d’imposition, l’adresse, le nom de la personne à contacter, le téléphone et l’e-mail. ' +
       REGLES,
-    schema: objet({ nom: texte, nif: texte, adresse: texte, contact: texte, telephone: texte, email: texte }),
+    schema: objet({ nom: texte, nif: texte, nis: texte, rc: texte, article_imposition: texte, adresse: texte, contact: texte, telephone: texte, email: texte }),
   },
   carte: {
     consigne:
@@ -87,6 +98,9 @@ export function nettoyer(genre: GenreLecture, brut: unknown): ChampsLus {
     return {
       nom: court(r.nom, 160),
       nif: court(r.nif, 40),
+      nis: court(r.nis, 40),
+      rc: court(r.rc, 60),
+      article_imposition: court(r.article_imposition, 40),
       adresse: court(r.adresse, 240),
       contact: court(r.contact, 120),
       telephone: court(r.telephone, 40),

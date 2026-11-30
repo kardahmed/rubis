@@ -80,6 +80,9 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
         <dl className="coordonnees">
           <Ligne label={client.type === 'pro' ? 'Raison sociale' : 'Nom'} valeur={client.nom} />
           <Ligne label="NIF" valeur={client.nif} />
+          <Ligne label="NIS" valeur={client.nis} />
+          <Ligne label="Registre du commerce" valeur={client.rc} />
+          <Ligne label="Article d’imposition" valeur={client.article_imposition} />
           <Ligne label="Contact" valeur={client.contact} />
           <Ligne label="Adresse" valeur={client.adresse} />
           <Ligne label="Téléphone" valeur={client.telephone} />

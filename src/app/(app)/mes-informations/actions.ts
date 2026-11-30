@@ -40,6 +40,7 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
     telephone: texte(formData.get('telephone'), 40),
     email: texte(formData.get('email'), 160),
     nif: texte(formData.get('nif'), 40),
+    nin: texte(formData.get('nin'), 40),
     carte_numero: texte(formData.get('carte_numero'), 40),
     carte_valide: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
     banque: texte(formData.get('banque'), 120),

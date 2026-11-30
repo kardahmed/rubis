@@ -10,14 +10,22 @@ const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
     `${p.nom || 'Auto-entrepreneur'}${p.nom ? ', auto-entrepreneur' : ''}.`,
     p.carte_numero && `Carte n° ${p.carte_numero}.`,
     p.nif && `NIF ${p.nif}.`,
+    p.nin && `NIN ${p.nin}.`,
   ]
     .filter(Boolean)
     .join(' ')
   return { nom: p.nom || 'Auto-entrepreneur', activite, adresse: p.adresse, pied, telephone: p.telephone, logo }
 }
 
-const lignesClient = (c: Client | null) =>
-  c ? [c.contact, c.adresse, c.type === 'pro' && c.nif ? `NIF ${c.nif}` : ''].filter(Boolean) : []
+// Coordonnées du client ; pour une entreprise, ses identifiants : NIF, NIS, registre du commerce, article d'imposition.
+const lignesClient = (c: Client | null) => {
+  if (!c) return []
+  const identifiants =
+    c.type === 'pro'
+      ? [c.nif && `NIF ${c.nif}`, c.nis && `NIS ${c.nis}`, c.rc && `RC ${c.rc}`, c.article_imposition && `Art. d’imposition ${c.article_imposition}`]
+      : []
+  return [c.contact, c.adresse, ...identifiants].filter((l): l is string => Boolean(l))
+}
 
 const moins = (n: number) => `- ${da(n)}`
 
