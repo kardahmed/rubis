@@ -295,7 +295,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
           </div>
 
           {devis && (
-            <div className="pile">
+            <div className="pile carte">
               <h2>Suivi</h2>
               <ol className="etapes">
                 <Etape etat={statut === 'brouillon' ? 'encours' : 'faite'} titre="Brouillon" note={`Créé le ${dateFr(jourDe(devis.created_at))}`} />

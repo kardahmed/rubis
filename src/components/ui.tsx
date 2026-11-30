@@ -103,6 +103,12 @@ const ICONES = {
       <path d="M20.5 15.5l-5-5-8.5 8.5" />
     </>
   ),
+  reglages: (
+    <>
+      <circle cx="12" cy="12" r="3.1" />
+      <path d="M19.2 13.6a7.4 7.4 0 0 0 0-3.2l2-1.5-2-3.4-2.3 1a7.4 7.4 0 0 0-2.7-1.6L13.8 2.5h-3.6l-.4 2.4a7.4 7.4 0 0 0-2.7 1.6l-2.3-1-2 3.4 2 1.5a7.4 7.4 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a7.4 7.4 0 0 0 2.7 1.6l.4 2.4h3.6l.4-2.4a7.4 7.4 0 0 0 2.7-1.6l2.3 1 2-3.4z" />
+    </>
+  ),
   droite: <path d="M9 6l6 6-6 6" />,
   gauche: <path d="M15 6l-6 6 6 6" />,
 } as const
@@ -293,7 +299,7 @@ export function BaseAbsente() {
   )
 }
 
-// Chiffres clés : tuiles opaques (Surface secondaire, rayon 18 px), libellé 13 px puis valeur 28 px.
+// Chiffres clés : une carte blanche par chiffre, la valeur en grand puis son libellé et sa précision.
 export type Chiffre = { label: string; valeur: string; note?: string; ton?: 'alerte' | 'vert'; icone?: NomIcone }
 
 export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
@@ -301,11 +307,11 @@ export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
     <div className="tuiles">
       {chiffres.map((c) => (
         <div key={c.label} className={c.ton ? `tuile-chiffre ${c.ton}` : 'tuile-chiffre'}>
+          <div className="valeur">{c.valeur}</div>
           <div className="label">
             {c.icone && <Icone nom={c.icone} taille={15} />}
             {c.label}
           </div>
-          <div className="valeur">{c.valeur}</div>
           {c.note && <div className="petit">{c.note}</div>}
         </div>
       ))}

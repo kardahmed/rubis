@@ -1,9 +1,16 @@
 import { Suspense, type ReactNode } from 'react'
-import { MenuActif, MenuLiens } from '@/components/Menu'
+import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
+import { lireProfil } from '@/lib/donnees'
 import { basePrete } from '@/lib/supabase/config'
 
-// Le menu repose sur le fond clair, le contenu est sur le grand panneau vitré.
+// Nom et logo de « Mes informations », pour le bas du menu.
+async function CompteConnecte() {
+  const profil = await lireProfil()
+  return <CompteActif nom={profil.nom} logo={Boolean(profil.logo)} />
+}
+
+// Trois niveaux : le menu sur le fond, la barre du haut en verre, puis les cartes blanches de la page.
 // Le cadre s'affiche tout de suite ; les données de la page arrivent ensuite.
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -13,10 +20,22 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <Suspense fallback={<MenuLiens chemin="" />}>
           <MenuActif />
         </Suspense>
+        {basePrete() ? (
+          <Suspense fallback={<Compte nom="" logo={false} />}>
+            <CompteConnecte />
+          </Suspense>
+        ) : (
+          <Compte nom="" logo={false} />
+        )}
       </nav>
-      <main className="verre panneau">
-        {basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}
-      </main>
+      <div className="scene-app">
+        <Suspense fallback={<BarreHaut />}>
+          <BarreHautActive />
+        </Suspense>
+        <main className="panneau">
+          {basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}
+        </main>
+      </div>
     </div>
   )
 }

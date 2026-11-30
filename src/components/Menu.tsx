@@ -6,48 +6,60 @@ import { useEffect } from 'react'
 import { seDeconnecter } from '@/app/(acces)/actions'
 import { Icone, type NomIcone } from './ui'
 
-const ENTREES: { href: string; label: string; icone: NomIcone }[] = [
-  { href: '/tableau-de-bord', label: 'Tableau de bord', icone: 'tableau' },
-  { href: '/devis', label: 'Devis', icone: 'devis' },
-  { href: '/factures', label: 'Factures', icone: 'facture' },
-  { href: '/clients', label: 'Clients', icone: 'clients' },
-  { href: '/services', label: 'Services', icone: 'services' },
-  { href: '/abonnements', label: 'Abonnements', icone: 'cycle' },
-  { href: '/frais', label: 'Mes frais', icone: 'carte' },
-  { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
+type Entree = { href: string; label: string; icone: NomIcone }
+
+// Le tableau de bord seul en tête, puis les rubriques rangées par famille.
+const GROUPES: { titre?: string; entrees: Entree[] }[] = [
+  { entrees: [{ href: '/tableau-de-bord', label: 'Tableau de bord', icone: 'tableau' }] },
+  {
+    titre: 'Ventes',
+    entrees: [
+      { href: '/devis', label: 'Devis', icone: 'devis' },
+      { href: '/factures', label: 'Factures', icone: 'facture' },
+      { href: '/clients', label: 'Clients', icone: 'clients' },
+      { href: '/services', label: 'Services', icone: 'services' },
+      { href: '/abonnements', label: 'Abonnements', icone: 'cycle' },
+    ],
+  },
+  {
+    titre: 'Finances',
+    entrees: [
+      { href: '/frais', label: 'Mes frais', icone: 'carte' },
+      { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
+    ],
+  },
 ]
 
-function Lien({ href, label, icone, chemin }: { href: string; label: string; icone: NomIcone; chemin: string }) {
-  const actif = chemin === href || chemin.startsWith(`${href}/`)
+const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
+
+function Lien({ href, label, icone, chemin }: Entree & { chemin: string }) {
   return (
-    <Link href={href} className="lien" aria-current={actif ? 'page' : undefined}>
+    <Link href={href} className="lien" aria-current={estActif(chemin, href) ? 'page' : undefined}>
       <span className="ic">
-        <Icone nom={icone} />
+        <Icone nom={icone} taille={19} />
       </span>
       {label}
     </Link>
   )
 }
 
-// Lignes de 40 px, icônes Rouge Rubis. La ligne active passe sur blanc, en graisse 600.
+// Lignes de 42 px, icônes Rouge Rubis. La ligne active est une carte blanche, en graisse 650.
 export function MenuLiens({ chemin }: { chemin: string }) {
   return (
-    <>
-      <div className="liens">
-        {ENTREES.map((e) => (
-          <Lien key={e.href} {...e} chemin={chemin} />
-        ))}
-      </div>
-      <div className="menu-bas">
-        <Lien href="/mes-informations" label="Mes informations" icone="personne" chemin={chemin} />
-        <form action={seDeconnecter}>
-          <button type="submit" className="lien discret">
-            <Icone nom="sortie" />
-            Déconnexion
-          </button>
-        </form>
-      </div>
-    </>
+    <div className="groupes">
+      {GROUPES.map((g) => (
+        <div key={g.titre ?? 'accueil'} className="groupe" role={g.titre ? 'group' : undefined} aria-label={g.titre}>
+          {g.titre && (
+            <div className="groupe-titre" aria-hidden="true">
+              {g.titre}
+            </div>
+          )}
+          {g.entrees.map((e) => (
+            <Lien key={e.href} {...e} chemin={chemin} />
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -63,4 +75,89 @@ export function MenuActif() {
     }
   }, [chemin])
   return <MenuLiens chemin={chemin} />
+}
+
+const initiales = (nom: string) =>
+  nom
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((m) => m[0].toUpperCase())
+    .join('')
+
+// Bas du menu : la personne connectée (vers « Mes informations ») et la déconnexion.
+export function Compte({ nom, logo, chemin = '' }: { nom: string; logo: boolean; chemin?: string }) {
+  return (
+    <div className="compte">
+      <Link href="/mes-informations" className="compte-lien" aria-current={estActif(chemin, '/mes-informations') ? 'page' : undefined}>
+        <span className="avatar">
+          {logo ? (
+            // Le logo vient du casier privé : il passe par la route de l'application, pas par l'optimiseur d'images.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/mes-informations/logo" alt="" />
+          ) : (
+            initiales(nom) || <Icone nom="personne" />
+          )}
+        </span>
+        <span className="compte-texte">
+          <span className="nom">{nom || 'Mon compte'}</span>
+          <span className="role">Mes informations</span>
+        </span>
+      </Link>
+      <form action={seDeconnecter}>
+        <button type="submit" className="btn-icone" aria-label="Déconnexion" title="Déconnexion">
+          <Icone nom="sortie" taille={20} />
+        </button>
+      </form>
+    </div>
+  )
+}
+
+export function CompteActif({ nom, logo }: { nom: string; logo: boolean }) {
+  return <Compte nom={nom} logo={logo} chemin={usePathname()} />
+}
+
+const RUBRIQUES: Record<string, string> = {
+  'tableau-de-bord': 'Tableau de bord',
+  devis: 'Devis',
+  factures: 'Factures',
+  clients: 'Clients',
+  services: 'Services',
+  abonnements: 'Abonnements',
+  frais: 'Mes frais',
+  fiscalite: 'Fiscalité',
+  'mes-informations': 'Mes informations',
+}
+
+// Barre du haut : où l'on se trouve (Rubis, la rubrique, puis la page), et l'accès aux réglages.
+export function BarreHaut({ chemin = '' }: { chemin?: string }) {
+  const [un, deux] = chemin.split('/').filter(Boolean)
+  const rubrique = un ? RUBRIQUES[un] : undefined
+  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : 'Détail'
+  return (
+    <header className="barre-haut">
+      <nav className="fil" aria-label="Fil d’Ariane">
+        <Link href="/tableau-de-bord">Rubis</Link>
+        {rubrique && (
+          <>
+            <Icone nom="droite" taille={15} />
+            {suite ? <Link href={`/${un}`}>{rubrique}</Link> : <span aria-current="page">{rubrique}</span>}
+          </>
+        )}
+        {rubrique && suite && (
+          <>
+            <Icone nom="droite" taille={15} />
+            <span aria-current="page">{suite}</span>
+          </>
+        )}
+      </nav>
+      <Link href="/mes-informations" className="btn-icone" aria-label="Mes informations" title="Mes informations">
+        <Icone nom="reglages" taille={20} />
+      </Link>
+    </header>
+  )
+}
+
+export function BarreHautActive() {
+  return <BarreHaut chemin={usePathname()} />
 }

@@ -9,7 +9,7 @@
   /* Neutres */
   --encre: #1b1b1f;
   --gris: #66666e;
-  --fond: #f2f2f4;
+  --fond: #f1f1f4;
   --surface: #ffffff;
   --surface-2: #f6f6f8;
   --remplissage: #ebebef;
@@ -25,6 +25,9 @@
   /* Matière : liseré de 1 px (blanc à 86 % en haut à gauche, Bord de champ à 40 % en bas à droite), ombre noire à 4 % */
   --lisere: inset 1px 1px 0 rgba(255, 255, 255, 0.86), inset -1px -1px 0 rgba(196, 196, 204, 0.4);
   --ombre: 0 1px 3px rgba(0, 0, 0, 0.04);
+  /* Relief des cartes : un trait d'ombre net sous le bord, puis une ombre large et douce qui décolle la carte du fond */
+  --ombre-carte: 0 1px 2px rgba(22, 22, 30, 0.05), 0 12px 28px -16px rgba(22, 22, 30, 0.16);
+  --rayon-carte: 20px;
   /* Police du système d'abord, Inter en remplacement */
   --police: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter Variable', Inter, system-ui, sans-serif;
 }
@@ -105,28 +108,30 @@ table {
   backdrop-filter: blur(16px);
   box-shadow: var(--lisere), inset 0 0 8px rgba(255, 255, 255, 0.35), var(--ombre);
 }
-/* Surface de lecture : opaque, filet fin, ombre légère. */
+/* Surface de lecture : carte blanche, filet fin, soulevée du fond. */
 .bloc {
   background: var(--surface);
   border: 1px solid var(--filet);
-  border-radius: 12px;
-  box-shadow: var(--ombre);
+  border-radius: 18px;
+  box-shadow: var(--ombre-carte);
 }
 
-/* ---------- Structure : menu sur le fond, contenu sur le grand panneau vitré ---------- */
+/* ---------- Structure : trois niveaux. Le menu sur le fond, la barre du haut en verre, les cartes blanches de la page ---------- */
 
 .app {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  align-items: start;
 }
 .menu {
-  flex: 1 1 220px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 16px 6px 8px;
+  padding: 18px 14px 14px;
+  overflow-y: auto;
 }
 .logo {
   display: flex;
@@ -150,25 +155,45 @@ table {
   gap: 12px;
   font-size: 26px;
 }
-.liens {
+.menu .logo {
+  flex: none;
+  height: 40px;
+  margin-bottom: 18px;
+}
+.groupes {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.groupe {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
+.groupe-titre {
+  padding: 0 12px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}
 .lien {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
-  height: 40px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
+  height: 42px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background: transparent;
   font-size: 15px;
   font-weight: 500;
   color: var(--encre);
   text-align: left;
+}
+.lien:hover {
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--encre);
 }
 .lien .ic {
   display: inline-flex;
@@ -176,27 +201,127 @@ table {
 }
 .lien[aria-current='page'] {
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-  font-weight: 600;
+  border-color: var(--filet);
+  box-shadow: 0 1px 2px rgba(22, 22, 30, 0.06), 0 8px 16px -12px rgba(22, 22, 30, 0.3);
+  font-weight: 650;
 }
-.lien.discret {
-  color: var(--gris);
-}
-.menu-bas {
+/* Bas du menu : la personne connectée, puis la déconnexion. */
+.compte {
+  flex: none;
   margin-top: auto;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 10px;
+  align-items: center;
+  gap: 4px;
+  padding-top: 12px;
   border-top: 1px solid #dadae0;
 }
-.panneau {
-  flex: 999 1 560px;
+.compte form {
+  flex: none;
+  display: flex;
+}
+.compte-lien {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+.compte-lien:hover {
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--encre);
+}
+.compte-lien[aria-current='page'] {
+  background: var(--surface);
+  border-color: var(--filet);
+  box-shadow: 0 1px 2px rgba(22, 22, 30, 0.06), 0 8px 16px -12px rgba(22, 22, 30, 0.3);
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--rouge-clair);
+  box-shadow: inset 0 0 0 1px rgba(194, 52, 59, 0.14);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--rouge-profond);
+}
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.compte-texte {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding: 28px 34px 30px;
+  line-height: 1.25;
+}
+.compte-texte .nom {
+  font-size: 14.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compte-texte .role {
+  font-size: 13px;
+  color: var(--gris);
+}
+.scene-app {
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+/* Barre du haut : verre dépoli qui reste en place, le contenu défile dessous. */
+.barre-haut {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 60px;
+  padding: 0 24px 0 32px;
+  border-bottom: 1px solid rgba(22, 22, 30, 0.08);
+  background: rgba(241, 241, 244, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+}
+.fil {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--gris);
+  white-space: nowrap;
+}
+.fil [aria-current='page'] {
+  font-weight: 600;
+  color: var(--encre);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panneau {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 28px 32px 48px;
 }
 
 /* ---------- Titres ---------- */
@@ -284,13 +409,19 @@ h2 {
 .btn:hover {
   color: var(--encre);
 }
-.btn.controle:hover {
-  background: rgba(235, 235, 239, 0.92);
+/* Bouton secondaire : capsule blanche vitrée, posée au-dessus du fond. */
+.btn.controle {
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(196, 196, 204, 0.55), inset 0 1px 0 #fff, 0 1px 2px rgba(22, 22, 30, 0.06), 0 6px 14px -10px rgba(22, 22, 30, 0.28);
 }
+.btn.controle:hover {
+  background: #fff;
+}
+/* Bouton principal : Rouge soutenu, reflet en haut, ombre rouge dessous. */
 .btn.principal {
-  background: var(--rouge);
+  background: linear-gradient(180deg, var(--rouge) 0%, var(--rouge-profond) 100%);
   color: #fff;
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.28), inset -1px -1px 0 var(--rouge-profond), var(--ombre);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.14), 0 1px 2px rgba(194, 52, 59, 0.4), 0 8px 16px -8px rgba(194, 52, 59, 0.6);
 }
 .btn.principal:hover {
   background: var(--rouge-profond);
@@ -326,6 +457,7 @@ h2 {
   color: var(--gris);
 }
 .btn-icone:hover {
+  background: rgba(255, 255, 255, 0.72);
   color: var(--rouge-profond);
 }
 
@@ -428,6 +560,16 @@ fieldset.champ {
   border-radius: 12px;
   color: var(--gris);
 }
+/* Champ de recherche : blanc et bordé, comme les autres champs. */
+.recherche.controle {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--bord), 0 1px 2px rgba(22, 22, 30, 0.04);
+}
+.recherche.controle:focus-within {
+  box-shadow: inset 0 0 0 2px var(--rubis), 0 1px 2px rgba(22, 22, 30, 0.04);
+}
 .recherche input {
   flex: 1;
   min-width: 0;
@@ -484,8 +626,19 @@ fieldset.champ {
 .tableau {
   overflow-x: auto;
 }
+/* Les cellules du bord suivent le rayon de la carte. */
+.tableau :is(th, td):first-child {
+  padding-left: 20px;
+}
+.tableau :is(th, td):last-child {
+  padding-right: 20px;
+}
 .tableau th {
-  padding: 8px 12px 10px;
+  padding-top: 14px;
+}
+.tableau th {
+  padding-block: 14px 10px;
+  padding-inline: 12px;
   border-bottom: 1px solid var(--filet);
   font-size: 13px;
   font-weight: 500;
@@ -598,8 +751,11 @@ fieldset.champ {
   display: flex;
   flex-wrap: wrap;
   gap: 16px 40px;
-  padding-top: 24px;
-  border-top: 1px solid var(--filet);
+  padding: 24px;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
 }
 .section-titre {
   flex: 1 1 220px;
@@ -893,30 +1049,32 @@ fieldset.champ {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 32px;
+  gap: 20px;
 }
 .principal-col {
   flex: 3 1 640px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
 .cote {
   flex: 1 1 300px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
-/* Tuile de résumé : surface secondaire opaque */
+/* Tuile de résumé : carte blanche soulevée */
 .tuile {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 22px 20px;
-  border-radius: 20px;
-  background: var(--surface-2);
+  padding: 22px;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
 }
 .tuile.serree {
   padding: 20px;
@@ -1049,35 +1207,87 @@ fieldset.champ {
 
 .tuiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 16px;
 }
 .tuile-chiffre {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px 18px 18px;
-  border-radius: 18px;
-  background: var(--surface-2);
+  gap: 2px;
+  padding: 20px 22px 20px;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
+}
+.tuile-chiffre .valeur {
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .tuile-chiffre .label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  padding-top: 4px;
+  font-size: 15px;
   font-weight: 500;
-  color: var(--gris);
+  color: var(--encre);
 }
-.tuile-chiffre .valeur {
-  font-size: 28px;
-  line-height: 1.15;
-  font-weight: 700;
-  letter-spacing: -0.022em;
-  font-variant-numeric: tabular-nums;
+.tuile-chiffre .petit {
+  font-size: 13.5px;
 }
 .tuile-chiffre.alerte .label,
 .tuile-chiffre.alerte .valeur {
   color: var(--sombre);
+}
+
+/* ---------- Cartes : chaque partie d'un écran repose sur une surface blanche, bordée, soulevée du fond ---------- */
+
+.panneau section:where(.pile, .large-col, .etroite-col, .moitie-col),
+.carte {
+  padding: 22px 24px 24px;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
+}
+.panneau section:where(.pile, .large-col, .etroite-col, .moitie-col) {
+  gap: 16px;
+}
+/* Dans une carte, un tableau ou une liste n'a plus de cadre à lui : le tableau va d'un bord à l'autre. */
+.panneau section > .tableau.bloc {
+  margin: 0 -24px -14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.panneau section > .tableau.bloc :is(th, td):first-child {
+  padding-left: 24px;
+}
+.panneau section > .tableau.bloc :is(th, td):last-child {
+  padding-right: 24px;
+}
+.panneau section > .tableau.bloc th {
+  padding-top: 4px;
+}
+.panneau section > .liste.bloc {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* Un encadré posé dans une carte (client choisi, invitation à commencer) : surface secondaire, sans ombre. */
+.panneau section .bloc:where(.vide, .carte-client),
+.panneau section .tuile {
+  border-radius: 14px;
+  background: var(--surface-2);
+  box-shadow: none;
 }
 .tuile-chiffre.vert .valeur {
   color: var(--vert);
@@ -1089,9 +1299,11 @@ fieldset.champ {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 16px 24px;
-  padding: 16px 0;
-  border-top: 1px solid var(--filet);
-  border-bottom: 1px solid var(--filet);
+  padding: 18px 24px;
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
 }
 .reperes > div {
   display: flex;
@@ -1241,16 +1453,16 @@ fieldset.champ {
 }
 .barres .barre-mois {
   width: 100%;
-  max-width: 44px;
-  border-radius: 6px 6px 0 0;
-  background: #8e8e98;
+  max-width: 46px;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(180deg, #a3a3ae 0%, #878792 100%);
 }
 .barres .ce-mois {
   font-weight: 700;
   color: var(--encre);
 }
 .barres .ce-mois .barre-mois {
-  background: var(--encre);
+  background: linear-gradient(180deg, #3a3a42 0%, var(--encre) 100%);
 }
 .mode {
   display: flex;
@@ -1455,19 +1667,36 @@ fieldset.champ {
 
 /* ---------- Téléphone : le menu devient un bandeau qui défile, le contenu prend toute la largeur ---------- */
 
+@media (max-width: 1100px) {
+  .app {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .barre-haut {
+    padding: 0 16px 0 24px;
+  }
+  .panneau {
+    padding: 24px 24px 40px;
+  }
+}
+
 @media (max-width: 760px) {
   .app {
-    gap: 6px;
-    padding: 8px;
+    display: block;
   }
   .menu {
-    flex: 1 1 100%;
+    position: sticky;
+    z-index: 6;
+    height: auto;
     flex-direction: row;
     align-items: center;
     gap: 2px;
-    padding: 2px;
+    padding: 8px 8px;
     overflow-x: auto;
     scrollbar-width: none;
+    border-bottom: 1px solid rgba(22, 22, 30, 0.08);
+    background: rgba(241, 241, 244, 0.78);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
   }
   .menu::-webkit-scrollbar {
     display: none;
@@ -1475,13 +1704,18 @@ fieldset.champ {
   .menu .logo {
     flex: none;
     gap: 0;
+    height: 42px;
+    margin: 0;
     padding: 0 8px 0 4px;
     font-size: 0;
   }
-  .menu .liens,
-  .menu .menu-bas,
-  .menu .menu-bas form {
+  .menu .groupes,
+  .menu .groupe {
     display: contents;
+  }
+  .menu .groupe-titre,
+  .menu .compte-texte {
+    display: none;
   }
   .menu .lien {
     flex: none;
@@ -1489,10 +1723,42 @@ fieldset.champ {
     gap: 8px;
     padding: 0 12px;
   }
+  .menu .compte {
+    flex: none;
+    margin: 0;
+    padding: 0 0 0 6px;
+    border-top: 0;
+  }
+  .menu .compte-lien {
+    flex: none;
+    padding: 2px;
+  }
+  .barre-haut {
+    display: none;
+  }
+  .scene-app {
+    min-height: 0;
+  }
   .panneau {
-    flex-basis: 100%;
-    gap: 20px;
-    padding: 22px 16px 24px;
+    gap: 16px;
+    padding: 20px 12px 32px;
+  }
+  .panneau section:where(.pile, .large-col, .etroite-col, .moitie-col),
+  .section,
+  .carte {
+    padding: 18px 16px 18px;
+  }
+  .panneau section > .tableau.bloc {
+    margin: 0 -16px -10px;
+  }
+  .panneau section > .tableau.bloc :is(th, td):first-child {
+    padding-left: 16px;
+  }
+  .panneau section > .tableau.bloc :is(th, td):last-child {
+    padding-right: 16px;
+  }
+  .tuiles {
+    gap: 12px;
   }
   h1 {
     font-size: 28px;
