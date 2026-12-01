@@ -1,5 +1,22 @@
 import { createClient } from './supabase/server'
-import type { Abonnement, Annuel, Avoir, Client, Depense, Groupe, Frais, Devis, DevisResume, Facture, FactureResume, Ligne, Paiement, PaiementJournal, Profil, Service } from './types'
+import type {
+  Abonnement,
+  Annuel,
+  Avoir,
+  Client,
+  Depense,
+  Groupe,
+  Frais,
+  Devis,
+  DevisResume,
+  Facture,
+  FactureResume,
+  Ligne,
+  Paiement,
+  PaiementJournal,
+  Profil,
+  Service,
+} from './types'
 import type { Reperes } from './controles'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
@@ -78,7 +95,15 @@ export async function lireProfil(): Promise<Profil> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('profil').select('*').maybeSingle()
   if (error) throw new Error(`Lecture de mes informations : ${error.message}`)
-  if (data) return data as Profil
+  if (data) {
+    const p = data as Profil
+    return {
+      ...p,
+      taux_dollar: p.taux_dollar === null ? null : Number(p.taux_dollar),
+      frais_transaction: Number(p.frais_transaction ?? 0),
+      marge_refacturation: Number(p.marge_refacturation ?? 0),
+    }
+  }
   const annee = new Date().getFullYear()
   return {
     nom: '',
@@ -114,6 +139,9 @@ export async function lireProfil(): Promise<Profil> {
     ifu_minimum: 10000,
     casnos: 24000,
     plafond: 5_000_000,
+    taux_dollar: null,
+    frais_transaction: 0,
+    marge_refacturation: 0,
   }
 }
 
@@ -174,7 +202,12 @@ export async function listerFactures(filtre: { clientId?: string; clientIds?: st
 // Repères des factures validées pour les vérifications avant validation : total facturé par année, dernière facture.
 export async function reperesFactures(): Promise<Pick<Reperes, 'parAnnee' | 'derniere'>> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('factures_vue').select('numero, date, total, avoir').eq('statut', 'validee').order('date', { ascending: false }).order('numero', { ascending: false })
+  const { data, error } = await supabase
+    .from('factures_vue')
+    .select('numero, date, total, avoir')
+    .eq('statut', 'validee')
+    .order('date', { ascending: false })
+    .order('numero', { ascending: false })
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
   const lignes = data as { numero: string; date: string; total: number; avoir: number }[]
   const parAnnee: Record<string, number> = {}
@@ -228,11 +261,7 @@ export async function listerPaiements(depuis: string, jusqu: string): Promise<Pa
 export async function lirePaiement(id: string): Promise<PaiementJournal | null> {
   if (!estIdentifiant(id)) return null
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('paiements_vue')
-    .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
-    .eq('id', id)
-    .maybeSingle()
+  const { data, error } = await supabase.from('paiements_vue').select(`${PAIEMENT},facture_numero,client_id,client_nom`).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture du paiement : ${error.message}`)
   return data as PaiementJournal | null
 }
@@ -240,13 +269,32 @@ export async function lirePaiement(id: string): Promise<PaiementJournal | null> 
 // ---------- Abonnements clients ----------
 
 // Tous les abonnements, ou ceux d'un seul client, de l'échéance la plus proche à la plus lointaine.
+// Les montants numeric peuvent arriver en texte : on les remet en nombres.
+const n = (x: unknown) => (x === null || x === undefined ? null : Number(x))
+const chiffresAbonnement = (a: Abonnement): Abonnement => ({
+  ...a,
+  prix: Number(a.prix),
+  cout: Number(a.cout),
+  elements: a.elements.map((e) => ({
+    ...e,
+    prix_an: n(e.prix_an),
+    cout_an: Number(e.cout_an ?? 0),
+    achat: Number(e.achat),
+    transaction: Number(e.transaction),
+    prix: Number(e.prix),
+    marge: Number(e.marge),
+    prix_da: n(e.prix_da),
+    cout_da: n(e.cout_da),
+  })),
+})
+
 export async function listerAbonnements(clientId?: string): Promise<Abonnement[]> {
   const supabase = await createClient()
   let demande = supabase.from('abonnements_vue').select('*')
   if (clientId) demande = demande.eq('client_id', clientId)
   const { data, error } = await demande.order('echeance')
   if (error) throw new Error(`Lecture des abonnements : ${error.message}`)
-  return data as Abonnement[]
+  return (data as Abonnement[]).map(chiffresAbonnement)
 }
 
 export async function lireAbonnement(id: string): Promise<Abonnement | null> {
@@ -254,24 +302,27 @@ export async function lireAbonnement(id: string): Promise<Abonnement | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('abonnements_vue').select('*').eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture de l’abonnement : ${error.message}`)
-  return data as Abonnement | null
+  return data ? chiffresAbonnement(data as Abonnement) : null
 }
 
 // ---------- Mes frais ----------
 
+const FRAIS = 'id,nom,rythme,montant,prochain_paiement,devise,client_id,renouvellement_auto'
+const chiffresFrais = (f: Frais): Frais => ({ ...f, montant: Number(f.montant) })
+
 export async function listerFrais(): Promise<Frais[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('frais').select('id,nom,rythme,montant,prochain_paiement').order('nom')
+  const { data, error } = await supabase.from('frais').select(FRAIS).order('nom')
   if (error) throw new Error(`Lecture des frais : ${error.message}`)
-  return data as Frais[]
+  return (data as Frais[]).map(chiffresFrais)
 }
 
 export async function lireFrais(id: string): Promise<Frais | null> {
   if (!estIdentifiant(id)) return null
   const supabase = await createClient()
-  const { data, error } = await supabase.from('frais').select('id,nom,rythme,montant,prochain_paiement').eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from('frais').select(FRAIS).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture du frais : ${error.message}`)
-  return data as Frais | null
+  return data ? chiffresFrais(data as Frais) : null
 }
 
 // Dépenses réelles d'une année, de la plus récente à la plus ancienne.

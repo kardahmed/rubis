@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { estDate } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
-import { lireMontant, saisies, texte } from '@/lib/format'
+import { lireCentimes, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -15,10 +15,13 @@ export async function enregistrerFrais(_: Etat, formData: FormData): Promise<Eta
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.', valeurs }
 
   const date = String(formData.get('prochain_paiement') ?? '')
+  const client = String(formData.get('client_id') ?? '')
   const fiche = {
     nom: texte(formData.get('nom'), 160),
     rythme: formData.get('rythme') === 'annuel' ? 'annuel' : 'mensuel',
-    montant: lireMontant(formData.get('montant')),
+    montant: lireCentimes(formData.get('montant')),
+    devise: formData.get('devise') === 'USD' ? 'USD' : 'DZD',
+    client_id: estIdentifiant(client) ? client : null,
     prochain_paiement: estDate(date) ? date : null,
   }
   if (!fiche.nom) return { erreur: 'Saisis le nom de l’abonnement.', valeurs }
@@ -29,6 +32,7 @@ export async function enregistrerFrais(_: Etat, formData: FormData): Promise<Eta
   if (error) return { erreur: 'L’abonnement n’a pas pu être enregistré. Réessaie.', valeurs }
 
   revalidatePath('/frais')
+  revalidatePath('/abonnements')
   redirect('/frais')
 }
 

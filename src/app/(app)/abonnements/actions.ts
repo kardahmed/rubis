@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { ajouterJours, aujourdhui, estDate } from '@/lib/calculs'
 import { estIdentifiant, lireProfil } from '@/lib/donnees'
-import { lireMontant, saisies, texte } from '@/lib/format'
+import { lireCentimes, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -20,7 +20,16 @@ function lireElements(brut: FormDataEntryValue | null) {
     .slice(0, 30)
     .map((e) => {
       const ligne = (e ?? {}) as Record<string, unknown>
-      return { nom: texte(String(ligne.nom ?? ''), 120), prix_an: lireMontant(String(ligne.prix ?? '')), cout_an: lireMontant(String(ligne.cout ?? '')) }
+      const frais = String(ligne.frais_id ?? '')
+      const prix = String(ligne.prix ?? '').trim()
+      return {
+        nom: texte(String(ligne.nom ?? ''), 120),
+        frais_id: estIdentifiant(frais) ? frais : null,
+        devise: ligne.devise === 'USD' ? 'USD' : 'DZD',
+        // Prix vide : calculé (achat + frais de transaction + marge).
+        prix_an: prix ? lireCentimes(prix) : null,
+        cout_an: lireCentimes(String(ligne.cout ?? '')),
+      }
     })
     .filter((e) => e.nom)
     .map((e, position) => ({ ...e, position }))
@@ -85,6 +94,7 @@ export async function facturerAbonnement(formData: FormData) {
   })
   revalidatePath('/abonnements')
   revalidatePath('/factures')
+  if (error?.message.includes('taux du dollar')) redirect('/abonnements?erreur=taux')
   if (error || !data) redirect('/abonnements?erreur=facture')
   redirect(`/factures/${data as string}`)
 }

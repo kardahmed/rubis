@@ -64,6 +64,9 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
     ifu_minimum: lireMontant(formData.get('ifu_minimum')),
     casnos: lireMontant(formData.get('casnos')),
     plafond: lireMontant(formData.get('plafond')) || 5_000_000,
+    taux_dollar: lireDecimal(formData.get('taux_dollar'), 0, 100000) || null,
+    frais_transaction: lireDecimal(formData.get('frais_transaction'), 0, 100),
+    marge_refacturation: lireDecimal(formData.get('marge_refacturation'), 0, 1000),
     updated_at: new Date().toISOString(),
   }
 
@@ -72,6 +75,8 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
 
   revalidatePath('/mes-informations')
   revalidatePath('/fiscalite')
+  revalidatePath('/frais')
+  revalidatePath('/abonnements')
   return { ok: 'Informations enregistrées.', valeurs }
 }
 

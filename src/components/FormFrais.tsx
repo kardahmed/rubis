@@ -3,12 +3,14 @@
 import Link from 'next/link'
 import { useActionState } from 'react'
 import { enregistrerFrais, supprimerFrais } from '@/app/(app)/frais/actions'
-import { nombre } from '@/lib/format'
-import type { Frais } from '@/lib/types'
+import { saisieCentimes } from '@/lib/format'
+import type { Client, Frais } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
-function Formulaire({ frais }: { frais?: Frais }) {
+type Props = { frais?: Frais; clients: Client[] }
+
+function Formulaire({ frais, clients }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerFrais, {})
   const v = etat.valeurs
   return (
@@ -29,9 +31,32 @@ function Formulaire({ frais }: { frais?: Frais }) {
           valeur={v?.rythme ?? frais?.rythme ?? 'mensuel'}
         />
         <div className="rangee">
-          <Champ id="montant" label="Montant (DA)" droite inputMode="numeric" defaultValue={v?.montant ?? (frais ? nombre(frais.montant) : '')} />
+          <Champ id="montant" label="Montant" droite inputMode="decimal" defaultValue={v?.montant ?? (frais ? saisieCentimes(frais.montant) : '')} />
+          <Segment
+            nom="devise"
+            label="Devise"
+            options={[
+              ['DZD', 'DA'],
+              ['USD', '$'],
+            ]}
+            valeur={v?.devise ?? frais?.devise ?? 'DZD'}
+          />
+        </div>
+        <div className="rangee">
+          <div className="champ">
+            <label htmlFor="client_id">Pour quel client</label>
+            <select id="client_id" name="client_id" className="choix" defaultValue={v?.client_id ?? frais?.client_id ?? ''}>
+              <option value="">Moi (aucun client)</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nom}
+                </option>
+              ))}
+            </select>
+          </div>
           <Champ id="prochain_paiement" label="Prochain paiement" type="date" defaultValue={v?.prochain_paiement ?? frais?.prochain_paiement ?? ''} />
         </div>
+        <p className="note">En dollars, le montant en DA s’affiche dès que le taux du dollar est saisi dans Mes informations.</p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
           <Link href="/frais" className={classeBouton()}>
@@ -56,11 +81,11 @@ function Formulaire({ frais }: { frais?: Frais }) {
   )
 }
 
-export function FormFrais({ frais }: { frais?: Frais }) {
-  if (frais) return <Formulaire frais={frais} />
+export function FormFrais({ frais, clients }: Props) {
+  if (frais) return <Formulaire frais={frais} clients={clients} />
   return (
     <ANeuf>
-      <Formulaire />
+      <Formulaire clients={clients} />
     </ANeuf>
   )
 }

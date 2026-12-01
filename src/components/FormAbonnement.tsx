@@ -3,28 +3,36 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerAbonnement, supprimerAbonnement } from '@/app/(app)/abonnements/actions'
-import { nombre } from '@/lib/format'
-import type { Abonnement, Client } from '@/lib/types'
+import { saisieCentimes } from '@/lib/format'
+import type { Abonnement, Client, Frais } from '@/lib/types'
 import { ANeuf } from './ANeuf'
-import { TableElements, type ElementSaisi } from './Elements'
+import { TableElementsAbonnement, type ElementRefacture, type Reglages } from './ElementsAbonnement'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
-type Props = { abonnement?: Abonnement; clients: Client[]; echeanceDefaut: string; clientInitial?: string }
+type Props = { abonnement?: Abonnement; clients: Client[]; frais: Frais[]; reglages: Reglages; echeanceDefaut: string; clientInitial?: string }
 
-function Formulaire({ abonnement, clients, echeanceDefaut, clientInitial }: Props) {
+function Formulaire({ abonnement, clients, frais, reglages, echeanceDefaut, clientInitial }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAbonnement, {})
-  const [lignes, setLignes] = useState<ElementSaisi[]>(() =>
-    (abonnement?.elements ?? []).map((e, i) => ({ cle: i, nom: e.nom, prix: nombre(e.prix_an), cout: nombre(e.cout_an) })),
+  const [lignes, setLignes] = useState<ElementRefacture[]>(() =>
+    (abonnement?.elements ?? []).map((e, i) => ({
+      cle: i,
+      nom: e.nom,
+      frais_id: e.frais_id ?? '',
+      devise: e.devise,
+      cout: e.frais_id ? '' : saisieCentimes(e.cout_an),
+      prix: e.prix_an === null ? '' : saisieCentimes(e.prix_an),
+    })),
   )
   const [suivante, setSuivante] = useState(Math.max(lignes.length, 1))
-  const depart: ElementSaisi[] = lignes.length || abonnement ? lignes : [{ cle: 0, nom: '', prix: '', cout: '' }]
+  const vide = (cle: number): ElementRefacture => ({ cle, nom: '', frais_id: '', devise: 'DZD', cout: '', prix: '' })
+  const depart: ElementRefacture[] = lignes.length || abonnement ? lignes : [vide(0)]
 
   return (
     <>
       <h1>{abonnement ? 'Modifier l’abonnement' : 'Ajouter un abonnement'}</h1>
       <form action={action}>
         {abonnement && <input type="hidden" name="id" value={abonnement.id} />}
-        <input type="hidden" name="elements" value={JSON.stringify(depart.map(({ nom, prix, cout }) => ({ nom, prix, cout })))} />
+        <input type="hidden" name="elements" value={JSON.stringify(depart.map(({ nom, frais_id, devise, prix, cout }) => ({ nom, frais_id, devise, prix, cout })))} />
         <div className="rangee">
           <div className="champ">
             <label htmlFor="client_id">Client</label>
@@ -39,11 +47,13 @@ function Formulaire({ abonnement, clients, echeanceDefaut, clientInitial }: Prop
           </div>
           <Champ id="echeance" label="Prochaine échéance" taille="court" type="date" defaultValue={etat.valeurs?.echeance ?? abonnement?.echeance ?? echeanceDefaut} required />
         </div>
-        <TableElements
+        <TableElementsAbonnement
           lignes={depart}
           modifier={setLignes}
+          frais={frais}
+          reglages={reglages}
           ajouter={() => {
-            setLignes([...depart, { cle: suivante, nom: '', prix: '', cout: '' }])
+            setLignes([...depart, vide(suivante)])
             setSuivante((n) => n + 1)
           }}
         />

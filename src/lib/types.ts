@@ -68,6 +68,10 @@ export type Profil = {
   ifu_minimum: number
   casnos: number
   plafond: number
+  // Dollar et refacturation
+  taux_dollar: number | null
+  frais_transaction: number
+  marge_refacturation: number
 }
 
 // Résultat d'un enregistrement : un message d'erreur ou une confirmation,
@@ -201,9 +205,29 @@ export type Abonnement = {
   client_nom: string
   devis_id: string | null
   echeance: string
-  elements: { nom: string; prix_an: number; cout_an: number }[]
+  elements: ElementAbonnement[]
+  // Totaux par an en DA (les éléments en dollars sans taux n'y sont pas).
   prix: number
   cout: number
+  // Un élément en dollars attend le taux du dollar.
+  sans_taux: boolean
+}
+
+export type Devise = 'DZD' | 'USD'
+
+// Élément refacturé : achat (lu dans Mes frais ou saisi), frais de transaction, prix client, en sa devise et en DA.
+export type ElementAbonnement = {
+  nom: string
+  frais_id: string | null
+  devise: Devise
+  prix_an: number | null
+  cout_an: number
+  achat: number
+  transaction: number
+  prix: number
+  marge: number
+  prix_da: number | null
+  cout_da: number | null
 }
 
 // ---------- Mes frais ----------
@@ -217,4 +241,7 @@ export type Frais = {
   rythme: 'mensuel' | 'annuel'
   montant: number
   prochain_paiement: string | null
+  devise: Devise
+  client_id: string | null
+  renouvellement_auto: boolean | null
 }

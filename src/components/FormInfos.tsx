@@ -93,10 +93,7 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <ChoixLogo logo={profil.logo} />
       </Section>
 
-      <Section
-        titre="Activités de la carte"
-        aide="L’activité choisie sert d’intitulé pour la déclaration du chiffre d’affaires."
-      >
+      <Section titre="Activités de la carte" aide="L’activité choisie sert d’intitulé pour la déclaration du chiffre d’affaires.">
         {activites.length ? (
           <div className="liste bloc">
             {activites.map((a, i) => (
@@ -135,10 +132,7 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         )}
       </Section>
 
-      <Section
-        titre="Paiement"
-        aide="Coordonnées affichées en bas des factures, et timbre appliqué aux paiements en espèces."
-      >
+      <Section titre="Paiement" aide="Coordonnées affichées en bas des factures, et timbre appliqué aux paiements en espèces.">
         <Champ id="banque" label="Banque" placeholder="Nom de la banque" defaultValue={v('banque')} maxLength={120} />
         <Champ id="rib" label="RIB" placeholder="20 chiffres" defaultValue={v('rib')} maxLength={40} />
         <Champ id="ordre_cheque" label="Chèques à l’ordre de" defaultValue={v('ordre_cheque')} maxLength={160} />
@@ -148,10 +142,7 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <Champ id="timbre_3" label="Au-delà de 100 000 DA" unite="%" droite inputMode="decimal" defaultValue={v('timbre_3', taux)} />
       </Section>
 
-      <Section
-        titre="Numérotation"
-        aide="Chaque série se suit sans trou. Le prochain numéro continue la série en cours."
-      >
+      <Section titre="Numérotation" aide="Chaque série se suit sans trou. Le prochain numéro continue la série en cours.">
         <Champ id="prefixe_devis" label="Préfixe des devis" taille="moyen" defaultValue={v('prefixe_devis')} maxLength={20} />
         <Champ id="prochain_devis" label="Prochain numéro de devis" taille="moyen" droite inputMode="numeric" defaultValue={v('prochain_devis')} />
         <Champ id="prefixe_facture" label="Préfixe des factures" taille="moyen" defaultValue={v('prefixe_facture')} maxLength={20} />
@@ -170,10 +161,14 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <div className="champ moyen" aria-hidden="true" />
       </Section>
 
-      <Section
-        titre="Repères fiscaux"
-        aide="Ils servent aux estimations de l’écran Fiscalité. À confirmer auprès de la recette des impôts ou d’un comptable."
-      >
+      <Section titre="Dollar et refacturation" aide="Pour tes frais et tes abonnements clients en dollars. Change-les quand tu veux : les montants se recalculent.">
+        <Champ id="taux_dollar" label="Taux du dollar (1 $ =)" taille="moyen" unite="DA" droite inputMode="decimal" placeholder="À saisir" defaultValue={v('taux_dollar', taux)} />
+        <Champ id="frais_transaction" label="Frais de transaction" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('frais_transaction', taux)} />
+        <Champ id="marge_refacturation" label="Marge de refacturation" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('marge_refacturation', taux)} />
+        <div className="champ moyen" aria-hidden="true" />
+      </Section>
+
+      <Section titre="Repères fiscaux" aide="Ils servent aux estimations de l’écran Fiscalité. À confirmer auprès de la recette des impôts ou d’un comptable.">
         <Champ id="ifu_taux" label="Taux de l’IFU" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('ifu_taux', taux)} />
         <Champ id="ifu_minimum" label="Minimum de l’IFU par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('ifu_minimum', nombre)} />
         <Champ id="casnos" label="CASNOS par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('casnos', nombre)} />

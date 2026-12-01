@@ -1,16 +1,18 @@
 import type { Metadata } from 'next'
 import { FormAbonnement } from '@/components/FormAbonnement'
 import { ajouterAns, aujourdhui } from '@/lib/calculs'
-import { estIdentifiant, listerClients } from '@/lib/donnees'
+import { estIdentifiant, lireProfil, listerClients, listerFrais } from '@/lib/donnees'
 
 export const metadata: Metadata = { title: 'Ajouter un abonnement' }
 
 export default async function NouvelAbonnement({ searchParams }: { searchParams: Promise<{ client?: string | string[] }> }) {
   const { client } = await searchParams
-  const clients = await listerClients()
+  const [clients, frais, profil] = await Promise.all([listerClients(), listerFrais(), lireProfil()])
   return (
     <FormAbonnement
       clients={clients}
+      frais={frais}
+      reglages={{ transaction: profil.frais_transaction, marge: profil.marge_refacturation }}
       echeanceDefaut={ajouterAns(aujourdhui(), 1)}
       clientInitial={typeof client === 'string' && estIdentifiant(client) ? client : undefined}
     />

@@ -5,7 +5,8 @@ import { PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/p
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
 import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
-import { da } from '@/lib/format'
+import { da, usd } from '@/lib/format'
+import type { Devise } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Fiche client' }
 
@@ -45,11 +46,17 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
 
   const elements = abonnements.flatMap((a) => a.elements.map((e) => ({ ...e, echeance: a.echeance, dans: joursEntre(jour, a.echeance) })))
   const echeancesEnRetard = abonnements.filter((a) => a.echeance < jour).length
-  const prix = elements.reduce((a, e) => a + e.prix_an, 0)
-  const cout = elements.reduce((a, e) => a + e.cout_an, 0)
+  const prix = elements.reduce((a, e) => a + (e.prix_da ?? 0), 0)
+  const cout = elements.reduce((a, e) => a + (e.cout_da ?? 0), 0)
+  // Montant en sa devise, et en DA pour les dollars.
+  const montant = (n: number, devise: Devise, enDa: number | null) => (devise === 'USD' ? `${usd(n)}${enDa !== null ? ` · ${da(enDa)}` : ''}` : da(n))
 
   const chiffres: Chiffre[] = [
-    { label: `Facturé en ${annee}`, valeur: da(deLAnnee.reduce((a, f) => a + f.total, 0)), note: deLAnnee.length ? pluriel(deLAnnee.length, 'facture') : 'Aucune facture cette année' },
+    {
+      label: `Facturé en ${annee}`,
+      valeur: da(deLAnnee.reduce((a, f) => a + f.total, 0)),
+      note: deLAnnee.length ? pluriel(deLAnnee.length, 'facture') : 'Aucune facture cette année',
+    },
     enRetard.length
       ? { label: 'Reste à payer', valeur: da(reste), note: `${pluriel(enRetard.length, 'facture')} en retard`, ton: 'alerte', icone: 'alerte' }
       : { label: 'Reste à payer', valeur: da(reste), note: ouvertes.length ? `${pluriel(ouvertes.length, 'facture')} en attente` : 'Aucune facture en attente' },
@@ -226,9 +233,9 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                 {elements.map((e, i) => (
                   <tr key={i}>
                     <td className="fort">{e.nom}</td>
-                    <td className="num">{da(e.prix_an)}</td>
-                    <td className="num">{da(e.cout_an)}</td>
-                    <td className="num">{da(e.prix_an - e.cout_an)}</td>
+                    <td className="num">{montant(e.prix, e.devise, e.prix_da)}</td>
+                    <td className="num">{montant(e.achat + e.transaction, e.devise, e.cout_da)}</td>
+                    <td className="num">{montant(e.marge, e.devise, e.prix_da !== null && e.cout_da !== null ? e.prix_da - e.cout_da : null)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dateFr(e.echeance)}</td>
                     <td>
                       <PastilleEcheance dans={e.dans} alerte={profil.alerte_jours} />
