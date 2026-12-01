@@ -87,6 +87,7 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <Champ id="email" label="E-mail" taille="moyen" type="email" placeholder="nom@exemple.com" defaultValue={v('email')} maxLength={160} />
         <Champ key={cleDe('nif')} id="nif" label="NIF" placeholder="15 chiffres" maxLength={40} {...carte('nif')} />
         <Champ id="nin" label="NIN" maxLength={40} defaultValue={v('nin')} />
+        <Champ id="article_imposition" label="Article d’imposition" maxLength={40} defaultValue={v('article_imposition')} />
         <Champ key={cleDe('carte_numero')} id="carte_numero" label="N° de carte auto-entrepreneur" maxLength={40} {...carte('carte_numero')} />
         <Champ key={cleDe('carte_valide')} id="carte_valide" label="Carte valide jusqu’au" type="date" {...carte('carte_valide')} />
         <ChoixLogo logo={profil.logo} />

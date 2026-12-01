@@ -25,6 +25,8 @@ export type DonneesPdf = {
     nom: string;
     activite: string;
     adresse: string;
+    // Identifiants fiscaux : NIF, NIN, carte, article d'imposition.
+    fiscal?: string[];
     pied: string;
     telephone: string;
     logo?: string;
@@ -195,6 +197,9 @@ function pagePdf(d: DonneesPdf, key?: number) {
       t(s.nom, d.emetteur.nom),
       t({}, d.emetteur.activite),
       t(s.gris, d.emetteur.adresse),
+      ...(d.emetteur.fiscal ?? []).map((l, i) =>
+        h(Text, { key: `f${i}`, style: [s.petit, { marginTop: i === 0 ? 3 : 0 }] }, l),
+      ),
     ),
     h(View, {}, t(s.genre, d.genre), t(s.numero, d.numero)),
   );

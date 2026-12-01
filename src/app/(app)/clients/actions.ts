@@ -24,6 +24,7 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
     adresse: texte(formData.get('adresse'), 240),
     telephone: texte(formData.get('telephone'), 40),
     email: texte(formData.get('email'), 160),
+    mode_paiement: (['cheque', 'virement', 'especes'] as const).find((m) => m === formData.get('mode_paiement')) ?? null,
   }
   if (!fiche.nom) return { erreur: 'Saisis le nom ou la raison sociale du client.', valeurs }
 

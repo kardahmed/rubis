@@ -133,6 +133,17 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
         <Champ id="contact" label="Contact" maxLength={120} {...champ('contact')} />
         <Champ id="telephone" label="Téléphone" type="tel" placeholder="0550 00 00 00" maxLength={40} {...champ('telephone')} />
       </div>
+      <Segment
+        nom="mode_paiement"
+        label="Mode de paiement sur ses factures"
+        options={[
+          ['', 'Tous les modes'],
+          ['cheque', 'Chèque'],
+          ['virement', 'Virement'],
+          ['especes', 'Espèces'],
+        ]}
+        valeur={etat.valeurs?.mode_paiement ?? client?.mode_paiement ?? ''}
+      />
       <div className="rangee">
         <Champ id="email" label="E-mail" type="email" placeholder="nom@exemple.com" maxLength={160} {...champ('email')} />
       </div>

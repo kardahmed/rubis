@@ -7,7 +7,7 @@ import type { Reperes } from './controles'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const estIdentifiant = (id: string) => UUID.test(id)
 
-const CLIENT = 'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id'
+const CLIENT = 'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id,mode_paiement'
 const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
 
 type LigneService = Omit<Service, 'service_elements'> & {
@@ -88,6 +88,7 @@ export async function lireProfil(): Promise<Profil> {
     email: '',
     nif: '',
     nin: '',
+    article_imposition: '',
     carte_numero: '',
     carte_valide: null,
     activites: [],

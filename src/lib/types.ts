@@ -13,6 +13,8 @@ export type Client = {
   email: string
   // Groupe de sociétés auquel appartient ce client (vide s'il est seul).
   groupe_id: string | null
+  // Mode de paiement attendu : seul celui-ci figure sur ses factures (vide : tous les modes).
+  mode_paiement: ModePaiement | null
 }
 
 export type Groupe = { id: string; nom: string }
@@ -38,6 +40,7 @@ export type Profil = {
   email: string
   nif: string
   nin: string
+  article_imposition: string
   carte_numero: string
   carte_valide: string | null
   activites: Activite[]

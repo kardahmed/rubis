@@ -6,15 +6,13 @@ import type { Avoir, Client, Devis, Facture, Profil } from './types'
 
 const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
   const activite = p.activite ? `Auto-entrepreneur, ${p.activite[0].toLowerCase()}${p.activite.slice(1)}` : 'Auto-entrepreneur'
-  const pied = [
-    `${p.nom || 'Auto-entrepreneur'}${p.nom ? ', auto-entrepreneur' : ''}.`,
-    p.carte_numero && `Carte n° ${p.carte_numero}.`,
-    p.nif && `NIF ${p.nif}.`,
-    p.nin && `NIN ${p.nin}.`,
-  ]
-    .filter(Boolean)
-    .join(' ')
-  return { nom: p.nom || 'Auto-entrepreneur', activite, adresse: p.adresse, pied, telephone: p.telephone, logo }
+  // Identifiants fiscaux, en tête de chaque devis et facture.
+  const fiscal = [
+    [p.nif && `NIF ${p.nif}`, p.nin && `NIN ${p.nin}`].filter(Boolean).join('   '),
+    [p.carte_numero && `Carte auto-entrepreneur n° ${p.carte_numero}`, p.article_imposition && `Art. d’imposition ${p.article_imposition}`].filter(Boolean).join('   '),
+  ].filter(Boolean)
+  const pied = `${p.nom || 'Auto-entrepreneur'}${p.nom ? ', auto-entrepreneur' : ''}.`
+  return { nom: p.nom || 'Auto-entrepreneur', activite, adresse: p.adresse, fiscal, pied, telephone: p.telephone, logo }
 }
 
 // Coordonnées du client ; pour une entreprise, ses identifiants : NIF, NIS, registre du commerce, article d'imposition.
@@ -93,6 +91,7 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
     ['Échéance', dateFr(facture.echeance)],
   ]
   if (facture.devis_numero) meta.push(['Devis', facture.devis_numero])
+  if (client?.mode_paiement) meta.push(['Paiement', { cheque: 'Par chèque', virement: 'Par virement', especes: 'En espèces' }[client.mode_paiement]])
 
   const rangs = facture.paiements.flatMap((p) => {
     const recu = { label: `${p.libelle || 'Paiement'} reçu le ${dateFr(p.date)}, ${MODES[p.mode]}`, valeur: da(p.montant) }
@@ -102,10 +101,14 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
   })
   const virement = [profil.banque, profil.rib && `RIB ${profil.rib}`].filter(Boolean).join(', ')
   const cheque = profil.ordre_cheque || profil.nom
-  const solde = [
-    [virement && `Par virement : ${virement}.`, cheque && `Par chèque, à l’ordre de ${cheque}.`].filter(Boolean).join(' '),
-    'En espèces : le droit de timbre s’ajoute au montant payé.',
-  ].filter(Boolean)
+  const parVirement = virement && `Par virement : ${virement}.`
+  const parCheque = cheque && `Par chèque, à l’ordre de ${cheque}.`
+  const enEspeces = 'En espèces : le droit de timbre s’ajoute au montant payé.'
+  // Le client a un mode de paiement attendu : seul celui-ci est indiqué.
+  const mode = client?.mode_paiement
+  const solde = (
+    mode === 'cheque' ? [parCheque] : mode === 'virement' ? [parVirement] : mode === 'especes' ? [enEspeces] : [[parVirement, parCheque].filter(Boolean).join(' '), enEspeces]
+  ).filter((l): l is string => Boolean(l))
 
   return {
     genre: 'Facture',
