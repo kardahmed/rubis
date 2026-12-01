@@ -217,12 +217,11 @@ export async function listerPaiements(depuis: string, jusqu: string): Promise<Pa
     .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
     .gte('date', depuis)
     .lte('date', jusqu)
-    // Un chèque rejeté par la banque n'a pas été encaissé.
-    .or('cheque_statut.is.null,cheque_statut.neq.rejete')
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des paiements : ${error.message}`)
-  return data as PaiementJournal[]
+  // Un chèque rejeté par la banque n'a pas été encaissé.
+  return (data as PaiementJournal[]).filter((p) => p.cheque_statut !== 'rejete')
 }
 
 // Un paiement, avec sa facture et son client.
