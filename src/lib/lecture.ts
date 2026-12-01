@@ -6,7 +6,10 @@ import { estDate } from './calculs'
 
 export type GenreLecture = 'cheque' | 'client' | 'carte'
 
-export type ChampsCheque = { numero: string; banque: string; montant: number; date: string }
+// `cadre` : où se trouve le chèque sur la photo, en millièmes de la largeur et de la hauteur.
+// `rotation` : quart de tour à appliquer, dans le sens des aiguilles d'une montre, pour le lire à l'endroit.
+export type Cadre = { gauche: number; haut: number; droite: number; bas: number }
+export type ChampsCheque = { numero: string; banque: string; montant: number; date: string; tireur: string; agence: string; cadre: Cadre | null; rotation: 0 | 90 | 180 | 270 }
 export type ChampsClient = {
   nom: string
   nif: string
@@ -53,9 +56,23 @@ const REGLES =
 const DEMANDES: Record<GenreLecture, { consigne: string; schema: unknown }> = {
   cheque: {
     consigne:
-      'Ce document est un chèque bancaire algérien. Relève le numéro du chèque, le nom de la banque, le montant en chiffres (un entier en dinars, sans les centimes) et la date d’émission. ' +
+      'Ce document est la photo d’un chèque bancaire algérien, souvent posé sur une table ou sur une feuille. ' +
+      'Relève le numéro du chèque (les chiffres après « Chèque N° », sans la série), le nom de la banque tel qu’il est imprimé en français (par exemple « Al Salam Bank »), ' +
+      'le montant en chiffres (un entier en dinars, sans les centimes ; vérifie-le avec le montant en lettres), la date d’émission, ' +
+      'le tireur (le titulaire du compte, imprimé sous le numéro de compte, par exemple « SARL INNOVIM ») et l’agence (par exemple « Chlef 201 »). ' +
+      'Donne aussi le cadre du chèque seul sur la photo, sans la table ni la feuille autour : gauche, haut, droite et bas en millièmes de la largeur et de la hauteur de la photo (0 à 1000, origine en haut à gauche). ' +
+      'Donne enfin la rotation à appliquer à la photo, dans le sens des aiguilles d’une montre, pour que le texte du chèque se lise à l’endroit : 0, 90, 180 ou 270. ' +
       REGLES,
-    schema: objet({ numero: texte, banque: texte, montant: { type: 'integer' }, date: texte }),
+    schema: objet({
+      numero: texte,
+      banque: texte,
+      montant: { type: 'integer' },
+      date: texte,
+      tireur: texte,
+      agence: texte,
+      cadre: objet({ gauche: { type: 'integer' }, haut: { type: 'integer' }, droite: { type: 'integer' }, bas: { type: 'integer' } }),
+      rotation: { type: 'integer', enum: [0, 90, 180, 270] },
+    }),
   },
   client: {
     consigne:
@@ -92,7 +109,22 @@ export function nettoyer(genre: GenreLecture, brut: unknown): ChampsLus {
   const r = (brut && typeof brut === 'object' ? brut : {}) as Record<string, unknown>
   if (genre === 'cheque') {
     const montant = typeof r.montant === 'number' && Number.isFinite(r.montant) ? Math.round(r.montant) : 0
-    return { numero: court(r.numero, 40), banque: court(r.banque, 120), montant: montant > 0 && montant <= 2_000_000_000 ? montant : 0, date: jour(r.date) }
+    const c = (r.cadre && typeof r.cadre === 'object' ? r.cadre : {}) as Record<string, unknown>
+    const borne = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1000, Math.max(0, Math.round(v))) : -1)
+    const [g, h, d, b] = [borne(c.gauche), borne(c.haut), borne(c.droite), borne(c.bas)]
+    // Un cadre trop petit ou incohérent est ignoré : la photo est gardée entière.
+    const cadre = g >= 0 && h >= 0 && d - g >= 150 && b - h >= 80 ? { gauche: g, haut: h, droite: d, bas: b } : null
+    const rotation = ([0, 90, 180, 270] as const).find((x) => x === r.rotation) ?? 0
+    return {
+      numero: court(r.numero, 40),
+      banque: court(r.banque, 120),
+      montant: montant > 0 && montant <= 2_000_000_000 ? montant : 0,
+      date: jour(r.date),
+      tireur: court(r.tireur, 160),
+      agence: court(r.agence, 80),
+      cadre,
+      rotation,
+    }
   }
   if (genre === 'client') {
     return {

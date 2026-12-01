@@ -2235,3 +2235,47 @@ fieldset.champ {
     font-size: 12px;
   }
 }
+
+/* Vignettes des pièces et visionneuse en grand. */
+.suivi-cheque .piece {
+  border: 0;
+  font: inherit;
+  cursor: zoom-in;
+  text-align: left;
+}
+.suivi-cheque .piece img {
+  flex: none;
+  width: 96px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e2e2e8;
+}
+.visionneuse {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: rgba(14, 14, 20, 0.82) !important;
+}
+.visionneuse .barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(1100px, 100%);
+  color: #fff;
+}
+.visionneuse img {
+  max-width: min(1100px, 100%);
+  max-height: calc(100dvh - 110px);
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+}
+.remarque.attention {
+  color: var(--ambre, #9a6700);
+}

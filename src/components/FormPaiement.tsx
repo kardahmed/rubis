@@ -23,8 +23,7 @@ const SCANS = {
   cheque: {
     document: 'Chèque',
     titre: 'Chèque scanné',
-    texte: (lu: boolean) =>
-      lu ? 'Numéro, banque, montant et date remplis par le scan. L’image reste attachée au paiement.' : 'L’image reste attachée au paiement.',
+    texte: (lu: boolean) => (lu ? 'Numéro, banque, montant et date remplis par le scan. L’image reste attachée au paiement.' : 'L’image reste attachée au paiement.'),
   },
   especes: { document: 'Reçu', titre: 'Reçu scanné', texte: () => 'L’image reste attachée au paiement.' },
   virement: { document: 'Avis', titre: 'Avis de virement joint', texte: () => 'Le document reste attaché au paiement.' },
@@ -42,6 +41,8 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
   const [justificatif, setJustificatif] = useState('')
   const [joint, setJoint] = useState<Joint | null>(null)
   const [lus, setLus] = useState<string[]>([])
+  // Le tireur lu sur le chèque, comparé au client de la facture.
+  const [tireur, setTireur] = useState('')
 
   const m = lireMontant(montant)
   const droit = mode === 'especes' ? timbre(m, bareme) : 0
@@ -55,6 +56,7 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
     if (resultat.chemin) setJustificatif(resultat.chemin)
     setJoint(nouveau)
     const c = resultat.champs as ChampsCheque | undefined
+    setTireur(c?.tireur ?? '')
     if (!c) return setLus([])
     const remplis: string[] = []
     if (c.montant > 0) {
@@ -76,17 +78,35 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
     setLus(remplis)
   }
 
+  const simple = (t: string) =>
+    t
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Z0-9]/g, '')
+  const autreTireur = tireur !== '' && !simple(tireur).includes(simple(facture.client_nom).replace(/^(SARL|EURL|SPA|SNC|ETS)/, ''))
   const scan = (
-    <ZoneScan
-      genre={mode === 'cheque' ? 'cheque' : 'piece'}
-      {...SCANS[mode]}
-      bouton={SCANNER[mode]}
-      remplacer="Remplacer l’image"
-      facultatif
-      joint={joint}
-      ancien={justificatif}
-      surResultat={surScan}
-    />
+    <>
+      <ZoneScan
+        genre={mode === 'cheque' ? 'cheque' : 'piece'}
+        {...SCANS[mode]}
+        bouton={SCANNER[mode]}
+        remplacer="Remplacer l’image"
+        facultatif
+        joint={joint}
+        ancien={justificatif}
+        surResultat={surScan}
+      />
+      {mode === 'cheque' && tireur && (
+        <p className={autreTireur ? 'remarque attention' : 'remarque'}>
+          <Icone nom={autreTireur ? 'alerte' : 'coche'} taille={16} />
+          <span>
+            Chèque émis par {tireur}
+            {autreTireur ? `, pas par ${facture.client_nom} : vérifie qu’il s’agit du bon client.` : '.'}
+          </span>
+        </p>
+      )}
+    </>
   )
 
   return (
@@ -117,16 +137,7 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
         />
         {mode === 'cheque' && scan}
         <div className="rangee">
-          <Champ
-            id="montant"
-            label="Montant (DA)"
-            droite
-            inputMode="numeric"
-            value={montant}
-            onChange={saisir('montant', setMontant)}
-            scan={lus.includes('montant')}
-            required
-          />
+          <Champ id="montant" label="Montant (DA)" droite inputMode="numeric" value={montant} onChange={saisir('montant', setMontant)} scan={lus.includes('montant')} required />
           <Champ
             id="date"
             label={mode === 'cheque' ? 'Date du chèque' : 'Date du paiement'}
@@ -139,22 +150,8 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
         </div>
         {mode === 'cheque' && (
           <div className="rangee">
-            <Champ
-              id="cheque_numero"
-              label="N° du chèque"
-              value={numero}
-              onChange={saisir('cheque_numero', setNumero)}
-              scan={lus.includes('cheque_numero')}
-              maxLength={40}
-            />
-            <Champ
-              id="cheque_banque"
-              label="Banque"
-              value={banque}
-              onChange={saisir('cheque_banque', setBanque)}
-              scan={lus.includes('cheque_banque')}
-              maxLength={120}
-            />
+            <Champ id="cheque_numero" label="N° du chèque" value={numero} onChange={saisir('cheque_numero', setNumero)} scan={lus.includes('cheque_numero')} maxLength={40} />
+            <Champ id="cheque_banque" label="Banque" value={banque} onChange={saisir('cheque_banque', setBanque)} scan={lus.includes('cheque_banque')} maxLength={120} />
           </div>
         )}
         {mode === 'especes' && (
@@ -181,9 +178,7 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
           </>
         )}
         {m > 0 && m <= facture.reste && (
-          <p className="note">
-            {apres === 0 ? 'Après ce paiement, la facture sera payée en totalité.' : `Après ce paiement, il restera ${da(apres)} à payer.`}
-          </p>
+          <p className="note">{apres === 0 ? 'Après ce paiement, la facture sera payée en totalité.' : `Après ce paiement, il restera ${da(apres)} à payer.`}</p>
         )}
         {mode !== 'cheque' && scan}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}

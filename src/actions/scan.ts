@@ -1,7 +1,8 @@
 'use server'
 
 import { deposer, lireEnvoi, retirer } from '@/lib/fichiers'
-import { lectureActive, lireDocument, type ChampsLus } from '@/lib/lecture'
+import { lectureActive, lireDocument, type ChampsCheque, type ChampsLus } from '@/lib/lecture'
+import { apercu, recadrer } from '@/lib/recadrage'
 import { utilisateur } from '@/lib/supabase/server'
 
 // `piece` : image jointe à un paiement, gardée sans lecture. `cheque` : gardée et lue.
@@ -16,6 +17,8 @@ export type ResultatScan = {
   // Champs lus sur le document, quand la lecture automatique a abouti.
   champs?: ChampsLus
   avis?: string
+  // Aperçu de l'image gardée, quand elle a été recadrée sur le serveur (le chèque seul, à l'endroit).
+  apercu?: string
 }
 
 export async function scanner(formData: FormData): Promise<ResultatScan> {
@@ -29,9 +32,23 @@ export async function scanner(formData: FormData): Promise<ResultatScan> {
   const lecture = genre !== 'piece' && (await lectureActive())
   if ((genre === 'client' || genre === 'carte') && !lecture) return { erreur: 'La lecture automatique n’est pas activée.' }
 
+  // Un chèque est lu d'abord : la lecture dit où il est sur la photo et comment le remettre à l'endroit.
+  // On garde alors le chèque seul, sans la table autour.
+  const champs = lecture ? await lireDocument(genre as 'cheque' | 'client' | 'carte', envoi.octets, envoi.format.type) : null
+  let garde = envoi
+  let vue: string | undefined
+  if (genre === 'cheque' && champs && envoi.format.type !== 'application/pdf') {
+    const c = champs as ChampsCheque
+    const recadre = await recadrer(envoi.octets, c.cadre, c.rotation)
+    if (recadre) {
+      garde = { octets: recadre, format: { type: 'image/jpeg', extension: 'jpg' } as typeof envoi.format }
+      vue = await apercu(recadre)
+    }
+  }
+
   let chemin: string | undefined
   if (genre === 'piece' || genre === 'cheque') {
-    chemin = (await deposer(supabase, moi, 'paiements', envoi.octets, envoi.format)) ?? undefined
+    chemin = (await deposer(supabase, moi, 'paiements', garde.octets, garde.format)) ?? undefined
     if (!chemin) return { erreur: 'L’image n’a pas pu être enregistrée. Réessaie.' }
     // L'image remplacée est retirée du casier, sauf si un paiement enregistré la porte encore.
     const ancien = String(formData.get('ancien') ?? '')
@@ -43,9 +60,7 @@ export async function scanner(formData: FormData): Promise<ResultatScan> {
     }
   }
   if (!lecture) return { chemin }
-
-  const champs = await lireDocument(genre as 'cheque' | 'client' | 'carte', envoi.octets, envoi.format.type)
-  if (champs) return { chemin, champs }
+  if (champs) return { chemin, champs, apercu: vue }
   return chemin
     ? { chemin, avis: 'L’image est jointe, mais la lecture automatique n’a pas abouti. Remplis les champs à la main.' }
     : { erreur: 'La lecture automatique n’a pas abouti. Remplis les champs à la main.' }

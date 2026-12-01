@@ -3,6 +3,7 @@ import { encaisserCheque } from '@/app/(app)/factures/actions'
 import { dateFr } from '@/lib/calculs'
 import { da } from '@/lib/format'
 import type { Paiement } from '@/lib/types'
+import { Apercu } from './Apercu'
 import { Icone, classeBouton } from './ui'
 
 // Suivi d'un chèque reçu : reçu, déposé à la banque, puis encaissé ou rejeté, avec ses pièces.
@@ -48,13 +49,7 @@ export function SuiviCheque({ p }: { p: Paiement }) {
       {(pieces.length > 0 || !p.justificatif) && (
         <div className="ligne">
           {pieces.map(([nom, href, quand]) => (
-            <a key={nom} href={href} target="_blank" rel="noreferrer" className="piece">
-              <Icone nom="image" taille={16} />
-              <span className="deux-lignes">
-                <span className="fort">{nom}</span>
-                <span className="petit">{quand}</span>
-              </span>
-            </a>
+            <Apercu key={nom} src={href} nom={nom} quand={quand} />
           ))}
           {!p.justificatif && (
             <Link href={`/paiements/${p.id}/justificatif`} className={classeBouton('secondaire', 'bas')}>

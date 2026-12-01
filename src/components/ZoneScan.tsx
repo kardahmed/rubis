@@ -47,7 +47,7 @@ export function ZoneScan({ genre, bouton, facultatif, document: nom, titre, text
       else {
         if (joint?.apercu) URL.revokeObjectURL(joint.apercu)
         setAvis(resultat.avis ?? '')
-        surResultat(resultat, { apercu: pret.type === 'application/pdf' ? null : URL.createObjectURL(pret), lu: Boolean(resultat.champs) })
+        surResultat(resultat, { apercu: resultat.apercu ?? (pret.type === 'application/pdf' ? null : URL.createObjectURL(pret)), lu: Boolean(resultat.champs) })
       }
     } catch {
       setErreur('Ce fichier ne peut pas être lu. Essaie avec une photo JPEG ou PNG, ou un PDF.')
