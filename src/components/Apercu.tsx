@@ -27,7 +27,7 @@ export function Apercu({ src, nom, quand }: { src: string; nom: string; quand: s
       {ouvert &&
         createPortal(
           <div className="fenetre visionneuse" role="dialog" aria-modal="true" aria-label={nom} onClick={() => setOuvert(false)}>
-            <div className="barre" onClick={(e) => e.stopPropagation()}>
+            <div className="entete-vision" onClick={(e) => e.stopPropagation()}>
               <span className="fort">{nom}</span>
               <span className="ligne">
                 <a href={src} target="_blank" rel="noreferrer" className="btn controle">

@@ -156,11 +156,36 @@ export function nettoyer(genre: GenreLecture, brut: unknown): ChampsLus {
   }
 }
 
+const CADRE = {
+  consigne:
+    'Cette photo montre un chèque bancaire, souvent posé sur une feuille blanche ou sur une table. ' +
+    'Donne le cadre du chèque seul, au plus près de ses bords imprimés : sans la feuille blanche, sans la table, sans rien autour. ' +
+    'Gauche, haut, droite et bas en millièmes de la largeur et de la hauteur de la photo (0 à 1000, origine en haut à gauche). ' +
+    'Donne aussi la rotation à appliquer, dans le sens des aiguilles d’une montre, pour que le texte du chèque se lise à l’endroit : 0, 90, 180 ou 270.',
+  schema: objet({
+    cadre: objet({ gauche: { type: 'integer' }, haut: { type: 'integer' }, droite: { type: 'integer' }, bas: { type: 'integer' } }),
+    rotation: { type: 'integer', enum: [0, 90, 180, 270] },
+  }),
+}
+
+// Où est le chèque sur la photo, et comment le remettre à l'endroit. null si la lecture n'a pas abouti.
+export async function cadrerCheque(octets: Uint8Array, type: string): Promise<Pick<ChampsCheque, 'cadre' | 'rotation'> | null> {
+  const brut = await demander(CADRE.consigne, CADRE.schema, octets, type)
+  if (!brut) return null
+  const { cadre, rotation } = nettoyer('cheque', brut) as ChampsCheque
+  return { cadre, rotation }
+}
+
 // Envoie l'image ou le PDF à l'IA et rend les champs lus, ou null si la lecture n'a pas abouti.
 export async function lireDocument(genre: GenreLecture, octets: Uint8Array, type: string): Promise<ChampsLus | null> {
+  const demande = DEMANDES[genre]
+  const brut = await demander(demande.consigne, demande.schema, octets, type)
+  return brut ? nettoyer(genre, brut) : null
+}
+
+async function demander(consigne: string, schema: unknown, octets: Uint8Array, type: string): Promise<unknown | null> {
   const cle = process.env.ANTHROPIC_API_KEY
   if (!cle) return null
-  const demande = DEMANDES[genre]
   const source = { type: 'base64', media_type: type, data: Buffer.from(octets).toString('base64') }
   try {
     const reponse = await fetch(ADRESSE, {
@@ -169,13 +194,8 @@ export async function lireDocument(genre: GenreLecture, octets: Uint8Array, type
       body: JSON.stringify({
         model: MODELE,
         max_tokens: 2000,
-        messages: [
-          {
-            role: 'user',
-            content: [type === 'application/pdf' ? { type: 'document', source } : { type: 'image', source }, { type: 'text', text: demande.consigne }],
-          },
-        ],
-        output_config: { format: { type: 'json_schema', schema: demande.schema } },
+        messages: [{ role: 'user', content: [type === 'application/pdf' ? { type: 'document', source } : { type: 'image', source }, { type: 'text', text: consigne }] }],
+        output_config: { format: { type: 'json_schema', schema } },
       }),
       signal: AbortSignal.timeout(40_000),
     })
@@ -183,7 +203,7 @@ export async function lireDocument(genre: GenreLecture, octets: Uint8Array, type
     const corps = (await reponse.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] }
     if (corps.stop_reason !== 'end_turn') return null
     const json = corps.content?.find((b) => b.type === 'text')?.text
-    return json ? nettoyer(genre, JSON.parse(json)) : null
+    return json ? JSON.parse(json) : null
   } catch {
     return null
   }

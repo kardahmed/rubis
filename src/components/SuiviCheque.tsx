@@ -1,9 +1,11 @@
 import Link from 'next/link'
+import { recadrerCheque } from '@/actions/scan'
 import { encaisserCheque } from '@/app/(app)/factures/actions'
 import { dateFr } from '@/lib/calculs'
 import { da } from '@/lib/format'
 import type { Paiement } from '@/lib/types'
 import { Apercu } from './Apercu'
+import { BoutonEnvoi } from './BoutonRecadrer'
 import { Icone, classeBouton } from './ui'
 
 // Suivi d'un chèque reçu : reçu, déposé à la banque, puis encaissé ou rejeté, avec ses pièces.
@@ -51,6 +53,12 @@ export function SuiviCheque({ p }: { p: Paiement }) {
           {pieces.map(([nom, href, quand]) => (
             <Apercu key={nom} src={href} nom={nom} quand={quand} />
           ))}
+          {p.justificatif && (
+            <form action={recadrerCheque}>
+              <input type="hidden" name="id" value={p.id} />
+              <BoutonEnvoi />
+            </form>
+          )}
           {!p.justificatif && (
             <Link href={`/paiements/${p.id}/justificatif`} className={classeBouton('secondaire', 'bas')}>
               <Icone nom="scan" />

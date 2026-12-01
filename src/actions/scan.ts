@@ -1,8 +1,9 @@
 'use server'
 
-import { deposer, lireEnvoi, retirer } from '@/lib/fichiers'
+import { revalidatePath } from 'next/cache'
+import { deposer, estAMoi, lireEnvoi, retirer, telecharger } from '@/lib/fichiers'
 import { lectureActive, lireDocument, type ChampsCheque, type ChampsLus } from '@/lib/lecture'
-import { apercu, recadrer } from '@/lib/recadrage'
+import { apercu, garderCheque } from '@/lib/recadrage'
 import { utilisateur } from '@/lib/supabase/server'
 
 // `piece` : image jointe à un paiement, gardée sans lecture. `cheque` : gardée et lue.
@@ -39,7 +40,7 @@ export async function scanner(formData: FormData): Promise<ResultatScan> {
   let vue: string | undefined
   if (genre === 'cheque' && champs && envoi.format.type !== 'application/pdf') {
     const c = champs as ChampsCheque
-    const recadre = await recadrer(envoi.octets, c.cadre, c.rotation)
+    const recadre = await garderCheque(envoi.octets, { cadre: c.cadre, rotation: c.rotation })
     if (recadre) {
       garde = { octets: recadre, format: { type: 'image/jpeg', extension: 'jpg' } as typeof envoi.format }
       vue = await apercu(recadre)
@@ -64,4 +65,23 @@ export async function scanner(formData: FormData): Promise<ResultatScan> {
   return chemin
     ? { chemin, avis: 'L’image est jointe, mais la lecture automatique n’a pas abouti. Remplis les champs à la main.' }
     : { erreur: 'La lecture automatique n’a pas abouti. Remplis les champs à la main.' }
+}
+
+// Recadre un chèque déjà enregistré : garde le chèque seul, à l'endroit, à la place de la photo entière.
+export async function recadrerCheque(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi || !(await lectureActive())) return
+  const id = String(formData.get('id') ?? '')
+  const { data } = await supabase.from('paiements').select('id, facture_id, mode, justificatif').eq('id', id).maybeSingle()
+  if (!data || data.mode !== 'cheque' || !data.justificatif || !estAMoi(data.justificatif, moi)) return
+  const fichier = await telecharger(supabase, data.justificatif)
+  if (!fichier || fichier.format.type === 'application/pdf') return
+  const recadre = await garderCheque(fichier.octets)
+  if (!recadre) return
+  const chemin = await deposer(supabase, moi, 'paiements', recadre, { type: 'image/jpeg', extension: 'jpg' })
+  if (!chemin) return
+  const { error } = await supabase.from('paiements').update({ justificatif: chemin }).eq('id', data.id)
+  if (error) return retirer(supabase, moi, chemin)
+  await retirer(supabase, moi, data.justificatif)
+  revalidatePath(`/factures/${data.facture_id}`)
 }

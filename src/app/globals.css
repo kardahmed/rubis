@@ -2261,7 +2261,7 @@ fieldset.champ {
   padding: 16px;
   background: rgba(14, 14, 20, 0.82) !important;
 }
-.visionneuse .barre {
+.visionneuse .entete-vision {
   display: flex;
   align-items: center;
   justify-content: space-between;
