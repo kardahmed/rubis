@@ -1141,6 +1141,10 @@ fieldset.champ {
   height: 40px;
 }
 /* Suivi du devis : étapes faites, en cours, à venir */
+.suivi-cheque ol.etapes {
+  flex-direction: row;
+  align-items: center;
+}
 .etapes {
   list-style: none;
   padding: 0;
@@ -1985,4 +1989,82 @@ fieldset.champ {
 }
 .barre-choix > .ligne:first-child svg {
   color: var(--rouge-profond);
+}
+
+/* ---------- Suivi d'un chèque ---------- */
+
+.suivi-cheque {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fafafb;
+  box-shadow: inset 0 0 0 1px #e8e8ee;
+}
+.suivi-cheque .montant {
+  font-weight: 700;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.suivi-cheque .montant.barre {
+  color: var(--gris);
+  text-decoration: line-through;
+}
+.suivi-cheque ol.etapes {
+  flex-direction: row;
+  align-items: center;
+}
+.etapes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.etapes li {
+  flex: none;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--gris);
+  box-shadow: inset 0 0 0 1px #d9d9df;
+}
+.etapes li.ici {
+  color: var(--encre);
+  font-weight: 700;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--encre);
+}
+.etapes li.fait {
+  color: var(--vert);
+  font-weight: 700;
+  background: var(--vert-fond);
+  box-shadow: none;
+}
+.etapes li.rejete {
+  color: var(--sombre);
+  font-weight: 700;
+  background: var(--sombre-fond);
+  box-shadow: none;
+}
+.suivi-cheque .piece {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #f4f4f6;
+  color: var(--encre);
+  text-decoration: none;
+}
+.tableau tr.rejete td {
+  color: var(--gris);
+  text-decoration: line-through;
 }

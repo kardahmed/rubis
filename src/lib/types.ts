@@ -144,7 +144,18 @@ export type Paiement = {
   cheque_date: string | null
   // Chemin de l'image jointe (chèque, reçu signé, avis de virement).
   justificatif: string
+  // Suivi d'un chèque : reçu, déposé à la banque, puis encaissé ou rejeté (vide pour les autres modes).
+  cheque_statut: StatutCheque | null
+  depot_date: string | null
+  depot_banque: string
+  depot_justificatif: string
+  encaisse_date: string | null
+  rejet_date: string | null
+  rejet_motif: string
+  rejet_justificatif: string
 }
+
+export type StatutCheque = 'recu' | 'depose' | 'encaisse' | 'rejete'
 
 // Brouillon : pas de numéro, tout se modifie. Validée : numéro pris, plus rien ne change.
 export type StatutFacture = 'brouillon' | 'validee'

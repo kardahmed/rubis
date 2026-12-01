@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EditeurFacture } from "@/components/EditeurFacture";
 import { PastilleFacture } from "@/components/pastilles";
+import { SuiviCheque } from "@/components/SuiviCheque";
 import { Entete, Icone, classeBouton } from "@/components/ui";
 import {
   aujourdhui,
@@ -77,6 +78,10 @@ export default async function FicheFacture({
   ];
   const aPayer = t.total + facture.timbre;
   const regle = facture.paye + facture.timbre;
+  // Chèques reçus ou déposés, pas encore apparus sur le compte.
+  const enAttente = facture.paiements
+    .filter((p) => p.cheque_statut === "recu" || p.cheque_statut === "depose")
+    .reduce((a, p) => a + p.montant, 0);
   const pct =
     aPayer - facture.avoir > 0
       ? Math.round((regle / (aPayer - facture.avoir)) * 100)
@@ -280,7 +285,12 @@ export default async function FicheFacture({
                   </thead>
                   <tbody>
                     {facture.paiements.map((p) => (
-                      <tr key={p.id}>
+                      <tr
+                        key={p.id}
+                        className={
+                          p.cheque_statut === "rejete" ? "rejete" : undefined
+                        }
+                      >
                         <td style={{ whiteSpace: "nowrap" }}>
                           {dateFr(p.date)}
                         </td>
@@ -336,6 +346,11 @@ export default async function FicheFacture({
                 </table>
               </div>
             )}
+            {facture.paiements
+              .filter((p) => p.mode === "cheque")
+              .map((p) => (
+                <SuiviCheque key={p.id} p={p} />
+              ))}
             <p className="remarque">
               <Icone nom="coche" taille={16} />
               <span>
@@ -439,6 +454,12 @@ export default async function FicheFacture({
               <span>Déjà réglé</span>
               <span>{da(regle)}</span>
             </div>
+            {enAttente > 0 && (
+              <div className="cle-valeur">
+                <span>Dont chèque pas encore encaissé</span>
+                <span>{da(enAttente)}</span>
+              </div>
+            )}
             {facture.reste > 0 && paiement}
           </div>
         </aside>

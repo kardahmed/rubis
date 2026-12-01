@@ -203,6 +203,7 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
     cheque_numero: mode === 'cheque' ? texte(formData.get('cheque_numero'), 40) : '',
     cheque_banque: mode === 'cheque' ? texte(formData.get('cheque_banque'), 120) : '',
     cheque_date: mode === 'cheque' ? date : null,
+    cheque_statut: mode === 'cheque' ? 'recu' : null,
     // Seuls les fichiers rangés dans le dossier de la personne connectée sont acceptés.
     justificatif: justificatif.startsWith(`${moi}/`) ? justificatif : '',
   })
@@ -258,4 +259,86 @@ export async function creerAvoir(_: Etat, formData: FormData): Promise<Etat> {
 
   revalidatePath('/', 'layout')
   redirect(`/factures/${facture.id}`)
+}
+
+// ---------- Suivi des chèques : dépôt à la banque, encaissement, rejet ----------
+
+const MOTIFS_REJET = ['Sans provision', 'Signature ou montant non conforme', 'Autre'] as const
+
+async function chequeAMoi(id: string) {
+  const paiement = await lirePaiement(id)
+  return paiement && paiement.mode === 'cheque' ? paiement : null
+}
+
+// Le chèque est déposé à la banque, avec le scan du bordereau si on l'a.
+export async function deposerCheque(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const cheque = await chequeAMoi(String(formData.get('id') ?? ''))
+  if (!cheque) return { erreur: 'Ce chèque est introuvable.', valeurs }
+  if (cheque.cheque_statut !== 'recu') return { erreur: 'Ce chèque est déjà déposé.', valeurs }
+  const date = String(formData.get('date') ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date du dépôt.', valeurs }
+  const piece = texte(formData.get('justificatif'), 300)
+
+  const { error } = await supabase
+    .from('paiements')
+    .update({
+      cheque_statut: 'depose',
+      depot_date: date,
+      depot_banque: texte(formData.get('banque'), 120),
+      depot_justificatif: piece && estAMoi(piece, moi) ? piece : '',
+    })
+    .eq('id', cheque.id)
+  if (error) return { erreur: 'Le dépôt n’a pas pu être enregistré. Réessaie.', valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`/factures/${cheque.facture_id}`)
+}
+
+// Le chèque apparaît sur le compte : il est encaissé.
+export async function encaisserCheque(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return
+  const cheque = await chequeAMoi(String(formData.get('id') ?? ''))
+  if (!cheque || cheque.cheque_statut !== 'depose') return
+  await supabase.from('paiements').update({ cheque_statut: 'encaisse', encaisse_date: aujourdhui() }).eq('id', cheque.id)
+  revalidatePath('/', 'layout')
+}
+
+// La banque refuse le chèque : le paiement ne compte plus et son montant redevient à payer.
+// Les frais de rejet prélevés par la banque vont dans les frais bancaires.
+export async function rejeterCheque(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const cheque = await chequeAMoi(String(formData.get('id') ?? ''))
+  if (!cheque) return { erreur: 'Ce chèque est introuvable.', valeurs }
+  if (cheque.cheque_statut === 'rejete') return { erreur: 'Ce chèque est déjà rejeté.', valeurs }
+  const date = String(formData.get('date') ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date du rejet.', valeurs }
+  const motif = MOTIFS_REJET.find((m) => m === formData.get('motif')) ?? 'Autre'
+  const precision = texte(formData.get('precision'), 160)
+  const frais = lireMontant(formData.get('frais'))
+  const piece = texte(formData.get('justificatif'), 300)
+
+  const { error } = await supabase
+    .from('paiements')
+    .update({
+      cheque_statut: 'rejete',
+      rejet_date: date,
+      rejet_motif: motif === 'Autre' && precision ? precision : motif,
+      rejet_justificatif: piece && estAMoi(piece, moi) ? piece : '',
+    })
+    .eq('id', cheque.id)
+  if (error) return { erreur: 'Le rejet n’a pas pu être enregistré. Réessaie.', valeurs }
+  if (frais > 0) {
+    const reference = `Chèque ${cheque.cheque_numero || cheque.id.slice(0, 8)}`
+    await supabase.from('depenses').upsert(
+      { date, libelle: `Frais de rejet du chèque, facture ${cheque.facture_numero}`, reference, marchand: cheque.cheque_banque, montant: frais, categorie: 'banque' },
+      { onConflict: 'user_id,date,reference,libelle,montant', ignoreDuplicates: true },
+    )
+  }
+  revalidatePath('/', 'layout')
+  redirect(`/factures/${cheque.facture_id}`)
 }

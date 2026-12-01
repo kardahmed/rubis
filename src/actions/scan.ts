@@ -36,7 +36,11 @@ export async function scanner(formData: FormData): Promise<ResultatScan> {
     // L'image remplacée est retirée du casier, sauf si un paiement enregistré la porte encore.
     const ancien = String(formData.get('ancien') ?? '')
     if (ancien && ancien !== chemin) {
-      const { data } = await supabase.from('paiements').select('id').eq('justificatif', ancien).limit(1)
+      const { data } = await supabase
+        .from('paiements')
+        .select('id')
+        .or(`justificatif.eq.${ancien},depot_justificatif.eq.${ancien},rejet_justificatif.eq.${ancien}`)
+        .limit(1)
       if (data && data.length === 0) await retirer(supabase, moi, ancien)
     }
   }

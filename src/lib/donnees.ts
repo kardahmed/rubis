@@ -154,7 +154,8 @@ export async function lireDevis(id: string): Promise<Devis | null> {
 
 // ---------- Factures et paiements ----------
 
-const PAIEMENT = 'id,facture_id,date,libelle,mode,montant,timbre,cheque_numero,cheque_banque,cheque_date,justificatif'
+const PAIEMENT =
+  'id,facture_id,date,libelle,mode,montant,timbre,cheque_numero,cheque_banque,cheque_date,justificatif,cheque_statut,depot_date,depot_banque,depot_justificatif,encaisse_date,rejet_date,rejet_motif,rejet_justificatif'
 
 // Les factures validées, ou celles d'un seul client ou d'un seul devis.
 // Les brouillons n'ont pas de numéro et ne comptent dans aucun total : ils ne viennent que si on les demande.
@@ -216,6 +217,8 @@ export async function listerPaiements(depuis: string, jusqu: string): Promise<Pa
     .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
     .gte('date', depuis)
     .lte('date', jusqu)
+    // Un chèque rejeté par la banque n'a pas été encaissé.
+    .or('cheque_statut.is.null,cheque_statut.neq.rejete')
     .order('date', { ascending: false })
     .order('created_at', { ascending: false })
   if (error) throw new Error(`Lecture des paiements : ${error.message}`)

@@ -190,6 +190,9 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
       cheque_numero: mode === 'cheque' ? String(p.cheque ?? '').slice(0, 40) : '',
       cheque_banque: '',
       cheque_date: mode === 'cheque' ? String(p.date) : null,
+      // Lu sur le relevé : le chèque est déjà encaissé.
+      cheque_statut: mode === 'cheque' ? 'encaisse' : null,
+      encaisse_date: mode === 'cheque' ? String(p.date) : null,
     })
   }
 
