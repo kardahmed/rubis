@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ParMode } from '@/components/Encaissements'
+import { Installer } from '@/components/Installer'
 import { PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Entete, LienBouton, Tuiles, classeBouton } from '@/components/ui'
 import { MOIS_COURTS, dateFr, dateLongue, etatFacture, joursEntre, nomMois } from '@/lib/calculs'
@@ -44,9 +45,12 @@ export default async function TableauDeBord() {
   const moisCourant = Number(jour.slice(5, 7)) - 1
   const meilleur = parMois.indexOf(Math.max(...parMois))
   const encaisse = parMois.reduce((a, v) => a + v, 0)
+  // Chèques reçus ou déposés, pas encore apparus sur le compte.
+  const cheques = paiements.filter((p) => p.cheque_statut === 'recu' || p.cheque_statut === 'depose')
 
   return (
     <>
+      <Installer />
       <Entete
         titre="Tableau de bord"
         sous={dateLongue(jour)}
@@ -73,6 +77,29 @@ export default async function TableauDeBord() {
           },
         ]}
       />
+
+      {cheques.length > 0 && (
+        <section className="pile">
+          <h2>Chèques à suivre</h2>
+          <div className="liste bloc">
+            {cheques.map((p) => (
+              <Link key={p.id} href={`/factures/${p.facture_id}`} className="ligne entre" style={{ padding: '10px 0', flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+                <span className="deux-lignes">
+                  <span className="fort">{p.client_nom}</span>
+                  <span className="petit">
+                    {p.facture_numero}
+                    {p.cheque_numero ? `, chèque n° ${p.cheque_numero}` : ''}
+                  </span>
+                </span>
+                <span className="deux-lignes" style={{ alignItems: 'flex-end', textAlign: 'right', flex: 'none' }}>
+                  <span className="fort">{da(p.montant)}</span>
+                  <span className="petit">{p.cheque_statut === 'depose' ? `Déposé le ${dateFr(p.depot_date ?? p.date)}` : `Reçu le ${dateFr(p.date)}, à déposer`}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="colonnes">
         <section className="large-col">

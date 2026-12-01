@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
+import { BarreBas } from '@/components/BarreBas'
 import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
 import { lireProfil } from '@/lib/donnees'
@@ -36,6 +37,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}
         </main>
       </div>
+      <Suspense fallback={null}>
+        <BarreBas />
+      </Suspense>
     </div>
   )
 }

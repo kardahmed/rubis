@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { BoutonPartager } from '@/components/BoutonPartager'
 import { EditeurFacture } from '@/components/EditeurFacture'
 import { PastilleFacture } from '@/components/pastilles'
 import { SuiviCheque } from '@/components/SuiviCheque'
@@ -74,6 +75,11 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
         sous={`${facture.client_nom}, émise le ${dateFr(facture.date)}`}
         actions={
           <>
+            <BoutonPartager
+              href={`/factures/${facture.id}/pdf`}
+              nom={`Facture ${facture.numero}`}
+              texte={`Facture ${facture.numero}, ${facture.client_nom} : ${da(aPayer)}.`}
+            />
             <a href={`/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
               <Icone nom="telecharger" />
               Télécharger le PDF

@@ -37,7 +37,7 @@ export function TableFactures({ lignes }: { lignes: LigneFacture[] }) {
   return (
     <>
       {ordre.length > 0 && (
-        <div className="barre-choix" role="region" aria-label="Factures choisies">
+        <div className="barre-choix table-large" role="region" aria-label="Factures choisies">
           <div className="ligne">
             <Icone nom="coche" />
             <span className="fort">
@@ -56,7 +56,22 @@ export function TableFactures({ lignes }: { lignes: LigneFacture[] }) {
           </div>
         </div>
       )}
-      <div className="tableau bloc">
+      {/* Sur téléphone : une liste lisible d'un coup d'œil. */}
+      <div className="liste-mobile bloc">
+        {lignes.map((f) => (
+          <Link key={f.id} href={`/factures/${f.id}`}>
+            <span className="deux-lignes">
+              <span className="fort">{f.numero ?? 'Sans numéro'}</span>
+              <span className="petit">{f.client_nom}</span>
+            </span>
+            <span className="droite">
+              <span className="fort">{da(f.etat === 'brouillon' || f.reste === 0 ? f.total : f.reste)}</span>
+              <PastilleFacture etat={f.etat} retard={f.retard} />
+            </span>
+          </Link>
+        ))}
+      </div>
+      <div className="tableau bloc table-large">
         <table style={{ minWidth: 1030 }}>
           <thead>
             <tr>

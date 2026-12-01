@@ -1,0 +1,66 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useState } from 'react'
+import { seDeconnecter } from '@/app/(acces)/actions'
+import { Icone, type NomIcone } from './ui'
+
+type Entree = { href: string; label: string; icone: NomIcone }
+
+const PRINCIPALES: Entree[] = [
+  { href: '/tableau-de-bord', label: 'Accueil', icone: 'tableau' },
+  { href: '/devis', label: 'Devis', icone: 'devis' },
+  { href: '/factures', label: 'Factures', icone: 'facture' },
+  { href: '/clients', label: 'Clients', icone: 'clients' },
+]
+const AUTRES: Entree[] = [
+  { href: '/services', label: 'Services', icone: 'services' },
+  { href: '/abonnements', label: 'Abonnements', icone: 'cycle' },
+  { href: '/frais', label: 'Mes frais', icone: 'carte' },
+  { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
+  { href: '/mes-informations', label: 'Mes informations', icone: 'personne' },
+]
+const actif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
+
+// Sur téléphone : la barre du bas, et « Plus » pour le reste du menu.
+export function BarreBas() {
+  const chemin = usePathname()
+  const [ouvert, setOuvert] = useState(false)
+  const dansPlus = AUTRES.some((e) => actif(chemin, e.href))
+
+  return (
+    <>
+      {ouvert && (
+        <div className="feuille-plus" onClick={() => setOuvert(false)}>
+          <div className="verre" role="dialog" aria-label="Plus" onClick={(e) => e.stopPropagation()}>
+            {AUTRES.map((e) => (
+              <Link key={e.href} href={e.href} className="lien" aria-current={actif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
+                <Icone nom={e.icone} taille={20} />
+                {e.label}
+              </Link>
+            ))}
+            <form action={seDeconnecter}>
+              <button type="submit" className="lien">
+                <Icone nom="sortie" taille={20} />
+                Déconnexion
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      <nav className="barre-bas" aria-label="Menu">
+        {PRINCIPALES.map((e) => (
+          <Link key={e.href} href={e.href} aria-current={actif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
+            <Icone nom={e.icone} taille={22} />
+            {e.label}
+          </Link>
+        ))}
+        <button type="button" aria-expanded={ouvert} aria-current={dansPlus ? 'page' : undefined} onClick={() => setOuvert((o) => !o)}>
+          <Icone nom="plus" taille={22} />
+          Plus
+        </button>
+      </nav>
+    </>
+  )
+}
