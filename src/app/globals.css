@@ -1954,3 +1954,35 @@ fieldset.champ {
   flex: none;
   accent-color: var(--rouge);
 }
+
+/* ---------- Choisir plusieurs factures ---------- */
+
+.tableau th.case,
+.tableau td.case {
+  width: 52px;
+  padding-right: 0;
+}
+.case input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  vertical-align: middle;
+  cursor: pointer;
+  accent-color: var(--rouge);
+}
+.tableau tr[aria-selected='true'] td {
+  background: color-mix(in srgb, var(--rouge) 5%, transparent);
+}
+.barre-choix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--rouge) 9%, white);
+}
+.barre-choix > .ligne:first-child svg {
+  color: var(--rouge-profond);
+}

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { PastilleFacture } from '@/components/pastilles'
+import { TableFactures } from '@/components/TableFactures'
 import { Entete, Icone, LienBouton, Tuiles } from '@/components/ui'
-import { aujourdhui, dateFr, etatFacture, nomMois, type EtatFacture } from '@/lib/calculs'
+import { aujourdhui, etatFacture, nomMois, type EtatFacture } from '@/lib/calculs'
 import { listerFactures, listerPaiements } from '@/lib/donnees'
 import { da } from '@/lib/format'
 
@@ -121,70 +121,24 @@ export default async function Factures({
           {filtres.length === 0 ? (
             <p className="sous">Aucune facture ne correspond.</p>
           ) : (
-            <div className="tableau bloc">
-              <table style={{ minWidth: 980 }}>
-                <thead>
-                  <tr>
-                    <th scope="col">N°</th>
-                    <th scope="col">Client</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Échéance</th>
-                    <th scope="col" className="num">
-                      Montant
-                    </th>
-                    <th scope="col" className="num">
-                      Payé
-                    </th>
-                    <th scope="col" className="num">
-                      Reste à payer
-                    </th>
-                    <th scope="col">État</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {affichees.map((f) => (
-                    <tr key={f.id}>
-                      <td>
-                        {f.etat === 'brouillon' ? (
-                          <div className="deux-lignes">
-                            <Link href={`/factures/${f.id}`} className="fort">
-                              Sans numéro
-                            </Link>
-                            {f.devis_numero && (
-                              <span className="petit">
-                                {(f.tranches ?? 1) > 1 ? `Tranche ${f.tranche} sur ${f.tranches}, ${f.devis_numero}` : `Devis ${f.devis_numero}`}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <Link href={`/factures/${f.id}`} className="numero">
-                            {f.numero}
-                          </Link>
-                        )}
-                      </td>
-                      <td className="fort">{f.client_nom}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.date)}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.echeance)}</td>
-                      <td className="num">{da(f.total)}</td>
-                      {f.etat === 'brouillon' ? (
-                        <>
-                          <td className="num sous">—</td>
-                          <td className="num sous">—</td>
-                        </>
-                      ) : (
-                        <>
-                          <td className={f.paye ? 'num' : 'num sous'}>{da(f.paye)}</td>
-                          <td className={f.reste ? 'num fort' : 'num sous'}>{da(f.reste)}</td>
-                        </>
-                      )}
-                      <td>
-                        <PastilleFacture etat={f.etat} retard={f.retard} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <TableFactures
+              key={`${etat}|${recherche}|${tout}`}
+              lignes={affichees.map((f) => ({
+                id: f.id,
+                numero: f.numero,
+                etat: f.etat,
+                retard: f.retard,
+                devis_numero: f.devis_numero,
+                tranche: f.tranche,
+                tranches: f.tranches,
+                client_nom: f.client_nom,
+                date: f.date,
+                echeance: f.echeance,
+                total: f.total,
+                paye: f.paye,
+                reste: f.reste,
+              }))}
+            />
           )}
           {filtres.length > 0 && (
             <div className="suite">
