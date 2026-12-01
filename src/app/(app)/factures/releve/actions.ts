@@ -14,8 +14,11 @@ export type Entree = {
   montant: number
   mode: 'cheque' | 'virement' | 'autre'
   cheque: string
-  // deja : le paiement est déjà dans Rubis ; trouve : Rubis propose une facture ; choisir : à toi de choisir.
-  etat: 'deja' | 'trouve' | 'choisir'
+  // deja : le paiement est déjà dans Rubis ; encaisser : un chèque déjà enregistré, reçu ou déposé, apparaît sur le compte ;
+  // trouve : Rubis propose une facture ; choisir : à toi de choisir.
+  etat: 'deja' | 'encaisser' | 'trouve' | 'choisir'
+  // Chèque déjà enregistré que cette ligne encaisse.
+  paiement_id: string | null
   facture_id: string | null
   facture_numero: string | null
   client_nom: string | null
@@ -30,6 +33,8 @@ export type Sortie = {
   montant: number
   categorie: Categorie
   deja: boolean
+  // Chèque rejeté par la banque : la ligne reprend le montant d'un chèque reçu. Ce n'est pas un frais.
+  rejet: { paiement_id: string; facture_id: string; facture_numero: string } | null
 }
 
 export type FactureOuverte = { id: string; numero: string; client_nom: string; reste: number }
@@ -72,7 +77,8 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
 
   const [factures, paiements, clients, deja] = await Promise.all([
     listerFactures(),
-    listerPaiements(lecture.debut ?? '2000-01-01', '2999-12-31'),
+    // Tous les paiements : un chèque reçu avant le début du relevé peut y être encaissé.
+    listerPaiements('2000-01-01', '2999-12-31'),
     listerClients(),
     supabase
       .from('depenses')
@@ -91,7 +97,16 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
     .map((o, i) => {
       const { mode, cheque, tireur } = lireEntree(o)
       const montant = Math.round(o.credit)
-      const base = { cle: `e${i}`, date: o.date, libelle: o.libelle, reference: o.reference, montant, mode, cheque }
+      const base = { cle: `e${i}`, date: o.date, libelle: o.libelle, reference: o.reference, montant, mode, cheque, paiement_id: null }
+      // Chèque déjà enregistré, reçu ou déposé, qui arrive sur le compte : même numéro, ou même montant dans les deux mois.
+      const enAttente = paiements.find(
+        (p) =>
+          p.mode === 'cheque' &&
+          (p.cheque_statut === 'recu' || p.cheque_statut === 'depose') &&
+          ((cheque && p.cheque_numero === cheque) || (p.montant === montant && joursEntre(p.date, o.date) >= -3 && joursEntre(p.date, o.date) <= 60)),
+      )
+      if (enAttente)
+        return { ...base, etat: 'encaisser' as const, paiement_id: enAttente.id, facture_id: enAttente.facture_id, facture_numero: enAttente.facture_numero, client_nom: enAttente.client_nom }
       // Déjà enregistré : même numéro de chèque, ou même montant à une semaine près.
       const connu = paiements.find(
         (p) => (mode === 'cheque' && cheque && p.cheque_numero === cheque) || (p.montant === montant && Math.abs(joursEntre(p.date, o.date)) <= 7),
@@ -124,9 +139,16 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
   const lues = lecture.operations.filter((o) => o.debit > 0)
   const categories = categoriser(lues)
   const enregistrees = new Set(((deja.data ?? []) as { date: string; reference: string; libelle: string; montant: number }[]).map((d) => `${d.date}|${d.reference}|${d.libelle}|${Number(d.montant).toFixed(2)}`))
+  // Un chèque impayé revient au débit du compte : « REJET », « IMPAYÉ » ou « RETOUR », avec son numéro ou son montant.
+  const cheques = paiements.filter((p) => p.mode === 'cheque' && p.cheque_statut !== 'rejete')
   const sorties: Sortie[] = lues.map((o, i) => {
     const montant = Math.round(o.debit * 100) / 100
+    const texteSortie = `${o.libelle} ${o.reference}`.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    const rejete = /REJET|IMPAY|RETOUR/.test(texteSortie)
+      ? cheques.find((p) => (p.cheque_numero && texteSortie.includes(p.cheque_numero)) || p.montant === Math.round(o.debit))
+      : undefined
     return {
+      rejet: rejete ? { paiement_id: rejete.id, facture_id: rejete.facture_id, facture_numero: rejete.facture_numero } : null,
       cle: `s${i}`,
       date: o.date,
       libelle: o.libelle,
@@ -150,6 +172,8 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
 export type Resultat = { erreur?: string; ok?: string; paiements?: number; depenses?: number }
 
 type Envoi = {
+  encaissements?: { paiement_id?: string; date?: string }[]
+  rejets?: { paiement_id?: string; date?: string }[]
   paiements?: { facture_id?: string; date?: string; montant?: number; mode?: string; cheque?: string }[]
   depenses?: { date?: string; libelle?: string; reference?: string; marchand?: string; montant?: number; categorie?: string }[]
 }
@@ -206,6 +230,26 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
   }))
   if (depenses.some((d) => !estDate(d.date) || !(d.montant > 0))) return { erreur: 'Une sortie cochée est incomplète. Réessaie.' }
 
+  // Chèques déjà enregistrés : encaissés, ou rejetés par la banque, à la date du relevé.
+  const encaisses = (envoi.encaissements ?? []).filter((e) => e.paiement_id && estIdentifiant(e.paiement_id) && estDate(String(e.date ?? ''))).slice(0, 200)
+  for (const e of encaisses) {
+    const { error } = await supabase
+      .from('paiements')
+      .update({ cheque_statut: 'encaisse', encaisse_date: e.date })
+      .eq('id', e.paiement_id!)
+      .in('cheque_statut', ['recu', 'depose'])
+    if (error) return { erreur: 'Un chèque n’a pas pu passer en encaissé. Réessaie.' }
+  }
+  const rejets = (envoi.rejets ?? []).filter((e) => e.paiement_id && estIdentifiant(e.paiement_id) && estDate(String(e.date ?? ''))).slice(0, 200)
+  for (const e of rejets) {
+    const { error } = await supabase
+      .from('paiements')
+      .update({ cheque_statut: 'rejete', rejet_date: e.date, rejet_motif: 'Rejet lu sur le relevé' })
+      .eq('id', e.paiement_id!)
+      .neq('cheque_statut', 'rejete')
+    if (error) return { erreur: 'Un chèque n’a pas pu passer en rejeté. Réessaie.' }
+  }
+
   if (lignes.length) {
     const { error } = await supabase.from('paiements').insert(lignes)
     if (error) return { erreur: 'Les paiements n’ont pas pu être enregistrés. Rien n’a changé, réessaie.' }
@@ -222,6 +266,8 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
   revalidatePath('/fiscalite')
   revalidatePath('/tableau-de-bord')
   const morceaux = [
+    encaisses.length ? `${encaisses.length} chèque${encaisses.length > 1 ? 's' : ''} encaissé${encaisses.length > 1 ? 's' : ''}` : '',
+    rejets.length ? `${rejets.length} chèque${rejets.length > 1 ? 's' : ''} rejeté${rejets.length > 1 ? 's' : ''}` : '',
     lignes.length ? `${lignes.length} paiement${lignes.length > 1 ? 's' : ''} enregistré${lignes.length > 1 ? 's' : ''}` : '',
     depenses.length ? `${depenses.length} frais ajouté${depenses.length > 1 ? 's' : ''} à Mes frais` : '',
   ].filter(Boolean)

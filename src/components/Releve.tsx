@@ -10,9 +10,19 @@ import { Pastille } from './pastilles'
 import { Entete, Icone, Message, Tuiles, classeBouton } from './ui'
 
 // Montant d'une sortie : centimes affichés seulement quand il y en a.
-const montantSortie = (m: number) => (Number.isInteger(m) ? da(m) : `${m.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} DA`)
+const montantSortie = (m: number) =>
+  Number.isInteger(m)
+    ? da(m)
+    : `${m
+        .toFixed(2)
+        .replace('.', ',')
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} DA`
 const RECONNUES: Categorie[] = ['outils', 'publicite', 'banque']
-const MODES = { cheque: 'Encaissement chèque', virement: 'Virement reçu', autre: 'Autre entrée' } as const
+const MODES = {
+  cheque: 'Encaissement chèque',
+  virement: 'Virement reçu',
+  autre: 'Autre entrée',
+} as const
 
 type Periode = 'tout' | 'mois' | 'mois_dernier' | 'annee' | 'dates'
 type Tranche = 'tous' | 'petit' | 'moyen' | 'grand'
@@ -57,7 +67,11 @@ function Import({ analyser, lecture, erreur }: { analyser: (f: FormData) => void
   const [nom, setNom] = useState('')
   return (
     <>
-      <Entete retour={{ href: '/factures', label: 'Factures' }} titre="Importer un relevé bancaire" sous="Rubis lit les entrées d’argent et te propose les paiements à enregistrer, puis range tes frais." />
+      <Entete
+        retour={{ href: '/factures', label: 'Factures' }}
+        titre="Importer un relevé bancaire"
+        sous="Rubis lit les entrées d’argent et te propose les paiements à enregistrer, puis range tes frais."
+      />
       <form action={analyser} className="pile carte" style={{ maxWidth: 640, gap: 18 }}>
         <label htmlFor="releve" className="depot">
           <span className="depot-icone">
@@ -96,9 +110,17 @@ function Import({ analyser, lecture, erreur }: { analyser: (f: FormData) => void
 function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
   const [resultat, enregistrer, enCours] = useActionState(enregistrerReleve, {})
   const [onglet, setOnglet] = useState<'entrees' | 'sorties'>('entrees')
-  const [entrees, setEntrees] = useState<(Entree & { coche: boolean })[]>(() => analyse.entrees!.map((e) => ({ ...e, coche: e.etat === 'trouve' })))
+  const [entrees, setEntrees] = useState<(Entree & { coche: boolean })[]>(() =>
+    analyse.entrees!.map((e) => ({
+      ...e,
+      coche: e.etat === 'trouve' || e.etat === 'encaisser',
+    })),
+  )
   const [sorties, setSorties] = useState<(Sortie & { coche: boolean })[]>(() =>
-    analyse.sorties!.map((s) => ({ ...s, coche: !s.deja && RECONNUES.includes(s.categorie) })),
+    analyse.sorties!.map((s) => ({
+      ...s,
+      coche: !s.deja && (s.rejet !== null || RECONNUES.includes(s.categorie)),
+    })),
   )
   const factures = analyse.factures ?? []
 
@@ -132,11 +154,34 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
   )
   const parCategorie = useMemo(() => CATEGORIES.map((c) => [c, sorties.filter((s) => s.categorie === c).length] as const).filter(([, n]) => n), [sorties])
 
-  const paiements = entrees.filter((e) => e.coche && e.etat !== 'deja')
-  const frais = sorties.filter((s) => s.coche && !s.deja)
+  const paiements = entrees.filter((e) => e.coche && (e.etat === 'trouve' || e.etat === 'choisir'))
+  const encaissements = entrees.filter((e) => e.coche && e.etat === 'encaisser')
+  const frais = sorties.filter((s) => s.coche && !s.deja && !s.rejet)
+  const rejets = sorties.filter((s) => s.coche && !s.deja && s.rejet)
   const envoi = JSON.stringify({
-    paiements: paiements.map((e) => ({ facture_id: e.facture_id, date: e.date, montant: e.montant, mode: e.mode, cheque: e.cheque })),
-    depenses: frais.map((s) => ({ date: s.date, libelle: s.libelle, reference: s.reference, marchand: s.marchand, montant: s.montant, categorie: s.categorie })),
+    encaissements: encaissements.map((e) => ({
+      paiement_id: e.paiement_id,
+      date: e.date,
+    })),
+    rejets: rejets.map((s) => ({
+      paiement_id: s.rejet!.paiement_id,
+      date: s.date,
+    })),
+    paiements: paiements.map((e) => ({
+      facture_id: e.facture_id,
+      date: e.date,
+      montant: e.montant,
+      mode: e.mode,
+      cheque: e.cheque,
+    })),
+    depenses: frais.map((s) => ({
+      date: s.date,
+      libelle: s.libelle,
+      reference: s.reference,
+      marchand: s.marchand,
+      montant: s.montant,
+      categorie: s.categorie,
+    })),
   })
   const sansFacture = paiements.some((e) => !e.facture_id)
 
@@ -152,14 +197,15 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
   const changerSortie = (cle: string, modif: Partial<Sortie & { coche: boolean }>) => setSorties((l) => l.map((s) => (s.cle === cle ? { ...s, ...modif } : s)))
 
   const s_ = (n: number) => (n > 1 ? 's' : '')
-  const libelleBouton =
-    paiements.length && frais.length
-      ? `Enregistrer ${paiements.length} paiement${s_(paiements.length)} et ${frais.length} frais`
-      : paiements.length
-        ? `Enregistrer ${paiements.length} paiement${s_(paiements.length)}`
-        : frais.length
-          ? `Ajouter ${frais.length} frais`
-          : 'Rien à enregistrer'
+  const morceaux = [
+    paiements.length ? `${paiements.length} paiement${s_(paiements.length)}` : '',
+    encaissements.length ? `${encaissements.length} chèque${s_(encaissements.length)} encaissé${s_(encaissements.length)}` : '',
+    rejets.length ? `${rejets.length} chèque${s_(rejets.length)} rejeté${s_(rejets.length)}` : '',
+    frais.length ? `${frais.length} frais` : '',
+  ].filter(Boolean)
+  const libelleBouton = morceaux.length
+    ? `Enregistrer ${morceaux.length > 1 ? `${morceaux.slice(0, -1).join(', ')} et ${morceaux[morceaux.length - 1]}` : morceaux[0]}`
+    : 'Rien à enregistrer'
   const total = (l: { montant: number }[]) => l.reduce((a, x) => a + x.montant, 0)
 
   return (
@@ -176,7 +222,7 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
               <Icone nom="televerser" />
               Importer un autre relevé
             </button>
-            <button type="submit" className={classeBouton('principal')} disabled={enCours || (!paiements.length && !frais.length) || sansFacture}>
+            <button type="submit" className={classeBouton('principal')} disabled={enCours || !morceaux.length || sansFacture}>
               <Icone nom="coche" />
               {libelleBouton}
             </button>
@@ -214,7 +260,13 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
           <label htmlFor="mot">Rechercher</label>
           <div className="recherche controle" style={{ maxWidth: 'none', flex: 'none' }}>
             <Icone nom="recherche" />
-            <input id="mot" type="search" value={mot} placeholder={onglet === 'entrees' ? 'Libellé, n° de chèque, client…' : 'Libellé, commerçant…'} onChange={(e) => setMot(e.target.value)} />
+            <input
+              id="mot"
+              type="search"
+              value={mot}
+              placeholder={onglet === 'entrees' ? 'Libellé, n° de chèque, client…' : 'Libellé, commerçant…'}
+              onChange={(e) => setMot(e.target.value)}
+            />
           </div>
         </div>
         <Choix
@@ -244,24 +296,82 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
         )}
         {onglet === 'entrees' ? (
           <>
-            <Choix id="mode" label="Mode" valeur={mode} surChoix={setMode} options={[['tous', 'Tous'], ['cheque', 'Chèques'], ['virement', 'Virements'], ['autre', 'Autres']]} />
-            <Choix id="etat-e" label="État" valeur={etatE} surChoix={setEtatE} options={[['tous', 'Tous'], ['trouve', 'Trouvés'], ['choisir', 'À choisir'], ['deja', 'Déjà enregistrés']]} />
+            <Choix
+              id="mode"
+              label="Mode"
+              valeur={mode}
+              surChoix={setMode}
+              options={[
+                ['tous', 'Tous'],
+                ['cheque', 'Chèques'],
+                ['virement', 'Virements'],
+                ['autre', 'Autres'],
+              ]}
+            />
+            <Choix
+              id="etat-e"
+              label="État"
+              valeur={etatE}
+              surChoix={setEtatE}
+              options={[
+                ['tous', 'Tous'],
+                ['trouve', 'Trouvés'],
+                ['choisir', 'À choisir'],
+                ['deja', 'Déjà enregistrés'],
+              ]}
+            />
           </>
         ) : (
           <>
-            <Choix id="categorie" label="Catégorie" valeur={categorie} surChoix={setCategorie} options={[['toutes', 'Toutes'], ...CATEGORIES.map((c) => [c, NOMS_CATEGORIES[c]] as [Categorie, string])]} />
-            <Choix id="etat-s" label="État" valeur={etatS} surChoix={setEtatS} options={[['tous', 'Tous'], ['reconnu', 'Reconnus'], ['a_classer', 'À classer'], ['deja', 'Déjà dans Mes frais']]} />
+            <Choix
+              id="categorie"
+              label="Catégorie"
+              valeur={categorie}
+              surChoix={setCategorie}
+              options={[['toutes', 'Toutes'], ...CATEGORIES.map((c) => [c, NOMS_CATEGORIES[c]] as [Categorie, string])]}
+            />
+            <Choix
+              id="etat-s"
+              label="État"
+              valeur={etatS}
+              surChoix={setEtatS}
+              options={[
+                ['tous', 'Tous'],
+                ['reconnu', 'Reconnus'],
+                ['a_classer', 'À classer'],
+                ['deja', 'Déjà dans Mes frais'],
+              ]}
+            />
           </>
         )}
-        <Choix id="tranche" label="Montant" valeur={tranche} surChoix={setTranche} options={[['tous', 'Tous'], ['petit', 'Moins de 10 000 DA'], ['moyen', '10 000 à 100 000 DA'], ['grand', 'Plus de 100 000 DA']]} />
+        <Choix
+          id="tranche"
+          label="Montant"
+          valeur={tranche}
+          surChoix={setTranche}
+          options={[
+            ['tous', 'Tous'],
+            ['petit', 'Moins de 10 000 DA'],
+            ['moyen', '10 000 à 100 000 DA'],
+            ['grand', 'Plus de 100 000 DA'],
+          ]}
+        />
       </div>
 
       {onglet === 'entrees' ? (
         <>
           <Tuiles
             chiffres={[
-              { label: 'Entrées d’argent lues', valeur: String(entrees.length), note: 'chèques, virements, autres' },
-              { label: 'Déjà enregistrées', valeur: String(entrees.filter((e) => e.etat === 'deja').length), note: 'rien à faire' },
+              {
+                label: 'Entrées d’argent lues',
+                valeur: String(entrees.length),
+                note: 'chèques, virements, autres',
+              },
+              {
+                label: 'Déjà enregistrées',
+                valeur: String(entrees.filter((e) => e.etat === 'deja').length),
+                note: 'rien à faire',
+              },
               {
                 label: 'À enregistrer',
                 valeur: da(total(paiements)),
@@ -293,7 +403,17 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
                       <tr key={e.cle}>
                         <td>
                           {e.etat !== 'deja' && (
-                            <input type="checkbox" className="coche" aria-label={`Enregistrer ${MODES[e.mode].toLowerCase()} du ${dateFr(e.date)}`} checked={e.coche} onChange={(x) => changerEntree(e.cle, { coche: x.target.checked })} />
+                            <input
+                              type="checkbox"
+                              className="coche"
+                              aria-label={`Enregistrer ${MODES[e.mode].toLowerCase()} du ${dateFr(e.date)}`}
+                              checked={e.coche}
+                              onChange={(x) =>
+                                changerEntree(e.cle, {
+                                  coche: x.target.checked,
+                                })
+                              }
+                            />
                           )}
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>{dateFr(e.date)}</td>
@@ -311,7 +431,12 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
                               aria-label="Facture à payer"
                               style={{ height: 40, minWidth: 260 }}
                               value={e.facture_id ?? ''}
-                              onChange={(x) => changerEntree(e.cle, { facture_id: x.target.value || null, coche: Boolean(x.target.value) })}
+                              onChange={(x) =>
+                                changerEntree(e.cle, {
+                                  facture_id: x.target.value || null,
+                                  coche: Boolean(x.target.value),
+                                })
+                              }
                             >
                               <option value="">Choisir une facture</option>
                               {factures
@@ -337,6 +462,10 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
                           {e.etat === 'deja' ? (
                             <Pastille genre="discret" icone="coche">
                               Déjà enregistré
+                            </Pastille>
+                          ) : e.etat === 'encaisser' ? (
+                            <Pastille genre="ok" icone="coche">
+                              Chèque déposé, à passer en encaissé
                             </Pastille>
                           ) : e.etat === 'trouve' ? (
                             <Pastille genre="ok" icone="coche">
@@ -364,14 +493,32 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
         <>
           <Tuiles
             chiffres={[
-              { label: 'Sorties lues', valeur: String(sorties.length), note: 'cartes, frais, retraits' },
-              { label: 'Reconnues', valeur: String(sorties.filter((s) => s.categorie !== 'a_classer').length), note: 'rangées dans une catégorie' },
-              { label: 'À classer', valeur: String(sorties.filter((s) => s.categorie === 'a_classer').length), note: 'à ranger par toi' },
+              {
+                label: 'Sorties lues',
+                valeur: String(sorties.length),
+                note: 'cartes, frais, retraits',
+              },
+              {
+                label: 'Reconnues',
+                valeur: String(sorties.filter((s) => s.categorie !== 'a_classer').length),
+                note: 'rangées dans une catégorie',
+              },
+              {
+                label: 'À classer',
+                valeur: String(sorties.filter((s) => s.categorie === 'a_classer').length),
+                note: 'à ranger par toi',
+              },
             ]}
           />
           <div className="ligne" style={{ gap: 8 }}>
             {parCategorie.map(([c, n]) => (
-              <button key={c} type="button" className={categorie === c ? 'filtre-pastille actif' : 'filtre-pastille'} aria-pressed={categorie === c} onClick={() => setCategorie(categorie === c ? 'toutes' : c)}>
+              <button
+                key={c}
+                type="button"
+                className={categorie === c ? 'filtre-pastille actif' : 'filtre-pastille'}
+                aria-pressed={categorie === c}
+                onClick={() => setCategorie(categorie === c ? 'toutes' : c)}
+              >
                 {NOMS_CATEGORIES[c]}
                 <span>{n}</span>
               </button>
@@ -401,7 +548,17 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
                       <tr key={s.cle}>
                         <td>
                           {!s.deja && (
-                            <input type="checkbox" className="coche" aria-label={`Ajouter à Mes frais : ${s.libelle}`} checked={s.coche} onChange={(x) => changerSortie(s.cle, { coche: x.target.checked })} />
+                            <input
+                              type="checkbox"
+                              className="coche"
+                              aria-label={`Ajouter à Mes frais : ${s.libelle}`}
+                              checked={s.coche}
+                              onChange={(x) =>
+                                changerSortie(s.cle, {
+                                  coche: x.target.checked,
+                                })
+                              }
+                            />
                           )}
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>{dateFr(s.date)}</td>
@@ -413,23 +570,40 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
                         </td>
                         <td className="num fort">{montantSortie(s.montant)}</td>
                         <td>
-                          <select
-                            className="choix"
-                            aria-label="Catégorie"
-                            style={{ height: 40, minWidth: 200 }}
-                            value={s.categorie}
-                            disabled={s.deja}
-                            onChange={(x) => changerSortie(s.cle, { categorie: x.target.value as Categorie })}
-                          >
-                            {CATEGORIES.map((c) => (
-                              <option key={c} value={c}>
-                                {NOMS_CATEGORIES[c]}
-                              </option>
-                            ))}
-                          </select>
+                          {s.rejet ? (
+                            <span className="sous">Pas un frais</span>
+                          ) : (
+                            <select
+                              className="choix"
+                              aria-label="Catégorie"
+                              style={{ height: 40, minWidth: 200 }}
+                              value={s.categorie}
+                              disabled={s.deja}
+                              onChange={(x) =>
+                                changerSortie(s.cle, {
+                                  categorie: x.target.value as Categorie,
+                                })
+                              }
+                            >
+                              {CATEGORIES.map((c) => (
+                                <option key={c} value={c}>
+                                  {NOMS_CATEGORIES[c]}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </td>
                         <td>
-                          {s.deja ? (
+                          {s.rejet ? (
+                            <div className="deux-lignes">
+                              <Pastille genre="alerte" icone="croix">
+                                Chèque rejeté
+                              </Pastille>
+                              <Link href={`/factures/${s.rejet.facture_id}`} className="petit">
+                                {s.rejet.facture_numero}
+                              </Link>
+                            </div>
+                          ) : s.deja ? (
                             <Pastille genre="discret" icone="coche">
                               Déjà dans Mes frais
                             </Pastille>

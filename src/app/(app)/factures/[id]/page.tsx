@@ -1,53 +1,31 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { EditeurFacture } from "@/components/EditeurFacture";
-import { PastilleFacture } from "@/components/pastilles";
-import { SuiviCheque } from "@/components/SuiviCheque";
-import { Entete, Icone, classeBouton } from "@/components/ui";
-import {
-  aujourdhui,
-  dateFr,
-  ecrireQuantite,
-  ecrireRemise,
-  etatFacture,
-  joursEntre,
-  tauxTimbre,
-  totaux,
-  type Taux,
-} from "@/lib/calculs";
-import {
-  lireClient,
-  lireDevis,
-  lireFacture,
-  lireProfil,
-  listerClients,
-  listerServices,
-  reperesValidation,
-} from "@/lib/donnees";
-import { da, taux } from "@/lib/format";
-import { MODES, PREUVES } from "@/lib/modes";
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { EditeurFacture } from '@/components/EditeurFacture'
+import { PastilleFacture } from '@/components/pastilles'
+import { SuiviCheque } from '@/components/SuiviCheque'
+import { Entete, Icone, classeBouton } from '@/components/ui'
+import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
+import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
+import { da, taux } from '@/lib/format'
+import { MODES, PREUVES } from '@/lib/modes'
 
-export const metadata: Metadata = { title: "Facture" };
+export const metadata: Metadata = { title: 'Facture' }
 
-export default async function FicheFacture({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  const [facture, profil] = await Promise.all([lireFacture(id), lireProfil()]);
-  if (!facture) notFound();
+export default async function FicheFacture({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const [facture, profil] = await Promise.all([lireFacture(id), lireProfil()])
+  if (!facture) notFound()
 
   // Un brouillon s'ouvre dans l'éditeur : tout se modifie jusqu'à la validation.
-  if (facture.statut === "brouillon") {
+  if (facture.statut === 'brouillon') {
     const [clients, services, devis, reperes] = await Promise.all([
       listerClients(),
       listerServices(),
       facture.devis_id ? lireDevis(facture.devis_id) : Promise.resolve(null),
       reperesValidation(profil),
-    ]);
-    const profilBrouillon = profil;
+    ])
+    const profilBrouillon = profil
     return (
       <EditeurFacture
         key={facture.id}
@@ -59,77 +37,49 @@ export default async function FicheFacture({
           mention_tva: profilBrouillon.mention_tva,
         }}
         jour={aujourdhui()}
-        prochainNumero={`${profilBrouillon.prefixe_facture}${String(profilBrouillon.prochain_facture).padStart(3, "0")}`}
+        prochainNumero={`${profilBrouillon.prefixe_facture}${String(profilBrouillon.prochain_facture).padStart(3, '0')}`}
         totalDevis={devis?.total}
         reperes={reperes}
       />
-    );
+    )
   }
 
-  const client = await lireClient(facture.client_id);
+  const client = await lireClient(facture.client_id)
 
-  const jour = aujourdhui();
-  const { etat, retard } = etatFacture(facture, jour);
-  const t = totaux(facture.lignes);
-  const bareme: Taux = [
-    Number(profil.timbre_1),
-    Number(profil.timbre_2),
-    Number(profil.timbre_3),
-  ];
-  const aPayer = t.total + facture.timbre;
-  const regle = facture.paye + facture.timbre;
+  const jour = aujourdhui()
+  const { etat, retard } = etatFacture(facture, jour)
+  const t = totaux(facture.lignes)
+  const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
+  const aPayer = t.total + facture.timbre
+  const regle = facture.paye + facture.timbre
   // Chèques reçus ou déposés, pas encore apparus sur le compte.
-  const enAttente = facture.paiements
-    .filter((p) => p.cheque_statut === "recu" || p.cheque_statut === "depose")
-    .reduce((a, p) => a + p.montant, 0);
-  const pct =
-    aPayer - facture.avoir > 0
-      ? Math.round((regle / (aPayer - facture.avoir)) * 100)
-      : 0;
-  const dans = joursEntre(jour, facture.echeance);
+  const enAttente = facture.paiements.filter((p) => p.cheque_statut === 'recu' || p.cheque_statut === 'depose').reduce((a, p) => a + p.montant, 0)
+  const pct = aPayer - facture.avoir > 0 ? Math.round((regle / (aPayer - facture.avoir)) * 100) : 0
+  const dans = joursEntre(jour, facture.echeance)
   const echeance =
-    facture.reste <= 0
-      ? ""
-      : dans < 0
-        ? `En retard de ${-dans} jour${dans < -1 ? "s" : ""}`
-        : dans === 0
-          ? "Aujourd’hui"
-          : dans === 1
-            ? "Demain"
-            : `Dans ${dans} jours`;
+    facture.reste <= 0 ? '' : dans < 0 ? `En retard de ${-dans} jour${dans < -1 ? 's' : ''}` : dans === 0 ? 'Aujourd’hui' : dans === 1 ? 'Demain' : `Dans ${dans} jours`
   const paiement = (
-    <Link
-      href={`/factures/${facture.id}/paiement`}
-      className={classeBouton("principal")}
-    >
+    <Link href={`/factures/${facture.id}/paiement`} className={classeBouton('principal')}>
       <Icone nom="plus" />
       Enregistrer un paiement
     </Link>
-  );
+  )
 
   return (
     <>
       <Entete
-        retour={{ href: "/factures", label: "Factures" }}
+        retour={{ href: '/factures', label: 'Factures' }}
         titre={`Facture ${facture.numero}`}
         etiquette={<PastilleFacture etat={etat} retard={retard} />}
         sous={`${facture.client_nom}, émise le ${dateFr(facture.date)}`}
         actions={
           <>
-            <a
-              href={`/factures/${facture.id}/pdf`}
-              target="_blank"
-              rel="noreferrer"
-              className={classeBouton()}
-            >
+            <a href={`/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
               <Icone nom="telecharger" />
               Télécharger le PDF
             </a>
             {facture.reste > 0 && (
-              <Link
-                href={`/factures/${facture.id}/avoir`}
-                className={classeBouton()}
-              >
+              <Link href={`/factures/${facture.id}/avoir`} className={classeBouton()}>
                 <Icone nom="croix" />
                 Faire un avoir
               </Link>
@@ -147,13 +97,7 @@ export default async function FicheFacture({
                 <Link href={`/clients/${facture.client_id}`} className="fort">
                   {facture.client_nom}
                 </Link>
-                {client && (
-                  <div className="petit">
-                    {[client.contact, client.adresse]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </div>
-                )}
+                {client && <div className="petit">{[client.contact, client.adresse].filter(Boolean).join(', ')}</div>}
               </dd>
             </div>
             <div>
@@ -168,7 +112,7 @@ export default async function FicheFacture({
                   <div
                     className="petit fort"
                     style={{
-                      color: dans < 0 ? "var(--sombre)" : "var(--ambre)",
+                      color: dans < 0 ? 'var(--sombre)' : 'var(--ambre)',
                     }}
                   >
                     {echeance}
@@ -220,19 +164,13 @@ export default async function FicheFacture({
                       <td>
                         <div className="deux-lignes">
                           <span className="fort">{l.designation}</span>
-                          {l.description && (
-                            <span className="petit">{l.description}</span>
-                          )}
+                          {l.description && <span className="petit">{l.description}</span>}
                         </div>
                       </td>
-                      <td className="num">
-                        {ecrireQuantite(l.quantite, l.unite)}
-                      </td>
+                      <td className="num">{ecrireQuantite(l.quantite, l.unite)}</td>
                       <td className="num">{da(l.prix_unitaire)}</td>
-                      <td className={l.remise ? "num" : "num sous"}>
-                        {l.remise
-                          ? `${ecrireRemise(l.remise_type, l.remise_valeur)}${l.remise_type === "da" ? " DA" : ""}`
-                          : "Aucune"}
+                      <td className={l.remise ? 'num' : 'num sous'}>
+                        {l.remise ? `${ecrireRemise(l.remise_type, l.remise_valeur)}${l.remise_type === 'da' ? ' DA' : ''}` : 'Aucune'}
                       </td>
                       <td className="num fort">{da(l.net)}</td>
                     </tr>
@@ -256,7 +194,7 @@ export default async function FicheFacture({
                 <span>Total à payer</span>
                 <span className="chiffre">{da(aPayer)}</span>
               </div>
-              <div className="petit" style={{ textAlign: "right" }}>
+              <div className="petit" style={{ textAlign: 'right' }}>
                 TVA non applicable
               </div>
             </div>
@@ -285,56 +223,29 @@ export default async function FicheFacture({
                   </thead>
                   <tbody>
                     {facture.paiements.map((p) => (
-                      <tr
-                        key={p.id}
-                        className={
-                          p.cheque_statut === "rejete" ? "rejete" : undefined
-                        }
-                      >
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {dateFr(p.date)}
-                        </td>
+                      <tr key={p.id} className={p.cheque_statut === 'rejete' ? 'rejete' : undefined}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{dateFr(p.date)}</td>
                         <td>
                           <div className="deux-lignes">
-                            <span>{p.libelle || "Paiement"}</span>
-                            {p.mode === "cheque" &&
-                              (p.cheque_numero || p.cheque_banque) && (
-                                <span className="petit">
-                                  {[
-                                    p.cheque_numero && `n° ${p.cheque_numero}`,
-                                    p.cheque_banque,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(", ")}
-                                </span>
-                              )}
+                            <span>{p.libelle || 'Paiement'}</span>
+                            {p.mode === 'cheque' && (p.cheque_numero || p.cheque_banque) && (
+                              <span className="petit">{[p.cheque_numero && `n° ${p.cheque_numero}`, p.cheque_banque].filter(Boolean).join(', ')}</span>
+                            )}
                           </div>
                         </td>
                         <td>
                           <span className="puce fort">{MODES[p.mode]}</span>
                         </td>
                         <td className="num">{da(p.montant)}</td>
-                        <td className={p.timbre ? "num" : "num sous"}>
-                          {p.timbre
-                            ? `${da(p.timbre)} (${taux(tauxTimbre(p.montant, bareme))} %)`
-                            : "Aucun"}
-                        </td>
+                        <td className={p.timbre ? 'num' : 'num sous'}>{p.timbre ? `${da(p.timbre)} (${taux(tauxTimbre(p.montant, bareme))} %)` : 'Aucun'}</td>
                         <td>
                           {p.justificatif ? (
-                            <a
-                              href={`/justificatifs/${p.id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="lien-action"
-                            >
+                            <a href={`/justificatifs/${p.id}`} target="_blank" rel="noreferrer" className="lien-action">
                               <Icone nom="image" taille={16} />
                               {PREUVES[p.mode]}
                             </a>
                           ) : (
-                            <Link
-                              href={`/paiements/${p.id}/justificatif`}
-                              className={classeBouton("secondaire", "bas")}
-                            >
+                            <Link href={`/paiements/${p.id}/justificatif`} className={classeBouton('secondaire', 'bas')}>
                               <Icone nom="scan" />
                               Scanner
                             </Link>
@@ -347,17 +258,13 @@ export default async function FicheFacture({
               </div>
             )}
             {facture.paiements
-              .filter((p) => p.mode === "cheque")
+              .filter((p) => p.mode === 'cheque')
               .map((p) => (
                 <SuiviCheque key={p.id} p={p} />
               ))}
             <p className="remarque">
               <Icone nom="coche" taille={16} />
-              <span>
-                Chaque paiement est compté dans le chiffre d’affaires à
-                déclarer, espèces comprises. Le droit de timbre s’ajoute
-                seulement aux paiements en espèces.
-              </span>
+              <span>Chaque paiement est compté dans le chiffre d’affaires à déclarer, espèces comprises. Le droit de timbre s’ajoute seulement aux paiements en espèces.</span>
             </p>
           </section>
 
@@ -381,20 +288,11 @@ export default async function FicheFacture({
                     {facture.avoirs.map((a) => (
                       <tr key={a.id}>
                         <td className="fort">{a.numero}</td>
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {dateFr(a.date)}
-                        </td>
-                        <td className={a.motif ? undefined : "sous"}>
-                          {a.motif || "Sans motif"}
-                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{dateFr(a.date)}</td>
+                        <td className={a.motif ? undefined : 'sous'}>{a.motif || 'Sans motif'}</td>
                         <td className="num fort">− {da(a.montant)}</td>
                         <td>
-                          <a
-                            href={`/factures/${facture.id}/avoirs/${a.id}/pdf`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="lien-action"
-                          >
+                          <a href={`/factures/${facture.id}/avoirs/${a.id}/pdf`} target="_blank" rel="noreferrer" className="lien-action">
                             <Icone nom="telecharger" taille={16} />
                             PDF
                           </a>
@@ -406,9 +304,7 @@ export default async function FicheFacture({
               </div>
               <p className="remarque">
                 <Icone nom="coche" taille={16} />
-                <span>
-                  L’avoir garde son propre numéro et son PDF, comme une facture.
-                </span>
+                <span>L’avoir garde son propre numéro et son PDF, comme une facture.</span>
               </p>
             </section>
           )}
@@ -421,19 +317,15 @@ export default async function FicheFacture({
               <span className="chiffre-grand">{da(facture.reste)}</span>
               <span className="petit">
                 {facture.reste > 0
-                  ? `Échéance le ${dateFr(facture.echeance)}${echeance ? `, ${echeance[0].toLowerCase()}${echeance.slice(1)}` : ""}`
-                  : etat === "annulee"
-                    ? "Plus rien à payer sur cette facture"
-                    : "Facture réglée en totalité"}
+                  ? `Échéance le ${dateFr(facture.echeance)}${echeance ? `, ${echeance[0].toLowerCase()}${echeance.slice(1)}` : ''}`
+                  : etat === 'annulee'
+                    ? 'Plus rien à payer sur cette facture'
+                    : 'Facture réglée en totalité'}
               </span>
             </div>
-            {etat !== "annulee" && (
+            {etat !== 'annulee' && (
               <div className="pile" style={{ gap: 6 }}>
-                <div
-                  className="jauge"
-                  role="img"
-                  aria-label={`${pct} % déjà réglé`}
-                >
+                <div className="jauge" role="img" aria-label={`${pct} % déjà réglé`}>
                   <div style={{ width: `${pct}%` }} />
                 </div>
                 <span className="petit">{pct}&nbsp;% déjà réglé</span>
@@ -446,7 +338,7 @@ export default async function FicheFacture({
             </div>
             {facture.avoir > 0 && (
               <div className="cle-valeur">
-                <span>{facture.avoirs.length > 1 ? "Avoirs" : "Avoir"}</span>
+                <span>{facture.avoirs.length > 1 ? 'Avoirs' : 'Avoir'}</span>
                 <span>− {da(facture.avoir)}</span>
               </div>
             )}
@@ -465,5 +357,5 @@ export default async function FicheFacture({
         </aside>
       </div>
     </>
-  );
+  )
 }
