@@ -13,7 +13,7 @@ async function CompteConnecte() {
 
 // Trois niveaux : le menu sur le fond, la barre du haut en verre, puis les cartes blanches de la page.
 // Le cadre s'affiche tout de suite ; les données de la page arrivent ensuite.
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default function AppLayout({ children, modale }: { children: ReactNode; modale: ReactNode }) {
   return (
     <div className="fond app">
       <nav className="menu" aria-label="Menu principal">
@@ -33,13 +33,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <Suspense fallback={<BarreHaut />}>
           <BarreHautActive />
         </Suspense>
-        <main className="panneau">
-          {basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}
-        </main>
+        <main className="panneau">{basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}</main>
       </div>
       <Suspense fallback={null}>
         <BarreBas />
       </Suspense>
+      {modale}
     </div>
   )
 }

@@ -969,6 +969,24 @@ fieldset.champ {
   padding-top: 4px;
 }
 
+/* Fenêtre par-dessus la page en cours. */
+.modale-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 24px 24px;
+  overflow-y: auto;
+  background: rgba(20, 16, 18, 0.32);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.modale-fond > .dialogue {
+  margin-bottom: 24px;
+}
+
 /* ---------- États ---------- */
 
 .pastille.ok {
