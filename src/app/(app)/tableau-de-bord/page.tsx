@@ -8,7 +8,6 @@ import { MOIS_COURTS, dateFr, dateLongue, etatFacture, joursEntre, nomMois } fro
 import { lireProfil, listerAbonnements, listerFactures, listerPaiements } from '@/lib/donnees'
 import { da } from '@/lib/format'
 import { jourCourant } from '@/lib/jour'
-import { facturerAbonnement } from '../abonnements/actions'
 
 export const metadata: Metadata = { title: 'Tableau de bord' }
 
@@ -19,12 +18,7 @@ const milliers = (v: number) => String(Math.round(v / 100) / 10).replace('.', ',
 export default async function TableauDeBord() {
   const jour = await jourCourant()
   const annee = jour.slice(0, 4)
-  const [factures, paiements, abonnements, profil] = await Promise.all([
-    listerFactures(),
-    listerPaiements(`${annee}-01-01`, `${annee}-12-31`),
-    listerAbonnements(),
-    lireProfil(),
-  ])
+  const [factures, paiements, abonnements, profil] = await Promise.all([listerFactures(), listerPaiements(`${annee}-01-01`, `${annee}-12-31`), listerAbonnements(), lireProfil()])
   const alerte = profil.alerte_jours
 
   const ouvertes = factures
@@ -69,7 +63,12 @@ export default async function TableauDeBord() {
         chiffres={[
           { label: `Encaissé en ${nomMois(jour)}`, valeur: da(parMois[moisCourant]), note: `${da(encaisse)} depuis janvier` },
           { label: 'À encaisser', valeur: da(somme(ouvertes)), note: pluriel(ouvertes.length, 'facture') },
-          { label: 'En retard', valeur: da(somme(enRetard)), note: pluriel(enRetard.length, 'facture'), ...(enRetard.length ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}) },
+          {
+            label: 'En retard',
+            valeur: da(somme(enRetard)),
+            note: pluriel(enRetard.length, 'facture'),
+            ...(enRetard.length ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}),
+          },
           {
             label: 'Échéances à venir',
             valeur: da(aVenir.reduce((a, x) => a + x.prix, 0)),
@@ -172,12 +171,9 @@ export default async function TableauDeBord() {
                   </div>
                   <div className="ligne entre" style={{ gap: 10 }}>
                     <PastilleEcheance dans={a.dans} alerte={alerte} />
-                    <form action={facturerAbonnement}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <button type="submit" className={classeBouton('action', 'bas')}>
-                        Facturer
-                      </button>
-                    </form>
+                    <Link href={`/abonnements/refacturer?ids=${a.id}`} className={classeBouton('action', 'bas')}>
+                      Refacturer
+                    </Link>
                   </div>
                 </div>
               ))}

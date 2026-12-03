@@ -6,7 +6,7 @@ import { aujourdhui, dateFr, joursEntre } from '@/lib/calculs'
 import { lireProfil, listerAbonnements } from '@/lib/donnees'
 import { da, enDevise, taux as virgule, versDa } from '@/lib/format'
 import type { ElementAbonnement } from '@/lib/types'
-import { facturerAbonnement } from './actions'
+import Form from 'next/form'
 
 export const metadata: Metadata = { title: 'Abonnements clients' }
 
@@ -61,13 +61,16 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
         </Message>
       )}
       {sansTaux && (
-        <Message genre="erreur">
-          Des éléments sont en dollars : saisis le taux du dollar dans{' '}
-          <Link href="/mes-informations" className="fort">
-            Mes informations
-          </Link>{' '}
-          pour les voir en DA et les refacturer.
-        </Message>
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>
+            Des éléments sont en dollars. Le taux de chaque facture se saisit au moment de refacturer. Pour voir une estimation en DA ici, saisis un taux dans{' '}
+            <Link href="/mes-informations" className="fort">
+              Mes informations
+            </Link>
+            .
+          </span>
+        </p>
       )}
       {lignes.length === 0 ? (
         <div className="bloc vide">
@@ -97,7 +100,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
               <span style={{ fontWeight: 500, color: 'var(--encre)' }}>L’alerte se déclenche {alerte} jours avant chaque échéance.</span>
             </div>
           )}
-          <form action={facturerAbonnement} className="pile">
+          <Form action="/abonnements/refacturer" className="pile">
             {aRefacturer.length > 0 && (
               <div className="bloc pile" style={{ padding: '16px 20px', gap: 12 }}>
                 <span className="fort">À refacturer, une facture par client</span>
@@ -108,15 +111,9 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
                       {nb(c.n, 'élément')}
                       {c.sansTaux ? '' : `, ${da(c.total)}`}
                     </span>
-                    {c.sansTaux ? (
-                      <Link href="/mes-informations" className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
-                        Saisir le taux du dollar d’abord
-                      </Link>
-                    ) : (
-                      <button type="submit" name="client" value={c.id} className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
-                        Refacturer {c.nom}
-                      </button>
-                    )}
+                    <Link href={`/abonnements/refacturer?client=${c.id}`} className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
+                      Refacturer {c.nom}
+                    </Link>
                   </div>
                 ))}
               </div>
@@ -194,14 +191,10 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
                               <PastilleEcheance dans={a.dans} alerte={alerte} />
                             </td>
                             <td rowSpan={a.elements.length}>
-                              {a.dans <= alerte && a.sans_taux ? (
-                                <Link href="/mes-informations" className={classeBouton('action', 'bas')}>
-                                  Saisir le taux
-                                </Link>
-                              ) : a.dans <= alerte ? (
-                                <button type="submit" name="id" value={a.id} className={classeBouton('action', 'bas')}>
+                              {a.dans <= alerte ? (
+                                <Link href={`/abonnements/refacturer?ids=${a.id}`} className={classeBouton('action', 'bas')}>
                                   Refacturer
-                                </button>
+                                </Link>
                               ) : (
                                 <span className="sous" style={{ fontSize: 14 }}>
                                   Rien à faire
@@ -236,7 +229,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
                 </tfoot>
               </table>
             </div>
-          </form>
+          </Form>
         </>
       )}
     </>
