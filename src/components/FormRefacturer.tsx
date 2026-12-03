@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { refacturer } from '@/app/(app)/abonnements/actions'
+import { dateFr } from '@/lib/calculs'
 import { da, enDevise, lireCentimes, taux as virgule } from '@/lib/format'
 import type { Devise } from '@/lib/types'
 import { Champ, Icone, Message, classeBouton } from './ui'
@@ -18,6 +19,13 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
   const dollars = lignes.some((l) => l.devise === 'USD')
   const enDa = (l: Ligne) => (l.devise === 'USD' ? (taux ? Math.round(l.prix * taux) : null) : Math.round(l.prix))
   const total = lignes.reduce((s, l) => s + (enDa(l) ?? 0), 0)
+  // Période couverte : un an à partir de l'échéance.
+  const fin = (d: string) => {
+    const x = new Date(`${d}T00:00:00Z`)
+    x.setUTCFullYear(x.getUTCFullYear() + 1)
+    x.setUTCDate(x.getUTCDate() - 1)
+    return x.toISOString().slice(0, 10)
+  }
 
   return (
     <>
@@ -50,6 +58,7 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
             <thead>
               <tr>
                 <th scope="col">Élément</th>
+                <th scope="col">Période</th>
                 <th scope="col" className="num">
                   Prix
                 </th>
@@ -62,6 +71,9 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
               {lignes.map((l, i) => (
                 <tr key={i}>
                   <td>{l.nom}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    Du {dateFr(l.echeance)} au {dateFr(fin(l.echeance))}
+                  </td>
                   <td className="num">{enDevise(l.prix, l.devise)}</td>
                   <td className="num fort">{enDa(l) !== null ? da(enDa(l) as number) : <span className="sous">—</span>}</td>
                 </tr>
@@ -71,6 +83,7 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
               <tr>
                 <td>Total de la facture</td>
                 <td />
+                <td />
                 <td className="num">{dollars && !taux ? '—' : da(total)}</td>
               </tr>
             </tfoot>
@@ -79,7 +92,7 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
         {dollars && (
           <p className="remarque">
             <Icone nom="info" taille={16} />
-            <span>Ce taux reste sur cette facture. Le prochain renouvellement te demandera le taux du moment.</span>
+            <span>Le taux et la période restent sur cette facture. Le prochain renouvellement te demandera le taux du moment.</span>
           </p>
         )}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
