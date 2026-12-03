@@ -24,6 +24,11 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
   const enRetard = lignes.filter((a) => a.dans < 0).length
   const proches = lignes.filter((a) => a.dans >= 0 && a.dans <= alerte).length
   const sansTaux = lignes.some((a) => a.sans_taux)
+  // À refacturer : ce qui arrive à échéance, regroupé par client (une facture chacun).
+  const aRefacturer = [...new Map(lignes.filter((a) => a.dans <= alerte).map((a) => [a.client_id, a.client_nom])).entries()].map(([id, nom]) => {
+    const siens = lignes.filter((a) => a.client_id === id && a.dans <= alerte)
+    return { id, nom, n: siens.reduce((s, a) => s + a.elements.length, 0), total: siens.reduce((s, a) => s + a.prix, 0) }
+  })
   // Montant dans sa devise, avec sa valeur en DA pour les dollars.
   const montant = (n: number, e: ElementAbonnement, enDa: number | null) => (
     <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
@@ -46,7 +51,13 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
       />
       {erreur && (
         <Message genre="erreur">
-          {erreur === 'taux' ? 'Saisis le taux du dollar dans Mes informations avant de refacturer.' : 'La facture de renouvellement n’a pas pu être créée. Réessaie.'}
+          {erreur === 'taux'
+            ? 'Saisis le taux du dollar dans Mes informations avant de refacturer.'
+            : erreur === 'clients'
+              ? 'Une facture ne porte qu’un seul client : coche les abonnements d’un même client.'
+              : erreur === 'selection'
+                ? 'Coche au moins un abonnement à refacturer.'
+                : 'La facture de renouvellement n’a pas pu être créée. Réessaie.'}
         </Message>
       )}
       {sansTaux && (
@@ -86,107 +97,135 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
               <span style={{ fontWeight: 500, color: 'var(--encre)' }}>L’alerte se déclenche {alerte} jours avant chaque échéance.</span>
             </div>
           )}
-          <div className="tableau bloc">
-            <table style={{ minWidth: 1120 }}>
-              <thead>
-                <tr>
-                  <th scope="col">Client et élément</th>
-                  <th scope="col" className="num">
-                    Achat
-                  </th>
-                  <th scope="col" className="num">
-                    Frais de transaction
-                  </th>
-                  <th scope="col" className="num">
-                    Prix client
-                  </th>
-                  <th scope="col" className="num">
-                    Marge
-                  </th>
-                  <th scope="col">Échéance</th>
-                  <th scope="col">État</th>
-                  <th scope="col">Renouvellement</th>
-                  <th scope="col" aria-label="Modifier l’abonnement" style={{ width: 56 }} />
-                </tr>
-              </thead>
-              <tbody>
-                {lignes.flatMap((a) =>
-                  a.elements.map((e, i) => (
-                    <tr key={`${a.id}-${i}`}>
-                      <td>
-                        <div className="deux-lignes">
-                          {i === 0 ? (
-                            <Link href={`/clients/${a.client_id}`} className="fort">
-                              {a.client_nom}
-                            </Link>
-                          ) : (
-                            <span className="sous">{a.client_nom}</span>
-                          )}
-                          <span className="petit">{e.nom}</span>
-                        </div>
-                      </td>
-                      <td className="num">{e.achat ? montant(e.achat, e, versDa(e.achat, e.devise, profil.taux_dollar)) : <span className="sous">—</span>}</td>
-                      <td className="num">
-                        {e.transaction ? (
-                          <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
-                            <span>{enDevise(e.transaction, e.devise)}</span>
-                            <span className="petit">{virgule(profil.frais_transaction)} %</span>
-                          </div>
-                        ) : (
-                          <span className="sous">—</span>
+          <form action={facturerAbonnement} className="pile">
+            {aRefacturer.length > 0 && (
+              <div className="bloc pile" style={{ padding: '16px 20px', gap: 12 }}>
+                <span className="fort">À refacturer, une facture par client</span>
+                {aRefacturer.map((c) => (
+                  <div key={c.id} className="ligne" style={{ flexWrap: 'wrap', gap: '8px 16px' }}>
+                    <span className="fort">{c.nom}</span>
+                    <span className="sous">
+                      {nb(c.n, 'élément')}, {da(c.total)}
+                    </span>
+                    <button type="submit" name="client" value={c.id} className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
+                      Refacturer {c.nom}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="ligne" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <span className="sous">Coche des abonnements d’un même client pour les mettre dans une seule facture.</span>
+              <button type="submit" className={classeBouton()}>
+                Refacturer la sélection
+              </button>
+            </div>
+            <div className="tableau bloc">
+              <table style={{ minWidth: 1120 }}>
+                <thead>
+                  <tr>
+                    <th scope="col" aria-label="Choisir" style={{ width: 44 }} />
+                    <th scope="col">Client et élément</th>
+                    <th scope="col" className="num">
+                      Achat
+                    </th>
+                    <th scope="col" className="num">
+                      Frais de transaction
+                    </th>
+                    <th scope="col" className="num">
+                      Prix client
+                    </th>
+                    <th scope="col" className="num">
+                      Marge
+                    </th>
+                    <th scope="col">Échéance</th>
+                    <th scope="col">État</th>
+                    <th scope="col">Renouvellement</th>
+                    <th scope="col" aria-label="Modifier l’abonnement" style={{ width: 56 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lignes.flatMap((a) =>
+                    a.elements.map((e, i) => (
+                      <tr key={`${a.id}-${i}`}>
+                        {i === 0 && (
+                          <td rowSpan={a.elements.length}>
+                            <input type="checkbox" name="ids" value={a.id} aria-label={`Choisir l’abonnement de ${a.client_nom}, échéance du ${dateFr(a.echeance)}`} />
+                          </td>
                         )}
-                      </td>
-                      <td className="num fort">{montant(e.prix, e, e.prix_da)}</td>
-                      <td className="num marge">{enDevise(e.marge, e.devise)}</td>
-                      {i === 0 && (
-                        <>
-                          <td rowSpan={a.elements.length} style={{ whiteSpace: 'nowrap' }}>
-                            {dateFr(a.echeance)}
-                          </td>
-                          <td rowSpan={a.elements.length}>
-                            <PastilleEcheance dans={a.dans} alerte={alerte} />
-                          </td>
-                          <td rowSpan={a.elements.length}>
-                            {a.dans <= alerte ? (
-                              <form action={facturerAbonnement}>
-                                <input type="hidden" name="id" value={a.id} />
-                                <button type="submit" className={classeBouton('action', 'bas')}>
+                        <td>
+                          <div className="deux-lignes">
+                            {i === 0 ? (
+                              <Link href={`/clients/${a.client_id}`} className="fort">
+                                {a.client_nom}
+                              </Link>
+                            ) : (
+                              <span className="sous">{a.client_nom}</span>
+                            )}
+                            <span className="petit">{e.nom}</span>
+                          </div>
+                        </td>
+                        <td className="num">{e.achat ? montant(e.achat, e, versDa(e.achat, e.devise, profil.taux_dollar)) : <span className="sous">—</span>}</td>
+                        <td className="num">
+                          {e.transaction ? (
+                            <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
+                              <span>{enDevise(e.transaction, e.devise)}</span>
+                              <span className="petit">{virgule(profil.frais_transaction)} %</span>
+                            </div>
+                          ) : (
+                            <span className="sous">—</span>
+                          )}
+                        </td>
+                        <td className="num fort">{montant(e.prix, e, e.prix_da)}</td>
+                        <td className="num marge">{enDevise(e.marge, e.devise)}</td>
+                        {i === 0 && (
+                          <>
+                            <td rowSpan={a.elements.length} style={{ whiteSpace: 'nowrap' }}>
+                              {dateFr(a.echeance)}
+                            </td>
+                            <td rowSpan={a.elements.length}>
+                              <PastilleEcheance dans={a.dans} alerte={alerte} />
+                            </td>
+                            <td rowSpan={a.elements.length}>
+                              {a.dans <= alerte ? (
+                                <button type="submit" name="id" value={a.id} className={classeBouton('action', 'bas')}>
                                   Refacturer
                                 </button>
-                              </form>
-                            ) : (
-                              <span className="sous" style={{ fontSize: 14 }}>
-                                Rien à faire
-                              </span>
-                            )}
-                          </td>
-                          <td rowSpan={a.elements.length}>
-                            <Link href={`/abonnements/${a.id}`} className="ouvrir" aria-label={`Modifier l’abonnement de ${a.client_nom}`}>
-                              <Icone nom="droite" />
-                            </Link>
-                          </td>
-                        </>
-                      )}
-                    </tr>
-                  )),
-                )}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td>Total par an, {nb(nbElements, 'élément')}</td>
-                  <td className="num" colSpan={2}>
-                    Coût {da(cout)}
-                  </td>
-                  <td className="num">{da(prix)}</td>
-                  <td className="num">{da(prix - cout)}</td>
-                  <td />
-                  <td />
-                  <td />
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                              ) : (
+                                <span className="sous" style={{ fontSize: 14 }}>
+                                  Rien à faire
+                                </span>
+                              )}
+                            </td>
+                            <td rowSpan={a.elements.length}>
+                              <Link href={`/abonnements/${a.id}`} className="ouvrir" aria-label={`Modifier l’abonnement de ${a.client_nom}`}>
+                                <Icone nom="droite" />
+                              </Link>
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td />
+                    <td>Total par an, {nb(nbElements, 'élément')}</td>
+                    <td className="num" colSpan={2}>
+                      Coût {da(cout)}
+                    </td>
+                    <td className="num">{da(prix)}</td>
+                    <td className="num">{da(prix - cout)}</td>
+                    <td />
+                    <td />
+                    <td />
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </form>
         </>
       )}
     </>
