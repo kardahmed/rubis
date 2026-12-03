@@ -27,7 +27,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
   // À refacturer : ce qui arrive à échéance, regroupé par client (une facture chacun).
   const aRefacturer = [...new Map(lignes.filter((a) => a.dans <= alerte).map((a) => [a.client_id, a.client_nom])).entries()].map(([id, nom]) => {
     const siens = lignes.filter((a) => a.client_id === id && a.dans <= alerte)
-    return { id, nom, n: siens.reduce((s, a) => s + a.elements.length, 0), total: siens.reduce((s, a) => s + a.prix, 0) }
+    return { id, nom, sansTaux: siens.some((a) => a.sans_taux), n: siens.reduce((s, a) => s + a.elements.length, 0), total: siens.reduce((s, a) => s + a.prix, 0) }
   })
   // Montant dans sa devise, avec sa valeur en DA pour les dollars.
   const montant = (n: number, e: ElementAbonnement, enDa: number | null) => (
@@ -80,9 +80,9 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
         <>
           <Tuiles
             chiffres={[
-              { label: 'Refacturé aux clients par an', valeur: da(prix) },
-              { label: 'Ce que ça me coûte par an', valeur: da(cout), note: 'Achats et frais de transaction' },
-              { label: 'Marge par an', valeur: da(prix - cout), ton: 'vert' },
+              { label: 'Refacturé aux clients par an', valeur: sansTaux ? 'Taux à saisir' : da(prix) },
+              { label: 'Ce que ça me coûte par an', valeur: sansTaux ? 'Taux à saisir' : da(cout), note: 'Achats et frais de transaction' },
+              { label: 'Marge par an', valeur: sansTaux ? 'Taux à saisir' : da(prix - cout), ton: sansTaux ? undefined : 'vert' },
             ]}
           />
           {(enRetard > 0 || proches > 0) && (
@@ -105,11 +105,18 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
                   <div key={c.id} className="ligne" style={{ flexWrap: 'wrap', gap: '8px 16px' }}>
                     <span className="fort">{c.nom}</span>
                     <span className="sous">
-                      {nb(c.n, 'élément')}, {da(c.total)}
+                      {nb(c.n, 'élément')}
+                      {c.sansTaux ? '' : `, ${da(c.total)}`}
                     </span>
-                    <button type="submit" name="client" value={c.id} className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
-                      Refacturer {c.nom}
-                    </button>
+                    {c.sansTaux ? (
+                      <Link href="/mes-informations" className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
+                        Saisir le taux du dollar d’abord
+                      </Link>
+                    ) : (
+                      <button type="submit" name="client" value={c.id} className={classeBouton('action', 'bas')} style={{ marginLeft: 'auto' }}>
+                        Refacturer {c.nom}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -187,7 +194,11 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
                               <PastilleEcheance dans={a.dans} alerte={alerte} />
                             </td>
                             <td rowSpan={a.elements.length}>
-                              {a.dans <= alerte ? (
+                              {a.dans <= alerte && a.sans_taux ? (
+                                <Link href="/mes-informations" className={classeBouton('action', 'bas')}>
+                                  Saisir le taux
+                                </Link>
+                              ) : a.dans <= alerte ? (
                                 <button type="submit" name="id" value={a.id} className={classeBouton('action', 'bas')}>
                                   Refacturer
                                 </button>
