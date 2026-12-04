@@ -28,6 +28,12 @@ export const ZONES = ['Toute l’Algérie', 'Alger', 'Blida', 'Chlef', 'Oran', '
 export const trimestreDe = (jour: string) => `${jour.slice(0, 4)}-T${Math.ceil(Number(jour.slice(5, 7)) / 3)}`
 export const nomTrimestre = (t: string) => `${t.slice(6) === '1' ? '1er' : `${t.slice(6)}e`} trimestre ${t.slice(0, 4)}`
 
+// Premier et dernier jour d'un trimestre (« 2026-T4 » : du 2026-10-01 au 2026-12-31).
+export const bornesTrimestre = (t: string): [string, string] => {
+  const n = Math.min(4, Math.max(1, Number(t.slice(6)) || 1))
+  return [`${t.slice(0, 4)}-${String(n * 3 - 2).padStart(2, '0')}-01`, `${t.slice(0, 4)}-${['03-31', '06-30', '09-30', '12-31'][n - 1]}`]
+}
+
 // Coût en dollars : quatre décimales sous 10 cents (0,0030), deux au-dessus (1,20).
 export const ecrireCout = (n: number) => (n < 0.1 ? n.toFixed(4) : n.toFixed(2)).replace('.', ',')
 // « CPM 1,20 $ » ou « 0,60 $ par conversation ».
@@ -35,6 +41,15 @@ export const nomCout = (cout: number, o: Pick<Objectif, 'cpm' | 'par'> | undefin
   o?.cpm ? `CPM ${ecrireCout(cout)} $` : `${ecrireCout(cout)} $${o?.par ? ` par ${o.par}` : ''}`
 // « CPM » ou « Par conversation ».
 export const uniteCout = (o: Pick<Objectif, 'cpm' | 'par'> | undefined) => (o?.cpm ? 'CPM' : o?.par ? `Par ${o.par}` : 'Par résultat')
+
+// Coût réel constaté : le dépensé divisé par le résultat (pour mille impressions au CPM). Rien sans résultat.
+export const coutReel = (depense: number, resultat: number, cpm: boolean) =>
+  resultat > 0 && depense > 0 ? (cpm ? (depense / resultat) * 1000 : depense / resultat) : null
+// Écart du coût réel avec le coût réglé : « −8 %, moins cher », « +3 %, plus cher », « Pareil ».
+export const ecartCout = (reel: number, regle: number) => {
+  const p = regle > 0 ? Math.round((reel / regle - 1) * 100) : 0
+  return p === 0 ? 'Pareil' : `${p > 0 ? '+' : '−'}${Math.abs(p)}\u00A0%, ${p > 0 ? 'plus cher' : 'moins cher'}`
+}
 
 // Objectif calculé d'un budget pub : au CPM, par milliers d'impressions entiers ; sinon, le budget divisé par le coût.
 export const objectifCalcule = (budgetUsd: number, cout: number, cpm: boolean) =>
@@ -109,11 +124,11 @@ export const ACTIONS: Record<string, [string, string, string][]> = {
   alancer: [['lancer', 'Lancer', 'La campagne passe « En cours ».']],
   encours: [
     ['pause', 'Mettre en pause', 'La campagne passe « En pause ».'],
-    ['arreter', 'Arrêter', 'La campagne passe « Terminée ».'],
+    ['arreter', 'Arrêter', 'Elle passe « Terminée » et ne garde que ce qu’elle a dépensé : le reste redevient à répartir.'],
   ],
   pause: [
     ['reprendre', 'Reprendre', 'La campagne repasse « En cours ».'],
-    ['arreter', 'Arrêter', 'La campagne passe « Terminée ».'],
+    ['arreter', 'Arrêter', 'Elle passe « Terminée » et ne garde que ce qu’elle a dépensé : le reste redevient à répartir.'],
   ],
   terminee: [],
 }

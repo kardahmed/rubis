@@ -2,13 +2,14 @@
 
 import { useActionState } from 'react'
 import { enregistrerCouts } from '@/app/(app)/ads/actions'
-import { OBJECTIFS, ecrireCout, trouverObjectif, uniteCout } from '@/lib/ads'
+import { OBJECTIFS, coutReel, ecartCout, ecrireCout, trouverObjectif, uniteCout } from '@/lib/ads'
+import type { CoutsReels } from '@/lib/donnees'
 import type { ComptePub, CoutPeriode } from '@/lib/types'
 import { Icone, Message, classeBouton } from './ui'
 
 // Mes coûts de la période : un coût par compte et par objectif, pour le trimestre en cours.
-// Un champ vidé supprime le coût. La dernière ligne en ajoute un.
-export function FormCouts({ comptes, couts, trimestre }: { comptes: ComptePub[]; couts: CoutPeriode[]; trimestre: string }) {
+// À côté, le coût réel constaté sur les campagnes de ce compte. Un champ vidé supprime le coût. La dernière ligne en ajoute un.
+export function FormCouts({ comptes, couts, reels, trimestre }: { comptes: ComptePub[]; couts: CoutPeriode[]; reels: CoutsReels; trimestre: string }) {
   const [etat, action, enCours] = useActionState(enregistrerCouts, {})
   const compte = (id: string) => comptes.find((c) => c.id === id)
   const ouverts = comptes.filter((c) => !c.ferme_le)
@@ -16,7 +17,7 @@ export function FormCouts({ comptes, couts, trimestre }: { comptes: ComptePub[];
     <form action={action} className="pile">
       <input type="hidden" name="trimestre" value={trimestre} />
       <div className="tableau bloc">
-        <table style={{ minWidth: 720 }}>
+        <table style={{ minWidth: 900 }}>
           <thead>
             <tr>
               <th scope="col">Compte</th>
@@ -24,10 +25,20 @@ export function FormCouts({ comptes, couts, trimestre }: { comptes: ComptePub[];
               <th scope="col" className="num">
                 Coût de la période, réglé par toi
               </th>
+              <th scope="col" className="num">
+                Coût réel constaté
+              </th>
+              <th scope="col" className="num">
+                Écart
+              </th>
             </tr>
           </thead>
           <tbody>
-            {couts.map((c) => (
+            {couts.map((c) => {
+              const constate = reels[`${c.compte_id}|${c.objectif}`]
+              const reel = constate ? coutReel(constate.depense, constate.resultat, Boolean(trouverObjectif(c.objectif)?.cpm)) : null
+              const ecart = reel === null ? null : ecartCout(reel, c.cout)
+              return (
               <tr key={c.id}>
                 <td>
                   <div className="deux-lignes">
@@ -55,8 +66,13 @@ export function FormCouts({ comptes, couts, trimestre }: { comptes: ComptePub[];
                     <span className="sous">$</span>
                   </span>
                 </td>
+                <td className="num">{reel === null ? <span className="sous">—</span> : `${ecrireCout(reel)}\u00A0$`}</td>
+                <td className="num" style={ecart?.endsWith('plus cher') ? { color: 'var(--sombre)', fontWeight: 600 } : ecart?.endsWith('moins cher') ? { color: 'var(--vert)', fontWeight: 600 } : undefined}>
+                  {ecart ?? <span className="sous">—</span>}
+                </td>
               </tr>
-            ))}
+              )
+            })}
             <tr>
               <td>
                 <select name="nouveau_compte" aria-label="Compte du coût à ajouter" className="choix" defaultValue={etat.valeurs?.nouveau_compte ?? ''}>
@@ -85,6 +101,8 @@ export function FormCouts({ comptes, couts, trimestre }: { comptes: ComptePub[];
                   <span className="sous">$</span>
                 </span>
               </td>
+              <td />
+              <td />
             </tr>
           </tbody>
         </table>
@@ -92,6 +110,10 @@ export function FormCouts({ comptes, couts, trimestre }: { comptes: ComptePub[];
       <p className="remarque">
         <Icone nom="info" taille={16} />
         <span>Le coût réglé sert au plan média : il donne l’objectif calculé de chaque campagne. Un champ vidé supprime le coût.</span>
+      </p>
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>Le coût réel vient des résultats importés ce trimestre pour les campagnes de ce compte, en dollars au taux du compte.</span>
       </p>
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
       {etat.ok && <Message genre="ok">{etat.ok}</Message>}

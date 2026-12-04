@@ -49,6 +49,11 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
               Ajouter une campagne
             </LienBouton>
             <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/rentabilite`}>Rentabilité</LienBouton>
+            {campagnes.length > 0 && (
+              <LienBouton href={`/plan/dupliquer?budget=${budget.id}`} icone="copier">
+                Dupliquer ce plan
+              </LienBouton>
+            )}
           </>
         }
       />
@@ -111,7 +116,9 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                       <td style={{ whiteSpace: 'nowrap' }}>{c.fin ? dateFr(c.fin) : <span className="sous">À fixer</span>}</td>
                       <td>
                         <div className="deux-lignes">
-                          <span className="fort">{compte?.nom ?? '—'}</span>
+                          <Link href={`/plan/compte?id=${c.id}`} className="fort" style={{ color: 'inherit' }}>
+                            {compte?.nom ?? '—'}
+                          </Link>
                           <span className="petit">{compte?.devise}</span>
                         </div>
                       </td>

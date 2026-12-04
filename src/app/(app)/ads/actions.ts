@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { PLATEFORMES, depenseDe, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
-import { estIdentifiant, lireBudget, lireCampagne, lireProfil, listerCampagnes, listerComptesPub } from '@/lib/donnees'
+import { estIdentifiant, lireBudget, lireCampagne, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
 import { lireCentimes, saisies, texte, usd } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
@@ -134,9 +134,10 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   if (id && !ancienne) return { erreur: 'Cette campagne est introuvable.', valeurs }
   const budget = await lireBudget(ancienne?.budget_id ?? String(formData.get('budget_id') ?? ''))
   if (!budget || budget.etat !== 'ouvert') return { erreur: 'Ce budget n’est pas ouvert.', valeurs }
+  if (ancienne?.etat === 'terminee') return { erreur: 'Cette campagne est terminée : elle ne se modifie plus.', valeurs }
   const lancee = Boolean(ancienne && ancienne.etat !== 'alancer')
 
-  // Une fois la campagne lancée, sa plateforme, son objectif et ses dates ne changent plus.
+  // Une fois la campagne lancée, sa plateforme, son objectif, ses dates, son compte et son coût ne changent plus.
   const plateforme = lancee ? ancienne!.plateforme : PLATEFORMES.find((p) => p === formData.get('plateforme'))
   const objectif = lancee ? trouverObjectif(ancienne!.objectif) : trouverObjectif(String(formData.get('objectif') ?? ''))
   if (!plateforme) return { erreur: 'Choisis la plateforme.', valeurs }
@@ -145,7 +146,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   const fin = lancee ? ancienne!.fin : date(formData.get('fin'))
   if (debut && fin && fin < debut) return { erreur: 'La date de fin vient avant la date de début.', valeurs }
 
-  const compte = (await listerComptesPub()).find((c) => c.id === formData.get('compte_id'))
+  const compte = (await listerComptesPub()).find((c) => c.id === (lancee ? ancienne!.compte_id : formData.get('compte_id')))
   if (!compte) return { erreur: 'Choisis le compte pub.', valeurs }
   if (compte.plateforme !== plateforme) return { erreur: `Le compte ${compte.nom} est un compte ${compte.plateforme}, pas ${plateforme}.`, valeurs }
   if (compte.ferme_le && compte.id !== ancienne?.compte_id) return { erreur: `Le compte ${compte.nom} est fermé.`, valeurs }
@@ -158,7 +159,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     .eq('objectif', objectif.nom)
     .eq('trimestre', trimestreDe(aujourdhui()))
     .maybeSingle()
-  const cout = reglage ? Number(reglage.cout) : ancienne && ancienne.compte_id === compte.id && ancienne.objectif === objectif.nom ? ancienne.cout : null
+  const cout = lancee ? ancienne!.cout : reglage ? Number(reglage.cout) : ancienne && ancienne.compte_id === compte.id && ancienne.objectif === objectif.nom ? ancienne.cout : null
   if (!cout) return { erreur: `Règle d’abord ton coût de la période pour ${compte.nom} et « ${objectif.nom} », dans Mes informations.`, valeurs }
 
   const mode = formData.get('mode') === 'abo' ? 'abo' : 'cbo'
@@ -169,6 +170,8 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   if (mode === 'cbo' && budgetUsd <= 0) return { erreur: 'Saisis le budget pub de la campagne, en dollars.', valeurs }
   const reste = resteARepartir(budget, campagnes, ancienne?.id)
   if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.`, valeurs }
+  // Le budget d'une campagne lancée ne descend jamais sous ce qu'elle a déjà dépensé.
+  if (lancee && mode === 'cbo' && budgetUsd < depenseDe(ancienne!)) return { erreur: `Cette campagne a déjà dépensé ${usd(depenseDe(ancienne!))} : son budget ne peut pas descendre dessous.`, valeurs }
 
   const ordre = ancienne?.ordre ?? Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
   const fiche = {
@@ -325,6 +328,18 @@ export async function supprimerDuPlan(formData: FormData) {
 
 // ---------- Vie d'une campagne : lancer, mettre en pause, reprendre, arrêter ----------
 
+// Une campagne arrêtée ne garde que ce qu'elle a dépensé : son budget descend au dépensé, et son objectif se recalcule dessus.
+// Ce qu'elle n'a pas dépensé redevient « à répartir » sur le budget.
+async function ajusterTerminee(supabase: Awaited<ReturnType<typeof utilisateur>>['supabase'], c: Campagne) {
+  if (c.mode === 'abo')
+    for (const a of c.adsets) {
+      const d = cents(a.ads.reduce((s, x) => s + x.depense_usd, 0))
+      await supabase.from('adsets').update({ budget_usd: d, objectif_calcule: objectifCalcule(d, c.cout, c.cpm) }).eq('id', a.id)
+    }
+  const depense = depenseDe(c)
+  return supabase.from('campagnes').update({ budget_usd: depense, objectif_calcule: objectifCalcule(depense, c.cout, c.cpm) }).eq('id', c.id)
+}
+
 export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat> {
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: SESSION }
@@ -343,13 +358,17 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
     if (ads.some((a) => a.creatif !== 'valide')) return { erreur: 'Une campagne ne se lance pas sans créatif validé : valide le créatif de chaque ad.' }
     if (!campagne.debut || !campagne.fin) return { erreur: 'Fixe la date de début et la date de fin dans le plan média avant de lancer.' }
     if (campagne.budget_usd <= 0) return { erreur: 'Cette campagne n’a pas encore de budget.' }
+    const compte = (await listerComptesPub()).find((c) => c.id === campagne.compte_id)
+    if (!compte || compte.ferme_le) return { erreur: 'Le compte pub de cette campagne est fermé : choisis-en un autre dans le plan média.' }
     maj = { etat: 'encours', lancee_le: jour }
   } else if (action === 'pause' && campagne.etat === 'encours') maj = { etat: 'pause' }
   else if (action === 'reprendre' && campagne.etat === 'pause') maj = { etat: 'encours' }
-  else if (action === 'arreter' && (campagne.etat === 'encours' || campagne.etat === 'pause')) maj = { etat: 'terminee', arretee_le: jour }
+  else if (action === 'arreter' && (campagne.etat === 'encours' || campagne.etat === 'pause'))
+    maj = { etat: 'terminee', arretee_le: jour, fin: campagne.debut && campagne.debut > jour ? campagne.debut : jour }
   if (!maj) return { erreur: 'Cette action n’est pas possible dans l’état actuel de la campagne.' }
   const { error } = await supabase.from('campagnes').update(maj).eq('id', campagne.id)
   if (error) return { erreur: 'L’action n’a pas pu être faite. Réessaie.' }
+  if (action === 'arreter') await ajusterTerminee(supabase, campagne)
   revalidatePath('/', 'layout')
   redirect(pagePlan(budget))
 }
@@ -459,6 +478,119 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
   redirect(pagePlan(budget))
 }
 
+// ---------- Choisir le compte pub d'une campagne ----------
+
+// Change le compte d'une campagne pas encore lancée : son coût de la période et son objectif calculé suivent.
+// Une campagne lancée ne change plus de compte : c'est « Arrêter et relancer ».
+export async function choisirCompte(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const campagne = await lireCampagne(String(formData.get('id') ?? ''))
+  if (!campagne) return { erreur: 'Cette campagne est introuvable.' }
+  if (campagne.etat !== 'alancer') return { erreur: 'Cette campagne est lancée : pour changer de compte, utilise « Arrêter et relancer ».' }
+  const budget = await lireBudget(campagne.budget_id)
+  const objectif = trouverObjectif(campagne.objectif)
+  if (!budget || !objectif) return { erreur: 'Ce budget est introuvable.' }
+  const compte = (await listerComptesPub()).find((c) => c.id === formData.get('compte_id'))
+  if (!compte) return { erreur: 'Choisis un compte.' }
+  if (compte.plateforme !== campagne.plateforme) return { erreur: `Choisis un compte ${campagne.plateforme}.` }
+  if (compte.ferme_le) return { erreur: `Le compte ${compte.nom} est fermé.` }
+  const { data: reglage } = await supabase
+    .from('couts_periode')
+    .select('cout')
+    .eq('compte_id', compte.id)
+    .eq('objectif', objectif.nom)
+    .eq('trimestre', trimestreDe(aujourdhui()))
+    .maybeSingle()
+  const cout = reglage ? Number(reglage.cout) : compte.id === campagne.compte_id ? campagne.cout : null
+  if (!cout) return { erreur: `Règle d’abord ton coût de la période pour ${compte.nom} et « ${objectif.nom} », dans Mes informations.` }
+  const { error } = await supabase
+    .from('campagnes')
+    .update({ compte_id: compte.id, cout, objectif_calcule: objectifCalcule(campagne.budget_usd, cout, campagne.cpm) })
+    .eq('id', campagne.id)
+  if (error) return { erreur: 'Le compte n’a pas pu être changé. Réessaie.' }
+  if (campagne.mode === 'abo')
+    for (const a of campagne.adsets) await supabase.from('adsets').update({ objectif_calcule: objectifCalcule(a.budget_usd ?? 0, cout, campagne.cpm) }).eq('id', a.id)
+  revalidatePath('/', 'layout')
+  redirect(pagePlan(budget))
+}
+
+// ---------- Dupliquer un plan ----------
+
+// Copie les campagnes d'un budget vers un autre budget ouvert, avec leurs ad sets et leurs ads, « À lancer » et sans dates.
+// Chaque campagne garde sa part du budget : les montants suivent le vrai budget pub du budget d'arrivée,
+// sans jamais dépasser ce qui lui reste à répartir.
+export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const source = await lireBudget(String(formData.get('source') ?? ''))
+  const arrivee = await lireBudget(String(formData.get('arrivee') ?? ''))
+  if (!source) return { erreur: 'Ce plan est introuvable.', valeurs }
+  if (!arrivee || arrivee.id === source.id) return { erreur: 'Choisis le budget où copier ce plan.', valeurs }
+  if (arrivee.etat !== 'ouvert') return { erreur: 'Ce budget n’est pas ouvert.', valeurs }
+  const [modeles, deja] = await Promise.all([listerCampagnes(source.id), listerCampagnes(arrivee.id)])
+  if (modeles.length === 0) return { erreur: 'Ce plan n’a pas encore de campagne.', valeurs }
+
+  const dollars = (b: Budget) => calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct }).dollars
+  const total = modeles.reduce((s, c) => s + c.budget_usd, 0)
+  const reste = resteARepartir(arrivee, deja)
+  if (reste <= 0) return { erreur: `${nomBudget(arrivee)} n’a plus rien à répartir.`, valeurs }
+  const rapport = total > 0 ? Math.min(dollars(arrivee) / dollars(source), reste / total) : 0
+  // Arrondi au cent du dessous, sans se faire piéger par les décimales (115,63 reste 115,63).
+  const part = (n: number) => Math.floor(Math.round(n * rapport * 10000) / 100) / 100
+
+  const jour = aujourdhui()
+  const trimestre = trimestreDe(jour)
+  const { data: reglages } = await supabase.from('couts_periode').select('compte_id,objectif,cout').eq('trimestre', trimestre)
+  const regle = (compte: string, objectif: string) => (reglages as { compte_id: string; objectif: string; cout: number }[] | null)?.find((r) => r.compte_id === compte && r.objectif === objectif)?.cout
+  // Chez un autre client, les créatifs sont à revalider.
+  const memeClient = source.client_id === arrivee.client_id
+  let ordre = Math.max(0, ...deja.map((c) => c.ordre))
+  let copiees = 0
+  for (const m of modeles) {
+    ordre += 1
+    const abo = m.mode === 'abo'
+    // Le coût de la période d'aujourd'hui pour ce compte et cet objectif ; à défaut, celui de la campagne copiée.
+    const cout = Number(regle(m.compte_id, m.objectif) ?? m.cout)
+    const parts = m.adsets.map((a) => part(a.budget_usd ?? 0))
+    const budgetUsd = abo ? cents(parts.reduce((s, x) => s + x, 0)) : part(m.budget_usd)
+    const { data: creee, error } = await supabase
+      .from('campagnes')
+      .insert({
+        budget_id: arrivee.id,
+        ordre,
+        nom: nomCampagne(nomBudget(arrivee), jour, m.plateforme, m.objectif, ordre),
+        plateforme: m.plateforme,
+        objectif: m.objectif,
+        zone: m.zone,
+        compte_id: m.compte_id,
+        mode: m.mode,
+        budget_usd: budgetUsd,
+        cout,
+        cpm: m.cpm,
+        objectif_calcule: abo ? parts.reduce((s, x) => s + objectifCalcule(x, cout, m.cpm), 0) : objectifCalcule(budgetUsd, cout, m.cpm),
+      })
+      .select('id')
+      .single()
+    if (error || !creee) return { erreur: `La copie s’est arrêtée après ${copiees} ${copiees > 1 ? 'campagnes' : 'campagne'}. Réessaie.`, valeurs }
+    for (const [i, a] of m.adsets.entries()) {
+      const { data: adset } = await supabase
+        .from('adsets')
+        .insert({ campagne_id: creee.id, ordre: a.ordre, ciblage: a.ciblage, budget_usd: abo ? parts[i] : null, objectif_calcule: abo ? objectifCalcule(parts[i], cout, m.cpm) : null })
+        .select('id')
+        .single()
+      if (adset && a.ads.length)
+        await supabase
+          .from('ads')
+          .insert(a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: memeClient ? x.creatif : 'afournir' })))
+    }
+    copiees += 1
+  }
+  revalidatePath('/', 'layout')
+  redirect(pagePlan(arrivee))
+}
+
 // ---------- Import des résultats ----------
 
 // Enregistre les résultats lus dans un fichier : une ligne par ad, le cumul à la date du fichier.
@@ -487,6 +619,8 @@ export async function importerResultats(compteId: string, jusquAu: string, ligne
     faites += 1
   }
   if (faites === 0) return { erreur: 'Aucune ad de ce fichier n’appartient à une campagne de ce compte.' }
+  // Une campagne arrêtée suit ses derniers chiffres : son budget reste ce qu'elle a dépensé.
+  for (const c of await listerCampagnesDuCompte(compte.id)) if (c.etat === 'terminee') await ajusterTerminee(supabase, c)
   revalidatePath('/', 'layout')
   return { ok: `${faites} ${faites > 1 ? 'ads importées' : 'ad importée'}.` }
 }

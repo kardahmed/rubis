@@ -5,7 +5,7 @@ import { Pastille } from '@/components/pastilles'
 import { Entete, LienBouton } from '@/components/ui'
 import { nomTrimestre, trimestreDe } from '@/lib/ads'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { listerComptesPub, listerCouts } from '@/lib/donnees'
+import { listerComptesPub, listerCouts, listerCoutsReels } from '@/lib/donnees'
 import { taux } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Comptes pub et coûts' }
@@ -15,7 +15,7 @@ export default async function ComptesPub() {
   // La date du jour se lit après les données : la page dépend de la personne connectée.
   const comptes = await listerComptesPub()
   const trimestre = trimestreDe(aujourdhui())
-  const couts = await listerCouts(trimestre)
+  const [couts, reels] = await Promise.all([listerCouts(trimestre), listerCoutsReels(trimestre)])
   // Les comptes d'un client qui paie la pub lui-même se règlent sur sa fiche.
   const miens = comptes.filter((c) => !c.client_id)
   return (
@@ -80,7 +80,7 @@ export default async function ComptesPub() {
           <h2>Coûts de la période</h2>
           <span className="sous">{nomTrimestre(trimestre)}</span>
         </div>
-        <FormCouts comptes={miens} couts={couts.filter((c) => miens.some((m) => m.id === c.compte_id))} trimestre={trimestre} />
+        <FormCouts comptes={miens} couts={couts.filter((c) => miens.some((m) => m.id === c.compte_id))} reels={reels} trimestre={trimestre} />
       </section>
     </>
   )

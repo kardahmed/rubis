@@ -1,3 +1,4 @@
+import { bornesTrimestre } from './ads'
 import { createClient } from './supabase/server'
 import type {
   Abonnement,
@@ -412,6 +413,19 @@ export async function listerFacturesAvance(clientId: string): Promise<{ id: stri
     .map(({ id, numero, date, total }) => ({ id, numero, date, total }))
 }
 
+// Mes budgets ouverts, tous clients réunis, du plus récent au plus ancien, avec le nom du client.
+export async function listerBudgetsOuverts(): Promise<(Budget & { client_nom: string })[]> {
+  const supabase = await createClient()
+  const [budgets, clients] = await Promise.all([
+    supabase.from('budgets').select(BUDGET).eq('etat', 'ouvert').order('created_at', { ascending: false }),
+    supabase.from('clients').select('id,nom'),
+  ])
+  if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
+  const noms = new Map((clients.data as { id: string; nom: string }[]).map((c) => [c.id, c.nom]))
+  return (budgets.data as unknown as LigneBudget[]).map((b) => ({ ...versBudget(b), client_nom: noms.get(b.client_id) ?? '' }))
+}
+
 // Un budget, s'il est à moi.
 export async function lireBudget(id: string): Promise<Budget | null> {
   if (!estIdentifiant(id)) return null
@@ -446,6 +460,27 @@ export async function listerCouts(trimestre: string): Promise<CoutPeriode[]> {
   return (data as CoutPeriode[]).map((c) => ({ ...c, cout: Number(c.cout) }))
 }
 
+// Ce que mes campagnes ont vraiment coûté sur un trimestre, d'après les résultats importés pendant ce trimestre :
+// le dépensé (en dollars) et le résultat, par compte et par objectif. La clé est « compte|objectif ».
+export type CoutsReels = Record<string, { depense: number; resultat: number }>
+export async function listerCoutsReels(trimestre: string): Promise<CoutsReels> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('campagnes').select('compte_id,objectif,adsets(ads(resultat,depense_usd,resultats_au))')
+  if (error) throw new Error(`Lecture des coûts réels : ${error.message}`)
+  const [debut, fin] = bornesTrimestre(trimestre)
+  const totaux: CoutsReels = {}
+  type Brute = { compte_id: string; objectif: string; adsets: { ads: { resultat: number; depense_usd: number; resultats_au: string | null }[] }[] }
+  for (const c of data as unknown as Brute[])
+    for (const a of c.adsets ?? [])
+      for (const x of a.ads ?? []) {
+        if (!x.resultats_au || x.resultats_au < debut || x.resultats_au > fin) continue
+        const t = (totaux[`${c.compte_id}|${c.objectif}`] ??= { depense: 0, resultat: 0 })
+        t.depense += Number(x.depense_usd)
+        t.resultat += x.resultat
+      }
+  return totaux
+}
+
 const CAMPAGNE =
   'id,budget_id,ordre,nom,plateforme,objectif,zone,compte_id,mode,budget_usd,cout,cpm,objectif_calcule,debut,fin,etat,lancee_le,arretee_le,relance_de,adsets(id,campagne_id,ordre,ciblage,budget_usd,objectif_calcule,ads(id,adset_id,ordre,lien_type,lien_url,drive_url,creatif,resultat,depense,depense_usd,resultats_au))'
 const versCampagne = (c: Campagne): Campagne => ({
@@ -467,6 +502,15 @@ export async function listerCampagnes(budgetId: string): Promise<Campagne[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('budget_id', budgetId).order('ordre')
   if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  return (data as unknown as Campagne[]).map(versCampagne)
+}
+
+// Les campagnes qui tournent (ou ont tourné) sur un compte pub.
+export async function listerCampagnesDuCompte(compteId: string): Promise<Campagne[]> {
+  if (!estIdentifiant(compteId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('compte_id', compteId)
+  if (error) throw new Error(`Lecture des campagnes du compte : ${error.message}`)
   return (data as unknown as Campagne[]).map(versCampagne)
 }
 

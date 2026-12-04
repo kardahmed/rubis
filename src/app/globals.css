@@ -2306,3 +2306,37 @@ fieldset.champ {
 .remarque.attention {
   color: var(--ambre, #9a6700);
 }
+
+/* Liste d'options à cocher, une par ligne : choisir un compte pub. */
+.options {
+  display: grid;
+  gap: 8px;
+}
+.options label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.options label:has(input:checked) {
+  border-color: var(--rubis);
+  background: var(--rouge-clair);
+}
+.options label:has(input:disabled) {
+  cursor: default;
+}
+.options label:has(input:focus-visible) {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+.options input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--rouge);
+}

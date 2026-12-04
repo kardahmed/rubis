@@ -23,6 +23,7 @@ type Props = {
 function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerCampagne, {})
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
+  const terminee = campagne?.etat === 'terminee'
   const [plateforme, setPlateforme] = useState<string>(campagne?.plateforme ?? PLATEFORMES[0])
   const [objectif, setObjectif] = useState(campagne?.objectif ?? OBJECTIFS[0].nom)
   const [compteId, setCompteId] = useState(campagne?.compte_id ?? '')
@@ -34,7 +35,8 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
   const compte = proposes.find((c) => c.id === compteId) ?? (proposes.length === 1 ? proposes[0] : undefined)
   const o = trouverObjectif(objectif)
   const coutRegle = (id: string) => couts.find((x) => x.compte_id === id && x.objectif === objectif)?.cout
-  const cout = compte ? (coutRegle(compte.id) ?? (campagne && campagne.compte_id === compte.id && campagne.objectif === objectif ? campagne.cout : undefined)) : undefined
+  // Une campagne lancée garde le coût qu'elle avait à son lancement.
+  const cout = lancee && campagne ? campagne.cout : compte ? (coutRegle(compte.id) ?? (campagne && campagne.compte_id === compte.id && campagne.objectif === objectif ? campagne.cout : undefined)) : undefined
   const budgetUsd = mode === 'cbo' ? lireCentimes(montant) : (campagne?.adsets ?? []).reduce((s, a) => s + (a.budget_usd ?? 0), 0)
   const prevu = cout && o ? objectifCalcule(budgetUsd, cout, o.cpm) : null
   const nom = lancee && campagne ? campagne.nom : nomCampagne(budget.nom, budget.date, plateforme, objectif, campagne?.ordre ?? ordre)
@@ -78,7 +80,7 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
         <div className="rangee">
           <div className="champ">
             <label htmlFor="compte_id">Compte pub</label>
-            <select id="compte_id" name="compte_id" className="choix" value={compte?.id ?? ''} onChange={(e) => setCompteId(e.target.value)} required>
+            <select id="compte_id" name="compte_id" className="choix" value={compte?.id ?? ''} onChange={(e) => setCompteId(e.target.value)} required disabled={lancee}>
               <option value="">{proposes.length ? 'Choisir un compte' : `Aucun compte ${plateforme}`}</option>
               {proposes.map((c) => {
                 const regle = coutRegle(c.id)
@@ -124,8 +126,10 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
         <p className="remarque">
           <Icone nom="info" taille={16} />
           <span>
-            {lancee
-              ? 'La campagne est lancée : sa plateforme, son objectif et ses dates ne changent plus.'
+            {terminee
+              ? 'Cette campagne est terminée : elle ne se modifie plus.'
+              : lancee
+              ? 'La campagne est lancée : sa plateforme, son objectif, ses dates et son compte ne changent plus. Pour les changer, c’est « Arrêter et relancer ».'
               : 'La date de fin est une date prévue : la campagne ne s’arrête pas toute seule, c’est toi qui l’arrêtes.'}
           </span>
         </p>
@@ -148,7 +152,7 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
           <Link href={budget.retour} className={classeBouton()}>
             Annuler
           </Link>
-          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours || terminee}>
             <Icone nom="coche" />
             {campagne ? 'Enregistrer la campagne' : 'Ajouter la campagne'}
           </button>
