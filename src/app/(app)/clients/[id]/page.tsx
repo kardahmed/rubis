@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Pastille, PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
+import { EspaceClient } from '@/components/EspaceClient'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
-import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerBudgets, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireEspace, lireProfil, listerAbonnements, listerAcces, listerBudgets, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
 import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
 import { da, taux, usd } from '@/lib/format'
 import type { Devise } from '@/lib/types'
@@ -25,7 +26,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const { id } = await params
   if (!estIdentifiant(id)) notFound()
   // Le client et tout ce qui le concerne, lus en parallèle.
-  const [client, brutes, devis, abonnements, profil, groupes, budgets] = await Promise.all([
+  const [client, brutes, devis, abonnements, profil, groupes, budgets, espace, acces] = await Promise.all([
     lireClient(id),
     listerFactures({ clientId: id, brouillons: true }),
     listerDevis(id),
@@ -33,6 +34,8 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
     lireProfil(),
     listerGroupes(),
     listerBudgets(id),
+    lireEspace(id),
+    listerAcces(id),
   ])
   if (!client) notFound()
   const groupe = groupes.find((g) => g.id === client.groupe_id)
@@ -131,6 +134,8 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           <Ligne label="Ad sets et ads dans son espace" valeur={libelle(VOIT_ADSETS, client.voit_adsets)} />
         </dl>
       </section>
+      {/* Une agence partenaire a son propre espace, avec ses clients dedans : il arrive avec le lot des agences. */}
+      {client.type !== 'agence' && <EspaceClient client={client} espace={espace} acces={acces} />}
 
       <section className="pile">
         <div className="ligne entre">

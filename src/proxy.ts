@@ -3,7 +3,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { SUPABASE_KEY, SUPABASE_URL, basePrete } from '@/lib/supabase/config'
 
 // Pages ouvertes sans être connecté.
-const LIBRES = ['/connexion', '/mot-de-passe-oublie', '/auth', '/sante', '/manifest.webmanifest']
+const LIBRES = ['/connexion', '/mot-de-passe-oublie', '/auth', '/invitation', '/sante', '/manifest.webmanifest']
+// Pages d'un compte client : son espace, et le choix de son mot de passe.
+const DU_CLIENT = ['/espace', '/bienvenue', '/nouveau-mot-de-passe']
 
 // Avant chaque page : rafraîchit la session, renvoie vers la connexion si personne n'est connecté.
 export async function proxy(request: NextRequest) {
@@ -38,6 +40,12 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!connecte && !libre) return vers('/connexion')
+  // Le compte d'un client porte la marque « client » : il n'entre que dans son espace, et moi je n'y entre pas.
+  const client = (data?.claims?.app_metadata as { rubis?: string } | undefined)?.rubis === 'client'
+  const chezLeClient = DU_CLIENT.some((p) => chemin === p || chemin.startsWith(`${p}/`))
+  if (connecte && client && !chezLeClient && !libre) return vers('/espace')
+  if (connecte && client && chemin === '/connexion') return vers('/espace')
+  if (connecte && !client && (chemin === '/bienvenue' || chemin === '/espace' || chemin.startsWith('/espace/'))) return vers('/tableau-de-bord')
   if (connecte && chemin === '/connexion') return vers('/tableau-de-bord')
   return response
 }

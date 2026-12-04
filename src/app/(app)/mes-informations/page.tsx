@@ -19,6 +19,13 @@ export default async function MesInformations() {
           <LienBouton href="/mes-informations/limites">Limites par plateforme</LienBouton>
         </div>
       </section>
+      <section className="pile">
+        <h2>Espaces clients</h2>
+        <p className="sous">Tes identifiants de partenaire et les étapes que suit un client pour partager ses accès.</p>
+        <div className="ligne">
+          <LienBouton href="/mes-informations/acces">Partage des accès</LienBouton>
+        </div>
+      </section>
     </>
   )
 }

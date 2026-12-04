@@ -25,7 +25,14 @@ export type Client = {
   plan_agence: 'rien' | 'campagnes' | 'tout' | null
   // Ad sets et ads dans l'espace du client : cachés, visibles, ou visibles avec leurs résultats.
   voit_adsets: 'caches' | 'visibles' | 'resultats'
+  // Plateformes demandées : le client ne voit que celles-ci dans le partage des accès.
+  plateformes: string[]
+  // Tracking testé par moi, une fois les accès reçus.
+  tracking_ok_le: string | null
 }
+
+// L'espace d'un client : son invitation et sa première connexion.
+export type Espace = { client_id: string; email: string; invite_le: string; connecte_le: string | null; jeton_jusqua: string | null }
 
 export type Groupe = { id: string; nom: string }
 
@@ -70,6 +77,8 @@ export type Profil = {
   prochain_bc: number
   // Mes limites par plateforme : [ad sets par campagne, ads par ad set] ; null = pas de limite.
   limites_ads: Record<string, [number | null, number | null]>
+  // Mes identifiants de partenaire et les étapes de partage des accès, par plateforme.
+  partenaires: Record<string, { id: string; etapes: string }>
   mention_tva: string
   validite_jours: number
   acompte_pct: number

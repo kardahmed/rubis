@@ -1,5 +1,6 @@
 import { bornesTrimestre } from './ads'
 import { createClient } from './supabase/server'
+import type { AccesPlateforme } from './acces'
 import type {
   Abonnement,
   Annuel,
@@ -16,6 +17,7 @@ import type {
   Frais,
   Devis,
   DevisResume,
+  Espace,
   Facture,
   FactureResume,
   Ligne,
@@ -32,7 +34,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const estIdentifiant = (id: string) => UUID.test(id)
 
 const CLIENT =
-  'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id,mode_paiement,budget_ads,gestion,gestion_pct,plan_agence,voit_adsets'
+  'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id,mode_paiement,budget_ads,gestion,gestion_pct,plan_agence,voit_adsets,plateformes,tracking_ok_le'
 const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
 
 type LigneService = Omit<Service, 'service_elements'> & {
@@ -59,6 +61,24 @@ export async function lireClient(id: string): Promise<Client | null> {
 }
 
 // Groupes de sociétés, par nom.
+// L'espace d'un client : son invitation et sa première connexion. Rien tant qu'il n'est pas invité.
+export async function lireEspace(clientId: string): Promise<Espace | null> {
+  if (!estIdentifiant(clientId)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('espaces').select('client_id,email,invite_le,connecte_le,jeton_jusqua').eq('client_id', clientId).maybeSingle()
+  if (error) throw new Error(`Lecture de l’espace client : ${error.message}`)
+  return data as Espace | null
+}
+
+// Le partage des accès d'un client, plateforme par plateforme.
+export async function listerAcces(clientId: string): Promise<AccesPlateforme[]> {
+  if (!estIdentifiant(clientId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('acces_plateformes').select('plateforme,fait_le,recu_le').eq('client_id', clientId)
+  if (error) throw new Error(`Lecture des accès : ${error.message}`)
+  return data as AccesPlateforme[]
+}
+
 export async function listerGroupes(): Promise<Groupe[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('groupes').select('id,nom').order('nom')
@@ -110,6 +130,7 @@ export async function lireProfil(): Promise<Profil> {
       taux_dollar: p.taux_dollar === null ? null : Number(p.taux_dollar),
       frais_transaction: Number(p.frais_transaction ?? 0),
       marge_refacturation: Number(p.marge_refacturation ?? 0),
+      partenaires: p.partenaires ?? {},
     }
   }
   const annee = new Date().getFullYear()
@@ -140,6 +161,7 @@ export async function lireProfil(): Promise<Profil> {
     prefixe_bc: `BC ${annee}-`,
     prochain_bc: 1,
     limites_ads: { Meta: [null, 50], TikTok: [999, 50], 'Google Ads': [20000, 50], Snapchat: [250, 100], LinkedIn: [2000, 100], YouTube: [20000, 50] },
+    partenaires: {},
     mention_tva: 'TVA non applicable, régime de l’auto-entrepreneur (IFU)',
     validite_jours: 30,
     acompte_pct: 50,

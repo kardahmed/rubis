@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useActionState } from 'react'
-import { changerMotDePasse, demanderMotDePasse, seConnecter } from '@/app/(acces)/actions'
+import { changerMotDePasse, choisirMotDePasse, demanderMotDePasse, seConnecter } from '@/app/(acces)/actions'
 import { Message } from './ui'
 
 export function FormConnexion() {
@@ -79,6 +79,23 @@ export function FormNouveauMotDePasse() {
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
       <button type="submit" className="btn principal large haut" disabled={enCours}>
         Enregistrer le mot de passe
+      </button>
+    </form>
+  )
+}
+
+// Première connexion d'un client : il choisit son mot de passe.
+export function FormBienvenue() {
+  const [etat, action, enCours] = useActionState(choisirMotDePasse, {})
+  return (
+    <form action={action} className="acces-form">
+      <div className="champ haut">
+        <label htmlFor="mdp">Mot de passe</label>
+        <input id="mdp" name="mdp" type="password" autoComplete="new-password" placeholder="8 caractères au minimum" minLength={8} required />
+      </div>
+      {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+      <button type="submit" className="btn principal large haut" disabled={enCours}>
+        Ouvrir mon espace
       </button>
     </form>
   )

@@ -49,3 +49,19 @@ export async function changerMotDePasse(_: Etat, formData: FormData): Promise<Et
 
   redirect('/tableau-de-bord')
 }
+
+// Première connexion d'un client : il choisit son mot de passe, puis entre dans son espace.
+export async function choisirMotDePasse(_: Etat, formData: FormData): Promise<Etat> {
+  const mdp = String(formData.get('mdp') ?? '')
+  if (mdp.length < 8) return { erreur: 'Choisissez un mot de passe d’au moins 8 caractères.' }
+
+  const { supabase, id } = await utilisateur()
+  if (!id) return { erreur: 'Ce lien a expiré. Demandez un nouveau lien à votre agence.' }
+
+  const { error } = await supabase.auth.updateUser({ password: mdp })
+  if (error) return { erreur: 'Le mot de passe n’a pas pu être enregistré. Réessayez.' }
+  // C'est sa première connexion, et son lien d'invitation ne sert plus.
+  await supabase.rpc('espace_mot_de_passe_choisi')
+
+  redirect('/espace')
+}
