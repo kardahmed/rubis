@@ -68,6 +68,8 @@ export type Profil = {
   prochain_avoir: number
   prefixe_bc: string
   prochain_bc: number
+  // Mes limites par plateforme : [ad sets par campagne, ads par ad set] ; null = pas de limite.
+  limites_ads: Record<string, [number | null, number | null]>
   mention_tva: string
   validite_jours: number
   acompte_pct: number
@@ -110,6 +112,64 @@ export type Budget = {
 
 // Combinaison enregistrée : une commission et une part dépensée en pub.
 export type Combinaison = { id: string; commission_pct: number; part_pct: number }
+
+// ---------- Plan média ----------
+
+// Compte pub : sa plateforme, sa devise et, hors dollar, combien d'unités de sa devise pour 1 dollar.
+export type ComptePub = {
+  id: string
+  nom: string
+  plateforme: string
+  devise: string
+  taux_dollar: number | null
+  // Compte d'un client qui paie la pub lui-même (vide : le compte est à moi).
+  client_id: string | null
+  ferme_le: string | null
+}
+
+// Coût de la période, en dollars : par compte, par objectif et par trimestre (« 2026-T4 »).
+export type CoutPeriode = { id: string; compte_id: string; objectif: string; trimestre: string; cout: number }
+
+export type Ad = {
+  id: string
+  adset_id: string
+  ordre: number
+  lien_type: 'site' | 'whatsapp' | 'autre' | 'aucun'
+  lien_url: string
+  drive_url: string
+  creatif: 'afournir' | 'recu' | 'valide'
+}
+
+export type AdSet = {
+  id: string
+  campagne_id: string
+  ordre: number
+  ciblage: string
+  // En ABO seulement.
+  budget_usd: number | null
+  objectif_calcule: number | null
+  ads: Ad[]
+}
+
+export type Campagne = {
+  id: string
+  budget_id: string
+  ordre: number
+  nom: string
+  plateforme: string
+  objectif: string
+  zone: string
+  compte_id: string
+  mode: 'cbo' | 'abo'
+  budget_usd: number
+  cout: number
+  cpm: boolean
+  objectif_calcule: number
+  debut: string | null
+  fin: string | null
+  etat: 'alancer' | 'encours' | 'pause' | 'terminee'
+  adsets: AdSet[]
+}
 
 // Résultat d'un enregistrement : un message d'erreur ou une confirmation,
 // avec les valeurs saisies pour que le formulaire les garde affichées.

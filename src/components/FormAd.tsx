@@ -1,0 +1,116 @@
+'use client'
+
+import Link from 'next/link'
+import { useActionState, useState } from 'react'
+import { enregistrerAd, supprimerDuPlan } from '@/app/(app)/ads/actions'
+import { CREATIFS, LIENS, nomAd, utmAd } from '@/lib/ads'
+import type { Ad, Campagne } from '@/lib/types'
+import { ANeuf } from './ANeuf'
+import { Champ, Icone, Message, Segment, classeBouton } from './ui'
+
+type Props = { campagne: Campagne; ad?: Ad; adsetInitial?: string; retour: string }
+
+function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
+  const [etat, action, enCours] = useActionState(enregistrerAd, {})
+  const [adsetId, setAdsetId] = useState(ad?.adset_id ?? adsetInitial ?? campagne.adsets[0]?.id ?? '')
+  const [type, setType] = useState<string>(ad?.lien_type ?? 'site')
+  const adset = campagne.adsets.find((a) => a.id === adsetId)
+  // Place de l'ad dans son ad set : la sienne, ou la suivante.
+  const ordre = ad && ad.adset_id === adsetId ? ad.ordre : Math.max(0, ...(adset?.ads ?? []).map((a) => a.ordre)) + 1
+  const utm = adset ? utmAd(campagne.plateforme, campagne.nom, adset.ordre, ordre) : null
+  return (
+    <>
+      <div>
+        <h1>{ad ? 'Modifier l’ad' : 'Ajouter un ad'}</h1>
+        <p className="sous" style={{ overflowWrap: 'anywhere' }}>
+          {adset ? nomAd(campagne.nom, adset.ordre, ordre) : campagne.nom}
+        </p>
+      </div>
+      <form action={action}>
+        <input type="hidden" name="campagne_id" value={campagne.id} />
+        {ad && <input type="hidden" name="id" value={ad.id} />}
+        <div className="rangee">
+          <div className="champ">
+            <label htmlFor="adset_id">Ad set</label>
+            <select id="adset_id" name="adset_id" className="choix" value={adsetId} onChange={(e) => setAdsetId(e.target.value)} required>
+              {campagne.adsets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  Ad set {a.ordre}
+                  {a.ciblage ? ` : ${a.ciblage}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="rangee">
+          <Champ
+            id="drive_url"
+            label="Créatif : son dossier dans Drive"
+            type="url"
+            maxLength={500}
+            placeholder="https://drive.google.com/drive/folders/…"
+            defaultValue={etat.valeurs?.drive_url ?? ad?.drive_url ?? ''}
+          />
+        </div>
+        <Segment nom="creatif" label="Statut du créatif" options={CREATIFS} valeur={etat.valeurs?.creatif ?? ad?.creatif ?? 'afournir'} />
+        <Segment nom="lien_type" label="Lien de destination" options={LIENS} valeur={type} surChoix={setType} />
+        {type !== 'aucun' && (
+          <div className="rangee">
+            <Champ
+              id="lien_url"
+              label={type === 'whatsapp' ? 'Lien WhatsApp' : type === 'site' ? 'Adresse du site' : 'Lien'}
+              type="url"
+              maxLength={500}
+              placeholder={type === 'whatsapp' ? 'https://wa.me/213550000000' : 'https://exemple.com'}
+              defaultValue={etat.valeurs?.lien_url ?? ad?.lien_url ?? ''}
+              required
+            />
+          </div>
+        )}
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span style={{ overflowWrap: 'anywhere' }}>
+            {type === 'site' && utm
+              ? `UTM remplis tout seuls : ${utm.source}, ${utm.medium}, ${utm.campaign}, ${utm.content}.`
+              : type === 'aucun'
+                ? 'Pas de lien : les interactions se font sur la publication. Pas d’UTM.'
+                : `Pas d’UTM : la destination n’est pas un site web.`}
+          </span>
+        </p>
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Une campagne ne se lance pas sans créatif validé.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <div className="actions">
+          <Link href={retour} className={classeBouton()}>
+            Annuler
+          </Link>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+            <Icone nom="coche" />
+            {ad ? 'Enregistrer l’ad' : 'Ajouter l’ad'}
+          </button>
+        </div>
+      </form>
+      {ad && campagne.etat === 'alancer' && (
+        <form action={supprimerDuPlan}>
+          <input type="hidden" name="campagne_id" value={campagne.id} />
+          <input type="hidden" name="ad_id" value={ad.id} />
+          <button type="submit" className="lien-action">
+            <Icone nom="croix" taille={16} />
+            Supprimer cet ad
+          </button>
+        </form>
+      )}
+    </>
+  )
+}
+
+export function FormAd(props: Props) {
+  if (props.ad) return <Formulaire {...props} />
+  return (
+    <ANeuf>
+      <Formulaire {...props} />
+    </ANeuf>
+  )
+}

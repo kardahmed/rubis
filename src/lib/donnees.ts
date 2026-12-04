@@ -4,8 +4,11 @@ import type {
   Annuel,
   Avoir,
   Budget,
+  Campagne,
   Client,
   Combinaison,
+  ComptePub,
+  CoutPeriode,
   Depense,
   Groupe,
   Frais,
@@ -134,6 +137,7 @@ export async function lireProfil(): Promise<Profil> {
     prochain_avoir: 1,
     prefixe_bc: `BC ${annee}-`,
     prochain_bc: 1,
+    limites_ads: { Meta: [null, 50], TikTok: [999, 50], 'Google Ads': [20000, 50], Snapchat: [250, 100], LinkedIn: [2000, 100], YouTube: [20000, 50] },
     mention_tva: 'TVA non applicable, régime de l’auto-entrepreneur (IFU)',
     validite_jours: 30,
     acompte_pct: 50,
@@ -406,4 +410,66 @@ export async function listerFacturesAvance(clientId: string): Promise<{ id: stri
   return (factures.data as { id: string; numero: string; date: string; total: number; reste: number; avoir: number }[])
     .filter((f) => f.total > 0 && f.reste <= 0 && !f.avoir && !prises.has(f.id))
     .map(({ id, numero, date, total }) => ({ id, numero, date, total }))
+}
+
+// Un budget, s'il est à moi.
+export async function lireBudget(id: string): Promise<Budget | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('budgets').select(BUDGET).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du budget : ${error.message}`)
+  return data ? versBudget(data as unknown as LigneBudget) : null
+}
+
+// ---------- Plan média ----------
+
+const COMPTE = 'id,nom,plateforme,devise,taux_dollar,client_id,ferme_le'
+
+// Mes comptes pub, par nom. Les comptes fermés viennent aussi : c'est à l'écran de les écarter.
+export async function listerComptesPub(): Promise<ComptePub[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('comptes_pub').select(COMPTE).order('nom')
+  if (error) throw new Error(`Lecture des comptes pub : ${error.message}`)
+  return (data as ComptePub[]).map((c) => ({ ...c, taux_dollar: c.taux_dollar === null ? null : Number(c.taux_dollar) }))
+}
+
+export async function lireComptePub(id: string): Promise<ComptePub | null> {
+  if (!estIdentifiant(id)) return null
+  return (await listerComptesPub()).find((c) => c.id === id) ?? null
+}
+
+// Mes coûts de la période pour un trimestre (« 2026-T4 »).
+export async function listerCouts(trimestre: string): Promise<CoutPeriode[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('couts_periode').select('id,compte_id,objectif,trimestre,cout').eq('trimestre', trimestre).order('objectif')
+  if (error) throw new Error(`Lecture des coûts de la période : ${error.message}`)
+  return (data as CoutPeriode[]).map((c) => ({ ...c, cout: Number(c.cout) }))
+}
+
+const CAMPAGNE =
+  'id,budget_id,ordre,nom,plateforme,objectif,zone,compte_id,mode,budget_usd,cout,cpm,objectif_calcule,debut,fin,etat,adsets(id,campagne_id,ordre,ciblage,budget_usd,objectif_calcule,ads(id,adset_id,ordre,lien_type,lien_url,drive_url,creatif))'
+const versCampagne = (c: Campagne): Campagne => ({
+  ...c,
+  budget_usd: Number(c.budget_usd),
+  cout: Number(c.cout),
+  adsets: [...(c.adsets ?? [])]
+    .sort((a, b) => a.ordre - b.ordre)
+    .map((a) => ({ ...a, budget_usd: a.budget_usd === null ? null : Number(a.budget_usd), ads: [...(a.ads ?? [])].sort((x, y) => x.ordre - y.ordre) })),
+})
+
+// Les campagnes d'un budget, dans leur ordre, avec leurs ad sets et leurs ads.
+export async function listerCampagnes(budgetId: string): Promise<Campagne[]> {
+  if (!estIdentifiant(budgetId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('budget_id', budgetId).order('ordre')
+  if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  return (data as unknown as Campagne[]).map(versCampagne)
+}
+
+export async function lireCampagne(id: string): Promise<Campagne | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture de la campagne : ${error.message}`)
+  return data ? versCampagne(data as unknown as Campagne) : null
 }

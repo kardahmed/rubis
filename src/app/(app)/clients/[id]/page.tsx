@@ -151,7 +151,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           </p>
         ) : (
           <div className="tableau bloc">
-            <table style={{ minWidth: 820 }}>
+            <table style={{ minWidth: 900 }}>
               <thead>
                 <tr>
                   <th scope="col">Budget</th>
@@ -169,6 +169,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                     Vrai budget pub
                   </th>
                   <th scope="col">État</th>
+                  <th scope="col">Plan média</th>
                 </tr>
               </thead>
               <tbody>
@@ -178,7 +179,9 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                     <tr key={b.id}>
                       <td>
                         <div className="deux-lignes">
-                          <span className="fort">{nomBudget(b)}</span>
+                          <Link href={`/clients/${client.id}/budgets/${b.id}`} className="fort">
+                            {nomBudget(b)}
+                          </Link>
                           <span className="petit">{b.genre === 'bc' ? 'Bon de commande' : 'Payé d’avance'}</span>
                         </div>
                       </td>
@@ -205,6 +208,11 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                         <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
                           {ETATS_BUDGET[b.etat]}
                         </Pastille>
+                      </td>
+                      <td>
+                        <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
+                          Ouvrir
+                        </Link>
                       </td>
                     </tr>
                   )

@@ -1,0 +1,82 @@
+// Le plan média : listes des menus déroulants, noms composés, coûts de la période et objectifs calculés.
+// Les budgets pub et les coûts sont en dollars.
+
+export const PLATEFORMES = ['Meta', 'TikTok', 'Google Ads', 'Snapchat', 'LinkedIn', 'YouTube'] as const
+
+// Chaque objectif a son résultat (« conversations »), et son coût : pour mille impressions (CPM), ou par résultat.
+export type Objectif = { nom: string; resultats: string; par: string; cpm: boolean }
+export const OBJECTIFS: Objectif[] = [
+  { nom: 'Notoriété', resultats: 'impressions', par: '', cpm: true },
+  { nom: 'Trafic', resultats: 'clics', par: 'clic', cpm: false },
+  { nom: 'Interactions', resultats: 'interactions', par: 'interaction', cpm: false },
+  { nom: 'Interactions par message', resultats: 'conversations', par: 'conversation', cpm: false },
+  { nom: 'Prospects', resultats: 'prospects', par: 'prospect', cpm: false },
+  { nom: 'Ventes', resultats: 'ventes', par: 'vente', cpm: false },
+  { nom: 'Ventes par message', resultats: 'conversations', par: 'conversation', cpm: false },
+  { nom: 'Vues de vidéo', resultats: 'vues de vidéo', par: 'vue', cpm: false },
+  { nom: 'Appels WhatsApp', resultats: 'conversations', par: 'conversation', cpm: false },
+]
+export const trouverObjectif = (nom: string) => OBJECTIFS.find((o) => o.nom === nom)
+
+// Devises proposées pour un compte pub (on peut en taper une autre).
+export const DEVISES = ['Dollar', 'AED', 'Roupie', 'Euro']
+
+// Wilayas proposées pour la zone d'une campagne (on peut en taper plusieurs, séparées par une virgule).
+export const ZONES = ['Toute l’Algérie', 'Alger', 'Blida', 'Chlef', 'Oran', 'Constantine', 'Sétif', 'Annaba', 'Tizi Ouzou', 'Béjaïa', 'Tlemcen', 'Batna', 'Boumerdès', 'Tipaza']
+
+// Trimestre d'un jour (AAAA-MM-JJ) : « 2026-T4 », et son nom : « 4e trimestre 2026 ».
+export const trimestreDe = (jour: string) => `${jour.slice(0, 4)}-T${Math.ceil(Number(jour.slice(5, 7)) / 3)}`
+export const nomTrimestre = (t: string) => `${t.slice(6) === '1' ? '1er' : `${t.slice(6)}e`} trimestre ${t.slice(0, 4)}`
+
+// Coût en dollars : quatre décimales sous 10 cents (0,0030), deux au-dessus (1,20).
+export const ecrireCout = (n: number) => (n < 0.1 ? n.toFixed(4) : n.toFixed(2)).replace('.', ',')
+// « CPM 1,20 $ » ou « 0,60 $ par conversation ».
+export const nomCout = (cout: number, o: Pick<Objectif, 'cpm' | 'par'> | undefined) =>
+  o?.cpm ? `CPM ${ecrireCout(cout)} $` : `${ecrireCout(cout)} $${o?.par ? ` par ${o.par}` : ''}`
+// « CPM » ou « Par conversation ».
+export const uniteCout = (o: Pick<Objectif, 'cpm' | 'par'> | undefined) => (o?.cpm ? 'CPM' : o?.par ? `Par ${o.par}` : 'Par résultat')
+
+// Objectif calculé d'un budget pub : au CPM, par milliers d'impressions entiers ; sinon, le budget divisé par le coût.
+export const objectifCalcule = (budgetUsd: number, cout: number, cpm: boolean) =>
+  cout > 0 ? (cpm ? Math.floor(budgetUsd / cout) * 1000 : Math.round(budgetUsd / cout)) : 0
+
+// ---------- Noms composés ----------
+
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
+const colle = (t: string) => t.trim().replace(/\s+/g, '-')
+
+// Nom d'une campagne : numéro du budget (sans espace), date, plateforme, objectif, numéro d'ordre.
+// La zone n'y est pas : elle peut changer en cours de route.
+export const nomCampagne = (budget: string, date: string, plateforme: string, objectif: string, ordre: number) =>
+  `${budget.replace(/\s+/g, '')}_${date}_${colle(plateforme)}_${colle(objectif)}_${ordre}`
+// Ad set et ad : le nom de la campagne, puis _AS1, puis _AS1_AD1.
+export const nomAdSet = (campagne: string, ordre: number) => `${campagne}_AS${ordre}`
+export const nomAd = (campagne: string, adset: number, ad: number) => `${campagne}_AS${adset}_AD${ad}`
+
+// UTM d'un ad dont la destination est un site web : la source vient de la plateforme, la campagne vient du nom,
+// et le contenu dit sa place dans la campagne (as1_ad1). Tout en minuscules, sans accents.
+export const utmAd = (plateforme: string, campagne: string, adset: number, ad: number) => ({
+  source: sansAccents(plateforme).toLowerCase().replace(/\s+/g, ''),
+  medium: 'paid_social',
+  campaign: sansAccents(campagne).toLowerCase(),
+  content: `as${adset}_ad${ad}`,
+})
+export const lienFinal = (url: string, u: ReturnType<typeof utmAd>) =>
+  `${url}${url.includes('?') ? '&' : '?'}utm_source=${u.source}&utm_medium=${u.medium}&utm_campaign=${encodeURIComponent(u.campaign)}&utm_content=${u.content}`
+
+export const LIENS: [string, string][] = [
+  ['site', 'Site web'],
+  ['whatsapp', 'WhatsApp'],
+  ['autre', 'Autre lien'],
+  ['aucun', 'Pas de lien'],
+]
+export const CREATIFS: [string, string][] = [
+  ['afournir', 'À fournir'],
+  ['recu', 'Reçu'],
+  ['valide', 'Validé'],
+]
+export const ETATS_CAMPAGNE: Record<string, string> = { alancer: 'À lancer', encours: 'En cours', pause: 'En pause', terminee: 'Terminée' }
+
+// Mes limites par plateforme : [ad sets par campagne, ads par ad set] ; null = pas de limite.
+export type Limites = Record<string, [number | null, number | null]>
+export const limiteDe = (limites: Limites, plateforme: string): [number | null, number | null] => limites[plateforme] ?? [null, null]

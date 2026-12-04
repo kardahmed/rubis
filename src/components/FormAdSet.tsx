@@ -1,0 +1,83 @@
+'use client'
+
+import Link from 'next/link'
+import { useActionState, useState } from 'react'
+import { enregistrerAdSet, supprimerDuPlan } from '@/app/(app)/ads/actions'
+import { nomAdSet, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { lireCentimes, nombre, saisieCentimes } from '@/lib/format'
+import type { AdSet, Campagne } from '@/lib/types'
+import { ANeuf } from './ANeuf'
+import { Champ, Icone, Message, classeBouton } from './ui'
+
+type Props = { campagne: Campagne; adset?: AdSet; retour: string }
+
+function Formulaire({ campagne, adset, retour }: Props) {
+  const [etat, action, enCours] = useActionState(enregistrerAdSet, {})
+  const [montant, setMontant] = useState(adset?.budget_usd ? saisieCentimes(adset.budget_usd) : '')
+  const abo = campagne.mode === 'abo'
+  const o = trouverObjectif(campagne.objectif)
+  const ordre = adset?.ordre ?? Math.max(0, ...campagne.adsets.map((a) => a.ordre)) + 1
+  const prevu = abo ? objectifCalcule(lireCentimes(montant), campagne.cout, campagne.cpm) : null
+  return (
+    <>
+      <div>
+        <h1>{adset ? 'Modifier l’ad set' : 'Ajouter un ad set'}</h1>
+        <p className="sous" style={{ overflowWrap: 'anywhere' }}>
+          {nomAdSet(campagne.nom, ordre)}
+        </p>
+      </div>
+      <form action={action}>
+        <input type="hidden" name="campagne_id" value={campagne.id} />
+        {adset && <input type="hidden" name="id" value={adset.id} />}
+        <div className="rangee">
+          <Champ id="ciblage" label="Ciblage" maxLength={200} placeholder="Familles, 28 à 45 ans" defaultValue={etat.valeurs?.ciblage ?? adset?.ciblage ?? ''} required />
+        </div>
+        {abo ? (
+          <>
+            <div className="rangee">
+              <Champ id="budget_usd" label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
+            </div>
+            <div className="encart">
+              <span className="fort">Objectif calculé</span>
+              <span className="montant">{prevu ? `${nombre(prevu)} ${o?.resultats ?? ''}` : '—'}</span>
+            </div>
+          </>
+        ) : (
+          <p className="remarque">
+            <Icone nom="info" taille={16} />
+            <span>Campagne en CBO : le budget et l’objectif calculé sont sur la campagne.</span>
+          </p>
+        )}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <div className="actions">
+          <Link href={retour} className={classeBouton()}>
+            Annuler
+          </Link>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+            <Icone nom="coche" />
+            {adset ? 'Enregistrer l’ad set' : 'Ajouter l’ad set'}
+          </button>
+        </div>
+      </form>
+      {adset && campagne.etat === 'alancer' && (
+        <form action={supprimerDuPlan}>
+          <input type="hidden" name="campagne_id" value={campagne.id} />
+          <input type="hidden" name="adset_id" value={adset.id} />
+          <button type="submit" className="lien-action">
+            <Icone nom="croix" taille={16} />
+            Supprimer cet ad set et ses ads
+          </button>
+        </form>
+      )}
+    </>
+  )
+}
+
+export function FormAdSet(props: Props) {
+  if (props.adset) return <Formulaire {...props} />
+  return (
+    <ANeuf>
+      <Formulaire {...props} />
+    </ANeuf>
+  )
+}
