@@ -44,9 +44,12 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         }
         sous={`${nomBudget(budget)}, ${client.nom}. Coûts du ${nomTrimestre(trimestreDe(aujourdhui()))}.`}
         actions={
-          <LienBouton href={`/plan/campagne?budget=${budget.id}`} genre="principal" icone="plus">
-            Ajouter une campagne
-          </LienBouton>
+          <>
+            <LienBouton href={`/plan/campagne?budget=${budget.id}`} genre="principal" icone="plus">
+              Ajouter une campagne
+            </LienBouton>
+            <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/rentabilite`}>Rentabilité</LienBouton>
+          </>
         }
       />
       <Tuiles chiffres={chiffres} />
