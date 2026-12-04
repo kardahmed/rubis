@@ -80,3 +80,40 @@ export const ETATS_CAMPAGNE: Record<string, string> = { alancer: 'À lancer', en
 // Mes limites par plateforme : [ad sets par campagne, ads par ad set] ; null = pas de limite.
 export type Limites = Record<string, [number | null, number | null]>
 export const limiteDe = (limites: Limites, plateforme: string): [number | null, number | null] => limites[plateforme] ?? [null, null]
+
+// ---------- Résultats et suivi ----------
+
+type AdsSuivis = { adsets: { ads: { resultat: number; depense_usd: number; resultats_au: string | null }[] }[] }
+// Le résultat et le dépensé d'une campagne : le total de ses ads.
+export const resultatDe = (c: AdsSuivis) => c.adsets.reduce((s, a) => s + a.ads.reduce((t, x) => t + x.resultat, 0), 0)
+export const depenseDe = (c: AdsSuivis) => Math.round(c.adsets.reduce((s, a) => s + a.ads.reduce((t, x) => t + x.depense_usd, 0), 0) * 100) / 100
+// Date du dernier import reçu par une de ses ads.
+export const importeAu = (c: AdsSuivis) => c.adsets.flatMap((a) => a.ads.map((x) => x.resultats_au ?? '')).sort().pop() || null
+
+// En retard : la campagne n'est pas terminée, et son résultat avance moins vite que son budget.
+export function avancement(c: { etat: string; budget_usd: number; objectif_calcule: number } & AdsSuivis) {
+  const resultat = resultatDe(c)
+  const depense = depenseDe(c)
+  const partBudget = c.budget_usd > 0 ? Math.round((depense / c.budget_usd) * 100) : 0
+  const partObjectif = c.objectif_calcule > 0 ? Math.round((resultat / c.objectif_calcule) * 100) : 0
+  const depasse = c.objectif_calcule > 0 && resultat >= c.objectif_calcule
+  const retard = c.etat !== 'terminee' && c.etat !== 'alancer' && !depasse && partObjectif < partBudget
+  return { resultat, depense, partBudget, partObjectif, depasse, retard }
+}
+
+// Jours entre aujourd'hui et la date de fin prévue (négatif si elle est passée).
+export const joursRestants = (fin: string, jour: string) => Math.round((Date.parse(`${fin}T00:00:00Z`) - Date.parse(`${jour}T00:00:00Z`)) / 86400000)
+
+// Les actions possibles sur une campagne, selon son état.
+export const ACTIONS: Record<string, [string, string, string][]> = {
+  alancer: [['lancer', 'Lancer', 'La campagne passe « En cours ».']],
+  encours: [
+    ['pause', 'Mettre en pause', 'La campagne passe « En pause ».'],
+    ['arreter', 'Arrêter', 'La campagne passe « Terminée ».'],
+  ],
+  pause: [
+    ['reprendre', 'Reprendre', 'La campagne repasse « En cours ».'],
+    ['arreter', 'Arrêter', 'La campagne passe « Terminée ».'],
+  ],
+  terminee: [],
+}

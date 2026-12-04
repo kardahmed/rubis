@@ -10,7 +10,8 @@ import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
 type Props = {
-  // Le budget de la campagne : son nom (« BC 2026-003 »), sa date, et ce qui reste à répartir (sans cette campagne).
+  // Le budget de la campagne : son nom (« BC 2026-003 »), la date qui entre dans le nom de la campagne (le jour où elle est ajoutée),
+  // et ce qui reste à répartir (sans cette campagne).
   budget: { id: string; nom: string; date: string; reste: number; retour: string }
   comptes: ComptePub[]
   couts: CoutPeriode[]

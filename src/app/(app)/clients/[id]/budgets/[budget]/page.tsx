@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
-import { NomCampagne, PastilleCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
+import { Ecart, EtatEtActions, NomCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
-import { nomTrimestre, trimestreDe } from '@/lib/ads'
+import { avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { lireBudget, lireClient, listerCampagnes, listerComptesPub } from '@/lib/donnees'
@@ -59,7 +59,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
           <p className="sous">Aucune campagne pour l’instant. Tu les lies une par une, avec « Ajouter une campagne ».</p>
         ) : (
           <div className="tableau bloc">
-            <table style={{ minWidth: 1040 }}>
+            <table style={{ minWidth: 1180 }}>
               <thead>
                 <tr>
                   <th scope="col">Campagne</th>
@@ -76,11 +76,18 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                   <th scope="col" className="num">
                     Objectif calculé
                   </th>
+                  <th scope="col" className="num">
+                    Résultat
+                  </th>
+                  <th scope="col" className="num">
+                    Écart
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {campagnes.map((c) => {
                   const compte = compteDe(comptes, c.compte_id)
+                  const suivi = avancement(c)
                   return (
                     <tr key={c.id}>
                       <td>
@@ -95,7 +102,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                         </div>
                       </td>
                       <td>
-                        <PastilleCampagne etat={c.etat} />
+                        <EtatEtActions campagne={c} />
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>{c.debut ? dateFr(c.debut) : <span className="sous">À fixer</span>}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{c.fin ? dateFr(c.fin) : <span className="sous">À fixer</span>}</td>
@@ -115,6 +122,17 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                           <span className="petit">{resultatsDe(c)}</span>
                         </div>
                       </td>
+                      <td className="num">
+                        {c.etat === 'alancer' ? (
+                          <span className="sous">—</span>
+                        ) : (
+                          <div className="deux-lignes">
+                            <span className="fort">{nombre(suivi.resultat)}</span>
+                            <span className="petit">{usd(suivi.depense)} dépensés</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="num">{c.etat === 'alancer' ? <span className="sous">—</span> : <Ecart resultat={suivi.resultat} objectif={c.objectif_calcule} retard={suivi.retard} />}</td>
                     </tr>
                   )
                 })}
@@ -133,6 +151,10 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       </Remarque>
       <Remarque>Le coût de la période vient de tes réglages, par compte et par objectif. Change le compte d’une campagne : son objectif calculé se recalcule.</Remarque>
       <Remarque>Le total des campagnes ne dépasse jamais le vrai budget pub de ce {avance ? 'budget' : 'bon de commande'}.</Remarque>
+      <Remarque>
+        Une campagne ne se lance pas sans créatif validé. Une fois lancée, ses dates ne changent plus : pour d’autres dates, tu l’arrêtes et tu la relances depuis « Actions ».
+      </Remarque>
+      <Remarque>Le résultat et le dépensé viennent de l’import des résultats. En rouge : le résultat avance moins vite que le budget.</Remarque>
     </>
   )
 }

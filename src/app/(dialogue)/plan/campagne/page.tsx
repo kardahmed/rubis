@@ -20,7 +20,7 @@ export default async function FicheCampagne({ searchParams }: { searchParams: Pr
   const reste = Math.round((dollars - campagnes.filter((c) => c.id !== campagne?.id).reduce((s, c) => s + c.budget_usd, 0)) * 100) / 100
   return (
     <FormCampagne
-      budget={{ id: budget.id, nom: nomBudget(budget), date: budget.date, reste, retour: `/clients/${budget.client_id}/budgets/${budget.id}` }}
+      budget={{ id: budget.id, nom: nomBudget(budget), date: campagne?.nom.split('_')[1] ?? aujourdhui(), reste, retour: `/clients/${budget.client_id}/budgets/${budget.id}` }}
       comptes={comptes.filter((c) => !c.client_id)}
       couts={couts}
       campagne={campagne ?? undefined}

@@ -89,6 +89,13 @@ const ICONES = {
     </>
   ),
   envoi: <path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />,
+  megaphone: (
+    <>
+      <path d="M4 10v4h3l8 4V6l-8 4H4z" />
+      <path d="M18.5 9.5a3.5 3.5 0 0 1 0 5" />
+      <path d="M8 14v4.5h2.5" />
+    </>
+  ),
   calendrier: (
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />

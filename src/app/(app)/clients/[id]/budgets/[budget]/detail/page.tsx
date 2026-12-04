@@ -5,7 +5,7 @@ import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { NomCampagne, PastilleCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
 import { Entete, LienBouton } from '@/components/ui'
-import { CREATIFS, LIENS, lienFinal, limiteDe, utmAd } from '@/lib/ads'
+import { CREATIFS, LIENS, avancement, lienFinal, limiteDe, utmAd } from '@/lib/ads'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import { lireBudget, lireClient, lireProfil, listerCampagnes, listerComptesPub } from '@/lib/donnees'
@@ -55,6 +55,7 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
         const compte = compteDe(comptes, c.compte_id)
         const [, maxAds] = limiteDe(profil.limites_ads, c.plateforme)
         const abo = c.mode === 'abo'
+        const suivi = avancement(c)
         return (
           <section key={c.id} className="pile">
             <div className="ligne entre">
@@ -111,7 +112,7 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
               <p className="sous">Aucun ad set pour l’instant. Ajoute d’abord un ad set, puis ses ads.</p>
             ) : (
               <div className="tableau bloc">
-                <table style={{ minWidth: 980 }}>
+                <table style={{ minWidth: 1080 }}>
                   <thead>
                     <tr>
                       <th scope="col">Ad set ou ad</th>
@@ -123,6 +124,9 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                       </th>
                       <th scope="col" className="num">
                         Objectif calculé
+                      </th>
+                      <th scope="col" className="num">
+                        Résultat
                       </th>
                     </tr>
                   </thead>
@@ -154,6 +158,14 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                           ) : (
                             <span className="sous">Sur la campagne</span>
                           )}
+                        </td>
+                        <td className="num">
+                          <div className="deux-lignes">
+                            <span className="fort">{nombre(a.ads.reduce((t, x) => t + x.resultat, 0))}</span>
+                            {abo && (a.objectif_calcule ?? 0) > 0 && (
+                              <span className="petit">{Math.round((a.ads.reduce((t, x) => t + x.resultat, 0) / (a.objectif_calcule ?? 1)) * 100)}&nbsp;% de l’objectif</span>
+                            )}
+                          </div>
                         </td>
                       </tr>,
                       ...a.ads.map((ad) => {
@@ -205,6 +217,7 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                             </td>
                             <td className="num sous">—</td>
                             <td className="num sous">—</td>
+                            <td className="num">{nombre(ad.resultat)}</td>
                           </tr>
                         )
                       }),
@@ -213,10 +226,17 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                 </table>
               </div>
             )}
+            {c.etat !== 'alancer' && (
+              <p className="petit" style={{ textAlign: 'right' }}>
+                Résultat de la campagne : <span className="fort">{nombre(suivi.resultat)} {resultatsDe(c)}</span>
+                {c.objectif_calcule > 0 ? `, ${suivi.partObjectif}\u00A0% de l’objectif` : ''}
+              </p>
+            )}
           </section>
         )
       })}
       <Remarque>Chaque campagne a son mode de budget. En CBO, le budget et l’objectif calculé sont sur la campagne. En ABO, ils sont sur chaque ad set, et la campagne fait le total.</Remarque>
+      <Remarque>Les résultats arrivent par ad, avec l’import : Rubis fait le total par ad set, puis par campagne. En ABO, l’ad set a aussi son objectif.</Remarque>
       <Remarque>Le lien de destination, les UTM et le créatif sont sur chaque ad. Dans les UTM, la dernière ligne dit la place de l’ad dans sa campagne.</Remarque>
       <Remarque>Les noms se composent tout seuls, à partir du nom de la campagne : il finit par _AS1 pour l’ad set, puis par _AS1_AD1 pour l’ad.</Remarque>
       <Remarque>Rubis compte les ad sets et les ads, et bloque au-dessus de ta limite pour la plateforme. Tu règles ces limites dans Mes informations.</Remarque>

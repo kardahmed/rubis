@@ -447,14 +447,18 @@ export async function listerCouts(trimestre: string): Promise<CoutPeriode[]> {
 }
 
 const CAMPAGNE =
-  'id,budget_id,ordre,nom,plateforme,objectif,zone,compte_id,mode,budget_usd,cout,cpm,objectif_calcule,debut,fin,etat,adsets(id,campagne_id,ordre,ciblage,budget_usd,objectif_calcule,ads(id,adset_id,ordre,lien_type,lien_url,drive_url,creatif))'
+  'id,budget_id,ordre,nom,plateforme,objectif,zone,compte_id,mode,budget_usd,cout,cpm,objectif_calcule,debut,fin,etat,lancee_le,arretee_le,relance_de,adsets(id,campagne_id,ordre,ciblage,budget_usd,objectif_calcule,ads(id,adset_id,ordre,lien_type,lien_url,drive_url,creatif,resultat,depense,depense_usd,resultats_au))'
 const versCampagne = (c: Campagne): Campagne => ({
   ...c,
   budget_usd: Number(c.budget_usd),
   cout: Number(c.cout),
   adsets: [...(c.adsets ?? [])]
     .sort((a, b) => a.ordre - b.ordre)
-    .map((a) => ({ ...a, budget_usd: a.budget_usd === null ? null : Number(a.budget_usd), ads: [...(a.ads ?? [])].sort((x, y) => x.ordre - y.ordre) })),
+    .map((a) => ({
+      ...a,
+      budget_usd: a.budget_usd === null ? null : Number(a.budget_usd),
+      ads: [...(a.ads ?? [])].sort((x, y) => x.ordre - y.ordre).map((x) => ({ ...x, depense: Number(x.depense), depense_usd: Number(x.depense_usd) })),
+    })),
 })
 
 // Les campagnes d'un budget, dans leur ordre, avec leurs ad sets et leurs ads.
@@ -472,4 +476,26 @@ export async function lireCampagne(id: string): Promise<Campagne | null> {
   const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture de la campagne : ${error.message}`)
   return data ? versCampagne(data as unknown as Campagne) : null
+}
+
+// Toutes mes campagnes, tous budgets réunis, avec le budget et le client de chacune.
+export type CampagneSuivie = Campagne & { budget: Budget; client_nom: string; client_type: Client['type'] }
+export async function listerToutesCampagnes(): Promise<CampagneSuivie[]> {
+  const supabase = await createClient()
+  const [campagnes, budgets, clients] = await Promise.all([
+    supabase.from('campagnes').select(CAMPAGNE).order('created_at', { ascending: false }),
+    supabase.from('budgets').select(BUDGET),
+    supabase.from('clients').select('id,nom,type'),
+  ])
+  if (campagnes.error) throw new Error(`Lecture des campagnes : ${campagnes.error.message}`)
+  if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
+  const parBudget = new Map((budgets.data as unknown as LigneBudget[]).map((b) => [b.id, versBudget(b)]))
+  const parClient = new Map((clients.data as Pick<Client, 'id' | 'nom' | 'type'>[]).map((c) => [c.id, c]))
+  return (campagnes.data as unknown as Campagne[]).flatMap((brute) => {
+    const c = versCampagne(brute)
+    const budget = parBudget.get(c.budget_id)
+    const client = budget ? parClient.get(budget.client_id) : undefined
+    return budget && client ? [{ ...c, budget, client_nom: client.nom, client_type: client.type }] : []
+  })
 }

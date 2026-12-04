@@ -22,6 +22,10 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
     ],
   },
   {
+    titre: 'Ads',
+    entrees: [{ href: '/campagnes', label: 'Toutes les campagnes', icone: 'megaphone' }],
+  },
+  {
     titre: 'Finances',
     entrees: [
       { href: '/frais', label: 'Mes frais', icone: 'carte' },

@@ -138,6 +138,11 @@ export type Ad = {
   lien_url: string
   drive_url: string
   creatif: 'afournir' | 'recu' | 'valide'
+  // Résultats de l'import : cumul à la date du fichier. Le dépensé est dans la devise du compte, puis en dollars.
+  resultat: number
+  depense: number
+  depense_usd: number
+  resultats_au: string | null
 }
 
 export type AdSet = {
@@ -168,6 +173,10 @@ export type Campagne = {
   debut: string | null
   fin: string | null
   etat: 'alancer' | 'encours' | 'pause' | 'terminee'
+  lancee_le: string | null
+  arretee_le: string | null
+  // Campagne arrêtée que celle-ci remplace (« Arrêter et relancer »).
+  relance_de: string | null
   adsets: AdSet[]
 }
 

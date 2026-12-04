@@ -1,5 +1,7 @@
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ETATS_CAMPAGNE, nomCout, trouverObjectif } from '@/lib/ads'
+import { nombre } from '@/lib/format'
 import type { Campagne, ComptePub } from '@/lib/types'
 import { Pastille } from './pastilles'
 
@@ -52,3 +54,34 @@ export const Remarque = ({ children }: { children: ReactNode }) => (
     <span>{children}</span>
   </p>
 )
+
+// État d'une campagne avec « Actions » dessous : lancer, mettre en pause, reprendre, arrêter, arrêter et relancer.
+// Une campagne terminée n'a plus d'action.
+export function EtatEtActions({ campagne }: { campagne: Pick<Campagne, 'id' | 'etat'> }) {
+  return (
+    <div className="deux-lignes" style={{ alignItems: 'flex-start', gap: 5 }}>
+      <PastilleCampagne etat={campagne.etat} />
+      {campagne.etat !== 'terminee' && (
+        <Link href={`/plan/actions?id=${campagne.id}`} className="lien petit" style={{ fontWeight: 600 }}>
+          Actions
+        </Link>
+      )}
+    </div>
+  )
+}
+
+// Écart : le résultat moins l'objectif calculé. Vert quand l'objectif est dépassé, rouge quand la campagne est en retard.
+export function Ecart({ resultat, objectif, retard }: { resultat: number; objectif: number; retard: boolean }) {
+  if (objectif <= 0) return <span className="sous">—</span>
+  const d = resultat - objectif
+  const couleur = d >= 0 ? 'var(--vert)' : retard ? 'var(--sombre)' : undefined
+  return (
+    <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
+      <span className="fort" style={{ color: couleur }}>
+        {d >= 0 ? '+' : '−'}
+        {nombre(Math.abs(d))}
+      </span>
+      <span className="petit">{Math.round((resultat / objectif) * 100)}&nbsp;% de l’objectif</span>
+    </div>
+  )
+}
