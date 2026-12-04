@@ -265,18 +265,21 @@ export function Champ({ id, label, taille, droite, unite, scan, ...props }: Prop
 }
 
 // Choix entre deux ou trois options : piste en verre, option choisie en blanc.
+// `inactives` : les options qu'on ne peut pas choisir pour l'instant (elles restent affichées, en gris).
 export function Segment({
   nom,
   label,
   options,
   valeur,
   surChoix,
+  inactives = [],
 }: {
   nom: string
   label: string
   options: [string, string][]
   valeur: string
   surChoix?: (valeur: string) => void
+  inactives?: string[]
 }) {
   return (
     <fieldset className="champ">
@@ -284,7 +287,7 @@ export function Segment({
       <div className="segment controle" onChange={surChoix ? (e) => surChoix((e.target as HTMLInputElement).value) : undefined}>
         {options.map(([v, l]) => (
           <label key={v}>
-            <input type="radio" name={nom} value={v} defaultChecked={v === valeur} />
+            <input type="radio" name={nom} value={v} defaultChecked={v === valeur} disabled={inactives.includes(v)} />
             {l}
           </label>
         ))}

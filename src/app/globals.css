@@ -620,6 +620,15 @@ fieldset.champ {
   outline: 2px solid var(--rubis);
   outline-offset: 2px;
 }
+/* Option qu'on ne peut pas choisir pour l'instant : elle reste affichée, en gris */
+.segment label:has(input:disabled) {
+  color: var(--gris);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.segment input:disabled {
+  cursor: not-allowed;
+}
 
 /* ---------- Tableau : bloc opaque, en-têtes 13 px / 500 en Gris, filets de 1 px, montants à droite ---------- */
 

@@ -1,6 +1,7 @@
 export type Client = {
   id: string
-  type: 'pro' | 'particulier'
+  // Particulier, entreprise ('pro') ou agence partenaire.
+  type: 'pro' | 'particulier' | 'agence'
   nom: string
   nif: string
   // Identifiants d'une entreprise : NIS, registre du commerce, article d'imposition.
@@ -15,6 +16,15 @@ export type Client = {
   groupe_id: string | null
   // Mode de paiement attendu : seul celui-ci figure sur ses factures (vide : tous les modes).
   mode_paiement: ModePaiement | null
+  // Budget Ads : payé d'avance, bon de commande, ou compte du client (il paie la plateforme lui-même).
+  budget_ads: 'avance' | 'bc' | 'compte_client'
+  // Gestion d'un client qui paie sur son propre compte : montant fixe, ou pourcentage de ce qu'il dépense.
+  gestion: 'fixe' | 'pourcentage' | null
+  gestion_pct: number | null
+  // Ce qu'une agence partenaire crée elle-même dans son plan média.
+  plan_agence: 'rien' | 'campagnes' | 'tout' | null
+  // Ad sets et ads dans l'espace du client : cachés, visibles, ou visibles avec leurs résultats.
+  voit_adsets: 'caches' | 'visibles' | 'resultats'
 }
 
 export type Groupe = { id: string; nom: string }

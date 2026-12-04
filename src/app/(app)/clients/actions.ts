@@ -7,14 +7,38 @@ import { saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
+// Le choix reçu s'il est dans la liste, sinon le choix par défaut.
+const parmi = <T extends string>(liste: readonly T[], recu: FormDataEntryValue | null, defaut: T): T => liste.find((x) => x === recu) ?? defaut
+
 // Crée un client, ou le met à jour quand le formulaire porte son identifiant.
 export async function enregistrerClient(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.', valeurs }
 
+  // Les réglages de son espace. La gestion ne se règle que s'il paie la pub sur son propre compte,
+  // et le plan média que pour une agence partenaire. Une agence qui crée tout voit toujours ses ad sets et ses ads.
+  const type = parmi(['pro', 'particulier', 'agence'] as const, formData.get('type'), 'pro')
+  const budget_ads = parmi(['avance', 'bc', 'compte_client'] as const, formData.get('budget_ads'), 'avance')
+  const gestion = budget_ads === 'compte_client' ? parmi(['fixe', 'pourcentage'] as const, formData.get('gestion'), 'fixe') : null
+  let gestion_pct: number | null = null
+  if (gestion === 'pourcentage') {
+    const saisi = String(formData.get('gestion_pct') ?? '').replace(/\s/g, '').replace(',', '.')
+    const pct = saisi ? Math.round(Number(saisi) * 100) / 100 : NaN
+    if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return { erreur: 'Saisis le pourcentage de ta gestion, entre 0 et 100.', valeurs }
+    gestion_pct = pct
+  }
+  const plan_agence = type === 'agence' ? parmi(['rien', 'campagnes', 'tout'] as const, formData.get('plan_agence'), 'rien') : null
+  const voit = parmi(['caches', 'visibles', 'resultats'] as const, formData.get('voit_adsets'), 'caches')
+  const voit_adsets = plan_agence === 'tout' && voit === 'caches' ? 'visibles' : voit
+
   const fiche = {
-    type: formData.get('type') === 'particulier' ? 'particulier' : 'pro',
+    type,
+    budget_ads,
+    gestion,
+    gestion_pct,
+    plan_agence,
+    voit_adsets,
     nom: texte(formData.get('nom'), 160),
     nif: texte(formData.get('nif'), 40),
     nis: texte(formData.get('nis'), 40),

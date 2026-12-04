@@ -1,5 +1,6 @@
 // Prépare les textes d'un devis ou d'une facture pour le PDF.
 import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, tauxTimbre, totaux, type Taux } from './calculs'
+import { estSociete } from './espace'
 import { da, taux } from './format'
 import type { DonneesPdf } from './pdf'
 import type { Avoir, Client, Devis, Facture, Profil } from './types'
@@ -19,7 +20,7 @@ const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
 const lignesClient = (c: Client | null) => {
   if (!c) return []
   const identifiants =
-    c.type === 'pro'
+    estSociete(c)
       ? [c.nif && `NIF ${c.nif}`, c.nis && `NIS ${c.nis}`, c.rc && `RC ${c.rc}`, c.article_imposition && `Art. d’imposition ${c.article_imposition}`]
       : []
   return [c.contact, c.adresse, ...identifiants].filter((l): l is string => Boolean(l))

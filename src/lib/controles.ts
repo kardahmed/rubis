@@ -2,6 +2,7 @@
 // « bloque » : la facture ne serait pas valable, la validation est impossible.
 // « attention » : la validation reste possible, après confirmation.
 import { dateFr } from './calculs'
+import { estSociete } from './espace'
 import { da } from './format'
 import type { Client, Profil } from './types'
 
@@ -28,7 +29,7 @@ export function bloquants(profil: Pick<Profil, 'nom' | 'nif'>, client: Pick<Clie
   const lienProfil = { label: 'Ouvrir Mes informations', href: '/mes-informations' }
   if (vide(profil.nom)) sortie.push({ genre: 'bloque', titre: 'Ton nom manque', texte: 'Ajoute-le dans Mes informations : il doit figurer sur chaque facture.', lien: lienProfil })
   if (vide(profil.nif)) sortie.push({ genre: 'bloque', titre: 'Ton NIF manque', texte: 'Ajoute-le dans Mes informations : il doit figurer sur chaque facture.', lien: lienProfil })
-  if (client?.type === 'pro' && vide(client.nif))
+  if (client && estSociete(client) && vide(client.nif))
     sortie.push({
       genre: 'bloque',
       titre: 'Le client professionnel n’a pas de NIF',
@@ -79,8 +80,8 @@ export function controlerFacture(r: Reperes, client: Client | undefined, date: s
   }
 
   // Client : un particulier n'a besoin que de son nom ; un professionnel, de ses identifiants.
-  if (client && !(client.type === 'pro' && vide(client.nif))) {
-    if (client.type === 'pro') {
+  if (client && !(estSociete(client) && vide(client.nif))) {
+    if (estSociete(client)) {
       const manque = (
         [
           ['nis', 'NIS'],

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import type { ResultatScan } from '@/actions/scan'
 import { enregistrerClient } from '@/app/(app)/clients/actions'
+import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS } from '@/lib/espace'
 import type { ChampsClient } from '@/lib/lecture'
 import type { Client, Groupe } from '@/lib/types'
 import { ANeuf } from './ANeuf'
@@ -32,6 +33,13 @@ function resume(lus: Cle[]) {
   return `${liste[0].toUpperCase()}${liste.slice(1)} remplis par le scan. À vérifier avant d’enregistrer.`
 }
 
+const Remarque = ({ children }: { children: string }) => (
+  <p className="remarque">
+    <Icone nom="info" taille={16} />
+    <span>{children}</span>
+  </p>
+)
+
 type Props = { client?: Client; lecture?: boolean; groupes: Groupe[]; groupeInitial?: string }
 
 function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
@@ -52,6 +60,15 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
   })
   const [joint, setJoint] = useState<Joint | null>(null)
   const [lus, setLus] = useState<Cle[]>([])
+  // Les réglages de son espace : certains ne s'affichent que pour un type de client ou un budget Ads.
+  const [type, setType] = useState<string>(client?.type ?? 'pro')
+  const [budget, setBudget] = useState<string>(client?.budget_ads ?? 'avance')
+  const [gestion, setGestion] = useState<string>(client?.gestion ?? 'fixe')
+  const [plan, setPlan] = useState<string>(client?.plan_agence ?? 'rien')
+  const [voit, setVoit] = useState<string>(client?.voit_adsets ?? 'caches')
+  const agence = type === 'agence'
+  // Une agence qui crée tout voit toujours ses ad sets et ses ads : « Cachés » n'est plus proposé.
+  const voitToujours = agence && plan === 'tout'
 
   const champ = (cle: Cle) => ({
     value: saisie[cle],
@@ -85,15 +102,7 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
           surResultat={surScan}
         />
       )}
-      <Segment
-        nom="type"
-        label="Type de client"
-        options={[
-          ['pro', 'Professionnel'],
-          ['particulier', 'Particulier'],
-        ]}
-        valeur={etat.valeurs?.type ?? client?.type ?? 'pro'}
-      />
+      <Segment nom="type" label="Type de client" options={TYPES_CLIENT} valeur={type} surChoix={setType} />
       <div className="rangee">
         <Champ id="nom" label="Nom ou raison sociale" maxLength={160} required {...champ('nom')} />
       </div>
@@ -147,6 +156,60 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
       <div className="rangee">
         <Champ id="email" label="E-mail" type="email" placeholder="nom@exemple.com" maxLength={160} {...champ('email')} />
       </div>
+
+      <div className="trait" />
+      <h2>Espace client</h2>
+      <Segment nom="budget_ads" label="Budget Ads" options={BUDGETS_ADS} valeur={budget} surChoix={setBudget} />
+      <Remarque>
+        {budget === 'compte_client'
+          ? 'Compte du client : il paie la plateforme lui-même, sur son compte pub. Pas de bon de commande ni de budget vendu : tu ne factures que ta gestion.'
+          : 'Payé d’avance : tu factures, il paie, puis tu ajoutes son budget. Bon de commande : le budget s’ouvre à ton accord, et tu factures quand il est consommé.'}
+      </Remarque>
+      {budget === 'compte_client' && (
+        <>
+          <Segment nom="gestion" label="Ta gestion" options={GESTIONS} valeur={gestion} surChoix={setGestion} />
+          {gestion === 'pourcentage' && (
+            <div className="rangee">
+              <Champ
+                id="gestion_pct"
+                label="Pourcentage du dépensé"
+                taille="court"
+                droite
+                unite="%"
+                inputMode="decimal"
+                maxLength={6}
+                defaultValue={etat.valeurs?.gestion_pct ?? (client?.gestion_pct != null ? String(client.gestion_pct).replace('.', ',') : '')}
+              />
+            </div>
+          )}
+          <Remarque>
+            Selon ton accord avec ce client. Montant fixe : tu le factures comme tes autres services. Pourcentage : Rubis calcule ta gestion sur le dépensé importé.
+          </Remarque>
+        </>
+      )}
+      {agence && (
+        <>
+          <Segment nom="plan_agence" label="Ce qu’elle crée dans son plan média" options={PLANS_AGENCE} valeur={plan} surChoix={setPlan} />
+          <Remarque>
+            Rien : tu fais tout son plan. Les campagnes : tu choisis le mode et tu crées les ad sets et les ads. Tout : elle crée aussi les ad sets et les ads, et choisit CBO ou ABO.
+          </Remarque>
+        </>
+      )}
+      <Segment
+        key={voitToujours ? 'toujours' : 'au-choix'}
+        nom="voit_adsets"
+        label="Ad sets et ads dans son espace"
+        options={VOIT_ADSETS}
+        valeur={voitToujours && voit === 'caches' ? 'visibles' : voit}
+        surChoix={setVoit}
+        inactives={voitToujours ? ['caches'] : []}
+      />
+      <Remarque>
+        {agence
+          ? '« Tout » : elle les voit toujours. Leurs résultats restent ton choix.'
+          : 'Avec résultats : il voit aussi ceux de chaque ad set et de chaque ad.'}
+      </Remarque>
+
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
       <div className="actions">
         <Link href={client ? `/clients/${client.id}` : '/clients'} className={classeBouton()}>

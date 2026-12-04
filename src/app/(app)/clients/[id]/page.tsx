@@ -5,6 +5,7 @@ import { PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/p
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
 import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
+import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
 import { da, usd } from '@/lib/format'
 import type { Devise } from '@/lib/types'
 
@@ -91,7 +92,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
       <section className="pile">
         <h2>Coordonnées</h2>
         <dl className="coordonnees">
-          <Ligne label={client.type === 'pro' ? 'Raison sociale' : 'Nom'} valeur={client.nom} />
+          <Ligne label={estSociete(client) ? 'Raison sociale' : 'Nom'} valeur={client.nom} />
           {groupe && (
             <div>
               <dt>Groupe</dt>
@@ -110,6 +111,22 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           <Ligne label="Adresse" valeur={client.adresse} />
           <Ligne label="Téléphone" valeur={client.telephone} />
           <Ligne label="E-mail" valeur={client.email} />
+        </dl>
+      </section>
+
+      <section className="pile">
+        <h2>Espace client</h2>
+        <dl className="coordonnees">
+          <Ligne label="Type de client" valeur={libelle(TYPES_CLIENT, client.type)} />
+          <Ligne label="Budget Ads" valeur={libelle(BUDGETS_ADS, client.budget_ads)} />
+          {client.gestion && (
+            <Ligne
+              label="Ta gestion"
+              valeur={client.gestion === 'pourcentage' && client.gestion_pct !== null ? `${pourcent(client.gestion_pct)} du dépensé` : libelle(GESTIONS, client.gestion)}
+            />
+          )}
+          {client.plan_agence && <Ligne label="Ce qu’elle crée dans son plan média" valeur={libelle(PLANS_AGENCE, client.plan_agence)} />}
+          <Ligne label="Ad sets et ads dans son espace" valeur={libelle(VOIT_ADSETS, client.voit_adsets)} />
         </dl>
       </section>
 
