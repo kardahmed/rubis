@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { CREATIFS, LIENS, joursRestants, nomAd, nomAdSet, trouverObjectif } from '@/lib/ads'
 import { partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
-import { ETATS_BUDGET_CLIENT, nomBudgetClient, type BudgetClient, type CampagneClient } from '@/lib/espace-client'
+import { ETATS_BUDGET_CLIENT, devisExpire, nomBudgetClient, type BudgetClient, type CampagneClient, type DevisClient } from '@/lib/espace-client'
 import { da, nombre } from '@/lib/format'
 import { Pastille } from './pastilles'
 import { Ecart, NomCampagne } from './plan'
@@ -18,6 +18,31 @@ export function PastilleBudgetClient({ budget }: { budget: Pick<BudgetClient, 'e
   return (
     <Pastille genre={genre} icone={budget.etat === 'attente' ? 'horloge' : budget.etat === 'refuse' ? 'croix' : 'coche'}>
       {ETATS_BUDGET_CLIENT(budget)}
+    </Pastille>
+  )
+}
+
+// Un devis envoyé attend l'accord du client, tant que l'offre est valable.
+export function PastilleDevisClient({ devis, jour }: { devis: Pick<DevisClient, 'statut' | 'valable_jusqu'>; jour: string }) {
+  if (devis.statut === 'accepte')
+    return (
+      <Pastille genre="ok" icone="coche">
+        Accepté
+      </Pastille>
+    )
+  if (devis.statut === 'refuse')
+    return (
+      <Pastille genre="discret" icone="croix">
+        Refusé
+      </Pastille>
+    )
+  return devisExpire(devis, jour) ? (
+    <Pastille genre="discret" icone="horloge">
+      Offre expirée
+    </Pastille>
+  ) : (
+    <Pastille genre="attention" icone="horloge">
+      À accepter
     </Pastille>
   )
 }

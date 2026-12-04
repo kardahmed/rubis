@@ -1,6 +1,6 @@
 import type { AccesPlateforme, Partenaires } from './acces'
 import { createClient } from './supabase/server'
-import type { Ad, Budget, Campagne, Client } from './types'
+import type { Ad, Budget, Campagne, Client, Devise, Ligne, ModePaiement } from './types'
 
 // Lectures de l'espace d'un client. Un compte client ne lit aucune table : il appelle les fonctions « espace_… »
 // de la base, qui ne rendent que ce qui le concerne, sans coût, sans compte pub, sans taux ni marge.
@@ -84,3 +84,105 @@ export async function lireMesAds(): Promise<MesAds> {
 export const ETATS_BUDGET_CLIENT = (b: Pick<BudgetClient, 'etat' | 'facturee' | 'genre'>) =>
   b.etat === 'attente' ? 'En attente de validation' : b.etat === 'refuse' ? 'Refusé' : b.etat === 'ouvert' ? 'En cours' : b.genre === 'bc' && b.facturee ? 'Consommé et facturé' : 'Terminé'
 export const nomBudgetClient = (b: Pick<BudgetClient, 'genre' | 'numero' | 'facture_numero'>) => (b.genre === 'bc' ? (b.numero ?? 'Bon de commande') : (b.facture_numero ?? 'Budget payé'))
+
+// ---------- Devis, factures, abonnements ----------
+
+export type LigneClient = Omit<Ligne, 'service_id'>
+// Un devis vu par le client : envoyé (à accepter), accepté ou refusé. Jamais un brouillon.
+export type DevisClient = {
+  id: string
+  numero: string
+  date: string
+  valable_jusqu: string | null
+  statut: 'envoye' | 'accepte' | 'refuse'
+  acompte_pct: number
+  premiere_echeance: string | null
+  mention_tva: string
+  envoye_le: string | null
+  repondu_le: string | null
+  total: number
+  total_annuel: number
+  lignes: LigneClient[]
+  annuels: { nom: string; prix_an: number }[]
+}
+export type FactureClient = {
+  id: string
+  numero: string
+  objet: string
+  date: string
+  echeance: string
+  mention_tva: string
+  devis_id: string | null
+  devis_numero: string | null
+  tranche: number | null
+  tranches: number | null
+  total: number
+  paye: number
+  timbre: number
+  reste: number
+  avoir: number
+  lignes: LigneClient[]
+  paiements: { id: string; date: string; libelle: string; mode: ModePaiement; montant: number; timbre: number }[]
+  avoirs: { numero: string; date: string; montant: number }[]
+}
+export type MesFactures = { mode_paiement: ModePaiement | null; factures: FactureClient[] }
+export type AbonnementClient = { id: string; echeance: string; elements: { nom: string; devise: Devise; prix: number }[] }
+// Ce qui figure en tête et en pied de ses devis et de ses factures.
+export type Emetteur = {
+  nom: string
+  activite: string
+  adresse: string
+  telephone: string
+  email: string
+  nif: string
+  nin: string
+  carte_numero: string
+  article_imposition: string
+  banque: string
+  rib: string
+  ordre_cheque: string
+  mention_tva: string
+  timbre_1: number
+  timbre_2: number
+  timbre_3: number
+  logo: string
+}
+
+const enLigne = (l: LigneClient): LigneClient => ({ ...l, quantite: Number(l.quantite), remise_valeur: Number(l.remise_valeur) })
+
+export async function lireMesDevis(): Promise<DevisClient[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_devis')
+  if (error) throw new Error(`Lecture des devis : ${error.message}`)
+  return ((data as DevisClient[] | null) ?? []).map((d) => ({ ...d, total: Number(d.total), total_annuel: Number(d.total_annuel), lignes: d.lignes.map(enLigne) }))
+}
+
+export async function lireMesFactures(): Promise<MesFactures> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_factures')
+  if (error) throw new Error(`Lecture des factures : ${error.message}`)
+  const lu = (data as MesFactures | null) ?? { mode_paiement: null, factures: [] }
+  return {
+    mode_paiement: lu.mode_paiement,
+    factures: lu.factures.map((f) => ({ ...f, total: Number(f.total), paye: Number(f.paye), timbre: Number(f.timbre), reste: Number(f.reste), avoir: Number(f.avoir), lignes: f.lignes.map(enLigne) })),
+  }
+}
+
+export async function lireMesAbonnements(): Promise<AbonnementClient[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_abonnements')
+  if (error) throw new Error(`Lecture des abonnements : ${error.message}`)
+  return ((data as AbonnementClient[] | null) ?? []).map((a) => ({ ...a, elements: a.elements.map((e) => ({ ...e, prix: Number(e.prix) })) }))
+}
+
+export async function lireEmetteur(): Promise<Emetteur | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_emetteur')
+  if (error) throw new Error(`Lecture de l’agence : ${error.message}`)
+  return (data as Emetteur | null) ?? null
+}
+
+// Objet d'un devis : ses prestations, à la suite.
+export const objetDevis = (d: Pick<DevisClient, 'lignes'>) => d.lignes.map((l) => l.designation).join(', ')
+// Un devis envoyé dont la date de validité est passée ne s'accepte plus.
+export const devisExpire = (d: Pick<DevisClient, 'statut' | 'valable_jusqu'>, jour: string) => d.statut === 'envoye' && Boolean(d.valable_jusqu) && (d.valable_jusqu as string) < jour

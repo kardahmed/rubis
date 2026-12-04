@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useState } from 'react'
 import { seDeconnecter } from '@/app/(acces)/actions'
 import { Icone, type NomIcone } from './ui'
 
@@ -10,7 +11,10 @@ type Entree = { href: string; label: string; court: string; icone: NomIcone }
 // Les rubriques de l'espace d'un client (particulier ou entreprise).
 export const RUBRIQUES_ESPACE: Entree[] = [
   { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
+  { href: '/espace/services', label: 'Services', court: 'Services', icone: 'services' },
+  { href: '/espace/abonnements', label: 'Abonnements', court: 'Abonnements', icone: 'cycle' },
   { href: '/espace/devis', label: 'Devis et bons de commande', court: 'Devis', icone: 'devis' },
+  { href: '/espace/factures', label: 'Factures et paiements', court: 'Factures', icone: 'facture' },
   { href: '/espace/informations', label: 'Informations et accès', court: 'Accès', icone: 'cadenas' },
 ]
 
@@ -94,23 +98,46 @@ export function BarreHautEspaceActive() {
   return <BarreHautEspace chemin={usePathname()} />
 }
 
-// Sur téléphone : la barre du bas de l'espace, avec la déconnexion.
+// Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste et la déconnexion.
+const PRINCIPALES = ['/espace/ads', '/espace/devis', '/espace/factures', '/espace/informations']
+
 export function BarreBasEspace() {
   const chemin = usePathname()
+  const [ouvert, setOuvert] = useState(false)
+  const principales = RUBRIQUES_ESPACE.filter((e) => PRINCIPALES.includes(e.href))
+  const autres = RUBRIQUES_ESPACE.filter((e) => !PRINCIPALES.includes(e.href))
   return (
-    <nav className="barre-bas" aria-label="Menu">
-      {RUBRIQUES_ESPACE.slice(0, 4).map((e) => (
-        <Link key={e.href} href={e.href} aria-current={estActif(chemin, e.href) ? 'page' : undefined}>
-          <Icone nom={e.icone} taille={22} />
-          {e.court}
-        </Link>
-      ))}
-      <form action={seDeconnecter} style={{ display: 'contents' }}>
-        <button type="submit">
-          <Icone nom="sortie" taille={22} />
-          Quitter
+    <>
+      {ouvert && (
+        <div className="feuille-plus" onClick={() => setOuvert(false)}>
+          <div className="verre" role="dialog" aria-label="Plus" onClick={(e) => e.stopPropagation()}>
+            {autres.map((e) => (
+              <Link key={e.href} href={e.href} className="lien" aria-current={estActif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
+                <Icone nom={e.icone} taille={20} />
+                {e.label}
+              </Link>
+            ))}
+            <form action={seDeconnecter}>
+              <button type="submit" className="lien">
+                <Icone nom="sortie" taille={20} />
+                Déconnexion
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      <nav className="barre-bas" aria-label="Menu">
+        {principales.map((e) => (
+          <Link key={e.href} href={e.href} aria-current={estActif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
+            <Icone nom={e.icone} taille={22} />
+            {e.court}
+          </Link>
+        ))}
+        <button type="button" aria-expanded={ouvert} aria-current={autres.some((e) => estActif(chemin, e.href)) ? 'page' : undefined} onClick={() => setOuvert((o) => !o)}>
+          <Icone nom="plus" taille={22} />
+          Plus
         </button>
-      </form>
-    </nav>
+      </nav>
+    </>
   )
 }
