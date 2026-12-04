@@ -19,6 +19,8 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const { id, budget: budgetId } = await params
   const [client, budget, campagnes, comptes] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub()])
   if (!client || !budget || budget.client_id !== client.id) notFound()
+  // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
+  if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
   const avance = budget.genre === 'avance'
   const calcul = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
   const reparti = Math.round(campagnes.reduce((s, c) => s + c.budget_usd, 0) * 100) / 100

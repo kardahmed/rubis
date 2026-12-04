@@ -8,7 +8,11 @@ import { Icone, type NomIcone } from './ui'
 type Entree = { href: string; label: string; court: string; icone: NomIcone }
 
 // Les rubriques de l'espace d'un client (particulier ou entreprise).
-export const RUBRIQUES_ESPACE: Entree[] = [{ href: '/espace/informations', label: 'Informations et accès', court: 'Accès', icone: 'cadenas' }]
+export const RUBRIQUES_ESPACE: Entree[] = [
+  { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
+  { href: '/espace/devis', label: 'Devis et bons de commande', court: 'Devis', icone: 'devis' },
+  { href: '/espace/informations', label: 'Informations et accès', court: 'Accès', icone: 'cadenas' },
+]
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 

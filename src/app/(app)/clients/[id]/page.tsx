@@ -180,34 +180,48 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
               <tbody>
                 {budgets.map((b) => {
                   const c = calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
+                  // Un bon de commande créé par le client n'a pas encore mes leviers : ni commission, ni total, ni vrai budget.
+                  const sansLeviers = b.etat === 'attente' || b.etat === 'refuse'
                   return (
                     <tr key={b.id}>
                       <td>
                         <div className="deux-lignes">
-                          <Link href={`/clients/${client.id}/budgets/${b.id}`} className="fort">
-                            {nomBudget(b)}
-                          </Link>
-                          <span className="petit">{b.genre === 'bc' ? 'Bon de commande' : 'Payé d’avance'}</span>
+                          {sansLeviers ? (
+                            <span className="fort">{nomBudget(b)}</span>
+                          ) : (
+                            <Link href={`/clients/${client.id}/budgets/${b.id}`} className="fort">
+                              {nomBudget(b)}
+                            </Link>
+                          )}
+                          <span className="petit">{b.cree_par_client ? 'Bon de commande, créé par le client' : b.genre === 'bc' ? 'Bon de commande' : 'Payé d’avance'}</span>
                         </div>
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>{dateFr(b.date)}</td>
                       <td className="num">{da(b.budget)}</td>
                       <td className="num">
-                        <div className="deux-lignes">
-                          <span>{da(c.commission)}</span>
-                          <span className="petit">{taux(b.commission_pct)}&nbsp;%</span>
-                        </div>
+                        {sansLeviers ? (
+                          <span className="sous">—</span>
+                        ) : (
+                          <div className="deux-lignes">
+                            <span>{da(c.commission)}</span>
+                            <span className="petit">{taux(b.commission_pct)}&nbsp;%</span>
+                          </div>
+                        )}
                       </td>
                       <td className="num" style={{ fontWeight: 700 }}>
-                        {da(c.total)}
+                        {sansLeviers ? <span className="sous">—</span> : da(c.total)}
                       </td>
                       <td className="num">
-                        <div className="deux-lignes">
-                          <span>{usd(c.dollars)}</span>
-                          <span className="petit">
-                            {da(c.vrai)}, à {taux(c.toutCompris)}&nbsp;DA
-                          </span>
-                        </div>
+                        {sansLeviers ? (
+                          <span className="sous">—</span>
+                        ) : (
+                          <div className="deux-lignes">
+                            <span>{usd(c.dollars)}</span>
+                            <span className="petit">
+                              {da(c.vrai)}, à {taux(c.toutCompris)}&nbsp;DA
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' || b.etat === 'termine' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
@@ -216,9 +230,19 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                       </td>
                       <td>
                         <div className="ligne" style={{ gap: 12, flexWrap: 'nowrap' }}>
-                          <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
-                            Ouvrir
-                          </Link>
+                          {b.etat === 'attente' ? (
+                            <Link href={`/plan/accepter?budget=${b.id}`} className="lien fort">
+                              Accepter ou refuser
+                            </Link>
+                          ) : b.etat === 'refuse' ? (
+                            <span className="petit" style={{ overflowWrap: 'anywhere' }}>
+                              {b.refus_motif}
+                            </span>
+                          ) : (
+                            <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
+                              Ouvrir
+                            </Link>
+                          )}
                           {b.etat === 'termine' && (
                             <Link href={`/clients/${client.id}/budgets/${b.id}/bilan`} className="lien fort">
                               Bilan

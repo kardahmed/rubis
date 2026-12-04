@@ -120,7 +120,14 @@ export type Budget = {
   termine_le: string | null
   // Bon de commande terminé : la facture qui le règle.
   facture_fin_id: string | null
+  // Bon de commande créé par le client dans son espace : il attend mon accord. Mon refus porte un motif.
+  cree_par_client: boolean
+  refus_motif: string
+  repondu_le: string | null
 }
+
+// Demande d'un client depuis son espace : aujourd'hui, une demande de campagne.
+export type Demande = { id: string; client_id: string; genre: 'campagne'; texte: string; etat: 'envoyee' | 'traitee'; created_at: string; traitee_le: string | null }
 
 // Augmentation d'un bon de commande : son budget ne baisse jamais.
 export type Augmentation = { id: string; date: string; ancien: number; nouveau: number }

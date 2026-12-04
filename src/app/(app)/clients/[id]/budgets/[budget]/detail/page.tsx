@@ -44,6 +44,8 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
   const { id, budget: budgetId } = await params
   const [client, budget, campagnes, comptes, profil] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub(), lireProfil()])
   if (!client || !budget || budget.client_id !== client.id) notFound()
+  // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
+  if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
   const plan = `/clients/${client.id}/budgets/${budget.id}`
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 

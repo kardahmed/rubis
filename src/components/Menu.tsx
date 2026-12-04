@@ -23,7 +23,10 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
   },
   {
     titre: 'Ads',
-    entrees: [{ href: '/campagnes', label: 'Toutes les campagnes', icone: 'megaphone' }],
+    entrees: [
+      { href: '/campagnes', label: 'Toutes les campagnes', icone: 'megaphone' },
+      { href: '/a-valider', label: 'À valider', icone: 'coche' },
+    ],
   },
   {
     titre: 'Finances',
@@ -131,6 +134,8 @@ const RUBRIQUES: Record<string, string> = {
   frais: 'Mes frais',
   fiscalite: 'Fiscalité',
   'mes-informations': 'Mes informations',
+  campagnes: 'Toutes les campagnes',
+  'a-valider': 'À valider',
 }
 
 // Barre du haut : où l'on se trouve (Rubis, la rubrique, puis la page), et l'accès aux réglages.

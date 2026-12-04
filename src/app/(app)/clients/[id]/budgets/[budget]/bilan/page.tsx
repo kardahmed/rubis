@@ -19,6 +19,8 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
   const { id, budget: budgetId } = await params
   const [client, budget, campagnes] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId)])
   if (!client || !budget || budget.client_id !== client.id) notFound()
+  // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
+  if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
   const avance = budget.genre === 'avance'
   const termine = budget.etat === 'termine'
   const facture = await lireFactureBreve(avance ? budget.facture_id : budget.facture_fin_id)

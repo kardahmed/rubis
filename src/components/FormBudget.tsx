@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useActionState, useState, useTransition } from 'react'
-import { creerBudget, enregistrerCombinaison } from '@/app/(app)/clients/actions'
+import { accepterBudget, creerBudget, enregistrerCombinaison, refuserBudget } from '@/app/(app)/clients/actions'
 import { calculerBudget, nomCombinaison, partDe } from '@/lib/budgets'
-import { da, lireMontant, taux as ecrireTaux, usd } from '@/lib/format'
+import { da, lireMontant, nombre, taux as ecrireTaux, usd } from '@/lib/format'
 import type { Client, Combinaison } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, classeBouton } from './ui'
@@ -17,6 +17,8 @@ type Props = {
   combinaisons: Combinaison[]
   // Mes réglages du moment : ils se figent sur le budget à sa création.
   defauts: { taux: number | null; transaction: number }
+  // Bon de commande créé par le client dans son espace : son budget est déjà fixé, j'y mets mes leviers pour l'accepter.
+  aAccepter?: { id: string; numero: string; budget: number; date: string }
 }
 
 // Nombre à virgule saisi (« 12,5 »), ou null s'il est vide ou illisible.
@@ -42,11 +44,35 @@ const Ligne = ({ label, valeur }: { label: string; valeur: string }) => (
   </div>
 )
 
-function Formulaire({ client, factures, combinaisons, defauts }: Props) {
-  const avance = client.budget_ads === 'avance'
-  const [etat, action, enCours] = useActionState(creerBudget, {})
+// Refuser un bon de commande créé par un client : toujours avec un motif.
+function Refus({ id }: { id: string }) {
+  const [etat, action, enCours] = useActionState(refuserBudget, {})
+  return (
+    <form action={action} className="pile">
+      <input type="hidden" name="id" value={id} />
+      <div className="trait" />
+      <h2>Ou refuser</h2>
+      <div className="champ">
+        <label htmlFor="motif">Motif du refus</label>
+        <textarea id="motif" name="motif" className="saisie" rows={2} maxLength={500} defaultValue={etat.valeurs?.motif ?? ''} required />
+      </div>
+      <Remarque>Si tu refuses, tu donnes un motif : le client le lit dans son espace.</Remarque>
+      {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+      <div className="actions">
+        <button type="submit" className={classeBouton()} disabled={enCours}>
+          <Icone nom="croix" />
+          Refuser
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function Formulaire({ client, factures, combinaisons, defauts, aAccepter }: Props) {
+  const avance = !aAccepter && client.budget_ads === 'avance'
+  const [etat, action, enCours] = useActionState(aAccepter ? accepterBudget : creerBudget, {})
   const [combos, setCombos] = useState(combinaisons)
-  const [budget, setBudget] = useState('')
+  const [budget, setBudget] = useState(aAccepter ? nombre(aAccepter.budget) : '')
   const [commission, setCommission] = useState(combinaisons[0] ? ecrireTaux(combinaisons[0].commission_pct) : '')
   const [part, setPart] = useState(combinaisons[0] ? ecrireTaux(combinaisons[0].part_pct) : '')
   const [tauxDollar, setTauxDollar] = useState(defauts.taux ? ecrireTaux(defauts.taux) : '')
@@ -98,11 +124,12 @@ function Formulaire({ client, factures, combinaisons, defauts }: Props) {
   return (
     <>
       <div>
-        <h1>{avance ? 'Ajouter un budget payé d’avance' : 'Nouveau bon de commande'}</h1>
-        <p className="sous">Pour {client.nom}.</p>
+        <h1>{aAccepter ? 'Bon de commande à accepter' : avance ? 'Ajouter un budget payé d’avance' : 'Nouveau bon de commande'}</h1>
+        <p className="sous">{aAccepter ? `${aAccepter.numero}, créé par ${client.nom} le ${aAccepter.date}.` : `Pour ${client.nom}.`}</p>
       </div>
       <form action={action}>
         <input type="hidden" name="client_id" value={client.id} />
+        {aAccepter && <input type="hidden" name="id" value={aAccepter.id} />}
         {avance &&
           (bloque ? (
             <Message genre="erreur">
@@ -123,20 +150,24 @@ function Formulaire({ client, factures, combinaisons, defauts }: Props) {
               </div>
             </div>
           ))}
-        <div className="rangee">
-          <Champ
-            id="budget"
-            label="Budget vendu au client"
-            taille="moyen"
-            droite
-            unite="DA"
-            inputMode="numeric"
-            maxLength={14}
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-            required
-          />
-        </div>
+        {aAccepter ? (
+          <Ligne label="Budget demandé par le client" valeur={da(aAccepter.budget)} />
+        ) : (
+          <div className="rangee">
+            <Champ
+              id="budget"
+              label="Budget vendu au client"
+              taille="moyen"
+              droite
+              unite="DA"
+              inputMode="numeric"
+              maxLength={14}
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+              required
+            />
+          </div>
+        )}
         <div className="rangee">
           <Champ id="commission_pct" label="Commission" droite unite="%" inputMode="decimal" maxLength={6} value={commission} onChange={(e) => setCommission(e.target.value)} required />
           <Champ id="part_pct" label="Part dépensée en pub" droite unite="%" inputMode="decimal" maxLength={6} value={part} onChange={(e) => setPart(e.target.value)} required />
@@ -221,7 +252,9 @@ function Formulaire({ client, factures, combinaisons, defauts }: Props) {
           </p>
         )}
         {reserve && <Remarque>{reserve}</Remarque>}
-        {avance ? (
+        {aAccepter ? (
+          <Remarque>En acceptant, tu figes ton taux et tes leviers pour ce bon de commande : le budget du client s’ouvre.</Remarque>
+        ) : avance ? (
           <>
             <Remarque>Tu ajoutes le budget après le paiement de la facture d’avance. Il s’ouvre tout de suite : le client n’a rien à accepter.</Remarque>
             <Remarque>Pas de bon de commande : le nom de chaque campagne commence par le numéro de cette facture.</Remarque>
@@ -236,15 +269,16 @@ function Formulaire({ client, factures, combinaisons, defauts }: Props) {
 
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href={`/clients/${client.id}`} className={classeBouton()}>
+          <Link href={aAccepter ? '/a-valider' : `/clients/${client.id}`} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours || bloque}>
             <Icone nom="coche" />
-            {avance ? 'Ajouter le budget' : 'Créer le bon de commande'}
+            {aAccepter ? 'Accepter le bon de commande' : avance ? 'Ajouter le budget' : 'Créer le bon de commande'}
           </button>
         </div>
       </form>
+      {aAccepter && <Refus id={aAccepter.id} />}
     </>
   )
 }

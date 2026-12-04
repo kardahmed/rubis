@@ -23,6 +23,8 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
     listerAugmentations(budgetId),
   ])
   if (!client || !budget || budget.client_id !== client.id) notFound()
+  // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
+  if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
   const avance = budget.genre === 'avance'
   const c = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
   const lignes = campagnes.map((x) => ({ ...x, suivi: avancement(x), compte: compteDe(comptes, x.compte_id) }))

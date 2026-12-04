@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { calculerBudget } from '@/lib/budgets'
+import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, listerCombinaisons, listerFacturesAvance } from '@/lib/donnees'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -151,6 +152,53 @@ export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
 
   revalidatePath('/clients', 'layout')
   redirect(`/clients/${clientId}`)
+}
+
+// Accepte un bon de commande créé par un client : mes leviers se figent, et son budget s'ouvre.
+export async function accepterBudget(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  const commission = decimal(formData.get('commission_pct'))
+  const part = decimal(formData.get('part_pct'))
+  const taux = decimal(formData.get('taux'))
+  const transaction = decimal(formData.get('transaction_pct'))
+  if (commission === null || commission < 0 || commission > 100) return { erreur: 'Saisis la commission, entre 0 et 100 %.', valeurs }
+  if (part === null || part <= 0 || part > 100) return { erreur: 'Saisis la part dépensée en pub, entre 1 et 100 %.', valeurs }
+  if (taux === null || taux <= 0) return { erreur: 'Saisis le taux du dollar.', valeurs }
+  if (transaction === null || transaction < 0 || transaction > 100) return { erreur: 'Saisis les frais de transaction, entre 0 et 100 %.', valeurs }
+  const { data: budget } = await supabase.from('budgets').select('id,client_id,etat').eq('id', id).maybeSingle()
+  if (!budget || budget.etat !== 'attente') return { erreur: 'Ce bon de commande n’attend plus de réponse.', valeurs }
+  const { error } = await supabase.rpc('accepter_budget', { p_budget: id, p_commission: commission, p_part: part, p_taux: taux, p_transaction: transaction })
+  if (error) return { erreur: 'Le bon de commande n’a pas pu être accepté. Réessaie.', valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`/clients/${budget.client_id as string}/budgets/${id}`)
+}
+
+// Refuse un bon de commande créé par un client, toujours avec un motif : le client le lit dans son espace.
+export async function refuserBudget(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  const motif = texte(formData.get('motif'), 500)
+  if (!motif) return { erreur: 'Écris le motif du refus : le client le reçoit.', valeurs }
+  const { error } = await supabase.rpc('refuser_budget', { p_budget: id, p_motif: motif })
+  if (error) return { erreur: 'Le bon de commande n’a pas pu être refusé. Réessaie.', valeurs }
+  revalidatePath('/', 'layout')
+  redirect('/a-valider')
+}
+
+// Marque une demande de campagne comme traitée.
+export async function traiterDemande(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  const id = String(formData.get('id') ?? '')
+  if (!moi || !estIdentifiant(id)) return
+  await supabase.from('demandes').update({ etat: 'traitee', traitee_le: aujourdhui() }).eq('id', id)
+  revalidatePath('/', 'layout')
 }
 
 // Enregistre une combinaison (commission et part dépensée en pub), puis rend la liste à jour.

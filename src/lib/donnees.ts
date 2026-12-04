@@ -11,6 +11,7 @@ import type {
   Client,
   Combinaison,
   ComptePub,
+  Demande,
   CoutPeriode,
   Depense,
   Groupe,
@@ -395,9 +396,13 @@ export async function lireDeclarations(exercice: number): Promise<Record<string,
 // La facture jointe est celle d'avance : un budget tient à deux factures (celle d'avance, et celle qui règle un bon de commande
 // terminé), le lien est donc nommé. Toutes les colonnes sont demandées, puis seules celles d'un budget sont gardées.
 const BUDGET = '*,factures!budgets_facture_id_fkey(numero)'
-type LigneBudget = Omit<Budget, 'facture_numero' | 'termine_le' | 'facture_fin_id'> & {
+type LigneBudget = Omit<Budget, 'facture_numero' | 'termine_le' | 'facture_fin_id' | 'cree_par_client' | 'refus_motif' | 'repondu_le'> & {
   termine_le?: string | null
   facture_fin_id?: string | null
+  cree_par_client?: boolean
+  refus_motif?: string
+  repondu_le?: string | null
+  created_at?: string
   factures: { numero: string | null } | null
 }
 const versBudget = (b: LigneBudget): Budget => ({
@@ -416,6 +421,9 @@ const versBudget = (b: LigneBudget): Budget => ({
   etat: b.etat,
   termine_le: b.termine_le ?? null,
   facture_fin_id: b.facture_fin_id ?? null,
+  cree_par_client: b.cree_par_client ?? false,
+  refus_motif: b.refus_motif ?? '',
+  repondu_le: b.repondu_le ?? null,
 })
 
 // Les budgets Ads d'un client (bons de commande ou budgets payés d'avance), du plus récent au plus ancien.
@@ -495,6 +503,29 @@ export async function listerFacturesLibres(clientId: string): Promise<FactureBre
   if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
   const prises = new Set((budgets.data as { facture_id: string | null; facture_fin_id: string | null }[]).flatMap((b) => [b.facture_id, b.facture_fin_id]))
   return (factures.data as FactureBreve[]).filter((f) => !prises.has(f.id))
+}
+
+// Ce qui attend ma réponse : les bons de commande créés par des clients, et leurs demandes de campagne. Le plus ancien en haut.
+export type AValider = {
+  budgets: (Budget & { client_nom: string; client_type: Client['type']; recu_le: string })[]
+  demandes: (Demande & { client_nom: string; client_type: Client['type'] })[]
+}
+export async function listerAValider(): Promise<AValider> {
+  const supabase = await createClient()
+  const [budgets, demandes, clients] = await Promise.all([
+    supabase.from('budgets').select(BUDGET).eq('etat', 'attente').order('created_at'),
+    supabase.from('demandes').select('id,client_id,genre,texte,etat,created_at,traitee_le').eq('etat', 'envoyee').order('created_at'),
+    supabase.from('clients').select('id,nom,type'),
+  ])
+  if (budgets.error) throw new Error(`Lecture des bons de commande à valider : ${budgets.error.message}`)
+  if (demandes.error) throw new Error(`Lecture des demandes : ${demandes.error.message}`)
+  if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
+  const parClient = new Map((clients.data as Pick<Client, 'id' | 'nom' | 'type'>[]).map((c) => [c.id, c]))
+  const de = (id: string) => ({ client_nom: parClient.get(id)?.nom ?? '', client_type: parClient.get(id)?.type ?? ('pro' as Client['type']) })
+  return {
+    budgets: (budgets.data as unknown as LigneBudget[]).map((b) => ({ ...versBudget(b), ...de(b.client_id), recu_le: b.created_at ?? '' })),
+    demandes: (demandes.data as Demande[]).map((d) => ({ ...d, ...de(d.client_id) })),
+  }
 }
 
 // Un budget, s'il est à moi.
