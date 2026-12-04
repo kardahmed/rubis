@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto'
-import { NextResponse, type NextRequest } from 'next/server'
+import type { NextRequest } from 'next/server'
+import { allerVers } from '@/lib/redirection'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
 // Arrivée d'un client par son lien d'invitation. Le jeton du lien est comparé à l'empreinte gardée en base ;
 // s'il est bon et pas expiré, la session du client s'ouvre et il va choisir son mot de passe.
-export async function GET(request: NextRequest, { params }: { params: Promise<{ jeton: string }> }) {
+export async function GET(_: NextRequest, { params }: { params: Promise<{ jeton: string }> }) {
   const { jeton } = await params
-  const { origin } = new URL(request.url)
-  const refus = NextResponse.redirect(`${origin}/invitation/expiree`)
+  const refus = allerVers('/invitation/expiree')
   if (!adminPret() || !/^[A-Za-z0-9_-]{30,80}$/.test(jeton)) return refus
 
   const admin = adminClient()
@@ -24,5 +24,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await createClient()
   const { error: echec } = await supabase.auth.verifyOtp({ token_hash: empreinteLien, type: 'magiclink' })
   if (echec) return refus
-  return NextResponse.redirect(`${origin}/bienvenue`)
+  return allerVers('/bienvenue')
 }
