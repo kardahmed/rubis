@@ -205,14 +205,21 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                         </div>
                       </td>
                       <td>
-                        <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
+                        <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' || b.etat === 'termine' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
                           {ETATS_BUDGET[b.etat]}
                         </Pastille>
                       </td>
                       <td>
-                        <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
-                          Ouvrir
-                        </Link>
+                        <div className="ligne" style={{ gap: 12, flexWrap: 'nowrap' }}>
+                          <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
+                            Ouvrir
+                          </Link>
+                          {b.etat === 'termine' && (
+                            <Link href={`/clients/${client.id}/budgets/${b.id}/bilan`} className="lien fort">
+                              Bilan
+                            </Link>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )

@@ -2,11 +2,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
 import { NomCampagne, Remarque, compteDe, resultatsDe } from '@/components/plan'
-import { Entete, Tuiles, type Chiffre } from '@/components/ui'
+import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { avancement, ecrireCout, trouverObjectif } from '@/lib/ads'
 import { ETATS_BUDGET, calculerBudget, nomBudget, partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
-import { lireBudget, lireClient, listerCampagnes, listerComptesPub } from '@/lib/donnees'
+import { lireBudget, lireClient, listerAugmentations, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 import { da, nombre, taux, usd } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Rentabilité' }
@@ -15,7 +15,13 @@ export const metadata: Metadata = { title: 'Rentabilité' }
 // part gardée, commission, marge prévue, puis les campagnes en vrais chiffres.
 export default async function Rentabilite({ params }: { params: Promise<{ id: string; budget: string }> }) {
   const { id, budget: budgetId } = await params
-  const [client, budget, campagnes, comptes] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub()])
+  const [client, budget, campagnes, comptes, augmentations] = await Promise.all([
+    lireClient(id),
+    lireBudget(budgetId),
+    listerCampagnes(budgetId),
+    listerComptesPub(),
+    listerAugmentations(budgetId),
+  ])
   if (!client || !budget || budget.client_id !== client.id) notFound()
   const avance = budget.genre === 'avance'
   const c = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
@@ -65,6 +71,13 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
           </Pastille>
         }
         sous={`${client.nom}, du ${dateFr(budget.date)}. Visible par toi seul.`}
+        actions={
+          !avance && budget.etat === 'ouvert' ? (
+            <LienBouton href={`/plan/augmenter?budget=${budget.id}`} icone="plus">
+              Augmenter le budget
+            </LienBouton>
+          ) : undefined
+        }
       />
       <Tuiles chiffres={chiffres} />
       {consomme >= 80 && (
@@ -127,6 +140,19 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
             ? 'Ce budget est payé d’avance : tu n’avances rien.'
             : `Tu as avancé ${da(depenseDa)} : avec un bon de commande, le client paie quand le budget est consommé.`}
         </Remarque>
+        {!avance && <Remarque>Le budget d’un bon de commande ne baisse jamais : tu peux l’augmenter, ou en créer un nouveau.</Remarque>}
+        {augmentations.length > 0 && (
+          <dl className="coordonnees">
+            {augmentations.map((a) => (
+              <div key={a.id}>
+                <dt>Augmenté le {dateFr(a.date)}</dt>
+                <dd>
+                  {da(a.ancien)} → {da(a.nouveau)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </section>
 
       <section className="pile">

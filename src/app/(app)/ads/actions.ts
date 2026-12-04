@@ -6,7 +6,7 @@ import { PLATEFORMES, depenseDe, limiteDe, nomCampagne, objectifCalcule, trimest
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
-import { lireCentimes, saisies, texte, usd } from '@/lib/format'
+import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
 
@@ -476,6 +476,53 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
   }
   revalidatePath('/', 'layout')
   redirect(pagePlan(budget))
+}
+
+// ---------- Vie d'un budget : augmenter, terminer, rouvrir, relier sa facture ----------
+
+// Augmente le budget d'un bon de commande ouvert : il ne baisse jamais.
+export async function augmenterBudget(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const budget = await lireBudget(String(formData.get('id') ?? ''))
+  if (!budget) return { erreur: 'Ce budget est introuvable.', valeurs }
+  if (budget.genre !== 'bc') return { erreur: 'Un budget payé d’avance ne s’augmente pas : ajoute un nouveau budget sur une nouvelle facture d’avance.', valeurs }
+  if (budget.etat !== 'ouvert') return { erreur: 'Ce bon de commande n’est pas ouvert.', valeurs }
+  const nouveau = lireMontant(formData.get('nouveau'))
+  if (nouveau <= budget.budget) return { erreur: `Le budget actuel est de ${da(budget.budget)} : le nouveau doit être plus grand. Un budget ne baisse jamais.`, valeurs }
+  const { error } = await supabase.rpc('augmenter_budget', { p_budget: budget.id, p_nouveau: nouveau })
+  if (error) return { erreur: 'Le budget n’a pas pu être augmenté. Réessaie.', valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`${pagePlan(budget)}/rentabilite`)
+}
+
+// Termine un budget dont toutes les campagnes sont arrêtées, ou le rouvre tant qu'aucune facture ne le règle.
+export async function terminerBudget(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  const budget = moi ? await lireBudget(String(formData.get('id') ?? '')) : null
+  if (!budget) return
+  const rouvrir = formData.get('action') === 'rouvrir'
+  const { error } = await supabase.rpc(rouvrir ? 'rouvrir_budget' : 'terminer_budget', { p_budget: budget.id })
+  revalidatePath('/', 'layout')
+  redirect(error || rouvrir ? pagePlan(budget) : `${pagePlan(budget)}/bilan`)
+}
+
+// Relie un bon de commande terminé à la facture qui le règle, ou retire le lien.
+export async function relierFacture(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const budget = await lireBudget(String(formData.get('id') ?? ''))
+  if (!budget || budget.genre !== 'bc') return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  if (budget.etat !== 'termine') return { erreur: 'Termine d’abord ce bon de commande.', valeurs }
+  const retirer = formData.get('action') === 'retirer'
+  const facture = String(formData.get('facture') ?? '')
+  if (!retirer && !estIdentifiant(facture)) return { erreur: 'Choisis la facture.', valeurs }
+  const { error } = await supabase.rpc('relier_facture_budget', { p_budget: budget.id, p_facture: retirer ? null : facture })
+  if (error) return { erreur: 'La facture n’a pas pu être reliée. Vérifie qu’elle est validée et qu’elle ne règle pas déjà un autre budget.', valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`${pagePlan(budget)}/bilan`)
 }
 
 // ---------- Choisir le compte pub d'une campagne ----------

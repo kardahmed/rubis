@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
 import { Ecart, EtatEtActions, NomCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
-import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
+import { terminerBudget } from '@/app/(app)/ads/actions'
+import { Entete, LienBouton, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
 import { avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
-import { calculerBudget, nomBudget } from '@/lib/budgets'
+import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { lireBudget, lireClient, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 import { da, nombre, taux, usd } from '@/lib/format'
@@ -23,6 +24,9 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const reparti = Math.round(campagnes.reduce((s, c) => s + c.budget_usd, 0) * 100) / 100
   const reste = Math.round((calcul.dollars - reparti) * 100) / 100
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
+  const ouvert = budget.etat === 'ouvert'
+  // Un budget se termine quand toutes ses campagnes sont arrêtées.
+  const terminable = ouvert && campagnes.length > 0 && campagnes.every((c) => c.etat === 'terminee')
 
   const chiffres: Chiffre[] = [
     { label: avance ? 'Budget payé d’avance' : 'Budget du bon de commande', valeur: da(budget.budget), note: `Commission ${taux(budget.commission_pct)} % en plus` },
@@ -36,7 +40,11 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         retour={{ href: `/clients/${client.id}`, label: client.nom }}
         titre="Plan média"
         etiquette={
-          avance ? (
+          !ouvert ? (
+            <Pastille genre="discret" icone={budget.etat === 'termine' ? 'coche' : 'horloge'}>
+              {ETATS_BUDGET[budget.etat]}
+            </Pastille>
+          ) : avance ? (
             <Pastille genre="neutre" icone="coche">
               Payé d’avance
             </Pastille>
@@ -45,9 +53,24 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         sous={`${nomBudget(budget)}, ${client.nom}. Coûts du ${nomTrimestre(trimestreDe(aujourdhui()))}.`}
         actions={
           <>
-            <LienBouton href={`/plan/campagne?budget=${budget.id}`} genre="principal" icone="plus">
-              Ajouter une campagne
-            </LienBouton>
+            {ouvert && (
+              <LienBouton href={`/plan/campagne?budget=${budget.id}`} genre="principal" icone="plus">
+                Ajouter une campagne
+              </LienBouton>
+            )}
+            {budget.etat === 'termine' && (
+              <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/bilan`} genre="principal">
+                Bilan
+              </LienBouton>
+            )}
+            {terminable && (
+              <form action={terminerBudget}>
+                <input type="hidden" name="id" value={budget.id} />
+                <button type="submit" className={classeBouton()}>
+                  <span>Terminer ce {avance ? 'budget' : 'bon de commande'}</span>
+                </button>
+              </form>
+            )}
             <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/rentabilite`}>Rentabilité</LienBouton>
             {campagnes.length > 0 && (
               <LienBouton href={`/plan/dupliquer?budget=${budget.id}`} icone="copier">

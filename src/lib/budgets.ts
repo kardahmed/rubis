@@ -21,6 +21,15 @@ export function calculerBudget(l: Leviers) {
   return { commission, total, vrai, garde, marge, toutCompris, dollars }
 }
 
+// Le calcul d'un budget enregistré, avec ses leviers figés.
+export const calculDe = (b: Pick<Budget, 'budget' | 'commission_pct' | 'part_pct' | 'taux' | 'transaction_pct'>) =>
+  calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
+
+// Budget consommé, au prix convenu avec le client : la part du vrai budget pub dépensée, rapportée au budget vendu.
+// Jamais plus que le budget : un dépassement ne se facture pas.
+export const consomme = (budget: number, dollars: number, depenseUsd: number) =>
+  dollars > 0 ? Math.min(budget, Math.max(0, Math.round((budget * depenseUsd) / dollars))) : 0
+
 // « 25 % + moitié », « 10 % + 80 % » : la commission, puis la part dépensée en pub.
 export const nomCombinaison = (c: Pick<Combinaison, 'commission_pct' | 'part_pct'>) =>
   `${ecrireTaux(c.commission_pct)} % + ${Number(c.part_pct) === 50 ? 'moitié' : `${ecrireTaux(c.part_pct)} %`}`

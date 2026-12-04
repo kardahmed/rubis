@@ -3,6 +3,7 @@ import { createClient } from './supabase/server'
 import type {
   Abonnement,
   Annuel,
+  Augmentation,
   Avoir,
   Budget,
   Campagne,
@@ -369,15 +370,30 @@ export async function lireDeclarations(exercice: number): Promise<Record<string,
 
 // ---------- Budgets Ads ----------
 
-const BUDGET = 'id,client_id,genre,numero,facture_id,date,budget,commission_pct,part_pct,taux,transaction_pct,etat,factures(numero)'
-type LigneBudget = Omit<Budget, 'facture_numero'> & { factures: { numero: string | null } | null }
-const versBudget = ({ factures, ...b }: LigneBudget): Budget => ({
-  ...b,
-  facture_numero: factures?.numero ?? null,
+// La facture jointe est celle d'avance : un budget tient à deux factures (celle d'avance, et celle qui règle un bon de commande
+// terminé), le lien est donc nommé. Toutes les colonnes sont demandées, puis seules celles d'un budget sont gardées.
+const BUDGET = '*,factures!budgets_facture_id_fkey(numero)'
+type LigneBudget = Omit<Budget, 'facture_numero' | 'termine_le' | 'facture_fin_id'> & {
+  termine_le?: string | null
+  facture_fin_id?: string | null
+  factures: { numero: string | null } | null
+}
+const versBudget = (b: LigneBudget): Budget => ({
+  id: b.id,
+  client_id: b.client_id,
+  genre: b.genre,
+  numero: b.numero,
+  facture_id: b.facture_id,
+  facture_numero: b.factures?.numero ?? null,
+  date: b.date,
+  budget: b.budget,
   commission_pct: Number(b.commission_pct ?? 0),
   part_pct: Number(b.part_pct ?? 0),
   taux: Number(b.taux ?? 0),
   transaction_pct: Number(b.transaction_pct ?? 0),
+  etat: b.etat,
+  termine_le: b.termine_le ?? null,
+  facture_fin_id: b.facture_fin_id ?? null,
 })
 
 // Les budgets Ads d'un client (bons de commande ou budgets payés d'avance), du plus récent au plus ancien.
@@ -424,6 +440,39 @@ export async function listerBudgetsOuverts(): Promise<(Budget & { client_nom: st
   if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
   const noms = new Map((clients.data as { id: string; nom: string }[]).map((c) => [c.id, c.nom]))
   return (budgets.data as unknown as LigneBudget[]).map((b) => ({ ...versBudget(b), client_nom: noms.get(b.client_id) ?? '' }))
+}
+
+// Les augmentations d'un bon de commande, de la plus ancienne à la plus récente.
+export async function listerAugmentations(budgetId: string): Promise<Augmentation[]> {
+  if (!estIdentifiant(budgetId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('budgets_augmentations').select('id,date,ancien,nouveau').eq('budget_id', budgetId).order('created_at')
+  if (error) throw new Error(`Lecture des augmentations : ${error.message}`)
+  return data as Augmentation[]
+}
+
+// Une facture validée, en bref : pour dire où en est la facture d'un budget.
+export type FactureBreve = { id: string; numero: string; date: string; total: number; paye: number; reste: number; avoir: number }
+export async function lireFactureBreve(id: string | null): Promise<FactureBreve | null> {
+  if (!id || !estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('factures_vue').select('id,numero,date,total,paye,reste,avoir').eq('id', id).eq('statut', 'validee').maybeSingle()
+  if (error) throw new Error(`Lecture de la facture : ${error.message}`)
+  return data as FactureBreve | null
+}
+
+// Les factures validées d'un client qui peuvent régler un bon de commande terminé : celles qui ne tiennent encore à aucun budget.
+export async function listerFacturesLibres(clientId: string): Promise<FactureBreve[]> {
+  if (!estIdentifiant(clientId)) return []
+  const supabase = await createClient()
+  const [factures, budgets] = await Promise.all([
+    supabase.from('factures_vue').select('id,numero,date,total,paye,reste,avoir').eq('client_id', clientId).eq('statut', 'validee').order('date', { ascending: false }),
+    supabase.from('budgets').select('facture_id,facture_fin_id').eq('client_id', clientId),
+  ])
+  if (factures.error) throw new Error(`Lecture des factures : ${factures.error.message}`)
+  if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  const prises = new Set((budgets.data as { facture_id: string | null; facture_fin_id: string | null }[]).flatMap((b) => [b.facture_id, b.facture_fin_id]))
+  return (factures.data as FactureBreve[]).filter((f) => !prises.has(f.id))
 }
 
 // Un budget, s'il est à moi.

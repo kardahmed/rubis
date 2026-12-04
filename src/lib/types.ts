@@ -108,7 +108,13 @@ export type Budget = {
   taux: number
   transaction_pct: number
   etat: 'attente' | 'ouvert' | 'refuse' | 'termine'
+  termine_le: string | null
+  // Bon de commande terminé : la facture qui le règle.
+  facture_fin_id: string | null
 }
+
+// Augmentation d'un bon de commande : son budget ne baisse jamais.
+export type Augmentation = { id: string; date: string; ancien: number; nouveau: number }
 
 // Combinaison enregistrée : une commission et une part dépensée en pub.
 export type Combinaison = { id: string; commission_pct: number; part_pct: number }
