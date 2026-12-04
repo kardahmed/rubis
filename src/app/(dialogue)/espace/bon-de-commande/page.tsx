@@ -7,6 +7,6 @@ export const metadata: Metadata = { title: 'Nouveau bon de commande' }
 
 export default async function NouveauBonDeCommande() {
   const espace = await lireMonEspace()
-  if (!espace || espace.client.budget_ads !== 'bc' || espace.client.type === 'particulier') notFound()
+  if (!espace || espace.client.budget_ads !== 'bc' || espace.client.type !== 'pro') notFound()
   return <FormBonDeCommande />
 }

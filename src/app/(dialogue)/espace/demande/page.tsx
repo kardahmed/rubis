@@ -7,6 +7,6 @@ export const metadata: Metadata = { title: 'Demander une campagne' }
 
 export default async function DemanderUneCampagne() {
   const espace = await lireMonEspace()
-  if (!espace) notFound()
+  if (!espace || espace.client.type !== 'pro') notFound()
   return <FormDemande />
 }

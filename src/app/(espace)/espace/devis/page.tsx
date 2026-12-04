@@ -16,7 +16,7 @@ export default async function DevisEtBonsDeCommande() {
   if (!espace) notFound()
   const jour = aujourdhui()
   const bc = espace.client.budget_ads === 'bc'
-  const cree = bc && espace.client.type !== 'particulier'
+  const cree = bc && espace.client.type === 'pro'
   const bons = ads.budgets.filter((b) => b.genre === 'bc')
   const aAccepter = devis.filter((d) => d.statut === 'envoye' && !devisExpire(d, jour))
   return (

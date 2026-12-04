@@ -18,7 +18,9 @@ export default async function AdsClient() {
   const jour = aujourdhui()
   const { client } = espace
   const bc = client.budget_ads === 'bc'
-  const cree = bc && client.type !== 'particulier'
+  // Une entreprise demande une campagne ; en mode « Bon de commande », elle crée aussi ses bons de commande. Un particulier regarde.
+  const entreprise = client.type === 'pro'
+  const cree = bc && entreprise
   const ouverts = ads.budgets.filter((b) => b.etat === 'ouvert')
   const budget = ouverts.reduce((s, b) => s + b.budget, 0)
   const consomme = ouverts.reduce((s, b) => s + b.consomme, 0)
@@ -49,11 +51,13 @@ export default async function AdsClient() {
         titre="Ads"
         sous="Vos campagnes, vos résultats et votre budget."
         actions={
-          cree ? (
+          entreprise ? (
             <>
-              <LienBouton href="/espace/bon-de-commande" genre="principal" icone="plus">
-                Créer un bon de commande
-              </LienBouton>
+              {cree && (
+                <LienBouton href="/espace/bon-de-commande" genre="principal" icone="plus">
+                  Créer un bon de commande
+                </LienBouton>
+              )}
               <LienBouton href="/espace/demande">Demander une campagne</LienBouton>
             </>
           ) : undefined
