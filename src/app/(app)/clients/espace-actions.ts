@@ -53,7 +53,10 @@ export async function inviterClient(_: EtatInvitation, formData: FormData): Prom
       return { erreur: 'L’espace du client n’a pas pu être créé. Réessaie.' }
     }
   }
-  const origine = (await headers()).get('origin') ?? ''
+  // L'adresse du site vient du navigateur (en-tête « origin ») ; à défaut, de l'hôte demandé.
+  const entetes = await headers()
+  const hote = entetes.get('x-forwarded-host') ?? entetes.get('host')
+  const origine = entetes.get('origin') ?? (hote ? `https://${hote}` : '')
   revalidatePath('/clients', 'layout')
   return { lien: `${origine}/invitation/${jeton}` }
 }
