@@ -3,7 +3,9 @@ import type {
   Abonnement,
   Annuel,
   Avoir,
+  Budget,
   Client,
+  Combinaison,
   Depense,
   Groupe,
   Frais,
@@ -130,6 +132,8 @@ export async function lireProfil(): Promise<Profil> {
     prochain_facture: 1,
     prefixe_avoir: `AV ${annee}-`,
     prochain_avoir: 1,
+    prefixe_bc: `BC ${annee}-`,
+    prochain_bc: 1,
     mention_tva: 'TVA non applicable, régime de l’auto-entrepreneur (IFU)',
     validite_jours: 30,
     acompte_pct: 50,
@@ -356,4 +360,50 @@ export async function lireDeclarations(exercice: number): Promise<Record<string,
   const { data, error } = await supabase.from('declarations').select('type,fait_le').eq('exercice', exercice)
   if (error) throw new Error(`Lecture des déclarations : ${error.message}`)
   return Object.fromEntries((data as { type: string; fait_le: string }[]).map((d) => [d.type, d.fait_le]))
+}
+
+// ---------- Budgets Ads ----------
+
+const BUDGET = 'id,client_id,genre,numero,facture_id,date,budget,commission_pct,part_pct,taux,transaction_pct,etat,factures(numero)'
+type LigneBudget = Omit<Budget, 'facture_numero'> & { factures: { numero: string | null } | null }
+const versBudget = ({ factures, ...b }: LigneBudget): Budget => ({
+  ...b,
+  facture_numero: factures?.numero ?? null,
+  commission_pct: Number(b.commission_pct ?? 0),
+  part_pct: Number(b.part_pct ?? 0),
+  taux: Number(b.taux ?? 0),
+  transaction_pct: Number(b.transaction_pct ?? 0),
+})
+
+// Les budgets Ads d'un client (bons de commande ou budgets payés d'avance), du plus récent au plus ancien.
+export async function listerBudgets(clientId: string): Promise<Budget[]> {
+  if (!estIdentifiant(clientId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('budgets').select(BUDGET).eq('client_id', clientId).order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des budgets : ${error.message}`)
+  return (data as unknown as LigneBudget[]).map(versBudget)
+}
+
+// Mes combinaisons enregistrées (commission et part dépensée en pub), dans l'ordre où je les ai créées.
+export async function listerCombinaisons(): Promise<Combinaison[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('combinaisons').select('id,commission_pct,part_pct').order('created_at')
+  if (error) throw new Error(`Lecture des combinaisons : ${error.message}`)
+  return (data as Combinaison[]).map((c) => ({ id: c.id, commission_pct: Number(c.commission_pct), part_pct: Number(c.part_pct) }))
+}
+
+// Les factures d'avance d'un client qui peuvent ouvrir un budget : validées, payées, sans avoir, pas encore utilisées.
+export async function listerFacturesAvance(clientId: string): Promise<{ id: string; numero: string; date: string; total: number }[]> {
+  if (!estIdentifiant(clientId)) return []
+  const supabase = await createClient()
+  const [factures, budgets] = await Promise.all([
+    supabase.from('factures_vue').select('id,numero,date,total,reste,avoir').eq('client_id', clientId).eq('statut', 'validee').order('date', { ascending: false }),
+    supabase.from('budgets').select('facture_id').eq('client_id', clientId).not('facture_id', 'is', null),
+  ])
+  if (factures.error) throw new Error(`Lecture des factures d’avance : ${factures.error.message}`)
+  if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  const prises = new Set((budgets.data as { facture_id: string }[]).map((b) => b.facture_id))
+  return (factures.data as { id: string; numero: string; date: string; total: number; reste: number; avoir: number }[])
+    .filter((f) => f.total > 0 && f.reste <= 0 && !f.avoir && !prises.has(f.id))
+    .map(({ id, numero, date, total }) => ({ id, numero, date, total }))
 }

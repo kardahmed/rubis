@@ -2,10 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { estIdentifiant } from '@/lib/donnees'
-import { saisies, texte } from '@/lib/format'
+import { calculerBudget } from '@/lib/budgets'
+import { estIdentifiant, listerCombinaisons, listerFacturesAvance } from '@/lib/donnees'
+import { da, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
-import type { Etat } from '@/lib/types'
+import type { Combinaison, Etat } from '@/lib/types'
 
 // Le choix reçu s'il est dans la liste, sinon le choix par défaut.
 const parmi = <T extends string>(liste: readonly T[], recu: FormDataEntryValue | null, defaut: T): T => liste.find((x) => x === recu) ?? defaut
@@ -87,4 +88,81 @@ export async function renommerGroupe(_: Etat, formData: FormData): Promise<Etat>
   // Toutes les pages sous /clients (liste, fiches, groupes) se mettent à jour.
   revalidatePath('/clients', 'layout')
   redirect(`/clients/groupe/${id}`)
+}
+
+// ---------- Budgets Ads ----------
+
+// Nombre à virgule saisi (« 12,5 »), au centième ; null s'il est vide ou illisible.
+const decimal = (v: FormDataEntryValue | null) => {
+  const saisi = String(v ?? '')
+    .replace(/[\s\u00a0\u202f]/g, '')
+    .replace(',', '.')
+  if (!saisi) return null
+  const n = Number(saisi)
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
+}
+
+// Crée un budget Ads : un bon de commande, ou un budget payé d'avance sur la facture choisie.
+// Les leviers (commission, part dépensée en pub, taux, frais de transaction) sont figés à la création.
+export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const clientId = String(formData.get('client_id') ?? '')
+  if (!estIdentifiant(clientId)) return { erreur: 'Ce client est introuvable.', valeurs }
+  const { data: client } = await supabase.from('clients').select('id,budget_ads').eq('id', clientId).maybeSingle()
+  if (!client) return { erreur: 'Ce client est introuvable.', valeurs }
+  if (client.budget_ads === 'compte_client') return { erreur: 'Ce client paie la pub sur son propre compte : il n’a pas de budget vendu.', valeurs }
+  const avance = client.budget_ads === 'avance'
+
+  const budget = lireMontant(formData.get('budget'))
+  const commission = decimal(formData.get('commission_pct'))
+  const part = decimal(formData.get('part_pct'))
+  const taux = decimal(formData.get('taux'))
+  const transaction = decimal(formData.get('transaction_pct'))
+  if (budget <= 0) return { erreur: 'Saisis le budget vendu au client.', valeurs }
+  if (commission === null || commission < 0 || commission > 100) return { erreur: 'Saisis la commission, entre 0 et 100 %.', valeurs }
+  if (part === null || part <= 0 || part > 100) return { erreur: 'Saisis la part dépensée en pub, entre 1 et 100 %.', valeurs }
+  if (taux === null || taux <= 0) return { erreur: 'Saisis le taux du dollar.', valeurs }
+  if (transaction === null || transaction < 0 || transaction > 100) return { erreur: 'Saisis les frais de transaction, entre 0 et 100 %.', valeurs }
+
+  // Budget payé d'avance : la facture choisie est payée, et son total est celui du budget avec sa commission.
+  let factureId: string | null = null
+  if (avance) {
+    const choisie = String(formData.get('facture_id') ?? '')
+    const facture = (await listerFacturesAvance(clientId)).find((f) => f.id === choisie)
+    if (!facture) return { erreur: 'Choisis la facture d’avance payée.', valeurs }
+    const { total } = calculerBudget({ budget, commission_pct: commission, part_pct: part, taux, transaction_pct: transaction })
+    if (total !== facture.total)
+      return { erreur: `La facture ${facture.numero} est de ${da(facture.total)}. Le budget et sa commission font ${da(total)} : les deux doivent être égaux.`, valeurs }
+    factureId = facture.id
+  }
+
+  const { error } = await supabase.rpc('creer_budget', {
+    p_client: clientId,
+    p_facture: factureId,
+    p_budget: budget,
+    p_commission: commission,
+    p_part: part,
+    p_taux: taux,
+    p_transaction: transaction,
+  })
+  if (error) return { erreur: avance ? 'Le budget n’a pas pu être ajouté. Réessaie.' : 'Le bon de commande n’a pas pu être créé. Réessaie.', valeurs }
+
+  revalidatePath('/clients', 'layout')
+  redirect(`/clients/${clientId}`)
+}
+
+// Enregistre une combinaison (commission et part dépensée en pub), puis rend la liste à jour.
+export async function enregistrerCombinaison(commission: number, part: number): Promise<{ erreur?: string; combinaisons?: Combinaison[] }> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const c = Math.round(Number(commission) * 100) / 100
+  const p = Math.round(Number(part) * 100) / 100
+  if (!Number.isFinite(c) || c < 0 || c > 100 || !Number.isFinite(p) || p <= 0 || p > 100)
+    return { erreur: 'Saisis d’abord la commission et la part dépensée en pub.' }
+  const { error } = await supabase.from('combinaisons').insert({ commission_pct: c, part_pct: p })
+  // Déjà enregistrée (code 23505) : rien à faire.
+  if (error && error.code !== '23505') return { erreur: 'La combinaison n’a pas pu être enregistrée. Réessaie.' }
+  return { combinaisons: await listerCombinaisons() }
 }

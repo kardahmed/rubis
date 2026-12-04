@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
+import { Pastille, PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
+import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
-import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireProfil, listerAbonnements, listerBudgets, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
 import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
-import { da, usd } from '@/lib/format'
+import { da, taux, usd } from '@/lib/format'
 import type { Devise } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Fiche client' }
@@ -24,13 +25,14 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const { id } = await params
   if (!estIdentifiant(id)) notFound()
   // Le client et tout ce qui le concerne, lus en parallèle.
-  const [client, brutes, devis, abonnements, profil, groupes] = await Promise.all([
+  const [client, brutes, devis, abonnements, profil, groupes, budgets] = await Promise.all([
     lireClient(id),
     listerFactures({ clientId: id, brouillons: true }),
     listerDevis(id),
     listerAbonnements(id),
     lireProfil(),
     listerGroupes(),
+    listerBudgets(id),
   ])
   if (!client) notFound()
   const groupe = groupes.find((g) => g.id === client.groupe_id)
@@ -128,6 +130,89 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           {client.plan_agence && <Ligne label="Ce qu’elle crée dans son plan média" valeur={libelle(PLANS_AGENCE, client.plan_agence)} />}
           <Ligne label="Ad sets et ads dans son espace" valeur={libelle(VOIT_ADSETS, client.voit_adsets)} />
         </dl>
+      </section>
+
+      <section className="pile">
+        <div className="ligne entre">
+          <h2>Budget Ads</h2>
+          {client.budget_ads !== 'compte_client' && (
+            <LienBouton href={`/clients/${client.id}/budget`} icone="plus">
+              {client.budget_ads === 'bc' ? 'Nouveau bon de commande' : 'Ajouter un budget payé d’avance'}
+            </LienBouton>
+          )}
+        </div>
+        {client.budget_ads === 'compte_client' ? (
+          <p className="sous">Ce client paie la pub sur son propre compte : pas de bon de commande ni de budget vendu.</p>
+        ) : budgets.length === 0 ? (
+          <p className="sous">
+            {client.budget_ads === 'bc'
+              ? 'Aucun bon de commande pour ce client pour l’instant.'
+              : 'Aucun budget pour ce client pour l’instant. Tu l’ajoutes après le paiement de sa facture d’avance.'}
+          </p>
+        ) : (
+          <div className="tableau bloc">
+            <table style={{ minWidth: 820 }}>
+              <thead>
+                <tr>
+                  <th scope="col">Budget</th>
+                  <th scope="col">Date</th>
+                  <th scope="col" className="num">
+                    Budget vendu
+                  </th>
+                  <th scope="col" className="num">
+                    Commission
+                  </th>
+                  <th scope="col" className="num">
+                    Total client
+                  </th>
+                  <th scope="col" className="num">
+                    Vrai budget pub
+                  </th>
+                  <th scope="col">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {budgets.map((b) => {
+                  const c = calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
+                  return (
+                    <tr key={b.id}>
+                      <td>
+                        <div className="deux-lignes">
+                          <span className="fort">{nomBudget(b)}</span>
+                          <span className="petit">{b.genre === 'bc' ? 'Bon de commande' : 'Payé d’avance'}</span>
+                        </div>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(b.date)}</td>
+                      <td className="num">{da(b.budget)}</td>
+                      <td className="num">
+                        <div className="deux-lignes">
+                          <span>{da(c.commission)}</span>
+                          <span className="petit">{taux(b.commission_pct)}&nbsp;%</span>
+                        </div>
+                      </td>
+                      <td className="num" style={{ fontWeight: 700 }}>
+                        {da(c.total)}
+                      </td>
+                      <td className="num">
+                        <div className="deux-lignes">
+                          <span>{usd(c.dollars)}</span>
+                          <span className="petit">
+                            {da(c.vrai)}, à {taux(c.toutCompris)}&nbsp;DA
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
+                          {ETATS_BUDGET[b.etat]}
+                        </Pastille>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="pile">

@@ -66,6 +66,8 @@ export type Profil = {
   prochain_facture: number
   prefixe_avoir: string
   prochain_avoir: number
+  prefixe_bc: string
+  prochain_bc: number
   mention_tva: string
   validite_jours: number
   acompte_pct: number
@@ -83,6 +85,31 @@ export type Profil = {
   frais_transaction: number
   marge_refacturation: number
 }
+
+// ---------- Budgets Ads ----------
+
+// Budget Ads d'un client : un bon de commande, ou un budget payé d'avance sur sa facture d'avance payée.
+// Ses leviers sont figés à la création : commission (ajoutée au budget), part dépensée en pub, taux du dollar, frais de transaction.
+export type Budget = {
+  id: string
+  client_id: string
+  genre: 'bc' | 'avance'
+  // Numéro du bon de commande (vide pour un budget payé d'avance).
+  numero: string | null
+  facture_id: string | null
+  // Numéro de la facture d'avance (budget payé d'avance).
+  facture_numero: string | null
+  date: string
+  budget: number
+  commission_pct: number
+  part_pct: number
+  taux: number
+  transaction_pct: number
+  etat: 'attente' | 'ouvert' | 'refuse' | 'termine'
+}
+
+// Combinaison enregistrée : une commission et une part dépensée en pub.
+export type Combinaison = { id: string; commission_pct: number; part_pct: number }
 
 // Résultat d'un enregistrement : un message d'erreur ou une confirmation,
 // avec les valeurs saisies pour que le formulaire les garde affichées.
