@@ -13,7 +13,7 @@ import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 import { ZoneScan, type Joint } from './ZoneScan'
 
 type Props = {
-  facture: { id: string; numero: string; client_nom: string; reste: number }
+  facture: { id: string; numero: string; client_nom: string; reste: number; mode_paiement?: ModePaiement | null }
   bareme: Taux
   jour: string
 }
@@ -32,7 +32,7 @@ const SCANS = {
 // Fenêtre « Enregistrer un paiement » : virement, chèque ou espèces.
 export function FormPaiement({ facture, bareme, jour }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerPaiement, {})
-  const [mode, setMode] = useState<ModePaiement>('virement')
+  const [mode, setMode] = useState<ModePaiement>(facture.mode_paiement ?? 'virement')
   const [montant, setMontant] = useState(nombre(facture.reste))
   const [date, setDate] = useState(jour)
   const [numero, setNumero] = useState('')

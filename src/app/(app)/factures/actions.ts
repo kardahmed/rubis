@@ -18,6 +18,7 @@ type Saisie = {
   echeance?: string
   objet?: string
   mention_tva?: string
+  mode_paiement?: string
   lignes?: LigneSaisie[]
 }
 
@@ -74,6 +75,9 @@ export async function enregistrerFacture(_: Etat, formData: FormData): Promise<E
   })
   if (error || !enregistre) return { erreur: 'Le brouillon n’a pas pu être enregistré. Réessaie.' }
   const factureId = enregistre as string
+  // Le mode de paiement de cette facture, choisi dans l'éditeur, tant qu'elle est en brouillon.
+  const modePaiement = MODES.find((m) => m === saisie.mode_paiement) ?? null
+  await supabase.from('factures').update({ mode_paiement: modePaiement }).eq('id', factureId).eq('statut', 'brouillon')
 
   revalidatePath('/factures')
   revalidatePath('/devis')

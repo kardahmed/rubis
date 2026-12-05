@@ -120,6 +120,9 @@ export async function refacturer(_: Etat, formData: FormData): Promise<Etat> {
   if (error?.message.includes('seul client')) return { erreur: 'Une facture ne porte qu’un seul client.', valeurs }
   if (error || !data) return { erreur: 'La facture n’a pas pu être créée. Réessaie.', valeurs }
   if (taux) await supabase.from('profil').update({ taux_dollar: taux }).eq('user_id', moi)
+  // Le mode de paiement choisi pour cette facture.
+  const mode = (['virement', 'cheque', 'especes'] as const).find((m) => m === formData.get('mode_paiement'))
+  if (mode) await supabase.from('factures').update({ mode_paiement: mode }).eq('id', data as string)
   revalidatePath('/abonnements')
   revalidatePath('/factures')
   revalidatePath('/tableau-de-bord')

@@ -92,7 +92,9 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
     ['Échéance', dateFr(facture.echeance)],
   ]
   if (facture.devis_numero) meta.push(['Devis', facture.devis_numero])
-  if (client?.mode_paiement) meta.push(['Paiement', { cheque: 'Par chèque', virement: 'Par virement', especes: 'En espèces' }[client.mode_paiement]])
+  // Le mode de paiement de la facture ; à défaut, celui de la fiche du client.
+  const mode = facture.mode_paiement ?? client?.mode_paiement ?? null
+  if (mode) meta.push(['Paiement', { cheque: 'Par chèque', virement: 'Par virement', especes: 'En espèces' }[mode]])
 
   const rangs = facture.paiements.flatMap((p) => {
     const recu = { label: `${p.libelle || 'Paiement'} reçu le ${dateFr(p.date)}, ${MODES[p.mode]}`, valeur: da(p.montant) }
@@ -105,8 +107,7 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
   const parVirement = virement && `Par virement : ${virement}.`
   const parCheque = cheque && `Par chèque, à l’ordre de ${cheque}.`
   const enEspeces = 'En espèces : le droit de timbre s’ajoute au montant payé.'
-  // Le client a un mode de paiement attendu : seul celui-ci est indiqué.
-  const mode = client?.mode_paiement
+  // Un mode de paiement attendu : seul celui-ci est indiqué.
   const solde = (
     mode === 'cheque' ? [parCheque] : mode === 'virement' ? [parVirement] : mode === 'especes' ? [enEspeces] : [[parVirement, parCheque].filter(Boolean).join(' '), enEspeces]
   ).filter((l): l is string => Boolean(l))

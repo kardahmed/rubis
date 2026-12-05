@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { FormRefacturer } from '@/components/FormRefacturer'
 import { Message, classeBouton } from '@/components/ui'
 import { aujourdhui, joursEntre } from '@/lib/calculs'
-import { estIdentifiant, lireProfil, listerAbonnements } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireProfil, listerAbonnements } from '@/lib/donnees'
 
 export const metadata: Metadata = { title: 'Refacturer' }
 
@@ -40,5 +40,6 @@ export default async function Refacturer({ searchParams }: { searchParams: Promi
 
   // Chaque élément garde son abonnement et sa place (à partir de 1) : sa remise s'y rattache.
   const lignes = choisis.flatMap((a) => a.elements.map((e, i) => ({ id: a.id, n: i + 1, nom: e.nom, devise: e.devise, prix: e.prix, echeance: a.echeance })))
-  return <FormRefacturer ids={choisis.map((a) => a.id)} client={choisis[0].client_nom} lignes={lignes} tauxDefaut={profil.taux_dollar} />
+  const fiche = await lireClient(choisis[0].client_id)
+  return <FormRefacturer ids={choisis.map((a) => a.id)} client={choisis[0].client_nom} lignes={lignes} tauxDefaut={profil.taux_dollar} modeDefaut={fiche?.mode_paiement ?? 'virement'} />
 }

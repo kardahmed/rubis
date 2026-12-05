@@ -16,7 +16,7 @@ export default async function PaiementFacture({ params }: { params: Promise<{ id
   return (
     <FormPaiement
       key={`${facture.id}-${facture.reste}`}
-      facture={{ id: facture.id, numero: facture.numero ?? '', client_nom: facture.client_nom, reste: facture.reste }}
+      facture={{ id: facture.id, numero: facture.numero ?? '', client_nom: facture.client_nom, reste: facture.reste, mode_paiement: facture.mode_paiement }}
       bareme={bareme}
       jour={aujourdhui()}
     />

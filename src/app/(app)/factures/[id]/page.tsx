@@ -126,6 +126,12 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                 )}
               </dd>
             </div>
+            {facture.mode_paiement && (
+              <div>
+                <dt>Mode de paiement</dt>
+                <dd>{MODES[facture.mode_paiement]}</dd>
+              </div>
+            )}
             {facture.devis_id && (
               <div>
                 <dt>Devis d’origine</dt>

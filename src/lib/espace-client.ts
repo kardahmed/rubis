@@ -240,6 +240,7 @@ export type FactureClient = {
   timbre: number
   reste: number
   avoir: number
+  mode_paiement: ModePaiement | null
   lignes: LigneClient[]
   paiements: { id: string; date: string; libelle: string; mode: ModePaiement; montant: number; timbre: number }[]
   avoirs: { numero: string; date: string; montant: number }[]

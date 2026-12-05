@@ -23,6 +23,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     avoirs: lue.avoirs.map((a) => ({ ...a, id: a.numero, facture_id: lue.id, motif: '' })),
   } as unknown as Facture
   const logo = await logoPourClient(emetteur.logo)
-  const pdf = await renderToBuffer(documentPdf(pdfFacture(facture, clientPourPdf(espace.client, mes.mode_paiement), profilPourPdf(emetteur), logo)))
+  const pdf = await renderToBuffer(documentPdf(pdfFacture(facture, clientPourPdf(espace.client, lue.mode_paiement ?? mes.mode_paiement), profilPourPdf(emetteur), logo)))
   return reponsePdf(pdf, `Facture ${facture.numero ?? ''}`)
 }

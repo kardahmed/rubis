@@ -7,11 +7,18 @@ import { enregistrerFacture, supprimerBrouillon } from '@/app/(app)/factures/act
 import { ajouterJours, calculerLigne, totaux } from '@/lib/calculs'
 import { controlerFacture, type Controle, type Reperes } from '@/lib/controles'
 import { da } from '@/lib/format'
-import type { Client, Facture, Service } from '@/lib/types'
+import type { Client, Facture, ModePaiement, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { AjoutServices, TableLignes, depuisService, ligneLibre, versSaisie, type LigneSaisie } from './Lignes'
 import { PastilleFacture } from './pastilles'
 import { Champ, Entete, Icone, Message, classeBouton, type Genre, type NomIcone } from './ui'
+
+// Les modes de paiement d'une facture, dans l'ordre du choix.
+const MODES_FACTURE: [ModePaiement, string][] = [
+  ['virement', 'Virement'],
+  ['cheque', 'Chèque'],
+  ['especes', 'Espèces'],
+]
 
 type Props = {
   clients: Client[]
@@ -70,6 +77,8 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
   const [date, setDate] = useState(facture?.date ?? jour)
   const [echeance, setEcheance] = useState(facture?.echeance ?? ajouterJours(jour, defauts.delai_jours))
   const [objet, setObjet] = useState(facture?.objet ?? '')
+  // Le mode de paiement de cette facture : celui de la fiche du client tant qu'on ne le change pas.
+  const [mode, setMode] = useState<ModePaiement | null>(facture?.mode_paiement ?? null)
   const [lignes, setLignes] = useState<LigneSaisie[]>(() => versSaisie(facture?.lignes ?? []))
   const [suivante, setSuivante] = useState(lignes.length)
   const [fenetre, setFenetre] = useState<'bloque' | 'attention' | null>(null)
@@ -78,6 +87,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
   const valider = useRef<HTMLButtonElement>(null)
 
   const client = clients.find((c) => c.id === clientId)
+  const modeChoisi: ModePaiement = mode ?? client?.mode_paiement ?? 'virement'
   const t = totaux(lignes.map(calculerLigne))
   const controles = controlerFacture(reperes, client, date, t.total, prochainNumero)
   const aBloquer = controles.filter((c) => c.genre === 'bloque')
@@ -88,6 +98,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
     echeance,
     objet,
     mention_tva: facture?.mention_tva || defauts.mention_tva,
+    mode_paiement: modeChoisi,
     lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
   })
 
@@ -198,6 +209,17 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                 <Champ id="date" label="Date de la facture" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 <Champ id="echeance" label="Échéance" type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
               </div>
+              <fieldset className="champ" style={{ flex: 'none' }}>
+                <legend>Mode de paiement</legend>
+                <div className="segment controle">
+                  {MODES_FACTURE.map(([v, l]) => (
+                    <label key={v}>
+                      <input type="radio" name="mode_paiement_choix" value={v} checked={modeChoisi === v} onChange={() => setMode(v)} />
+                      {l}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <div className="rangee">
                 <Champ
                   id="objet"

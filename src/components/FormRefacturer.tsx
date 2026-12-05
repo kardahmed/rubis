@@ -5,14 +5,14 @@ import { useActionState, useState } from 'react'
 import { refacturer } from '@/app/(app)/abonnements/actions'
 import { dateFr, lireRemise } from '@/lib/calculs'
 import { da, enDevise, lireCentimes, taux as virgule } from '@/lib/format'
-import type { Devise } from '@/lib/types'
-import { Champ, Icone, Message, classeBouton } from './ui'
+import type { Devise, ModePaiement } from '@/lib/types'
+import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
 type Ligne = { id: string; n: number; nom: string; devise: Devise; prix: number; echeance: string }
-type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null }
+type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null; modeDefaut: ModePaiement }
 
 // Refacturer : une facture pour un client, au taux du dollar de ce jour, gardé sur la facture.
-export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
+export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut }: Props) {
   const [etat, action, enCours] = useActionState(refacturer, {})
   const [saisie, setSaisie] = useState(etat.valeurs?.taux ?? (tauxDefaut ? virgule(tauxDefaut) : ''))
   const taux = lireCentimes(saisie)
@@ -130,6 +130,16 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
             </tfoot>
           </table>
         </div>
+        <Segment
+          nom="mode_paiement"
+          label="Mode de paiement"
+          options={[
+            ['virement', 'Virement'],
+            ['cheque', 'Chèque'],
+            ['especes', 'Espèces'],
+          ]}
+          valeur={etat.valeurs?.mode_paiement ?? modeDefaut}
+        />
         {dollars && (
           <p className="remarque">
             <Icone nom="info" taille={16} />

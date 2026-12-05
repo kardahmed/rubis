@@ -324,6 +324,8 @@ export type FactureResume = {
   paye: number
   timbre: number
   reste: number
+  // Mode de paiement de la facture (à défaut, celui de la fiche du client).
+  mode_paiement: ModePaiement | null
   // Total des avoirs faits sur la facture.
   avoir: number
 }
