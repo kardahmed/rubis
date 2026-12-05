@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES } from '@/lib/ads'
+import { OBJECTIFS, PLATEFORMES } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
 import { lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -36,14 +36,37 @@ export async function creerBonDeCommande(_: Etat, formData: FormData): Promise<E
   redirect(`/espace/devis/bc/${data as string}`)
 }
 
-// Une entreprise demande une campagne, avec ses mots.
+// Une entreprise demande une campagne, champ par champ. La demande arrive dans ma file « À valider ».
 export async function demanderCampagne(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: SESSION, valeurs }
-  const demande = texte(formData.get('texte'), 1000)
-  if (!demande) return { erreur: 'Écrivez votre demande.', valeurs }
-  const { error } = await supabase.rpc('espace_demander_campagne', { p_texte: demande })
+  const plateforme = PLATEFORMES.find((p) => p === formData.get('plateforme'))
+  const objectif = OBJECTIFS.find((o) => o.nom === formData.get('objectif'))?.nom
+  const zone = texte(formData.get('zone'), 120)
+  if (!plateforme) return { erreur: 'Choisissez la plateforme.', valeurs }
+  if (!objectif) return { erreur: 'Choisissez l’objectif.', valeurs }
+  if (!zone) return { erreur: 'Indiquez la zone.', valeurs }
+  const budget = lireMontant(formData.get('budget'))
+  const date = (n: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(formData.get(n) ?? '')) ? String(formData.get(n)) : '')
+  const debut = date('debut')
+  const fin = date('fin')
+  if (debut && fin && fin < debut) return { erreur: 'La fin prévue doit venir après le début.', valeurs }
+  const fr = (j: string) => j.split('-').reverse().join('/')
+  const bc = texte(formData.get('bc_label'), 120)
+  const lignes = [
+    `Plateforme : ${plateforme}`,
+    `Objectif : ${objectif}`,
+    `Zone : ${zone}`,
+    budget > 0 ? `Budget souhaité : ${budget.toLocaleString('fr-FR').replace(/\u202f/g, ' ')} DA` : '',
+    bc ? `Bon de commande : ${bc}` : '',
+    debut ? `Début souhaité : ${fr(debut)}` : '',
+    fin ? `Fin prévue : ${fr(fin)}` : '',
+    texte(formData.get('lien'), 300) ? `Lien de destination : ${texte(formData.get('lien'), 300)}` : '',
+    texte(formData.get('drive'), 300) ? `Visuels : ${texte(formData.get('drive'), 300)}` : '',
+    texte(formData.get('texte'), 600) ? `Précisions : ${texte(formData.get('texte'), 600)}` : '',
+  ].filter(Boolean)
+  const { error } = await supabase.rpc('espace_demander_campagne', { p_texte: lignes.join('\n') })
   if (error) return { erreur: /attendent/.test(error.message) ? 'Plusieurs demandes attendent déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.', valeurs }
   revalidatePath('/espace', 'layout')
   redirect('/espace/ads')

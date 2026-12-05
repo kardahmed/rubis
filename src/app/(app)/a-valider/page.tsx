@@ -105,7 +105,7 @@ export default async function AValider() {
                         <span className="petit">{libelle(TYPES_CLIENT, d.client_type)}</span>
                       </div>
                     </td>
-                    <td style={{ overflowWrap: 'anywhere' }}>{d.texte}</td>
+                    <td style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{d.texte}</td>
                     <td>
                       <form action={traiterDemande}>
                         <input type="hidden" name="id" value={d.id} />

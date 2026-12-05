@@ -88,7 +88,7 @@ export default async function AdsClient() {
                 <dt>
                   Envoyée le {dateFr(d.date)} : {d.etat === 'traitee' ? 'traitée par votre agence' : 'plan média en préparation'}
                 </dt>
-                <dd style={{ overflowWrap: 'anywhere' }}>{d.texte}</dd>
+                <dd style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{d.texte}</dd>
               </div>
             ))}
           </dl>
