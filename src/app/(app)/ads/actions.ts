@@ -159,8 +159,10 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     .eq('objectif', objectif.nom)
     .eq('trimestre', trimestreDe(aujourdhui()))
     .maybeSingle()
-  const cout = lancee ? ancienne!.cout : reglage ? Number(reglage.cout) : ancienne && ancienne.compte_id === compte.id && ancienne.objectif === objectif.nom ? ancienne.cout : null
-  if (!cout) return { erreur: `Règle d’abord ton coût de la période pour ${compte.nom} et « ${objectif.nom} », dans Mes informations.`, valeurs }
+  // Le coût prévu saisi dans la fenêtre (il varie d'un produit et d'une niche à l'autre) ; à défaut, mon coût de la période.
+  const saisi = decimal(formData.get('cout') ?? '')
+  const cout = lancee ? ancienne!.cout : saisi && saisi > 0 ? saisi : reglage ? Number(reglage.cout) : null
+  if (!cout) return { erreur: 'Saisis le coût prévu de cette campagne.', valeurs }
 
   const mode = formData.get('mode') === 'abo' ? 'abo' : 'cbo'
   const campagnes = await listerCampagnes(budget.id)

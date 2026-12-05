@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
-import { PLATEFORMES, champsDemande, cleObjectif, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { PLATEFORMES, champsDemande, cleObjectif, ecrireCout, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import type { Campagne, ComptePub, CoutPeriode, Demande } from '@/lib/types'
 import { ANeuf } from './ANeuf'
@@ -17,6 +17,8 @@ type Props = {
   budget: { id: string; nom: string; date: string; reste: number; retour: string }
   comptes: ComptePub[]
   couts: CoutPeriode[]
+  // Le coût déjà connu pour ce client, par objectif de performance (réel constaté, ou saisi sur sa dernière campagne).
+  historique: Record<string, { cout: number; reel: boolean; campagne: string }>
   campagne?: Campagne
   // La demande du client d'où vient la campagne : elle préremplit la fenêtre, et quitte « À valider » à l'enregistrement.
   demande?: Demande
@@ -24,7 +26,7 @@ type Props = {
   ordre: number
 }
 
-function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props) {
+function Formulaire({ budget, comptes, couts, historique, campagne, demande, ordre }: Props) {
   const voulu = demande ? champsDemande(demande.texte) : {}
   const [etat, action, enCours] = useActionState(enregistrerCampagne, {})
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
@@ -41,8 +43,16 @@ function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props)
   const compte = proposes.find((c) => c.id === compteId) ?? (proposes.length === 1 ? proposes[0] : undefined)
   const o = trouverObjectif(objectif)
   const coutRegle = (id: string) => couts.find((x) => x.compte_id === id && x.objectif === objectif)?.cout
+  // Le coût proposé : celui de la campagne si elle l'a déjà, sinon le coût connu pour ce client, sinon mon coût de la période.
   // Une campagne lancée garde le coût qu'elle avait à son lancement.
-  const cout = lancee && campagne ? campagne.cout : compte ? (coutRegle(compte.id) ?? (campagne && campagne.compte_id === compte.id && campagne.objectif === objectif ? campagne.cout : undefined)) : undefined
+  const sienne = campagne && campagne.objectif === objectif ? campagne.cout : undefined
+  const connu = historique[objectif]
+  const regle = compte ? coutRegle(compte.id) : undefined
+  const propose = lancee && campagne ? campagne.cout : (sienne ?? connu?.cout ?? regle)
+  const origine = lancee || sienne !== undefined ? 'Le coût de cette campagne.' : connu ? `${connu.reel ? 'Dernier coût réel constaté' : 'Dernier coût saisi'} pour ce client, sur ${connu.campagne}.` : regle ? 'Ton coût de la période pour ce compte.' : ''
+  const [coutSaisi, setCoutSaisi] = useState<string | null>(etat.valeurs?.cout ?? null)
+  const lu = coutSaisi === null ? undefined : parseFloat(coutSaisi.replace(',', '.').replace(/[^\d.]/g, ''))
+  const cout = coutSaisi === null ? propose : lu && lu > 0 ? lu : undefined
   const budgetUsd = mode === 'cbo' ? lireCentimes(montant) : (campagne?.adsets ?? []).reduce((s, a) => s + (a.budget_usd ?? 0), 0)
   const prevu = cout && o ? objectifCalcule(budgetUsd, cout, o.cpm) : null
   const nom = lancee && campagne ? campagne.nom : nomCampagne(budget.nom, budget.date, plateforme, objectif, campagne?.ordre ?? ordre)
@@ -76,12 +86,18 @@ function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props)
             </select>
           </div>
         </div>
-        <ChoixObjectif objectif={objectif} lieu={campagne?.lieu ?? voulu['Lieu de conversion'] ?? ''} disabled={lancee} onChange={setObjectif} />
+        <ChoixObjectif objectif={objectif} lieu={campagne?.lieu ?? voulu['Lieu de conversion'] ?? ''} disabled={lancee} onChange={(x) => {
+          setObjectif(x)
+          setCoutSaisi(null)
+        }} />
         <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
         <div className="rangee">
           <div className="champ">
             <label htmlFor="compte_id">Compte pub</label>
-            <select id="compte_id" name="compte_id" className="choix" value={compte?.id ?? ''} onChange={(e) => setCompteId(e.target.value)} required disabled={lancee}>
+            <select id="compte_id" name="compte_id" className="choix" value={compte?.id ?? ''} onChange={(e) => {
+              setCompteId(e.target.value)
+              setCoutSaisi(null)
+            }} required disabled={lancee}>
               <option value="">{proposes.length ? 'Choisir un compte' : `Aucun compte ${plateforme}`}</option>
               {proposes.map((c) => {
                 const regle = coutRegle(c.id)
@@ -136,10 +152,24 @@ function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props)
         </p>
 
         <div className="trait" />
-        <div className="ligne entre">
-          <span>Coût de la période</span>
-          <span className="fort">{cout ? nomCout(cout, o) : compte ? 'À régler pour ce compte et cet objectif' : '—'}</span>
+        <div className="rangee">
+          <Champ
+            id="cout"
+            label={o?.cpm ? 'Coût prévu (CPM)' : `Coût prévu${o?.par ? ` par ${o.par}` : ''}`}
+            taille="moyen"
+            droite
+            unite="$"
+            inputMode="decimal"
+            maxLength={12}
+            placeholder={compte ? 'À saisir' : 'Choisis le compte'}
+            value={coutSaisi ?? (propose ? ecrireCout(propose) : '')}
+            onChange={(e) => setCoutSaisi(e.target.value)}
+            disabled={lancee}
+          />
         </div>
+        <p className="petit">
+          {lancee ? 'La campagne est lancée : elle garde son coût.' : coutSaisi !== null ? 'Coût saisi pour cette campagne : il compte pour ce produit et cette niche.' : origine || 'Aucun coût connu : saisis le coût prévu pour ce produit.'}
+        </p>
         <div className="encart">
           <span className="fort">Objectif calculé</span>
           <span className="montant">{prevu !== null && budgetUsd > 0 ? `${nombre(prevu)} ${o?.resultats ?? ''}` : '—'}</span>
