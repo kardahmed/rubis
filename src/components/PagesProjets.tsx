@@ -25,7 +25,7 @@ export async function ListeProjets({ base }: { base: string }) {
         titre="Projets"
         sous="Ce que chaque projet a fait rentrer, ce qu’il a coûté, et ce qu’il te rapporte."
         actions={
-          <LienBouton href="/projets/nouveau" genre="principal" icone="plus">
+          <LienBouton href={`${base}/nouveau`} genre="principal" icone="plus">
             Nouveau projet
           </LienBouton>
         }
@@ -103,7 +103,7 @@ export async function FicheProjet({ id, base }: { id: string; base: string }) {
         titre={projet.nom}
         sous={projet.agence ? 'Ton premier projet : les factures et les sorties de tes deux entreprises y vont d’office.' : `Créé le ${dateFr(projet.created_at.slice(0, 10))}.`}
         actions={
-          <LienBouton href={`/projets/${projet.id}/renommer`} icone="crayon">
+          <LienBouton href={`${base}/${projet.id}/renommer`} icone="crayon">
             Renommer
           </LienBouton>
         }

@@ -8,6 +8,9 @@ import { saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
+// La page des projets d'où vient la fenêtre : on y revient (la LLC garde son menu).
+const retour = (formData: FormData) => (formData.get('base') === '/llc/projets' ? '/llc/projets' : '/projets')
+
 // Nouveau projet : son nom.
 export async function creerProjet(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
@@ -19,7 +22,8 @@ export async function creerProjet(_: Etat, formData: FormData): Promise<Etat> {
   const { data, error } = await supabase.from('projets').insert({ nom }).select('id').single()
   if (error || !data) return { erreur: 'Le projet n’a pas pu être créé. Réessaie.', valeurs }
   revalidatePath('/projets', 'layout')
-  redirect(`/projets/${data.id}`)
+  revalidatePath('/llc/projets', 'layout')
+  redirect(`${retour(formData)}/${data.id}`)
 }
 
 // Renommer un projet, l'agence comprise.
@@ -37,7 +41,8 @@ export async function renommerProjet(_: Etat, formData: FormData): Promise<Etat>
   const { error } = await supabase.from('projets').update({ nom }).eq('id', projet.id)
   if (error) return { erreur: 'Le projet n’a pas pu être renommé. Réessaie.', valeurs }
   revalidatePath('/projets', 'layout')
-  redirect(`/projets/${projet.id}`)
+  revalidatePath('/llc/projets', 'layout')
+  redirect(`${retour(formData)}/${projet.id}`)
 }
 
 // Le projet d'une facture, même validée : c'est un repère pour lui, rien ne change sur la facture.

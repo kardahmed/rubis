@@ -44,7 +44,7 @@ export function ChoixProjet({ projets, valeur, surChoix, id = 'projet_id' }: { p
   )
 }
 
-function FormulaireNouveau() {
+function FormulaireNouveau({ base }: { base: string }) {
   const [etat, action, enCours] = useActionState(creerProjet, {})
   return (
     <>
@@ -53,6 +53,7 @@ function FormulaireNouveau() {
         <p className="sous">Un projet à suivre à part : ce qu’il fait rentrer, ce qu’il coûte.</p>
       </div>
       <form action={action}>
+        <input type="hidden" name="base" value={base} />
         <div className="rangee">
           <Champ id="nom" label="Nom du projet" taille="plein" defaultValue={etat.valeurs?.nom} maxLength={80} required />
         </div>
@@ -61,20 +62,21 @@ function FormulaireNouveau() {
           <span>Ensuite, choisis-le sur tes factures et sur tes sorties.</span>
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
-        <Actions retour="/projets" label="Créer le projet" enCours={enCours} icone="plus" />
+        <Actions retour={base} label="Créer le projet" enCours={enCours} icone="plus" />
       </form>
     </>
   )
 }
-export function FormNouveauProjet() {
+// `base` : la page des projets d'où elle s'ouvre (auto-entreprise ou LLC), pour y revenir.
+export function FormNouveauProjet({ base = '/projets' }: { base?: string }) {
   return (
     <ANeuf>
-      <FormulaireNouveau />
+      <FormulaireNouveau base={base} />
     </ANeuf>
   )
 }
 
-export function FormRenommerProjet({ projet }: { projet: Projet }) {
+export function FormRenommerProjet({ projet, base = '/projets' }: { projet: Projet; base?: string }) {
   const [etat, action, enCours] = useActionState(renommerProjet, {})
   return (
     <>
@@ -84,11 +86,12 @@ export function FormRenommerProjet({ projet }: { projet: Projet }) {
       </div>
       <form action={action}>
         <input type="hidden" name="id" value={projet.id} />
+        <input type="hidden" name="base" value={base} />
         <div className="rangee">
           <Champ id="nom" label="Nom du projet" taille="plein" defaultValue={etat.valeurs?.nom ?? projet.nom} maxLength={80} required />
         </div>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
-        <Actions retour={`/projets/${projet.id}`} label="Renommer" enCours={enCours} />
+        <Actions retour={`${base}/${projet.id}`} label="Renommer" enCours={enCours} />
       </form>
     </>
   )
