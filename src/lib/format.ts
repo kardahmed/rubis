@@ -53,7 +53,6 @@ export const lireEntier = (v: FormDataEntryValue | null, defaut: number, max = 1
 // Texte saisi : sans caractères de contrôle invisibles (sauf retour à la ligne et tabulation), rogné et borné.
 export const texte = (v: FormDataEntryValue | null, max = 300) =>
   String(v ?? '')
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '')
     .trim()
     .slice(0, max)
