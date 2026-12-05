@@ -89,7 +89,10 @@ export function ChoixZones({ id = 'zone', label = 'Zone', defaultValue = '', dis
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault()
-                    if (groupes[0]?.lieux[0]) ajouter(groupes[0].lieux[0])
+                    // Le lieu qui porte exactement ce nom passe devant (« Alger » plutôt que « Algérie »).
+                    const tous = groupes.flatMap((g) => g.lieux)
+                    const choix = tous.find((l) => norme(l) === norme(cherche.trim())) ?? tous[0]
+                    if (choix) ajouter(choix)
                   }
                   if (e.key === 'Escape') setOuvert(false)
                 }}
