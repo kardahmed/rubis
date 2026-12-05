@@ -5,8 +5,9 @@ import { useActionState, useState } from 'react'
 import { enregistrerAdSet, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { nomAdSet, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes } from '@/lib/format'
-import { GENRES, INTERETS, LANGUES, lireAudience, lirePlacements, placementsPour } from '@/lib/meta'
+import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, lireAudience, lirePlacements } from '@/lib/meta'
 import type { AdSet, Campagne } from '@/lib/types'
+import { ChoixMultiple } from './ChoixMultiple'
 import { ChoixZones } from './ChoixZones'
 import { Etiquettes } from './Etiquettes'
 import { ANeuf } from './ANeuf'
@@ -41,12 +42,12 @@ function Formulaire({ campagne, adset, retour }: Props) {
         {adset && <input type="hidden" name="id" value={adset.id} />}
         {meta ? (
           <>
-            <h2>Audience</h2>
+            <h2 className="titre-section">Audience</h2>
             <label className="interrupteur">
               <span>
                 <span className="fort">Audience Advantage+</span>
-                <span className="petit" style={{ display: 'block' }}>
-                  {advantage ? 'Meta trouve l’audience. Tes suggestions sont des pistes.' : 'Désactivée : tes réglages d’âge, de genre et d’intérêts deviennent stricts.'}
+                <span className="sous" style={{ display: 'block', fontSize: 14 }}>
+                  {advantage ? 'Meta trouve l’audience. Tes réglages ci-dessous servent de suggestions.' : 'Désactivée : tes réglages d’âge, de genre et d’intérêts deviennent stricts.'}
                 </span>
               </span>
               <input type="checkbox" name="advantage" checked={advantage} onChange={(e) => setAdvantage(e.target.checked)} />
@@ -54,26 +55,28 @@ function Formulaire({ campagne, adset, retour }: Props) {
             <div className="groupe-reglages">
               <div>
                 <h3>Contrôles</h3>
-                <p className="petit">Meta ne sort jamais de ces réglages, même avec Advantage+.</p>
+                <p className="sous">Meta ne sort jamais de ces réglages, même avec Advantage+.</p>
               </div>
               <ChoixZones id="lieux" label="Lieux" defaultValue={etat.valeurs?.lieux ?? a.lieux} />
-              <div className="champ">
-                <label htmlFor="age_min">Âge minimum</label>
-                <select id="age_min" name="age_min" className="choix" defaultValue={String(a.age_min)}>
-                  {[18, 19, 20, 21, 22, 23, 24, 25].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
+              <div className="grille-2">
+                <div className="champ">
+                  <label htmlFor="age_min">Âge minimum</label>
+                  <select id="age_min" name="age_min" className="choix" defaultValue={String(a.age_min)}>
+                    {[18, 19, 20, 21, 22, 23, 24, 25].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </div>
+                <ChoixMultiple id="langues" name="langues" label="Langues" options={LANGUES} defaut={a.langues} vide="Toutes les langues" />
               </div>
-              <Etiquettes name="langues" label="Langues (vide : toutes les langues)" defaut={a.langues} suggestions={LANGUES} placeholder="Ajouter une langue" />
               <Etiquettes name="exclues" label="Audiences personnalisées à exclure" defaut={a.exclues} placeholder="Nom de l’audience dans Meta" exclu />
             </div>
             <div className="groupe-reglages">
               <div>
                 <h3>{advantage ? 'Suggestions d’audience' : 'Audience'}</h3>
-                <p className="petit">{advantage ? 'Meta les essaie en premier, puis peut aller plus large.' : 'Meta reste dans ces réglages.'}</p>
+                <p className="sous">{advantage ? 'Meta les essaie en premier, puis peut aller plus large.' : 'Meta reste dans ces réglages.'}</p>
               </div>
-              <div className="rangee">
+              <div className="grille-3">
                 <div className="champ">
                   <label htmlFor="age_de">Âge de</label>
                   <select id="age_de" name="age_de" className="choix" defaultValue={String(a.age_de)}>
@@ -108,7 +111,7 @@ function Formulaire({ campagne, adset, retour }: Props) {
               <Etiquettes name="interets" label="Ciblage avancé : intérêts, comportements, données démographiques" defaut={a.interets} suggestions={INTERETS} placeholder="Ajouter un intérêt ou un comportement" />
               <Etiquettes name="audiences" label="Audiences personnalisées et similaires" defaut={a.audiences} placeholder="Nom de l’audience dans Meta" />
             </div>
-            <h2>Placements</h2>
+            <h2 className="titre-section">Placements</h2>
             <div className="segment controle">
               <label>
                 <input type="radio" name="placements_mode" value="advantage" checked={!manuels} onChange={() => setManuels(false)} />
@@ -119,28 +122,30 @@ function Formulaire({ campagne, adset, retour }: Props) {
                 Placements manuels
               </label>
             </div>
-            {manuels && (
-              <div className="groupe-reglages">
-                {placementsPour(campagne.lieu ?? '').map(([g, liste]) => (
-                  <fieldset key={g} className="champ">
-                    <legend>{g}</legend>
-                    <div className="coches">
-                      {liste.map((x) => (
-                        <label key={x}>
-                          <input type="checkbox" name="placement" value={x} defaultChecked={pl.mode === 'manuels' ? pl.choisis.includes(x) : true} />
+            <fieldset className="groupe-reglages" disabled={!manuels} style={manuels ? undefined : { opacity: 0.55 }}>
+              <div>
+                <h3>Placements manuels</h3>
+                <p className="sous">Seulement si tu choisis « Placements manuels ».</p>
+              </div>
+              {PLACEMENTS_META.map(([g, liste]) => (
+                <div key={g}>
+                  <p className="groupe-cases">{g}</p>
+                  <div className="cases">
+                    {liste.map((x) => {
+                      const ok = compatible(campagne.lieu ?? '', x)
+                      return (
+                        <label key={x} className="case" style={ok ? undefined : { opacity: 0.45 }}>
+                          <input type="checkbox" name="placement" value={x} disabled={!ok} defaultChecked={ok && (pl.mode === 'manuels' ? pl.choisis.includes(x) : PAR_DEFAUT.includes(x))} />
                           {x}
                         </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                ))}
-              </div>
-            )}
-            {['WhatsApp', 'Messenger', 'Instagram Direct'].includes(campagne.lieu ?? '') && (
-              <p className="remarque">
-                <Icone nom="info" taille={16} />
-                <span>Campagne vers {campagne.lieu} : Rubis ne propose que les placements compatibles.</span>
-              </p>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </fieldset>
+            {MESSAGERIES.includes(campagne.lieu ?? '') && (
+              <p className="note">Les choix suivent le lieu de conversion : pour {campagne.lieu}, Rubis ne propose que les placements compatibles.</p>
             )}
           </>
         ) : (

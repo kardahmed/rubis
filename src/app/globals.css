@@ -2552,3 +2552,96 @@ textarea.saisie {
     transition: none;
   }
 }
+
+/* Fiche ad set Meta : titres de section, grilles, cases à cocher en deux colonnes, note rose. */
+.titre-section {
+  font-size: 17px;
+  margin-top: 6px;
+}
+.groupe-reglages p.sous {
+  margin-top: 2px;
+  font-size: 14px;
+}
+fieldset.groupe-reglages {
+  margin: 0;
+  min-width: 0;
+}
+.grille-2,
+.grille-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.grille-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+@media (max-width: 560px) {
+  .grille-2,
+  .grille-3 {
+    grid-template-columns: 1fr;
+  }
+}
+.groupe-cases {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--gris);
+}
+.cases {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+}
+.case {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.case input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--bord);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.case input:checked {
+  border-color: var(--rouge);
+  background: var(--rouge) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+.case input:focus-visible {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+.note {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--rouge-clair);
+  color: #7a2226;
+  font-size: 14px;
+}
+.zones-recherche {
+  grid-template-columns: 1fr 1fr;
+}
+.multiple {
+  position: relative;
+}
+.multiple-bouton {
+  width: 100%;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.multiple .liste-zones .case {
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.multiple .liste-zones .case:hover {
+  background: var(--surface-2);
+}

@@ -30,20 +30,19 @@ export const LANGUES = ['Arabe', 'Français', 'Anglais', 'Espagnol', 'Italien', 
 // Quelques pistes de ciblage avancé : on peut en taper d'autres.
 export const INTERETS = ['Pâtisserie', 'Cuisine', 'Mode', 'Beauté', 'Parfums', 'Immobilier', 'Décoration', 'Voyages', 'Sport', 'Technologie', 'Jeux vidéo', 'Automobile', 'Entrepreneuriat', 'Parents', 'Mariage', 'Étudiants', 'Achats en ligne']
 
-// Les placements, rangés comme dans Meta.
+// Les placements, rangés comme dans la fiche validée.
 export const PLACEMENTS_META: [groupe: string, placements: string[]][] = [
-  ['Plateformes', ['Facebook', 'Instagram', 'WhatsApp', 'Messenger', 'Threads', 'Audience Network']],
-  ['Fils', ['Fil Facebook', 'Fil Instagram', 'Marketplace', 'Explorer Instagram', 'Fil Threads', 'Fil du profil Facebook', 'Fil du profil Instagram']],
-  ['Stories, Statut et Reels', ['Stories Instagram', 'Stories Facebook', 'Reels Instagram', 'Reels Facebook', 'Statut WhatsApp']],
-  ['Vidéos in-stream', ['Vidéos in-stream Facebook', 'Publicités dans les Reels Facebook']],
-  ['Résultats de recherche', ['Recherche Facebook', 'Recherche Instagram']],
-  ['Applications et sites', ['Audience Network : natif, bannière et interstitiel', 'Audience Network : vidéos avec récompense']],
+  ['Plateformes', ['Facebook', 'Instagram', 'Audience Network', 'WhatsApp', 'Threads', 'Messenger']],
+  ['Fils', ['Fil Facebook', 'Fil Instagram', 'Marketplace', 'Explorer Instagram']],
+  ['Stories, Statut et Reels', ['Stories Instagram', 'Reels Instagram', 'Stories Facebook', 'Statut WhatsApp']],
+  ['Autres', ['Résultats de recherche', 'Vidéos in-stream']],
 ]
-// Les publicités vers une messagerie ne passent pas partout : Rubis ne propose que les placements compatibles.
-const HORS_MESSAGERIE = ['Threads', 'Audience Network', 'Fil Threads', 'Recherche Facebook', 'Recherche Instagram', 'Vidéos in-stream Facebook', 'Publicités dans les Reels Facebook', 'Audience Network : natif, bannière et interstitiel', 'Audience Network : vidéos avec récompense']
-const MESSAGERIES = ['WhatsApp', 'Messenger', 'Instagram Direct', 'Applications de messagerie']
-export const placementsPour = (lieu: string): [string, string[]][] =>
-  PLACEMENTS_META.map(([g, l]) => [g, MESSAGERIES.includes(lieu) ? l.filter((p) => !HORS_MESSAGERIE.includes(p)) : l] as [string, string[]]).filter(([, l]) => l.length)
+// Cochés au départ quand on passe en placements manuels.
+export const PAR_DEFAUT = ['Facebook', 'Instagram', 'WhatsApp', 'Fil Facebook', 'Fil Instagram', 'Stories Instagram', 'Reels Instagram', 'Stories Facebook', 'Statut WhatsApp']
+// Les publicités vers une messagerie ne passent pas partout : les autres placements sont grisés.
+export const MESSAGERIES = ['WhatsApp', 'Messenger', 'Instagram Direct', 'Applications de messagerie']
+const HORS_MESSAGERIE = ['Audience Network', 'Threads', 'Résultats de recherche', 'Vidéos in-stream']
+export const compatible = (lieu: string, placement: string) => !(MESSAGERIES.includes(lieu) && HORS_MESSAGERIE.includes(placement))
 
 // Le ciblage écrit en une ligne, pour les listes : « Femmes, 25 à 45 ans, Alger, Blida, Pâtisserie ».
 export function resumeAudience(a: AudienceMeta) {
