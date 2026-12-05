@@ -20,8 +20,29 @@ export function FormatMontants() {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(champ, ecrit)
       champ.dispatchEvent(new Event('input', { bubbles: true }))
     }
+    // Les champs de nombres (montants, taux, coûts) refusent les lettres, au clavier comme au collage.
+    const estChampNombre = (c: EventTarget | null): c is HTMLInputElement =>
+      c instanceof HTMLInputElement && (c.hasAttribute('data-montant') || c.inputMode === 'numeric' || c.inputMode === 'decimal')
+    const avant = (e: InputEvent) => {
+      if (estChampNombre(e.target) && e.data && /[^\d\s.,]/.test(e.data)) e.preventDefault()
+    }
+    const saisie = (e: Event) => {
+      const c = e.target
+      if (!estChampNombre(c)) return
+      const propre = c.value.replace(/[^\d\s.,\u00a0\u202f]/g, '')
+      if (propre !== c.value) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(c, propre)
+        c.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }
     document.addEventListener('focusout', quitter)
-    return () => document.removeEventListener('focusout', quitter)
+    document.addEventListener('beforeinput', avant)
+    document.addEventListener('input', saisie, true)
+    return () => {
+      document.removeEventListener('focusout', quitter)
+      document.removeEventListener('beforeinput', avant)
+      document.removeEventListener('input', saisie, true)
+    }
   }, [])
   return null
 }

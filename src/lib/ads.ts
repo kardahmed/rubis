@@ -259,7 +259,11 @@ export function champsDemande(texte: string): Record<string, string> {
   const champs: Record<string, string> = {}
   for (const ligne of texte.split('\n')) {
     const i = ligne.indexOf(' : ')
-    if (i > 0) champs[ligne.slice(0, i).trim()] = ligne.slice(i + 3).trim()
+    const cle = i > 0 ? ligne.slice(0, i).trim() : ''
+    // Le premier libellé l'emporte : une ligne plus bas ne peut pas remplacer un champ.
+    if (cle && !(cle in champs)) champs[cle] = ligne.slice(i + 3).trim()
+    // Tout ce qui suit « Précisions » est du texte libre.
+    if (cle === 'Précisions') break
   }
   return champs
 }

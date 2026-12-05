@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { OBJECTIFS, PLATEFORMES, partiesObjectif } from '@/lib/ads'
+import { OBJECTIFS, PAYS, PLATEFORMES, WILAYAS, ecrireZone, lireZone, partiesObjectif, performancesDe } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
-import { lireMontant, saisies, texte } from '@/lib/format'
+import { estLien, estNombre, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -27,6 +27,7 @@ export async function creerBonDeCommande(_: Etat, formData: FormData): Promise<E
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: SESSION, valeurs }
+  if (!estNombre(formData.get('budget'))) return { erreur: 'Le budget s’écrit en chiffres, par exemple 500 000.', valeurs }
   const budget = lireMontant(formData.get('budget'))
   if (budget <= 0) return { erreur: 'Indiquez votre budget publicitaire.', valeurs }
   const { data, error } = await supabase.rpc('espace_creer_bc', { p_budget: budget })
@@ -43,18 +44,31 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
   if (!moi) return { erreur: SESSION, valeurs }
   const plateforme = PLATEFORMES.find((p) => p === formData.get('plateforme'))
   const objectif = OBJECTIFS.find((o) => o.nom === formData.get('objectif'))?.nom
-  const lieu = texte(formData.get('lieu'), 80)
-  const zone = texte(formData.get('zone'), 400)
+  // Une ligne : jamais de retour à la ligne, qui pourrait imiter un autre champ de la demande.
+  const ligne = (n: string, max: number) => texte(formData.get(n), max).replace(/\s+/g, ' ')
+  const lieu = ligne('lieu', 80)
   if (!plateforme) return { erreur: 'Choisissez la plateforme.', valeurs }
-  if (!objectif || !lieu) return { erreur: 'Choisissez l’objectif de campagne, le lieu de conversion et l’objectif de performance.', valeurs }
+  // Le lieu et la performance doivent exister pour cet objectif de campagne.
+  if (!objectif || !performancesDe(partiesObjectif(objectif).campagne, lieu).includes(partiesObjectif(objectif).performance))
+    return { erreur: 'Choisissez l’objectif de campagne, le lieu de conversion et l’objectif de performance.', valeurs }
+  // La zone ne garde que des pays et des wilayas de la liste.
+  const connus = new Set([...PAYS, ...WILAYAS])
+  const z = lireZone(ligne('zone', 600))
+  const zone = ecrireZone(z.inclus.filter((x) => connus.has(x)), z.exclus.filter((x) => connus.has(x)))
   if (!zone || zone.startsWith('sauf')) return { erreur: 'Choisissez au moins un lieu à inclure.', valeurs }
+  if (!estNombre(formData.get('budget'))) return { erreur: 'Le budget s’écrit en chiffres, par exemple 500 000.', valeurs }
   const budget = lireMontant(formData.get('budget'))
+  const lien = ligne('lien', 300)
+  // Le lien de destination : une adresse https://, ou un numéro WhatsApp.
+  if (lien && !estLien(lien) && !/^\+?[\d\s]{8,20}$/.test(lien)) return { erreur: 'Le lien de destination doit commencer par https://, ou être un numéro WhatsApp.', valeurs }
+  const drive = ligne('drive', 300)
+  if (drive && !estLien(drive)) return { erreur: 'Le lien de vos visuels doit commencer par https://.', valeurs }
   const date = (n: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(formData.get(n) ?? '')) ? String(formData.get(n)) : '')
   const debut = date('debut')
   const fin = date('fin')
   if (debut && fin && fin < debut) return { erreur: 'La fin prévue doit venir après le début.', valeurs }
   const fr = (j: string) => j.split('-').reverse().join('/')
-  const bc = texte(formData.get('bc_label'), 120)
+  const bc = ligne('bc_label', 120)
   const lignes = [
     `Plateforme : ${plateforme}`,
     `Objectif de campagne : ${partiesObjectif(objectif).campagne}`,
@@ -65,9 +79,10 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
     bc ? `Bon de commande : ${bc}` : '',
     debut ? `Début souhaité : ${fr(debut)}` : '',
     fin ? `Fin prévue : ${fr(fin)}` : '',
-    texte(formData.get('lien'), 300) ? `Lien de destination : ${texte(formData.get('lien'), 300)}` : '',
-    texte(formData.get('drive'), 300) ? `Visuels : ${texte(formData.get('drive'), 300)}` : '',
-    texte(formData.get('texte'), 600) ? `Précisions : ${texte(formData.get('texte'), 600)}` : '',
+    lien ? `Lien de destination : ${lien}` : '',
+    drive ? `Visuels : ${drive}` : '',
+    // Les précisions restent à la fin, sur une seule ligne.
+    ligne('texte', 600) ? `Précisions : ${ligne('texte', 600)}` : '',
   ].filter(Boolean)
   const { error } = await supabase.rpc('espace_demander_campagne', { p_texte: lignes.join('\n') })
   if (error) return { erreur: /attendent/.test(error.message) ? 'Plusieurs demandes attendent déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.', valeurs }

@@ -50,10 +50,17 @@ export const lireEntier = (v: FormDataEntryValue | null, defaut: number, max = 1
   return Number.isFinite(n) ? Math.min(n, max) : defaut
 }
 
+// Texte saisi : sans caractères de contrôle invisibles (sauf retour à la ligne et tabulation), rogné et borné.
 export const texte = (v: FormDataEntryValue | null, max = 300) =>
   String(v ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '')
     .trim()
     .slice(0, max)
+// Un nombre saisi ne contient que des chiffres, des espaces, un point ou une virgule. Vide, il est accepté.
+export const estNombre = (v: FormDataEntryValue | null) => /^[\d\s\u00a0\u202f.,]*$/.test(String(v ?? '').replace(/\s*(DA|\$)\s*$/i, ''))
+// Un lien saisi : https:// au début, sans espace.
+export const estLien = (v: string) => /^https:\/\/[^\s<>"']+$/i.test(v)
 
 // Affiche un taux sans zéro inutile, avec une virgule (1,5).
 export const taux = (n: number) => String(Number(n)).replace('.', ',')
