@@ -424,8 +424,8 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           <Ligne label="Ad sets et ads dans son espace" valeur={libelle(VOIT_ADSETS, client.voit_adsets)} />
         </dl>
       </section>
-      {/* Une agence partenaire a son propre espace, avec ses clients dedans : il arrive avec le lot des agences. */}
-      {client.type !== 'agence' && <EspaceClient client={client} espace={espace} acces={acces} />}
+      {/* Une agence partenaire a son propre espace, avec ses clients dedans : ici, son invitation seulement. */}
+      <EspaceClient client={client} espace={espace} acces={acces} invitationSeule={client.type === 'agence'} />
 
       {client.type !== 'agence' && sectionBudgets}
 

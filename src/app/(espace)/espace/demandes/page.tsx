@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Entete, LienBouton } from '@/components/ui'
 import { champsDemande } from '@/lib/ads'
 import { dateFr } from '@/lib/calculs'
@@ -18,6 +18,8 @@ const STATUTS: Record<string, { label: string; style: React.CSSProperties }> = {
 // Les demandes de campagne d'une entreprise, avec leur statut. Une campagne préparée se retrouve dans « Ads ».
 export default async function MesDemandes() {
   const [espace, demandes] = await Promise.all([lireMonEspace(), lireMesDemandes()])
+  // Une agence suit ses campagnes et ses demandes client par client, dans « Mes clients ».
+  if (espace?.client.type === 'agence') redirect('/espace/clients')
   if (!espace || espace.client.type !== 'pro') notFound()
   const attente = demandes.filter((d) => d.etat === 'envoyee').length
   return (

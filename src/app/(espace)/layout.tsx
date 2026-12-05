@@ -10,10 +10,18 @@ async function CompteConnecte() {
   return <CompteEspace nom={espace?.client.nom ?? ''} agence={espace?.agence?.nom ?? ''} />
 }
 
-// Le menu : « Mes demandes » seulement pour une entreprise.
+// Le menu, la barre du haut et la barre du bas suivent le type de client : une agence a « Mes clients ».
 async function MenuConnecte() {
   const espace = await lireMonEspace()
-  return <MenuEspaceActif entreprise={espace?.client.type === 'pro'} />
+  return <MenuEspaceActif type={espace?.client.type} />
+}
+async function BarreHautConnectee() {
+  const espace = await lireMonEspace()
+  return <BarreHautEspaceActive type={espace?.client.type} />
+}
+async function BarreBasConnectee() {
+  const espace = await lireMonEspace()
+  return <BarreBasEspace type={espace?.client.type} />
 }
 
 // L'espace d'un client : son menu à gauche, son nom en bas, sa page à droite. Même cadre que mon côté, autre contenu.
@@ -22,9 +30,7 @@ export default function EspaceLayout({ children, modale }: { children: ReactNode
     <div className="fond app">
       <nav className="menu" aria-label="Menu principal">
         <Logo href="/espace" />
-        <Suspense fallback={<MenuEspaceLiens chemin="" />}>
-          {basePrete() ? <MenuConnecte /> : <MenuEspaceActif />}
-        </Suspense>
+        <Suspense fallback={<MenuEspaceLiens chemin="" />}>{basePrete() ? <MenuConnecte /> : <MenuEspaceActif />}</Suspense>
         {basePrete() ? (
           <Suspense fallback={<CompteEspace nom="" agence="" />}>
             <CompteConnecte />
@@ -34,14 +40,10 @@ export default function EspaceLayout({ children, modale }: { children: ReactNode
         )}
       </nav>
       <div className="scene-app">
-        <Suspense fallback={<BarreHautEspace />}>
-          <BarreHautEspaceActive />
-        </Suspense>
+        <Suspense fallback={<BarreHautEspace />}>{basePrete() ? <BarreHautConnectee /> : <BarreHautEspaceActive />}</Suspense>
         <main className="panneau">{basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}</main>
       </div>
-      <Suspense fallback={null}>
-        <BarreBasEspace />
-      </Suspense>
+      <Suspense fallback={null}>{basePrete() ? <BarreBasConnectee /> : <BarreBasEspace />}</Suspense>
       {modale}
     </div>
   )

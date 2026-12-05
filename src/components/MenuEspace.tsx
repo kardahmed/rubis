@@ -7,26 +7,34 @@ import { seDeconnecter } from '@/app/(acces)/actions'
 import { Icone, type NomIcone } from './ui'
 
 type Entree = { href: string; label: string; court: string; icone: NomIcone }
+export type TypeEspace = 'pro' | 'particulier' | 'agence'
 
-// Les rubriques de l'espace d'un client (particulier ou entreprise).
-export const RUBRIQUES_ESPACE: Entree[] = [
-  { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
-  // Seulement pour une entreprise : un particulier ne demande pas de campagne.
-  { href: '/espace/demandes', label: 'Mes demandes', court: 'Demandes', icone: 'envoi' },
+// Les rubriques de l'espace, selon le type de client.
+// Une agence a « Mes clients » à la place de « Ads » : ses campagnes sont celles de ses clients.
+// « Mes demandes » est pour une entreprise : un particulier ne demande pas de campagne.
+const COMMUNES: Entree[] = [
   { href: '/espace/services', label: 'Services', court: 'Services', icone: 'services' },
   { href: '/espace/abonnements', label: 'Abonnements', court: 'Abonnements', icone: 'cycle' },
   { href: '/espace/devis', label: 'Devis et bons de commande', court: 'Devis', icone: 'devis' },
   { href: '/espace/factures', label: 'Factures et paiements', court: 'Factures', icone: 'facture' },
   { href: '/espace/informations', label: 'Informations et accès', court: 'Accès', icone: 'cadenas' },
 ]
+export const rubriquesEspace = (type: TypeEspace = 'particulier'): Entree[] =>
+  type === 'agence'
+    ? [{ href: '/espace/clients', label: 'Mes clients', court: 'Clients', icone: 'clients' }, ...COMMUNES]
+    : [
+        { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
+        ...(type === 'pro' ? [{ href: '/espace/demandes', label: 'Mes demandes', court: 'Demandes', icone: 'envoi' } as Entree] : []),
+        ...COMMUNES,
+      ]
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 
-export function MenuEspaceLiens({ chemin, entreprise = false }: { chemin: string; entreprise?: boolean }) {
+export function MenuEspaceLiens({ chemin, type }: { chemin: string; type?: TypeEspace }) {
   return (
     <div className="groupes">
       <div className="groupe">
-        {RUBRIQUES_ESPACE.filter((e) => entreprise || e.href !== '/espace/demandes').map((e) => (
+        {rubriquesEspace(type).map((e) => (
           <Link key={e.href} href={e.href} className="lien" aria-current={estActif(chemin, e.href) ? 'page' : undefined}>
             <span className="ic">
               <Icone nom={e.icone} taille={19} />
@@ -39,8 +47,8 @@ export function MenuEspaceLiens({ chemin, entreprise = false }: { chemin: string
   )
 }
 
-export function MenuEspaceActif({ entreprise = false }: { entreprise?: boolean }) {
-  return <MenuEspaceLiens chemin={usePathname()} entreprise={entreprise} />
+export function MenuEspaceActif({ type }: { type?: TypeEspace }) {
+  return <MenuEspaceLiens chemin={usePathname()} type={type} />
 }
 
 const initiales = (nom: string) =>
@@ -72,8 +80,8 @@ export function CompteEspace({ nom, agence }: { nom: string; agence: string }) {
 }
 
 // Barre du haut : où l'on se trouve dans l'espace.
-export function BarreHautEspace({ chemin = '' }: { chemin?: string }) {
-  const rubrique = RUBRIQUES_ESPACE.find((e) => estActif(chemin, e.href))
+export function BarreHautEspace({ chemin = '', type }: { chemin?: string; type?: TypeEspace }) {
+  const rubrique = rubriquesEspace(type).find((e) => estActif(chemin, e.href))
   const dedans = rubrique && chemin !== rubrique.href
   return (
     <header className="barre-haut">
@@ -96,18 +104,19 @@ export function BarreHautEspace({ chemin = '' }: { chemin?: string }) {
   )
 }
 
-export function BarreHautEspaceActive() {
-  return <BarreHautEspace chemin={usePathname()} />
+export function BarreHautEspaceActive({ type }: { type?: TypeEspace }) {
+  return <BarreHautEspace chemin={usePathname()} type={type} />
 }
 
 // Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste et la déconnexion.
-const PRINCIPALES = ['/espace/ads', '/espace/devis', '/espace/factures', '/espace/informations']
+const PRINCIPALES = ['/espace/ads', '/espace/clients', '/espace/devis', '/espace/factures', '/espace/informations']
 
-export function BarreBasEspace() {
+export function BarreBasEspace({ type }: { type?: TypeEspace }) {
   const chemin = usePathname()
   const [ouvert, setOuvert] = useState(false)
-  const principales = RUBRIQUES_ESPACE.filter((e) => PRINCIPALES.includes(e.href))
-  const autres = RUBRIQUES_ESPACE.filter((e) => !PRINCIPALES.includes(e.href))
+  const rubriques = rubriquesEspace(type)
+  const principales = rubriques.filter((e) => PRINCIPALES.includes(e.href))
+  const autres = rubriques.filter((e) => !PRINCIPALES.includes(e.href))
   return (
     <>
       {ouvert && (

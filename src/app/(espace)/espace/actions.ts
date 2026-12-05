@@ -23,6 +23,7 @@ export async function accesFait(formData: FormData) {
 }
 
 // Une entreprise crée son bon de commande : le budget seulement. Il attend l'accord de son agence.
+// Une agence le crée pour un de ses clients (« client_id ») : la base vérifie que ce client est bien à elle.
 export async function creerBonDeCommande(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
@@ -30,11 +31,15 @@ export async function creerBonDeCommande(_: Etat, formData: FormData): Promise<E
   if (!estNombre(formData.get('budget'))) return { erreur: 'Le budget s’écrit en chiffres, par exemple 500 000.', valeurs }
   const budget = lireMontant(formData.get('budget'))
   if (budget <= 0) return { erreur: 'Indiquez votre budget publicitaire.', valeurs }
-  const { data, error } = await supabase.rpc('espace_creer_bc', { p_budget: budget })
+  const client = String(formData.get('client_id') ?? '')
+  if (client && !estIdentifiant(client)) return { erreur: 'Ce client est introuvable.', valeurs }
+  const { data, error } = client
+    ? await supabase.rpc('espace_agence_creer_bc', { p_client: client, p_budget: budget })
+    : await supabase.rpc('espace_creer_bc', { p_budget: budget })
   if (error || !data)
     return { erreur: /attendent/.test(error?.message ?? '') ? 'Plusieurs bons de commande attendent déjà la réponse de votre agence.' : 'Le bon de commande n’a pas pu être créé. Réessayez.', valeurs }
   revalidatePath('/espace', 'layout')
-  redirect(`/espace/devis/bc/${data as string}`)
+  redirect(client ? `/espace/clients/${client}` : `/espace/devis/bc/${data as string}`)
 }
 
 // Une entreprise demande une campagne, champ par champ. La demande arrive dans ma file « À valider ».
@@ -84,10 +89,15 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
     // Les précisions restent à la fin, sur une seule ligne.
     ligne('texte', 600) ? `Précisions : ${ligne('texte', 600)}` : '',
   ].filter(Boolean)
-  const { error } = await supabase.rpc('espace_demander_campagne', { p_texte: lignes.join('\n') })
+  // Une agence demande pour un de ses clients (« client_id ») : la base vérifie que ce client est bien à elle.
+  const client = String(formData.get('client_id') ?? '')
+  if (client && !estIdentifiant(client)) return { erreur: 'Ce client est introuvable.', valeurs }
+  const { error } = client
+    ? await supabase.rpc('espace_agence_demander', { p_client: client, p_texte: lignes.join('\n') })
+    : await supabase.rpc('espace_demander_campagne', { p_texte: lignes.join('\n') })
   if (error) return { erreur: /attendent/.test(error.message) ? 'Plusieurs demandes attendent déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.', valeurs }
   revalidatePath('/espace', 'layout')
-  redirect('/espace/demandes')
+  redirect(client ? `/espace/clients/${client}` : '/espace/demandes')
 }
 
 // Le client accepte un devis envoyé par son agence : son accord est enregistré avec sa date.
@@ -107,4 +117,56 @@ export async function accepterDevis(_: Etat, formData: FormData): Promise<Etat> 
     }
   revalidatePath('/espace', 'layout')
   return { ok: 'Votre accord est enregistré.' }
+}
+
+// ---------- Espace d'une agence ----------
+
+// L'agence ajoute un de ses clients : son nom seulement. Il arrive avec « Accès à partager ».
+export async function ajouterClient(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const nom = texte(formData.get('nom'), 160).replace(/\s+/g, ' ')
+  if (!nom) return { erreur: 'Indiquez le nom du client.', valeurs }
+  const { data, error } = await supabase.rpc('espace_agence_ajouter_client', { p_nom: nom })
+  if (error || !data) return { erreur: /beaucoup/.test(error?.message ?? '') ? 'Vous avez déjà beaucoup de clients : écrivez à votre agence.' : 'Le client n’a pas pu être ajouté. Réessayez.', valeurs }
+  revalidatePath('/espace', 'layout')
+  redirect('/espace/clients')
+}
+
+// L'agence renomme un de ses clients.
+export async function renommerClient(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const client = String(formData.get('client_id') ?? '')
+  const nom = texte(formData.get('nom'), 160).replace(/\s+/g, ' ')
+  if (!estIdentifiant(client)) return { erreur: 'Ce client est introuvable.', valeurs }
+  if (!nom) return { erreur: 'Indiquez le nom du client.', valeurs }
+  const { error } = await supabase.rpc('espace_agence_renommer_client', { p_client: client, p_nom: nom })
+  if (error) return { erreur: 'Le client n’a pas pu être renommé. Réessayez.', valeurs }
+  revalidatePath('/espace', 'layout')
+  redirect('/espace/clients')
+}
+
+// L'agence retire un client qui n'a ni bon de commande ni campagne.
+export async function retirerClient(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const client = String(formData.get('client_id') ?? '')
+  if (!estIdentifiant(client)) return { erreur: 'Ce client est introuvable.' }
+  const { error } = await supabase.rpc('espace_agence_retirer_client', { p_client: client })
+  if (error) return { erreur: /bon de commande/.test(error.message) ? 'Ce client a un bon de commande : il ne se retire pas, son historique reste.' : 'Le client n’a pas pu être retiré. Réessayez.' }
+  revalidatePath('/espace', 'layout')
+  redirect('/espace/clients')
+}
+
+// L'agence dit « C'est fait » pour le partage des accès d'une plateforme, pour un de ses clients.
+export async function accesFaitClient(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  const client = String(formData.get('client_id') ?? '')
+  const plateforme = PLATEFORMES.find((p) => p === formData.get('plateforme'))
+  if (!moi || !plateforme || !estIdentifiant(client)) return
+  await supabase.rpc('espace_agence_acces_fait', { p_client: client, p_plateforme: plateforme })
+  revalidatePath('/espace', 'layout')
 }

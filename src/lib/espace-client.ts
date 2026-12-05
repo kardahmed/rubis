@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { AccesPlateforme, Partenaires } from './acces'
 import { createClient } from './supabase/server'
 import type { Ad, Budget, Campagne, Client, Devise, Ligne, ModePaiement } from './types'
@@ -15,12 +16,13 @@ export type MonEspace = {
 }
 
 // Le client connecté, son agence et où en sont ses accès. Rien si le compte n'est relié à aucun client.
-export async function lireMonEspace(): Promise<MonEspace | null> {
+// Lu une seule fois par affichage, même si le menu, les barres et la page le demandent.
+export const lireMonEspace = cache(async (): Promise<MonEspace | null> => {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('espace_moi')
   if (error) throw new Error(`Lecture de l’espace : ${error.message}`)
   return (data as MonEspace | null) ?? null
-}
+})
 
 // Un budget vu par le client : en dinars, sans levier. La commission n'apparaît qu'une fois le budget ouvert.
 export type BudgetClient = {
@@ -67,17 +69,64 @@ export type CampagneClient = {
 export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'preparee' | 'classee' | 'traitee'; date: string; traitee_le: string | null; campagne?: string | null }
 export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campagnes: CampagneClient[] }
 
-// Les budgets, les demandes et les campagnes du client connecté.
-export async function lireMesAds(): Promise<MesAds> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_ads')
-  if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+const versAds = (data: unknown): MesAds => {
   const ads = (data as MesAds | null) ?? { budgets: [], demandes: [], campagnes: [] }
   return {
     budgets: ads.budgets.map((b) => ({ ...b, budget: Number(b.budget), consomme: Number(b.consomme), commission_pct: b.commission_pct === null ? null : Number(b.commission_pct) })),
     demandes: ads.demandes,
     campagnes: ads.campagnes.map((c) => ({ ...c, budget_da: Number(c.budget_da), consomme_da: Number(c.consomme_da), resultat: Number(c.resultat) })),
   }
+}
+
+// Les budgets, les demandes et les campagnes du client connecté.
+export async function lireMesAds(): Promise<MesAds> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_ads')
+  if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  return versAds(data)
+}
+
+// ---------- Espace d'une agence ----------
+
+// Un client de l'agence connectée, avec ce qu'elle voit dans « Mes clients ».
+export type ClientDeLAgence = {
+  id: string
+  nom: string
+  ajoute_le: string
+  ajoute_par_agence: boolean
+  acces: 'recus' | 'afaire'
+  budgets: number
+  actives: number
+  // Sur ses bons de commande en cours, au prix de l'agence. Rien sans bon de commande en cours.
+  depense: number | null
+  dispo: number | null
+}
+export async function lireMesClients(): Promise<ClientDeLAgence[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_agence_clients')
+  if (error) throw new Error(`Lecture de vos clients : ${error.message}`)
+  return ((data as ClientDeLAgence[] | null) ?? []).map((c) => ({ ...c, depense: c.depense === null ? null : Number(c.depense), dispo: c.dispo === null ? null : Number(c.dispo) }))
+}
+
+// Un client de l'agence : ses réglages, ses plateformes demandées et où en sont ses accès. Rien s'il n'est pas à elle.
+export type FicheClientAgence = {
+  client: { id: string; nom: string; budget_ads: Client['budget_ads']; voit_adsets: Client['voit_adsets']; plateformes: string[]; tracking_ok_le: string | null; ajoute_le: string }
+  acces: AccesPlateforme[]
+}
+export async function lireClientAgence(id: string): Promise<FicheClientAgence | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_agence_client', { p_client: id })
+  if (error) throw new Error(`Lecture du client : ${error.message}`)
+  return (data as FicheClientAgence | null) ?? null
+}
+
+// Les budgets, les demandes et les campagnes d'un client de l'agence.
+export async function lireAdsClientAgence(id: string): Promise<MesAds> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_agence_ads', { p_client: id })
+  if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  return versAds(data)
 }
 
 // Ce que le client lit pour l'état d'un budget et d'une campagne.

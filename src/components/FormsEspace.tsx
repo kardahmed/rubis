@@ -8,15 +8,17 @@ import { ChoixZones } from './ChoixZones'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
 // Fenêtre « Nouveau bon de commande » d'une entreprise : le budget seulement. Son agence l'accepte, puis il s'ouvre.
-export function FormBonDeCommande() {
+// Une agence le crée pour un de ses clients (`client`).
+export function FormBonDeCommande({ client }: { client?: { id: string; nom: string } }) {
   const [etat, action, enCours] = useActionState(creerBonDeCommande, {})
   return (
     <>
       <div>
         <h1>Nouveau bon de commande</h1>
-        <p className="sous">Vous indiquez votre budget. Votre agence l’accepte, puis il s’ouvre.</p>
+        <p className="sous">{client ? `Pour ${client.nom}. Vous indiquez le budget. Votre agence l’accepte, puis il s’ouvre.` : 'Vous indiquez votre budget. Votre agence l’accepte, puis il s’ouvre.'}</p>
       </div>
       <form action={action}>
+        {client && <input type="hidden" name="client_id" value={client.id} />}
         <div className="rangee">
           <Champ id="budget" label="Budget publicitaire" montant taille="moyen" droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={etat.valeurs?.budget ?? ''} required />
         </div>
@@ -26,7 +28,7 @@ export function FormBonDeCommande() {
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href="/espace/ads" className={classeBouton()}>
+          <Link href={client ? `/espace/clients/${client.id}` : '/espace/ads'} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>
@@ -40,16 +42,21 @@ export function FormBonDeCommande() {
 }
 
 // Fenêtre « Demander une campagne » : l'entreprise dit ce qu'elle veut, champ par champ. Son agence prépare le plan média.
-export function FormDemande({ plateformes, budgets }: { plateformes: string[]; budgets: { id: string; label: string }[] }) {
+export function FormDemande({ plateformes, budgets, client }: { plateformes: string[]; budgets: { id: string; label: string }[]; client?: { id: string; nom: string } }) {
   const [etat, action, enCours] = useActionState(demanderCampagne, {})
   const v = etat.valeurs ?? {}
   return (
     <>
       <div>
         <h1>Demander une campagne</h1>
-        <p className="sous">Dites ce que vous voulez obtenir. Votre agence prépare le plan média, puis vous voyez la campagne dans « Ads ».</p>
+        <p className="sous">
+          {client
+            ? `Pour ${client.nom}. Dites ce que vous voulez obtenir : votre agence prépare le plan média, puis vous voyez la campagne sur la page de ce client.`
+            : 'Dites ce que vous voulez obtenir. Votre agence prépare le plan média, puis vous voyez la campagne dans « Ads ».'}
+        </p>
       </div>
       <form action={action}>
+        {client && <input type="hidden" name="client_id" value={client.id} />}
         <div className="rangee">
           <div className="champ">
             <label htmlFor="plateforme">Plateforme</label>
@@ -95,7 +102,7 @@ export function FormDemande({ plateformes, budgets }: { plateformes: string[]; b
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href="/espace/demandes" className={classeBouton()}>
+          <Link href={client ? `/espace/clients/${client.id}` : '/espace/demandes'} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>
