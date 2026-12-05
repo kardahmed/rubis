@@ -44,6 +44,8 @@ export function FormInviter({ client, compte, cle, agence, retour }: Props) {
       </div>
       {etat.lien ? (
         <div className="pile">
+          {etat.envoye && <Message genre="ok">Invitation envoyée par e-mail à {etat.envoye}. Le lien ci-dessous sert en secours.</Message>}
+          {etat.echec && <Message genre="erreur">L’e-mail n’est pas parti ({etat.echec}). Envoie le lien toi-même.</Message>}
           <div className="champ">
             <label htmlFor="lien">Lien d’invitation</label>
             <input id="lien" className="saisie" readOnly value={etat.lien} onFocus={(e) => e.currentTarget.select()} />
@@ -70,7 +72,7 @@ export function FormInviter({ client, compte, cle, agence, retour }: Props) {
             <span>
               {compte
                 ? 'Un nouveau lien remplace l’ancien : l’ancien ne marche plus.'
-                : 'Rubis crée le compte du client, puis te donne un lien à lui envoyer. L’envoi automatique par e-mail arrive avec les e-mails automatiques.'}
+                : 'Rubis crée le compte du client et lui envoie le lien par e-mail. Le lien s’affiche aussi ici, en secours.'}
             </span>
           </p>
           {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
@@ -80,7 +82,7 @@ export function FormInviter({ client, compte, cle, agence, retour }: Props) {
             </Link>
             <button type="submit" className={classeBouton('principal')} disabled={enCours || !cle || !adresse}>
               <Icone nom="envoi" />
-              Créer le lien d’invitation
+              Envoyer l’invitation
             </button>
           </div>
         </form>

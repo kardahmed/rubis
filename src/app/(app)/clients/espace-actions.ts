@@ -6,7 +6,8 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { PLATEFORMES } from '@/lib/ads'
 import { aujourdhui } from '@/lib/calculs'
-import { estIdentifiant, lireClient, lireEspace } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireEspace, lireProfil } from '@/lib/donnees'
+import { emailInvitation, emailPret, envoyerEmail } from '@/lib/email'
 import { saisies, texte } from '@/lib/format'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
@@ -16,7 +17,8 @@ const SESSION = 'Ta session a expiré. Reconnecte-toi, puis réessaie.'
 // Durée de vie d'un lien d'invitation.
 const JOURS = 7
 
-export type EtatInvitation = { erreur?: string; lien?: string }
+// envoye : l'adresse à qui l'e-mail est parti. echec : pourquoi il n'est pas parti (le lien reste à copier).
+export type EtatInvitation = { erreur?: string; lien?: string; envoye?: string; echec?: string }
 
 // Invite un client dans son espace : crée son compte (la première fois), puis un lien d'invitation neuf.
 // Le lien n'est montré qu'une fois : la base n'en garde que l'empreinte. Un nouveau lien remplace l'ancien.
@@ -58,7 +60,14 @@ export async function inviterClient(_: EtatInvitation, formData: FormData): Prom
   const hote = entetes.get('x-forwarded-host') ?? entetes.get('host')
   const origine = entetes.get('origin') ?? (hote ? `https://${hote}` : '')
   revalidatePath('/clients', 'layout')
-  return { lien: `${origine}/invitation/${jeton}` }
+  const lien = `${origine}/invitation/${jeton}`
+  if (!emailPret()) return { lien }
+  // L'invitation part par e-mail, depuis Rubis, au nom de mon agence ; le client répond à mon adresse.
+  const [profil, ouvert] = await Promise.all([lireProfil(), lireEspace(client.id)])
+  const a = ouvert?.email ?? client.email.trim().toLowerCase()
+  const m = emailInvitation(lien, profil.nom, client.nom)
+  const echec = await envoyerEmail({ a, sujet: m.sujet, texte: m.texte, html: m.html, nom: profil.nom || undefined, repondreA: profil.email || undefined })
+  return echec ? { lien, echec } : { lien, envoye: a }
 }
 
 // Retire l'accès d'un client à son espace : son compte est supprimé. Ses campagnes, devis et factures restent chez moi.
