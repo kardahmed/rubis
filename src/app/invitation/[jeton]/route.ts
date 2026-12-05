@@ -15,14 +15,21 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const admin = adminClient()
   const empreinte = createHash('sha256').update(jeton).digest('hex')
-  const { data: espace } = await admin.from('espaces').select('email,jeton_jusqua').eq('jeton', empreinte).maybeSingle()
+  const { data: espace, error: lecture } = await admin.from('espaces').select('email,jeton_jusqua').eq('jeton', empreinte).maybeSingle()
   const lu = espace as { email: string; jeton_jusqua: string | null } | null
-  if (!lu || !lu.jeton_jusqua || Date.parse(lu.jeton_jusqua) < Date.now()) return refus
+  if (lecture) console.error(JSON.stringify({ level: 'error', message: `invitation : lecture de l'espace impossible (${lecture.message})`, timestamp: new Date().toISOString() }))
+  if (!lu || !lu.jeton_jusqua || Date.parse(lu.jeton_jusqua) < Date.now()) {
+    console.warn(JSON.stringify({ level: 'warn', message: `invitation : jeton ${lu ? 'expiré' : 'inconnu'}`, timestamp: new Date().toISOString() }))
+    return refus
+  }
 
   // Un lien de connexion à usage unique est créé pour ce compte, et ouvert tout de suite ici, côté serveur.
   const { data: lien, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: lu.email })
   const empreinteLien = lien?.properties?.hashed_token
-  if (error || !empreinteLien) return refus
+  if (error || !empreinteLien) {
+    console.error(JSON.stringify({ level: 'error', message: `invitation : lien de connexion impossible (${error?.message ?? 'sans empreinte'})`, timestamp: new Date().toISOString() }))
+    return refus
+  }
 
   const aEcrire: { name: string; value: string; options: Record<string, unknown> }[] = []
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -33,8 +40,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     },
   })
-  const { error: echec } = await supabase.auth.verifyOtp({ token_hash: empreinteLien, type: 'magiclink' })
-  if (echec) return refus
+  const { error: echec } = await supabase.auth.verifyOtp({ token_hash: empreinteLien, type: 'email' })
+  if (echec) {
+    console.error(JSON.stringify({ level: 'error', message: `invitation : ouverture de session impossible (${echec.message})`, timestamp: new Date().toISOString() }))
+    return refus
+  }
+  console.log(JSON.stringify({ level: 'info', message: `invitation : session ouverte, ${aEcrire.length} cookies`, timestamp: new Date().toISOString() }))
 
   const reponse = allerVers('/bienvenue')
   for (const { name, value, options } of aEcrire) {
