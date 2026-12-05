@@ -245,11 +245,13 @@ type PropsChamp = {
   unite?: string
   // Champ rempli par un scan : une marque « Scan » le signale à côté du libellé.
   scan?: boolean
+  // Champ de montant : en quittant le champ, il s'écrit « 500 000.00 ».
+  montant?: boolean
 } & InputHTMLAttributes<HTMLInputElement>
 
 // Champ de saisie : libellé au-dessus, fond blanc, bord de 1 px. Avec `unite`, l'unité (%, jours) s'affiche dans le champ.
-export function Champ({ id, label, taille, droite, unite, scan, ...props }: PropsChamp) {
-  const saisie = <input id={id} name={id} className={droite ? 'droite' : undefined} {...props} />
+export function Champ({ id, label, taille, droite, unite, scan, montant, ...props }: PropsChamp) {
+  const saisie = <input id={id} name={id} className={droite ? 'droite' : undefined} data-montant={montant ? '' : undefined} {...props} {...(montant ? { maxLength: 20 } : {})} />
   return (
     <div className={taille ? `champ ${taille}` : 'champ'}>
       {scan ? (

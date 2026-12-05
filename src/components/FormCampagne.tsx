@@ -128,7 +128,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         />
         {mode === 'cbo' ? (
           <div className="rangee">
-            <Champ id="budget_usd" label="Budget pub" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
+            <Champ id="budget_usd" montant label="Budget pub" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
           </div>
         ) : (
           <p className="remarque">

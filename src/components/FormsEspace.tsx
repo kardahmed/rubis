@@ -18,7 +18,7 @@ export function FormBonDeCommande() {
       </div>
       <form action={action}>
         <div className="rangee">
-          <Champ id="budget" label="Budget publicitaire" taille="moyen" droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={etat.valeurs?.budget ?? ''} required />
+          <Champ id="budget" label="Budget publicitaire" montant taille="moyen" droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={etat.valeurs?.budget ?? ''} required />
         </div>
         <p className="remarque">
           <Icone nom="info" taille={16} />
@@ -63,7 +63,7 @@ export function FormDemande({ plateformes, budgets }: { plateformes: string[]; b
         <ChoixObjectif objectif={v.objectif ?? ''} lieu={v.lieu ?? ''} />
         <ChoixZones defaultValue={v.zone ?? ''} />
         <div className="rangee">
-          <Champ id="budget" label="Budget souhaité" droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={v.budget ?? ''} />
+          <Champ id="budget" label="Budget souhaité" montant droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={v.budget ?? ''} />
           {budgets.length > 0 && (
             <div className="champ">
               <label htmlFor="bc">Sur quel bon de commande</label>

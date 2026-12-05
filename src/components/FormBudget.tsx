@@ -157,6 +157,7 @@ function Formulaire({ client, factures, combinaisons, defauts, aAccepter }: Prop
             <Champ
               id="budget"
               label="Budget vendu au client"
+              montant
               taille="moyen"
               droite
               unite="DA"

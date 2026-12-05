@@ -82,7 +82,7 @@ export function FormRelancer({ campagne, sous, retour, depense, resultat, budget
               ))}
             </select>
           </div>
-          {!abo && <Champ id="budget_usd" label="Budget pub" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />}
+          {!abo && <Champ id="budget_usd" montant label="Budget pub" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />}
         </div>
         <Ligne label="Coût de la période" valeur={cout ? nomCout(cout, o) : 'À régler pour ce compte'} />
         <div className="encart">

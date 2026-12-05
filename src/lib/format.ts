@@ -27,8 +27,11 @@ export const lireCentimes = (v: FormDataEntryValue | string | null | undefined) 
 export const saisieCentimes = (n: number) => (Number.isInteger(n) ? nombre(n) : n.toFixed(2).replace('.', ','))
 
 // Lit un montant saisi (« 180 000 », « 180000 DA ») et rend un entier positif.
+// « 500 000.00 » ou « 500 000,00 » : les centimes ne comptent pas. « 500.000 » reste 500 000.
 export const lireMontant = (v: FormDataEntryValue | string | null | undefined) => {
-  const chiffres = String(v ?? '').replace(/[^\d]/g, '')
+  const saisi = String(v ?? '').replace(/[^\d.,]/g, '')
+  const decoupe = saisi.match(/^(\d+)[.,]\d{1,2}$/)
+  const chiffres = decoupe ? decoupe[1] : saisi.replace(/[^\d]/g, '')
   return chiffres ? Math.min(parseInt(chiffres, 10), 2_000_000_000) : 0
 }
 

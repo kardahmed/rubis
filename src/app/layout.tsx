@@ -1,3 +1,4 @@
+import { FormatMontants } from '@/components/FormatMontants'
 import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/inter'
 import './globals.css'
@@ -20,7 +21,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="fr">
-      <body>{children}</body>
+      <body>
+        {children}
+        <FormatMontants />
+      </body>
     </html>
   )
 }

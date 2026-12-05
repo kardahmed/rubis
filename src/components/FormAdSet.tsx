@@ -35,7 +35,7 @@ function Formulaire({ campagne, adset, retour }: Props) {
         {abo ? (
           <>
             <div className="rangee">
-              <Champ id="budget_usd" label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
+              <Champ id="budget_usd" montant label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
             </div>
             <div className="encart">
               <span className="fort">Objectif calculé</span>

@@ -32,7 +32,7 @@ export function FormAugmenter({ id, leviers, sous, retour }: { id: string; levie
         <input type="hidden" name="id" value={id} />
         <Ligne label="Budget actuel" valeur={da(leviers.budget)} />
         <div className="rangee">
-          <Champ id="nouveau" label="Nouveau budget" taille="moyen" droite unite="DA" inputMode="numeric" maxLength={14} value={saisi} onChange={(e) => setSaisi(e.target.value)} required />
+          <Champ id="nouveau" montant label="Nouveau budget" taille="moyen" droite unite="DA" inputMode="numeric" maxLength={14} value={saisi} onChange={(e) => setSaisi(e.target.value)} required />
         </div>
         <div className="trait" />
         <Ligne label={`Commission ${taux(leviers.commission_pct)}\u00A0%`} valeur={apres ? da(apres.commission) : '—'} />
