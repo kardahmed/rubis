@@ -36,6 +36,9 @@ export default async function PageCompte({ params }: { params: Promise<{ id: str
         sous={liquide ? 'Ton liquide, en DA.' : `${[compte.banque, NOMS_DEVISE[compte.devise]].filter(Boolean).join(', ')}.`}
         actions={
           <>
+            <LienBouton href={`/tresorerie/${compte.id}/modifier`} icone="crayon">
+              Modifier le compte
+            </LienBouton>
             <LienBouton href={`/tresorerie/${compte.id}/solde`}>{liquide ? 'Compter mon liquide' : 'Mettre à jour le solde'}</LienBouton>
             <LienBouton href="/tresorerie/mouvement" genre="principal" icone="plus">
               Nouveau mouvement

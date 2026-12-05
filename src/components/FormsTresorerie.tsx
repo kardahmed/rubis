@@ -4,10 +4,10 @@
 // et « Payé » sur un abonnement de « Mes frais ». Maquette validée le 05/12/2026.
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
-import { abonnementPaye, ajouterCompte, enregistrerAchat, enregistrerMouvement, enregistrerSortie, mettreAJourSolde } from '@/app/(app)/tresorerie/actions'
+import { abonnementPaye, ajouterCompte, enregistrerAchat, enregistrerMouvement, enregistrerSortie, mettreAJourSolde, modifierCompte } from '@/app/(app)/tresorerie/actions'
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes, lireMontant } from '@/lib/format'
-import { enDeviseCompte, pourChamp, prochainApresPaiement, tauxLisible, UNITE, type Compte, type DeviseCompte } from '@/lib/tresorerie'
+import { enDeviseCompte, NOMS_DEVISE, pourChamp, prochainApresPaiement, tauxLisible, UNITE, type Compte, type DeviseCompte } from '@/lib/tresorerie'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
@@ -121,6 +121,48 @@ export function FormCompte() {
     <ANeuf>
       <FormulaireCompte />
     </ANeuf>
+  )
+}
+
+// ---------- Modifier un compte ----------
+
+export function FormModifierCompte({ compte }: { compte: Compte }) {
+  const [etat, action, enCours] = useActionState(modifierCompte, {})
+  const v = etat.valeurs
+  const banque = compte.genre === 'banque'
+  const unite = UNITE[compte.devise]
+  return (
+    <>
+      <div className="pile" style={{ gap: 2 }}>
+        <h1 id="titre">Modifier le compte</h1>
+        <p className="sous">{banque ? `${compte.nom}, ${NOMS_DEVISE[compte.devise]}.` : 'Ton liquide, en DA.'}</p>
+      </div>
+      <form action={action}>
+        <input type="hidden" name="id" value={compte.id} />
+        {banque && (
+          <div className="rangee">
+            <Champ id="nom" label="Nom du compte" defaultValue={v?.nom ?? compte.nom} maxLength={80} required />
+            <Champ id="banque" label="Banque" defaultValue={v?.banque ?? compte.banque} maxLength={80} />
+          </div>
+        )}
+        <div className="rangee">
+          <Champ id="travail" label="Argent du travail au départ" droite inputMode="decimal" unite={unite} defaultValue={v?.travail ?? pourChamp(compte.depart, compte.devise)} />
+          <Champ id="solde" label={banque ? 'Solde de la banque au départ' : 'Liquide au départ'} droite inputMode="decimal" unite={unite} defaultValue={v?.solde ?? pourChamp(compte.solde_depart, compte.devise)} />
+        </div>
+        {banque && compte.devise === 'DZD' && (
+          <label className="case">
+            <input type="checkbox" name="principal" defaultChecked={v ? v.principal === 'on' : compte.principal} />
+            <span className="deux-lignes">
+              <span className="fort">Compte principal</span>
+              <span className="petit">Proposé d’office pour les virements et les chèques de tes factures, en DA.</span>
+            </span>
+          </label>
+        )}
+        <Remarque>Les chiffres de départ sont ceux du {dateFr(compte.depart_le)}, le jour où le compte a été ajouté. Les mouvements notés depuis s’y ajoutent.</Remarque>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={`/tresorerie/${compte.id}`} label="Enregistrer" enCours={enCours} />
+      </form>
+    </>
   )
 }
 

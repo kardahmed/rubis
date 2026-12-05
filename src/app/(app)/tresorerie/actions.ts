@@ -47,6 +47,34 @@ export async function ajouterCompte(_: Etat, formData: FormData): Promise<Etat> 
 
 const trouver = (comptes: Compte[], v: FormDataEntryValue | null) => comptes.find((c) => c.id === String(v ?? ''))
 
+// Modifier un compte : son nom, sa banque, s'il est le principal, et ses deux chiffres au départ.
+// La devise ne change pas ; « Espèces en main » garde son nom.
+export async function modifierCompte(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const compte = trouver(await listerComptes(), formData.get('id'))
+  if (!compte) return { erreur: 'Ce compte est introuvable.', valeurs }
+  const banque = compte.genre === 'banque'
+  const nom = banque ? texte(formData.get('nom'), 80) : compte.nom
+  if (!nom) return { erreur: 'Donne un nom au compte.', valeurs }
+  const principal = banque && compte.devise === 'DZD' && formData.get('principal') === 'on'
+
+  if (principal && !compte.principal) await supabase.from('comptes').update({ principal: false }).eq('principal', true)
+  const { error } = await supabase
+    .from('comptes')
+    .update({
+      nom,
+      banque: banque ? texte(formData.get('banque'), 80) : '',
+      principal,
+      depart: lireSelon(formData.get('travail'), compte.devise),
+      solde_depart: lireSelon(formData.get('solde'), compte.devise),
+    })
+    .eq('id', compte.id)
+  if (error) return { erreur: 'Le compte n’a pas pu être modifié. Réessaie.', valeurs }
+  finir(`/tresorerie/${compte.id}`)
+}
+
 // Nouveau mouvement : un versement (liquide vers un compte), un retrait (l'inverse) ou un virement entre ses comptes.
 export async function enregistrerMouvement(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
