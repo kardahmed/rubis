@@ -173,6 +173,9 @@ export type AdSet = {
   campagne_id: string
   ordre: number
   ciblage: string
+  // Meta : audience et placements (vides pour les autres plateformes et les ad sets d'avant).
+  audience?: unknown
+  placements?: unknown
   // En ABO seulement.
   budget_usd: number | null
   objectif_calcule: number | null

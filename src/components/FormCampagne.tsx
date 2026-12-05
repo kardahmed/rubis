@@ -90,7 +90,12 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
           setObjectif(x)
           setCoutSaisi(null)
         }} />
-        <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
+        {plateforme === 'Meta' ? (
+          // Meta : les lieux se règlent sur chaque ad set ; la zone demandée par le client sert de départ au premier.
+          <input type="hidden" name="zone" value={campagne?.zone ?? voulu['Zone'] ?? ''} />
+        ) : (
+          <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
+        )}
         <div className="rangee">
           <div className="champ">
             <label htmlFor="compte_id">Compte pub</label>

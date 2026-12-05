@@ -2,11 +2,12 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES, depenseDe, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
+import { PLATEFORMES, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
+import { GENRES, lireAudience, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
 
@@ -274,12 +275,54 @@ export async function enregistrerAdSet(_: Etat, formData: FormData): Promise<Eta
     if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.`, valeurs }
     objectif = objectifCalcule(budgetUsd, campagne.cout, campagne.cpm)
   }
-  const fiche = { ciblage: texte(formData.get('ciblage'), 200), budget_usd: budgetUsd, objectif_calcule: objectif }
+  // Meta : l'audience et les placements du Gestionnaire de publicités ; le ciblage écrit en une ligne en découle.
+  let meta: { audience: AudienceMeta; placements: PlacementsMeta } | null = null
+  if (campagne.plateforme === 'Meta') {
+    const liste = (n: string) => {
+      try {
+        const v = JSON.parse(String(formData.get(n) ?? '[]'))
+        return Array.isArray(v) ? v.map((x) => texte(String(x), 80)).filter(Boolean).slice(0, 30) : []
+      } catch {
+        return []
+      }
+    }
+    const entier = (n: string, min: number, max: number, defaut: number) => {
+      const v = Number(formData.get(n))
+      return Number.isInteger(v) && v >= min && v <= max ? v : defaut
+    }
+    const genre = GENRES.find(([g]) => g === formData.get('genre'))?.[0] ?? 'tous'
+    const audience: AudienceMeta = {
+      advantage: formData.get('advantage') === 'on',
+      lieux: texte(formData.get('lieux'), 600),
+      age_min: entier('age_min', 18, 25, 18),
+      langues: liste('langues'),
+      exclues: liste('exclues'),
+      age_de: entier('age_de', 18, 65, 18),
+      age_a: entier('age_a', 18, 65, 65),
+      genre,
+      interets: liste('interets'),
+      audiences: liste('audiences'),
+    }
+    if (!lireZone(audience.lieux).inclus.length) return { erreur: 'Choisis au moins un lieu à inclure.', valeurs }
+    if (audience.age_a < audience.age_de) return { erreur: 'L’âge « à » doit venir après l’âge « de ».', valeurs }
+    const manuels = formData.get('placements_mode') === 'manuels'
+    const choisis = formData.getAll('placement').map((x) => texte(String(x), 80)).filter(Boolean)
+    if (manuels && !choisis.length) return { erreur: 'Coche au moins un placement, ou choisis « Placements Advantage+ ».', valeurs }
+    meta = { audience, placements: { mode: manuels ? 'manuels' : 'advantage', choisis: manuels ? choisis : [] } }
+  }
+  const fiche = { ciblage: meta ? resumeAudience(meta.audience) : texte(formData.get('ciblage'), 200), budget_usd: budgetUsd, objectif_calcule: objectif, ...(meta ?? {}) }
   const { error } = ancien
     ? await supabase.from('adsets').update(fiche).eq('id', ancien.id)
     : await supabase.from('adsets').insert({ ...fiche, campagne_id: campagne.id, ordre: Math.max(0, ...campagne.adsets.map((a) => a.ordre)) + 1 })
   if (error) return { erreur: 'L’ad set n’a pas pu être enregistré. Réessaie.', valeurs }
   await totaliserAbo(supabase, campagne.id)
+  // La zone de la campagne reprend les lieux de ses ad sets : c'est elle qui s'affiche dans les listes.
+  if (meta) {
+    const { data: tous } = await supabase.from('adsets').select('audience').eq('campagne_id', campagne.id)
+    const zones = ((tous ?? []) as { audience: unknown }[]).map((x) => lireZone(lireAudience(x.audience).lieux))
+    const zone = ecrireZone([...new Set(zones.flatMap((z) => z.inclus))], [...new Set(zones.flatMap((z) => z.exclus))])
+    if (zone) await supabase.from('campagnes').update({ zone: zone.slice(0, 600) }).eq('id', campagne.id)
+  }
   revalidatePath('/clients', 'layout')
   redirect(pageDetail(budget))
 }

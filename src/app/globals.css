@@ -2489,3 +2489,66 @@ textarea.saisie {
 .liste-zones button:focus-visible {
   background: var(--surface-2);
 }
+
+/* Étiquette neutre (intérêt, audience). */
+.puce-zone.neutre {
+  background: var(--remplissage);
+  color: var(--encre);
+}
+/* Un bloc de réglages dans une fenêtre (Contrôles, Suggestions, Placements). */
+.groupe-reglages {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--filet);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.groupe-reglages h3 {
+  font-size: 15px;
+}
+.interrupteur {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.interrupteur input {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--bord);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.interrupteur input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.interrupteur input:checked {
+  background: var(--rouge);
+}
+.interrupteur input:checked::after {
+  transform: translateX(18px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .interrupteur input,
+  .interrupteur input::after {
+    transition: none;
+  }
+}
