@@ -7,7 +7,7 @@ import { useActionState, useState, type ReactNode } from 'react'
 import { abonnementPaye, ajouterCompte, enregistrerAchat, enregistrerMouvement, enregistrerSortie, mettreAJourSolde } from '@/app/(app)/tresorerie/actions'
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes, lireMontant } from '@/lib/format'
-import { enDeviseCompte, pourChamp, prochainApresPaiement, UNITE, type Compte, type DeviseCompte } from '@/lib/tresorerie'
+import { enDeviseCompte, pourChamp, prochainApresPaiement, tauxLisible, UNITE, type Compte, type DeviseCompte } from '@/lib/tresorerie'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
@@ -240,7 +240,6 @@ function FormulaireAchat({ comptes, bcs, jour }: PropsAchat) {
   const da = lireMontant(donne)
   const r = lireCentimes(recu)
   const taux = da > 0 && r > 0 ? da / r : 0
-  const lisible = (n: number) => (Number.isInteger(arrondi(n)) ? String(Math.round(n)) : arrondi(n).toFixed(2).replace('.', ','))
   return (
     <>
       <div className="pile" style={{ gap: 2 }}>
@@ -287,7 +286,7 @@ function FormulaireAchat({ comptes, bcs, jour }: PropsAchat) {
         )}
         <div className="encart">
           <span className="fort">Taux</span>
-          <span className="montant">{taux ? `${lisible(taux)} DA pour 1 ${UNITE[devise]}` : '—'}</span>
+          <span className="montant">{taux ? `${tauxLisible(taux)} DA pour 1 ${UNITE[devise]}` : '—'}</span>
         </div>
         <div className="rangee">
           <div className="champ plein">

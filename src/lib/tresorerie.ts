@@ -61,6 +61,12 @@ export const UNITE: Record<DeviseCompte, string> = { DZD: 'DA', USD: '$', EUR: '
 // Valeur de départ d'un champ de montant : DA sans centimes, devises avec leurs centimes s'il y en a.
 export const pourChamp = (n: number, devise: DeviseCompte) => (devise === 'DZD' || Number.isInteger(n) ? nombre(n) : n.toFixed(2).replace('.', ','))
 
+// Un taux d'achat : entier s'il tombe juste (285), sinon au centime (285,71).
+export const tauxLisible = (n: number) => {
+  const r = Math.round(n * 100) / 100
+  return Number.isInteger(r) ? nombre(r) : r.toFixed(2).replace('.', ',')
+}
+
 // Ce qu'un mouvement ou un paiement fait à un compte : le montant (+ entre, − sort), et s'il touche le solde de la banque.
 export type Effet = { compte: string; date: string; montant: number; banque: boolean }
 
@@ -156,7 +162,7 @@ export const lignesTresorerie = (
   const devise = (id: string | null): DeviseCompte => (id ? (parId.get(id)?.devise ?? 'DZD') : 'DZD')
   const deMouvements = mouvements.map((m): LigneTresorerie => {
     const bc = m.budget_id ? nomsBC.get(m.budget_id) : ''
-    const taux = m.genre === 'achat' && m.recu ? `${nombre(m.montant / m.recu)} DA pour 1 ${UNITE[devise(m.vers)]}` : ''
+    const taux = m.genre === 'achat' && m.recu ? `${tauxLisible(m.montant / m.recu)} DA pour 1 ${UNITE[devise(m.vers)]}` : ''
     return {
       id: m.id,
       date: m.date,
