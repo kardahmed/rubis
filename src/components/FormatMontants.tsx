@@ -24,7 +24,8 @@ export function FormatMontants() {
     const estChampNombre = (c: EventTarget | null): c is HTMLInputElement =>
       c instanceof HTMLInputElement && (c.hasAttribute('data-montant') || c.inputMode === 'numeric' || c.inputMode === 'decimal')
     const avant = (e: InputEvent) => {
-      if (estChampNombre(e.target) && e.data && /[^\d\s.,]/.test(e.data)) e.preventDefault()
+      // Une lettre tapée ne s'écrit pas. Un texte collé garde ses chiffres : le nettoyage plus bas retire le reste.
+      if (estChampNombre(e.target) && e.data && e.data.length === 1 && /[^\d\s.,]/.test(e.data)) e.preventDefault()
     }
     const saisie = (e: Event) => {
       const c = e.target
