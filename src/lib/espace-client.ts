@@ -184,6 +184,21 @@ export async function lireHistoriqueAgence(budgetId: string): Promise<{ lignes: 
   return { lignes: d.lignes ?? [], demandes: (d.demandes ?? []).map(typerDemande) }
 }
 
+// ---------- Notifications de l'agence (la cloche) ----------
+
+export type NotificationAgence = { id: string; titre: string; detail: string; lien: string; nouvelle: boolean; le: string; client: string | null }
+export async function lireNotifications(): Promise<NotificationAgence[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_notifications')
+  if (error) return []
+  return (data as NotificationAgence[] | null) ?? []
+}
+export async function compterNotifications(): Promise<number> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_notifications_non_lues')
+  return error ? 0 : Number(data ?? 0)
+}
+
 // Ce que le client lit pour l'état d'un budget et d'une campagne.
 export const ETATS_BUDGET_CLIENT = (b: Pick<BudgetClient, 'etat' | 'facturee' | 'genre'>) =>
   b.etat === 'attente' ? 'En attente de validation' : b.etat === 'refuse' ? 'Refusé' : b.etat === 'ouvert' ? 'En cours' : b.genre === 'bc' && b.facturee ? 'Consommé et facturé' : 'Terminé'

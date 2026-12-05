@@ -2724,3 +2724,39 @@ fieldset.groupe-reglages {
   font-weight: 500;
   color: var(--gris);
 }
+
+/* La cloche de l'agence, en haut à droite de son espace, avec ses notifications non lues. */
+.btn-icone.cloche {
+  position: relative;
+}
+.compteur-cloche {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--rouge);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.point-nouveau {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--rouge);
+}
+.visuellement-cache {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

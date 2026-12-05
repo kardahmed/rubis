@@ -10,6 +10,7 @@ import { estIdentifiant, lireClient, lireEspace, lireProfil } from '@/lib/donnee
 import { emailInvitation, emailPret, envoyerEmail } from '@/lib/email'
 import { saisies, texte } from '@/lib/format'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
+import { notifier } from '@/lib/notifier'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -107,6 +108,7 @@ export async function confirmerAcces(formData: FormData) {
     const plateforme = PLATEFORMES.find((p) => p === formData.get('plateforme'))
     if (!plateforme) return
     await supabase.from('acces_plateformes').upsert({ client_id: clientId, plateforme, recu_le: action === 'recu' ? aujourdhui() : null }, { onConflict: 'client_id,plateforme' })
+    if (action === 'recu') await notifier(supabase, clientId, { titre: 'Accès reçu', detail: `Votre agence a bien reçu l’accès ${plateforme}.`, lien: `/espace/clients/${clientId}` })
   }
   revalidatePath('/clients', 'layout')
 }

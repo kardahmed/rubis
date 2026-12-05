@@ -280,3 +280,22 @@ export async function demanderModification(_: Etat, formData: FormData): Promise
   revalidatePath('/espace', 'layout')
   redirect(`/espace/clients/${client}/plan/${budget}`)
 }
+
+// L'agence ouvre une notification : elle passe « lue », et sa page s'ouvre.
+export async function ouvrirNotification(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  const id = String(formData.get('id') ?? '')
+  if (!moi || !estIdentifiant(id)) redirect('/espace/notifications')
+  const { data } = await supabase.rpc('espace_notification_lue', { p_id: id })
+  const lien = typeof data === 'string' && /^\/espace(\/[\w/-]*)?$/.test(data) ? data : '/espace/notifications'
+  revalidatePath('/espace', 'layout')
+  redirect(lien)
+}
+
+// « Tout marquer comme lu ».
+export async function toutMarquerLu() {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return
+  await supabase.rpc('espace_notification_lue', { p_id: null })
+  revalidatePath('/espace', 'layout')
+}

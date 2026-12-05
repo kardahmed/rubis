@@ -6,6 +6,7 @@ import { calculerBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, listerCombinaisons, listerFacturesAvance } from '@/lib/donnees'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
+import { notifier } from '@/lib/notifier'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Combinaison, Etat } from '@/lib/types'
 
@@ -211,6 +212,8 @@ export async function accepterBudget(_: Etat, formData: FormData): Promise<Etat>
   if (!budget || budget.etat !== 'attente') return { erreur: 'Ce bon de commande n’attend plus de réponse.', valeurs }
   const { error } = await supabase.rpc('accepter_budget', { p_budget: id, p_commission: commission, p_part: part, p_taux: taux, p_transaction: transaction })
   if (error) return { erreur: 'Le bon de commande n’a pas pu être accepté. Réessaie.', valeurs }
+  const { data: accepte } = await supabase.from('budgets').select('numero,budget').eq('id', id).maybeSingle()
+  await notifier(supabase, budget.client_id as string, { titre: 'Bon de commande accepté', detail: `${(accepte?.numero as string | null) ?? 'Bon de commande'}, ${da(Number(accepte?.budget ?? 0))}. Son plan média peut se préparer.`, lien: `/espace/clients/${budget.client_id as string}/plan` })
   revalidatePath('/', 'layout')
   redirect(`/clients/${budget.client_id as string}/budgets/${id}`)
 }

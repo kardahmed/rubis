@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { BarreBasEspace, BarreHautEspace, BarreHautEspaceActive, CompteEspace, MenuEspaceActif, MenuEspaceLiens } from '@/components/MenuEspace'
 import { BaseAbsente, Logo } from '@/components/ui'
-import { lireMonEspace } from '@/lib/espace-client'
+import { compterNotifications, lireMonEspace } from '@/lib/espace-client'
 import { basePrete } from '@/lib/supabase/config'
 
 // Nom du client connecté et de son agence, pour le bas du menu.
@@ -17,7 +17,9 @@ async function MenuConnecte() {
 }
 async function BarreHautConnectee() {
   const espace = await lireMonEspace()
-  return <BarreHautEspaceActive type={espace?.client.type} />
+  // La cloche, pour une agence seulement : le nombre de notifications non lues.
+  const nonLues = espace?.client.type === 'agence' ? await compterNotifications() : 0
+  return <BarreHautEspaceActive type={espace?.client.type} nonLues={nonLues} />
 }
 async function BarreBasConnectee() {
   const espace = await lireMonEspace()

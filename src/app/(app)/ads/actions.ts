@@ -11,6 +11,7 @@ import { etiquette, libelleChangement, typerDemande } from '@/lib/demandes-plan'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
 import { GENRES, lireAudience, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { MOTIFS_REFUS, calculCampagne, lirePlan, typeDeLien } from '@/lib/plan-agence'
+import { notifier } from '@/lib/notifier'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
 
@@ -226,6 +227,11 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     const etq = etiquette(ancienne, campagnes)
     const comptes = await listerComptesPub()
     const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom ?? '—'
+    const visibles: string[] = []
+    if (ancienne.budget_usd !== fiche.budget_usd) visibles.push(`Budget de ${etq} : de ${da(enDinars(budget, ancienne.budget_usd))} à ${da(enDinars(budget, fiche.budget_usd))}.`)
+    if (ancienne.zone !== fiche.zone) visibles.push(`Zone de ${etq} : ${fiche.zone || '—'}.`)
+    if (ancienne.debut !== fiche.debut || ancienne.fin !== fiche.fin) visibles.push(`Dates de ${etq} : ${dateFr(fiche.debut) || '—'} au ${dateFr(fiche.fin) || '—'}.`)
+    if (visibles.length) await notifier(supabase, budget.client_id, { titre: 'Plan modifié par votre agence', detail: visibles.join(' '), lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
     await noter(supabase, budget, [
       ...(ancienne.budget_usd !== fiche.budget_usd
         ? [
@@ -247,7 +253,9 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   } else {
     const { error } = await enregistrer((f) => supabase.from('campagnes').insert({ ...f, budget_id: budget.id, ordre }))
     if (error) return { erreur: 'La campagne n’a pas pu être créée. Réessaie.', valeurs }
-    await noter(supabase, budget, [{ quoi: `Campagne ajoutée : ${etiquette({ objectif: fiche.objectif, ordre }, [...campagnes, { objectif: fiche.objectif }])}`, apres: enDinars(budget, fiche.budget_usd) }])
+    const ajoutee = etiquette({ objectif: fiche.objectif, ordre }, [...campagnes, { objectif: fiche.objectif }])
+    await noter(supabase, budget, [{ quoi: `Campagne ajoutée : ${ajoutee}`, apres: enDinars(budget, fiche.budget_usd) }])
+    await notifier(supabase, budget.client_id, { titre: 'Campagne ajoutée', detail: `${ajoutee}, ${da(enDinars(budget, fiche.budget_usd))}, sur ${nomBudget(budget)}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
     const demande = String(formData.get('demande_id') ?? '')
     if (estIdentifiant(demande)) {
       const { data: creee } = await supabase.from('campagnes').select('id').eq('budget_id', budget.id).eq('ordre', ordre).maybeSingle()
@@ -403,6 +411,11 @@ export async function enregistrerAd(_: Etat, formData: FormData): Promise<Etat> 
         ? await supabase.from('ads').update({ ...fiche, adset_id: adset.id, ordre: Math.max(0, ...adset.ads.map((a) => a.ordre)) + 1 }).eq('id', ancien.id)
         : await supabase.from('ads').insert({ ...fiche, adset_id: adset.id, ordre: Math.max(0, ...adset.ads.map((a) => a.ordre)) + 1 })
   if (error) return { erreur: 'L’ad n’a pas pu être enregistré. Réessaie.', valeurs }
+  if (creatif === 'valide' && ancien?.creatif !== 'valide') {
+    const etq = etiquette(campagne, await listerCampagnes(budget.id))
+    await noter(supabase, budget, [{ quoi: `Créatif validé : ${etq}`, avant: ancien ? (ancien.creatif === 'recu' ? 'Reçu' : 'À fournir') : '—', apres: 'Validé' }])
+    await notifier(supabase, budget.client_id, { titre: 'Créatif validé', detail: `${etq}, ${nomBudget(budget)}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
+  }
   revalidatePath('/clients', 'layout')
   redirect(pageDetail(budget))
 }
@@ -466,7 +479,9 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
   if (error) return { erreur: 'L’action n’a pas pu être faite. Réessaie.' }
   if (action === 'arreter') await ajusterTerminee(supabase, campagne)
   const libelles: Record<string, string> = { lancer: 'Campagne lancée', pause: 'Campagne mise en pause', reprendre: 'Campagne reprise', arreter: 'Campagne arrêtée' }
-  await noter(supabase, budget, [{ quoi: `${libelles[action]} : ${etiquette(campagne, await listerCampagnes(budget.id))}`, avant: ETAT_LU[campagne.etat], apres: ETAT_LU[maj.etat] }])
+  const etq = etiquette(campagne, await listerCampagnes(budget.id))
+  await noter(supabase, budget, [{ quoi: `${libelles[action]} : ${etq}`, avant: ETAT_LU[campagne.etat], apres: ETAT_LU[maj.etat] }])
+  await notifier(supabase, budget.client_id, { titre: libelles[action], detail: `${etq}, ${nomBudget(budget)}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
   revalidatePath('/', 'layout')
   redirect(pagePlan(budget))
 }
@@ -767,7 +782,16 @@ export async function importerResultats(compteId: string, jusquAu: string, ligne
   }
   if (faites === 0) return { erreur: 'Aucune ad de ce fichier n’appartient à une campagne de ce compte.' }
   // Une campagne arrêtée suit ses derniers chiffres : son budget reste ce qu'elle a dépensé.
-  for (const c of await listerCampagnesDuCompte(compte.id)) if (c.etat === 'terminee') await ajusterTerminee(supabase, c)
+  const duCompte = await listerCampagnesDuCompte(compte.id)
+  for (const c of duCompte) if (c.etat === 'terminee') await ajusterTerminee(supabase, c)
+  // Chaque client d'agence touché par l'import l'apprend par sa cloche.
+  const budgetsTouches = [...new Set(duCompte.map((c) => c.budget_id))]
+  const clientsTouches = new Set<string>()
+  for (const id of budgetsTouches) {
+    const b = await lireBudget(id)
+    if (b) clientsTouches.add(b.client_id)
+  }
+  for (const id of clientsTouches) await notifier(supabase, id, { titre: 'Résultats mis à jour', detail: `Les résultats de vos campagnes sont à jour jusqu’au ${dateFr(jusquAu)}.`, lien: `/espace/clients/${id}` })
   revalidatePath('/', 'layout')
   return { ok: `${faites} ${faites > 1 ? 'ads importées' : 'ad importée'}.` }
 }
@@ -843,6 +867,7 @@ export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<E
   const { error } = await supabase.rpc('accepter_plan_agence', { p_plan: plan.id, p_campagnes: lignes })
   if (error) return { erreur: /déjà des campagnes/.test(error.message) ? 'Ce bon de commande a déjà des campagnes.' : /n’attend pas/.test(error.message) ? 'Ce plan n’attend plus de réponse.' : 'Le plan n’a pas pu être accepté. Réessaie.' }
   await noter(supabase, budget, [{ quoi: 'Plan accepté', avant: 'En attente', apres: 'Accepté' }])
+  await notifier(supabase, budget.client_id, { titre: 'Plan média accepté', detail: `${nomBc}, ${lignes.length} campagne${lignes.length > 1 ? 's' : ''}, ${da(lu.campagnes.reduce((s, c) => s + c.budget, 0))}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
   revalidatePath('/', 'layout')
   redirect(`/clients/${budget.client_id}/budgets/${budget.id}`)
 }
@@ -865,7 +890,10 @@ export async function refuserPlanAgence(_: Etat, formData: FormData): Promise<Et
     .select('id')
   if (error || !data?.length) return { erreur: 'Le plan n’a pas pu être refusé. Il a peut-être déjà reçu une réponse.' }
   const recu = await lirePlanRecu(id)
-  if (recu) await noter(supabase, recu.budget, [{ quoi: 'Plan refusé', avant: 'En attente', apres: 'Refusé', note: `Motif : ${motif}${detail ? `. ${detail}` : ''}` }])
+  if (recu) {
+    await noter(supabase, recu.budget, [{ quoi: 'Plan refusé', avant: 'En attente', apres: 'Refusé', note: `Motif : ${motif}${detail ? `. ${detail}` : ''}` }])
+    await notifier(supabase, recu.budget.client_id, { titre: 'Plan média refusé', detail: `Motif : ${motif}${detail ? `. ${detail}` : ''}. Corrigez le plan, puis renvoyez-le.`, lien: `/espace/clients/${recu.budget.client_id}/plan/${recu.budget.id}` })
+  }
   revalidatePath('/', 'layout')
   redirect('/a-valider')
 }
@@ -955,6 +983,11 @@ export async function accepterDemandePlan(_: Etat, formData: FormData): Promise<
   }
   await supabase.from('demandes_plan').update({ etat: 'acceptee', repondu_le: new Date().toISOString() }).eq('id', demande.id)
   await noter(supabase, budget, notes)
+  await notifier(supabase, budget.client_id, {
+    titre: 'Demande acceptée',
+    detail: notes.filter((n) => !n.prive).map((n) => `${n.quoi.replace('Demande acceptée : ', '').replace(/^./, (x) => x.toUpperCase())}.`).join(' '),
+    lien: `/espace/clients/${budget.client_id}/plan/${budget.id}`,
+  })
   revalidatePath('/', 'layout')
   redirect('/a-valider')
 }
@@ -982,6 +1015,7 @@ export async function refuserDemandePlan(_: Etat, formData: FormData): Promise<E
         return { quoi: `Demande refusée : ${libelleChangement(ch.quoi, c ? etiquette(c, campagnes) : 'une campagne')}`, avant: ch.avant, apres: ch.apres, note: i === 0 ? `Motif : ${motif}` : '' }
       }),
     )
+    await notifier(supabase, budget.client_id, { titre: 'Demande refusée', detail: `Motif : ${motif}`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
   }
   revalidatePath('/', 'layout')
   redirect('/a-valider')

@@ -80,7 +80,7 @@ export function CompteEspace({ nom, agence }: { nom: string; agence: string }) {
 }
 
 // Barre du haut : où l'on se trouve dans l'espace.
-export function BarreHautEspace({ chemin = '', type }: { chemin?: string; type?: TypeEspace }) {
+export function BarreHautEspace({ chemin = '', type, nonLues = 0 }: { chemin?: string; type?: TypeEspace; nonLues?: number }) {
   const rubrique = rubriquesEspace(type).find((e) => estActif(chemin, e.href))
   const dedans = rubrique && chemin !== rubrique.href
   return (
@@ -100,12 +100,18 @@ export function BarreHautEspace({ chemin = '', type }: { chemin?: string; type?:
           </>
         )}
       </nav>
+      {type === 'agence' && (
+        <Link href="/espace/notifications" className="btn-icone cloche" aria-label={nonLues ? `Notifications, ${nonLues} non lues` : 'Notifications'} title="Notifications">
+          <Icone nom="cloche" taille={20} />
+          {nonLues > 0 && <span className="compteur-cloche">{nonLues > 99 ? '99+' : nonLues}</span>}
+        </Link>
+      )}
     </header>
   )
 }
 
-export function BarreHautEspaceActive({ type }: { type?: TypeEspace }) {
-  return <BarreHautEspace chemin={usePathname()} type={type} />
+export function BarreHautEspaceActive({ type, nonLues }: { type?: TypeEspace; nonLues?: number }) {
+  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} />
 }
 
 // Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste et la déconnexion.

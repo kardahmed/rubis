@@ -119,6 +119,12 @@ const ICONES = {
   droite: <path d="M9 6l6 6-6 6" />,
   gauche: <path d="M15 6l-6 6 6 6" />,
   corbeille: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
+  cloche: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </>
+  ),
   copier: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2" />
