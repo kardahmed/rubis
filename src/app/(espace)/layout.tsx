@@ -17,7 +17,7 @@ async function MenuConnecte() {
 }
 
 // L'espace d'un client : son menu à gauche, son nom en bas, sa page à droite. Même cadre que mon côté, autre contenu.
-export default function EspaceLayout({ children }: { children: ReactNode }) {
+export default function EspaceLayout({ children, modale }: { children: ReactNode; modale: ReactNode }) {
   return (
     <div className="fond app">
       <nav className="menu" aria-label="Menu principal">
@@ -42,6 +42,7 @@ export default function EspaceLayout({ children }: { children: ReactNode }) {
       <Suspense fallback={null}>
         <BarreBasEspace />
       </Suspense>
+      {modale}
     </div>
   )
 }
