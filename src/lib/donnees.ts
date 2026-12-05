@@ -1,6 +1,7 @@
 import { bornesTrimestre, depenseDe } from './ads'
 import { calculDe, consomme as consommeDe, nomBudget } from './budgets'
 import { createClient } from './supabase/server'
+import { typerDemande, type DemandePlan, type LigneHistorique } from './demandes-plan'
 import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan } from './plan-agence'
 import type { AccesPlateforme } from './acces'
 import type {
@@ -553,6 +554,50 @@ export async function listerAValider(): Promise<AValider> {
   }
 }
 
+// Les demandes des agences qui attendent ma réponse, la plus ancienne en haut, avec le bon de commande, le client et l'agence.
+export type DemandeRecue = DemandePlan & { budget_id: string; bc: string; client_id: string; client_nom: string; agence_nom: string; campagnes: { id: string; objectif: string; ordre: number }[] }
+export async function listerDemandesPlan(): Promise<DemandeRecue[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('demandes_plan').select('id,budget_id,etat,changements,justificatif,message,motif,repondu_le,created_at').eq('etat', 'envoyee').order('created_at')
+  if (error || !data?.length) return []
+  const lignes = data as { budget_id: string; created_at: string }[]
+  const ids = [...new Set(lignes.map((d) => d.budget_id))]
+  const [budgets, campagnes, clients] = await Promise.all([
+    supabase.from('budgets').select('id,client_id,genre,numero').in('id', ids),
+    supabase.from('campagnes').select('id,budget_id,objectif,ordre').in('budget_id', ids),
+    supabase.from('clients').select('id,nom,agence_id'),
+  ])
+  const parClient = new Map(((clients.data ?? []) as { id: string; nom: string; agence_id: string | null }[]).map((c) => [c.id, c]))
+  return lignes.flatMap((d) => {
+    const b = ((budgets.data ?? []) as { id: string; client_id: string; genre: Budget['genre']; numero: string | null }[]).find((x) => x.id === d.budget_id)
+    if (!b) return []
+    const client = parClient.get(b.client_id)
+    return [{
+      ...typerDemande({ ...d, le: d.created_at }),
+      budget_id: d.budget_id,
+      bc: b.numero ?? 'Bon de commande',
+      client_id: b.client_id,
+      client_nom: client?.nom ?? '',
+      agence_nom: parClient.get(client?.agence_id ?? '')?.nom ?? '',
+      campagnes: ((campagnes.data ?? []) as { id: string; budget_id: string; objectif: string; ordre: number }[]).filter((c) => c.budget_id === d.budget_id),
+    }]
+  })
+}
+
+// Tout l'historique d'un plan d'agence, mes lignes privées comprises, et les demandes de l'agence.
+export async function lireHistoriquePlan(budgetId: string): Promise<{ lignes: LigneHistorique[]; demandes: DemandePlan[] }> {
+  if (!estIdentifiant(budgetId)) return { lignes: [], demandes: [] }
+  const supabase = await createClient()
+  const [h, d] = await Promise.all([
+    supabase.from('historique_plan').select('id,qui,quoi,avant,apres,note,prive,created_at').eq('budget_id', budgetId).order('created_at'),
+    supabase.from('demandes_plan').select('id,etat,changements,justificatif,message,motif,repondu_le,created_at').eq('budget_id', budgetId).order('created_at'),
+  ])
+  return {
+    lignes: ((h.data ?? []) as (Omit<LigneHistorique, 'le'> & { created_at: string })[]).map((x) => ({ ...x, le: x.created_at })),
+    demandes: ((d.data ?? []) as { created_at: string }[]).map((x) => typerDemande({ ...x, le: x.created_at })),
+  }
+}
+
 // Le plan qu'une agence fait sur un de mes bons de commande, s'il y en a un.
 export async function lirePlanDuBudget(budgetId: string): Promise<{ id: string; etat: EtatPlan; envoye_le: string | null; repondu_le: string | null } | null> {
   if (!estIdentifiant(budgetId)) return null
@@ -724,7 +769,8 @@ export async function compterAValider(): Promise<number> {
     supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee'),
     supabase.from('plans_agence').select('id', { count: 'exact', head: true }).eq('etat', 'envoye'),
   ])
-  return (b.count ?? 0) + (d.count ?? 0) + (p.count ?? 0)
+  const m = await supabase.from('demandes_plan').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee')
+  return (b.count ?? 0) + (d.count ?? 0) + (p.count ?? 0) + (m.count ?? 0)
 }
 
 // Toutes les demandes de campagne de mes clients, la plus récente en haut, avec le client et la campagne préparée.

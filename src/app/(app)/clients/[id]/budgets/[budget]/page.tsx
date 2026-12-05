@@ -74,6 +74,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
               </form>
             )}
             <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/rentabilite`}>Rentabilité</LienBouton>
+            {client.agence_id && <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/historique`}>Historique</LienBouton>}
             {campagnes.length > 0 && (
               <LienBouton href={`/plan/dupliquer?budget=${budget.id}`} icone="copier">
                 Dupliquer ce plan

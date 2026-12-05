@@ -65,7 +65,7 @@ export default async function PlanClientAgence({ params }: { params: Promise<{ i
                   ]}
                 />
                 <TableCampagnesClient campagnes={campagnes} jour={jour} />
-                {plan?.etat === 'accepte' && (
+                {(!plan || plan.etat === 'accepte') && (
                   <div>
                     <Link href={page} className={classeBouton()}>
                       Voir le plan
@@ -102,7 +102,7 @@ export default async function PlanClientAgence({ params }: { params: Promise<{ i
           </section>
         )
       })}
-      <Remarque>Pour changer une campagne, la mettre en pause ou l’arrêter, écrivez à votre agence : elle décide et fait le changement.</Remarque>
+      <Remarque>Pour changer une campagne, la mettre en pause ou l’arrêter, ouvrez son plan puis « Demander une modification » : c’est votre agence qui décide.</Remarque>
     </>
   )
 }

@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation'
 import { PLATEFORMES, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
-import { estIdentifiant, lireBudget, lireCampagne, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
+import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
+import { dateFr } from '@/lib/calculs'
+import { etiquette, libelleChangement, typerDemande } from '@/lib/demandes-plan'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
 import { GENRES, lireAudience, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { MOTIFS_REFUS, calculCampagne, lirePlan, typeDeLien } from '@/lib/plan-agence'
@@ -114,6 +116,25 @@ export async function enregistrerLimites(_: Etat, formData: FormData): Promise<E
   return { ok: 'Limites enregistrées.' }
 }
 
+// ---------- Historique d'un plan d'agence ----------
+
+// J'écris chaque changement du plan d'un client d'agence : l'agence le lit, sauf mes lignes privées (compte, coût, vrai budget).
+type Note = { quoi: string; avant?: string | number | null; apres?: string | number | null; note?: string; prive?: boolean }
+async function noter(supabase: Awaited<ReturnType<typeof utilisateur>>['supabase'], budget: Pick<Budget, 'id' | 'client_id'>, notes: Note[]) {
+  if (!notes.length) return
+  const client = await lireClient(budget.client_id)
+  if (!client?.agence_id) return
+  await supabase.from('historique_plan').insert(
+    notes.map((n) => ({ budget_id: budget.id, qui: 'ahmad', quoi: n.quoi, avant: n.avant == null ? null : String(n.avant), apres: n.apres == null ? null : String(n.apres), note: n.note ?? '', prive: Boolean(n.prive) })),
+  )
+}
+// Un budget pub en dollars, au prix de l'agence en dinars.
+const enDinars = (b: Budget, montantUsd: number) => {
+  const { dollars } = calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
+  return dollars > 0 ? Math.round((b.budget * montantUsd) / dollars) : 0
+}
+const ETAT_LU: Record<string, string> = { alancer: 'À lancer', encours: 'En cours', pause: 'En pause', terminee: 'Terminée' }
+
 // ---------- Campagnes ----------
 
 const pagePlan = (b: Pick<Budget, 'id' | 'client_id'>) => `/clients/${b.client_id}/budgets/${b.id}`
@@ -202,6 +223,22 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   if (ancienne) {
     const { error } = await enregistrer((f) => supabase.from('campagnes').update(f).eq('id', ancienne.id))
     if (error) return { erreur: 'La campagne n’a pas pu être enregistrée. Réessaie.', valeurs }
+    const etq = etiquette(ancienne, campagnes)
+    const comptes = await listerComptesPub()
+    const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom ?? '—'
+    await noter(supabase, budget, [
+      ...(ancienne.budget_usd !== fiche.budget_usd
+        ? [
+            { quoi: `Budget de ${etq}`, avant: enDinars(budget, ancienne.budget_usd), apres: enDinars(budget, fiche.budget_usd) },
+            { quoi: `Vrai budget de ${etq}`, avant: usd(ancienne.budget_usd), apres: usd(fiche.budget_usd), prive: true },
+          ]
+        : []),
+      ...(ancienne.zone !== fiche.zone ? [{ quoi: `Zone de ${etq}`, avant: ancienne.zone || '—', apres: fiche.zone || '—' }] : []),
+      ...(ancienne.debut !== fiche.debut ? [{ quoi: `Date de début de ${etq}`, avant: dateFr(ancienne.debut) || '—', apres: dateFr(fiche.debut) || '—' }] : []),
+      ...(ancienne.fin !== fiche.fin ? [{ quoi: `Date de fin de ${etq}`, avant: dateFr(ancienne.fin) || '—', apres: dateFr(fiche.fin) || '—' }] : []),
+      ...(ancienne.compte_id !== fiche.compte_id ? [{ quoi: `Compte pub de ${etq}`, avant: nomCompte(ancienne.compte_id), apres: nomCompte(fiche.compte_id), prive: true }] : []),
+      ...(ancienne.cout !== fiche.cout ? [{ quoi: `Coût prévu de ${etq}`, avant: `${ancienne.cout} $`, apres: `${fiche.cout} $`, prive: true }] : []),
+    ])
     // En ABO, chaque ad set garde son budget : son objectif se recalcule avec le coût retenu. En CBO, ils n'en portent pas.
     for (const a of adsets) {
       const maj = mode === 'abo' ? { objectif_calcule: objectifCalcule(a.budget_usd ?? 0, cout, objectif.cpm), budget_usd: a.budget_usd ?? 0 } : { objectif_calcule: null, budget_usd: null }
@@ -210,6 +247,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   } else {
     const { error } = await enregistrer((f) => supabase.from('campagnes').insert({ ...f, budget_id: budget.id, ordre }))
     if (error) return { erreur: 'La campagne n’a pas pu être créée. Réessaie.', valeurs }
+    await noter(supabase, budget, [{ quoi: `Campagne ajoutée : ${etiquette({ objectif: fiche.objectif, ordre }, [...campagnes, { objectif: fiche.objectif }])}`, apres: enDinars(budget, fiche.budget_usd) }])
     const demande = String(formData.get('demande_id') ?? '')
     if (estIdentifiant(demande)) {
       const { data: creee } = await supabase.from('campagnes').select('id').eq('budget_id', budget.id).eq('ordre', ordre).maybeSingle()
@@ -227,6 +265,7 @@ export async function supprimerCampagne(formData: FormData) {
   if (!campagne || campagne.etat !== 'alancer') return
   const budget = await lireBudget(campagne.budget_id)
   await supabase.from('campagnes').delete().eq('id', campagne.id)
+  if (budget) await noter(supabase, budget, [{ quoi: `Campagne retirée : ${etiquette(campagne, await listerCampagnes(budget.id).then((l) => [...l, campagne]))}`, avant: enDinars(budget, campagne.budget_usd) }])
   revalidatePath('/clients', 'layout')
   redirect(budget ? pagePlan(budget) : '/clients')
 }
@@ -426,6 +465,8 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
   const { error } = await supabase.from('campagnes').update(maj).eq('id', campagne.id)
   if (error) return { erreur: 'L’action n’a pas pu être faite. Réessaie.' }
   if (action === 'arreter') await ajusterTerminee(supabase, campagne)
+  const libelles: Record<string, string> = { lancer: 'Campagne lancée', pause: 'Campagne mise en pause', reprendre: 'Campagne reprise', arreter: 'Campagne arrêtée' }
+  await noter(supabase, budget, [{ quoi: `${libelles[action]} : ${etiquette(campagne, await listerCampagnes(budget.id))}`, avant: ETAT_LU[campagne.etat], apres: ETAT_LU[maj.etat] }])
   revalidatePath('/', 'layout')
   redirect(pagePlan(budget))
 }
@@ -801,6 +842,7 @@ export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<E
   if (total > dollars) return { erreur: `Le total des campagnes (${usd(total)}) dépasse le vrai budget pub du bon de commande (${usd(dollars)}).` }
   const { error } = await supabase.rpc('accepter_plan_agence', { p_plan: plan.id, p_campagnes: lignes })
   if (error) return { erreur: /déjà des campagnes/.test(error.message) ? 'Ce bon de commande a déjà des campagnes.' : /n’attend pas/.test(error.message) ? 'Ce plan n’attend plus de réponse.' : 'Le plan n’a pas pu être accepté. Réessaie.' }
+  await noter(supabase, budget, [{ quoi: 'Plan accepté', avant: 'En attente', apres: 'Accepté' }])
   revalidatePath('/', 'layout')
   redirect(`/clients/${budget.client_id}/budgets/${budget.id}`)
 }
@@ -822,6 +864,126 @@ export async function refuserPlanAgence(_: Etat, formData: FormData): Promise<Et
     .eq('etat', 'envoye')
     .select('id')
   if (error || !data?.length) return { erreur: 'Le plan n’a pas pu être refusé. Il a peut-être déjà reçu une réponse.' }
+  const recu = await lirePlanRecu(id)
+  if (recu) await noter(supabase, recu.budget, [{ quoi: 'Plan refusé', avant: 'En attente', apres: 'Refusé', note: `Motif : ${motif}${detail ? `. ${detail}` : ''}` }])
   revalidatePath('/', 'layout')
   redirect('/a-valider')
 }
+
+// ---------- Demandes d'une agence sur un plan accepté ----------
+
+// J'accepte la demande d'une agence : chaque changement s'applique, et l'historique le garde.
+// Budget : en dollars au prix du bon de commande (en ABO, réparti sur les ad sets) ; zone : sur la campagne et, pour Meta,
+// sur les lieux de ses ad sets ; lien et créatif : sur chaque ad de la campagne ; pause et arrêt : comme mes actions.
+export async function accepterDemandePlan(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const id = String(formData.get('demande_id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Cette demande est introuvable.' }
+  const { data } = await supabase.from('demandes_plan').select('id,budget_id,etat,changements,justificatif,message,motif,repondu_le,created_at').eq('id', id).maybeSingle()
+  if (!data) return { erreur: 'Cette demande est introuvable.' }
+  const demande = typerDemande({ ...data, le: (data as { created_at: string }).created_at })
+  if (demande.etat !== 'envoyee') return { erreur: 'Cette demande a déjà reçu une réponse.' }
+  const budget = await lireBudget((data as { budget_id: string }).budget_id)
+  if (!budget || budget.etat !== 'ouvert') return { erreur: 'Ce bon de commande n’est pas ouvert.' }
+  const campagnes = await listerCampagnes(budget.id)
+  const { dollars } = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
+  const versUsd = (da: number) => (budget.budget > 0 ? Math.floor(((da * dollars) / budget.budget) * 100) / 100 : 0)
+
+  // Tout se vérifie avant de toucher au plan : campagnes, budgets, total.
+  const budgets = new Map(campagnes.map((c) => [c.id, c.budget_usd]))
+  for (const ch of demande.changements) {
+    const c = campagnes.find((x) => x.id === ch.campagne_id)
+    if (!c) return { erreur: 'Une campagne de cette demande n’existe plus : refuse-la avec un motif.' }
+    if (c.etat === 'terminee') return { erreur: `La campagne ${etiquette(c, campagnes)} est terminée : refuse cette demande avec un motif.` }
+    if (ch.quoi === 'budget') {
+      const nouveau = versUsd(Number(ch.apres))
+      if (!(nouveau > 0)) return { erreur: 'Un budget de cette demande est illisible : refuse-la avec un motif.' }
+      if (nouveau < depenseDe(c)) return { erreur: `La campagne ${etiquette(c, campagnes)} a déjà dépensé plus que ce budget : refuse cette demande avec un motif.` }
+      budgets.set(c.id, nouveau)
+    }
+    if ((ch.quoi === 'lien' || ch.quoi === 'creatif') && !/^https:\/\/\S+$/i.test(String(ch.apres ?? ''))) return { erreur: 'Un lien de cette demande est illisible : refuse-la avec un motif.' }
+    if (ch.quoi === 'pause' && c.etat !== 'encours') return { erreur: `La campagne ${etiquette(c, campagnes)} n’est plus en cours : refuse cette demande avec un motif.` }
+  }
+  if (cents([...budgets.values()].reduce((s, x) => s + x, 0)) > dollars) return { erreur: 'Avec ces budgets, le total dépasserait le bon de commande : refuse cette demande avec un motif.' }
+
+  const notes: Note[] = []
+  for (const ch of demande.changements) {
+    const c = campagnes.find((x) => x.id === ch.campagne_id)!
+    const etq = etiquette(c, campagnes)
+    const quoi = `Demande acceptée : ${libelleChangement(ch.quoi, etq)}`
+    if (ch.quoi === 'budget') {
+      const nouveau = budgets.get(c.id)!
+      if (c.mode === 'abo' && c.adsets.length) {
+        // En ABO, le nouveau budget se répartit sur les ad sets comme avant ; le dernier prend le centime qui reste.
+        const parts = c.adsets.map((a) => (c.budget_usd > 0 ? Math.floor(((a.budget_usd ?? 0) / c.budget_usd) * nouveau * 100) / 100 : Math.floor((nouveau / c.adsets.length) * 100) / 100))
+        parts[parts.length - 1] = cents(nouveau - parts.slice(0, -1).reduce((s, x) => s + x, 0))
+        for (const [j, a] of c.adsets.entries()) await supabase.from('adsets').update({ budget_usd: parts[j], objectif_calcule: objectifCalcule(parts[j], c.cout, c.cpm) }).eq('id', a.id)
+        await supabase.from('campagnes').update({ budget_usd: nouveau, objectif_calcule: parts.reduce((s, x) => s + objectifCalcule(x, c.cout, c.cpm), 0) }).eq('id', c.id)
+      } else await supabase.from('campagnes').update({ budget_usd: nouveau, objectif_calcule: objectifCalcule(nouveau, c.cout, c.cpm) }).eq('id', c.id)
+      notes.push({ quoi, avant: enDinars(budget, c.budget_usd), apres: Number(ch.apres) }, { quoi: `Vrai budget de ${etq}`, avant: usd(c.budget_usd), apres: usd(nouveau), prive: true })
+    } else if (ch.quoi === 'zone') {
+      const zone = String(ch.apres ?? '').slice(0, 600)
+      await supabase.from('campagnes').update({ zone }).eq('id', c.id)
+      if (c.plateforme === 'Meta')
+        for (const a of c.adsets) {
+          const audience = { ...lireAudience(a.audience, zone), lieux: zone }
+          await supabase.from('adsets').update({ audience, ciblage: resumeAudience(audience) }).eq('id', a.id)
+        }
+      notes.push({ quoi, avant: c.zone || '—', apres: zone })
+    } else if (ch.quoi === 'lien') {
+      const url = String(ch.apres)
+      const type = typeDeLien(url)
+      for (const a of c.adsets) await supabase.from('ads').update({ lien_url: url, lien_type: type }).eq('adset_id', a.id)
+      notes.push({ quoi, avant: ch.avant === null ? '—' : String(ch.avant), apres: url })
+    } else if (ch.quoi === 'creatif') {
+      const url = String(ch.apres)
+      for (const a of c.adsets) await supabase.from('ads').update({ drive_url: url, creatif: 'recu' }).eq('adset_id', a.id)
+      notes.push({ quoi, avant: ch.avant === null ? '—' : String(ch.avant), apres: url })
+    } else if (ch.quoi === 'pause') {
+      await supabase.from('campagnes').update({ etat: 'pause' }).eq('id', c.id)
+      notes.push({ quoi, avant: 'En cours', apres: 'En pause' })
+    } else {
+      const jour = aujourdhui()
+      if (c.etat === 'alancer') await supabase.from('campagnes').update({ etat: 'terminee', arretee_le: jour }).eq('id', c.id)
+      else {
+        await supabase.from('campagnes').update({ etat: 'terminee', arretee_le: jour, fin: c.debut && c.debut > jour ? c.debut : jour }).eq('id', c.id)
+        await ajusterTerminee(supabase, c)
+      }
+      notes.push({ quoi, avant: ETAT_LU[c.etat], apres: 'Terminée' })
+    }
+  }
+  await supabase.from('demandes_plan').update({ etat: 'acceptee', repondu_le: new Date().toISOString() }).eq('id', demande.id)
+  await noter(supabase, budget, notes)
+  revalidatePath('/', 'layout')
+  redirect('/a-valider')
+}
+
+// Je refuse la demande d'une agence, toujours avec un motif : elle le lit dans l'historique de son plan.
+export async function refuserDemandePlan(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const id = String(formData.get('demande_id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Cette demande est introuvable.' }
+  const motif = texte(formData.get('motif'), 300).replace(/\s+/g, ' ')
+  if (!motif) return { erreur: 'Écris le motif du refus : l’agence le reçoit.' }
+  const { data, error } = await supabase.from('demandes_plan').update({ etat: 'refusee', motif, repondu_le: new Date().toISOString() }).eq('id', id).eq('etat', 'envoyee').select('budget_id,changements')
+  if (error || !data?.length) return { erreur: 'La demande n’a pas pu être refusée. Elle a peut-être déjà reçu une réponse.' }
+  const ligne = data[0] as { budget_id: string; changements: unknown }
+  const budget = await lireBudget(ligne.budget_id)
+  if (budget) {
+    const campagnes = await listerCampagnes(budget.id)
+    const demande = typerDemande({ changements: ligne.changements })
+    await noter(
+      supabase,
+      budget,
+      demande.changements.map((ch, i) => {
+        const c = campagnes.find((x) => x.id === ch.campagne_id)
+        return { quoi: `Demande refusée : ${libelleChangement(ch.quoi, c ? etiquette(c, campagnes) : 'une campagne')}`, avant: ch.avant, apres: ch.apres, note: i === 0 ? `Motif : ${motif}` : '' }
+      }),
+    )
+  }
+  revalidatePath('/', 'layout')
+  redirect('/a-valider')
+}
+

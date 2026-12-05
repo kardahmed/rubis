@@ -6,10 +6,12 @@ import { EditeurPlanAgence } from '@/components/EditeurPlanAgence'
 import { TableAdsetsClient, TableCampagnesClient } from '@/components/espace'
 import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
-import { Entete, Tuiles, classeBouton } from '@/components/ui'
+import { Entete, Icone, Tuiles, classeBouton } from '@/components/ui'
+import { HistoriquePlan, lignesHistorique } from '@/components/HistoriquePlan'
 import { CREATIFS, lienFinal, trouverObjectif, utmAd } from '@/lib/ads'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
-import { lireAdsClientAgence, lireClientAgence, lireMonEspace, lirePlanBC, lirePlansAgence, nomBudgetClient } from '@/lib/espace-client'
+import { etiquette, libelleChangement, valeurLue } from '@/lib/demandes-plan'
+import { lireAdsClientAgence, lireClientAgence, lireHistoriqueAgence, lireMonEspace, lirePlanBC, lirePlansAgence, nomBudgetClient } from '@/lib/espace-client'
 import { da } from '@/lib/format'
 import { lienSur, sansUtm } from '@/lib/plan-agence'
 
@@ -29,28 +31,78 @@ export default async function PlanDuBonDeCommande({ params, searchParams }: { pa
   const plan = ctx.plan
   const bcNom = nomBudgetClient({ ...ctx.bc, facture_numero: null })
 
-  if (plan?.etat === 'accepte') {
-    const ads = await lireAdsClientAgence(id)
+  // Un plan à lire : le sien une fois accepté (écrans 20 et 20 ter), ou celui que mon agence a fait pour elle (écran 20 bis).
+  if (plan?.etat === 'accepte' || (!plan && ctx.campagnes > 0)) {
+    const [ads, historique] = await Promise.all([lireAdsClientAgence(id), lireHistoriqueAgence(budget)])
     const campagnes = ads.campagnes.filter((c) => c.budget_id === budget)
     const reparti = campagnes.reduce((s, c) => s + c.budget_da, 0)
-    const tout = plan.niveau === 'tout'
+    const sien = plan?.etat === 'accepte'
+    const tout = plan?.niveau === 'tout'
+    const enAttente = historique.demandes.find((d) => d.etat === 'envoyee')
+    const nom = (cid: string) => {
+      const c = campagnes.find((x) => x.id === cid)
+      return c ? etiquette(c, campagnes) : 'une campagne'
+    }
+    const lignes = lignesHistorique(historique.lignes, historique.demandes, campagnes)
+    if (plan && plan.envoye_le) lignes.push({ id: 'envoi', qui: 'agence', quoi: 'Plan créé et envoyé', avant: null, apres: `${plan.campagnes.length} campagne${plan.campagnes.length > 1 ? 's' : ''}, ${da(plan.campagnes.reduce((s, c) => s + c.budget, 0))}`, note: '', le: plan.envoye_le })
+    const moi = espace.client.contact ? `${espace.client.contact}, ${espace.client.nom}` : espace.client.nom
     return (
       <>
         <Entete
           retour={{ href: `/espace/clients/${id}/plan`, label: 'Plan média' }}
           titre="Plan média"
           etiquette={
-            <Pastille genre="ok" icone="coche">
-              Accepté
-            </Pastille>
+            sien ? (
+              <Pastille genre="ok" icone="coche">
+                Accepté
+              </Pastille>
+            ) : (
+              <Pastille genre="neutre" icone="coche">
+                Fait par {agence}
+              </Pastille>
+            )
           }
-          sous={`${ctx.client.nom}, bon de commande ${bcNom}.${plan.repondu_le ? ` Accepté le ${dateFr(jourDe(plan.repondu_le))}.` : ''}`}
+          sous={
+            sien
+              ? `${ctx.client.nom}, bon de commande ${bcNom}.${plan?.repondu_le ? ` Accepté le ${dateFr(jourDe(plan.repondu_le))}.` : ''}`
+              : `Le plan média de ${ctx.client.nom}, bon de commande ${bcNom}. Il a été préparé par ${agence} : vous n’avez rien à valider.`
+          }
           actions={
-            <Link href={`/espace/clients/${id}/plan/${budget}/dupliquer`} className={classeBouton()}>
-              Dupliquer ce plan
-            </Link>
+            <>
+              {sien && (
+                <Link href={`/espace/clients/${id}/plan/${budget}/dupliquer`} className={classeBouton()}>
+                  Dupliquer ce plan
+                </Link>
+              )}
+              {ctx.bc.etat === 'ouvert' && !enAttente && campagnes.some((c) => c.etat !== 'terminee') && (
+                <Link href={`/espace/clients/${id}/plan/${budget}/modifier`} className={classeBouton('principal')}>
+                  <Icone nom="crayon" />
+                  Demander une modification
+                </Link>
+              )}
+            </>
           }
         />
+        {enAttente && (
+          <section className="pile">
+            <div className="ligne entre">
+              <h2>Votre demande en attente</h2>
+              <Pastille genre="attention" icone="horloge">
+                En attente de réponse
+              </Pastille>
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
+              {enAttente.changements.map((c, i) => (
+                <li key={i}>
+                  {libelleChangement(c.quoi, nom(c.campagne_id)).replace(/^./, (x) => x.toUpperCase())}
+                  {c.quoi === 'pause' || c.quoi === 'arret' ? '' : ` : de ${valeurLue(c.avant)} à ${valeurLue(c.apres)}`}
+                </li>
+              ))}
+            </ul>
+            {enAttente.justificatif && <p className="sous">Justificatif : {enAttente.justificatif}</p>}
+            <p className="sous">Envoyée le {dateFr(jourDe(enAttente.le))}. Rien ne change avant la réponse.</p>
+          </section>
+        )}
         <Tuiles
           chiffres={[
             { label: 'Budget du bon de commande', valeur: da(ctx.bc.budget), note: bcNom },
@@ -62,7 +114,14 @@ export default async function PlanDuBonDeCommande({ params, searchParams }: { pa
           <h2>Campagnes du plan</h2>
           {campagnes.length === 0 ? <p className="sous">Aucune campagne sur ce bon de commande.</p> : <TableCampagnesClient campagnes={campagnes} jour={aujourdhui()} avecBudget />}
         </section>
-        {tout ? (
+        {!sien ? (
+          campagnes.some((c) => c.adsets) && (
+            <section className="pile">
+              <h2>Ad sets et ads</h2>
+              <TableAdsetsClient campagnes={campagnes} />
+            </section>
+          )
+        ) : tout ? (
           campagnes.some((c) => c.adsets) && (
             <section className="pile">
               <h2>Ad sets et ads</h2>
@@ -139,7 +198,11 @@ export default async function PlanDuBonDeCommande({ params, searchParams }: { pa
             </div>
           </section>
         )}
-        <Remarque>Les modifications faites par {agence} s’appliquent tout de suite : vous les voyez ici.</Remarque>
+        <section className="pile">
+          <h2>Historique</h2>
+          <HistoriquePlan lignes={lignes} qui={{ ahmad: agence, agence: moi }} />
+        </section>
+        <Remarque>Les modifications faites par {agence} s’appliquent tout de suite : vous les voyez ici, avec l’ancienne et la nouvelle valeur.</Remarque>
       </>
     )
   }

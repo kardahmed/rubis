@@ -1,6 +1,7 @@
 import { cache } from 'react'
 import type { AccesPlateforme, Partenaires } from './acces'
 import type { Limites } from './ads'
+import { typerDemande, type DemandePlan, type LigneHistorique } from './demandes-plan'
 import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan, type PlanAgence } from './plan-agence'
 import { createClient } from './supabase/server'
 import type { Ad, Budget, Campagne, Client, Devise, Ligne, ModePaiement } from './types'
@@ -170,6 +171,17 @@ export async function lirePlansAgence(): Promise<PlanDeLAgence[]> {
   const { data, error } = await supabase.rpc('espace_agence_plans')
   if (error) throw new Error(`Lecture de vos plans : ${error.message}`)
   return ((data as (Omit<PlanDeLAgence, 'campagnes'> & { campagnes: unknown })[] | null) ?? []).map((p) => ({ ...p, campagnes: typerPlan(p.campagnes) }))
+}
+
+// L'historique d'un plan, tel que l'agence le voit (sans mes lignes privées), et ses demandes avec leur réponse.
+export async function lireHistoriqueAgence(budgetId: string): Promise<{ lignes: LigneHistorique[]; demandes: DemandePlan[] }> {
+  if (!/^[0-9a-f-]{36}$/i.test(budgetId)) return { lignes: [], demandes: [] }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_agence_historique', { p_budget: budgetId })
+  // Tant que la base n'a pas la fonction, le plan s'affiche sans historique.
+  if (error || !data) return { lignes: [], demandes: [] }
+  const d = data as { lignes: LigneHistorique[]; demandes: unknown[] }
+  return { lignes: d.lignes ?? [], demandes: (d.demandes ?? []).map(typerDemande) }
 }
 
 // Ce que le client lit pour l'état d'un budget et d'une campagne.

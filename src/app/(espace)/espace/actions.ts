@@ -4,8 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { OBJECTIFS, PAYS, PLATEFORMES, WILAYAS, ecrireZone, lireZone, partiesObjectif, performancesDe } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
-import { lirePlanBC } from '@/lib/espace-client'
-import { lirePlan } from '@/lib/plan-agence'
+import { CHANGEMENTS, type Changement, type QuoiChangement } from '@/lib/demandes-plan'
+import { lireAdsClientAgence, lirePlanBC } from '@/lib/espace-client'
+import { LIEN_SUR, lirePlan } from '@/lib/plan-agence'
 import { estLien, estNombre, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
@@ -201,4 +202,81 @@ export async function enregistrerPlanAgence(_: Etat, formData: FormData): Promis
   revalidatePath('/espace', 'layout')
   if (envoyer) redirect(`/espace/clients/${client}/plan/${budget}`)
   return { ok: 'Brouillon enregistré.' }
+}
+
+// L'agence demande de changer le plan accepté d'un de ses clients : budget, zone, lien, créatif, pause ou arrêt.
+// Rien ne change avant ma réponse. Une pause ou un arrêt part avec un justificatif ; sans lui, la demande ne part pas.
+export async function demanderModification(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const client = String(formData.get('client_id') ?? '')
+  const budget = String(formData.get('budget_id') ?? '')
+  if (!estIdentifiant(client) || !estIdentifiant(budget)) return { erreur: 'Ce plan est introuvable.' }
+  const [ads, ctx] = await Promise.all([lireAdsClientAgence(client), lirePlanBC(budget)])
+  const bc = ads.budgets.find((b) => b.id === budget)
+  if (!bc || !ctx || ctx.client.id !== client) return { erreur: 'Ce plan est introuvable.' }
+  if (bc.etat !== 'ouvert') return { erreur: 'Ce bon de commande n’est plus ouvert.' }
+  const campagnes = ads.campagnes.filter((c) => c.budget_id === budget)
+  let brut: unknown
+  try {
+    brut = JSON.parse(String(formData.get('changements') ?? '[]'))
+  } catch {
+    return { erreur: 'Cette demande n’a pas pu être lue. Réessayez.' }
+  }
+  if (!Array.isArray(brut) || brut.length === 0) return { erreur: 'Ajoutez au moins un changement.' }
+  if (brut.length > 20) return { erreur: 'Une demande compte 20 changements au plus.' }
+  const connus = new Set([...PAYS, ...WILAYAS])
+  const changements: Changement[] = []
+  const budgets = new Map(campagnes.map((c) => [c.id, c.budget_da]))
+  for (const [i, v] of brut.entries()) {
+    const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+    const n = `Changement ${i + 1}`
+    const quoi = CHANGEMENTS.find(([q]) => q === o.quoi)?.[0]
+    if (!quoi || quoi === 'ajout') return { erreur: `${n} : choisissez ce que vous voulez changer.` }
+    const c = campagnes.find((x) => x.id === o.campagne_id)
+    if (!c) return { erreur: `${n} : choisissez la campagne.` }
+    if (c.etat === 'terminee') return { erreur: `${n} : cette campagne est terminée, elle ne change plus.` }
+    if (changements.some((x) => x.campagne_id === c.id && x.quoi === quoi)) return { erreur: `${n} : ce changement est déjà dans la demande.` }
+    const lien = ctx.liens.find((x) => x.campagne_id === c.id)
+    let avant: string | number | null = null
+    let apres: string | number | null = null
+    const q = quoi as QuoiChangement
+    if (q === 'budget') {
+      const nouveau = lireMontant(String(o.apres ?? ''))
+      if (!estNombre(String(o.apres ?? '')) || nouveau <= 0) return { erreur: `${n} : saisissez le nouveau budget, en chiffres.` }
+      if (nouveau < c.consomme_da) return { erreur: `${n} : cette campagne a déjà consommé ${c.consomme_da.toLocaleString('fr-FR').replace(/\u202f/g, ' ')} DA, son budget ne peut pas descendre dessous.` }
+      avant = c.budget_da
+      apres = nouveau
+      budgets.set(c.id, nouveau)
+    } else if (q === 'zone') {
+      const z = lireZone(texte(String(o.apres ?? ''), 600).replace(/\s+/g, ' '))
+      const zone = ecrireZone(z.inclus.filter((x) => connus.has(x)), z.exclus.filter((x) => connus.has(x)))
+      if (!zone || zone.startsWith('sauf')) return { erreur: `${n} : choisissez au moins un lieu à inclure.` }
+      avant = c.zone
+      apres = zone
+    } else if (q === 'lien' || q === 'creatif') {
+      const url = texte(String(o.apres ?? ''), 500).trim()
+      if (!LIEN_SUR.test(url)) return { erreur: `${n} : le nouveau lien doit commencer par https://.` }
+      avant = q === 'lien' ? (lien?.lien_url ?? null) : (lien?.drive_url ?? null)
+      apres = url
+    } else if (q === 'pause') {
+      if (c.etat !== 'encours') return { erreur: `${n} : seule une campagne en cours se met en pause.` }
+      avant = 'En cours'
+      apres = 'En pause'
+    } else {
+      avant = c.etat === 'pause' ? 'En pause' : c.etat === 'alancer' ? 'À lancer' : 'En cours'
+      apres = 'Terminée'
+    }
+    changements.push({ campagne_id: c.id, quoi: q, avant, apres })
+  }
+  // Le total des campagnes ne dépasse jamais le budget du bon de commande.
+  const total = [...budgets.values()].reduce((s, x) => s + x, 0)
+  if (total > bc.budget) return { erreur: `Après ces changements, le total des campagnes dépasserait le bon de commande de ${(total - bc.budget).toLocaleString('fr-FR').replace(/\u202f/g, ' ')} DA.` }
+  const justificatif = texte(formData.get('justificatif'), 600).replace(/\s+/g, ' ')
+  if (changements.some((x) => x.quoi === 'pause' || x.quoi === 'arret') && !justificatif) return { erreur: 'Une pause ou un arrêt se demande avec un justificatif : écrivez-le.' }
+  const message = texte(formData.get('message'), 600).replace(/\s+/g, ' ')
+  const { error } = await supabase.rpc('espace_agence_demander_modif', { p_budget: budget, p_changements: changements, p_justificatif: justificatif, p_message: message })
+  if (error) return { erreur: /attend déjà/.test(error.message) ? 'Une demande attend déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.' }
+  revalidatePath('/espace', 'layout')
+  redirect(`/espace/clients/${client}/plan/${budget}`)
 }
