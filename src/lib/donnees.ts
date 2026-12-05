@@ -509,14 +509,18 @@ export async function listerFacturesLibres(clientId: string): Promise<FactureBre
 export type AValider = {
   budgets: (Budget & { client_nom: string; client_type: Client['type']; recu_le: string })[]
   demandes: (Demande & { client_nom: string; client_type: Client['type'] })[]
+  // Les bons de commande ouverts : une demande de campagne se prépare dans l'un d'eux.
+  ouverts: Budget[]
 }
 export async function listerAValider(): Promise<AValider> {
   const supabase = await createClient()
-  const [budgets, demandes, clients] = await Promise.all([
+  const [budgets, demandes, clients, ouverts] = await Promise.all([
     supabase.from('budgets').select(BUDGET).eq('etat', 'attente').order('created_at'),
     supabase.from('demandes').select('id,client_id,genre,texte,etat,created_at,traitee_le').eq('etat', 'envoyee').order('created_at'),
     supabase.from('clients').select('id,nom,type'),
+    supabase.from('budgets').select(BUDGET).eq('etat', 'ouvert').order('created_at', { ascending: false }),
   ])
+  if (ouverts.error) throw new Error(`Lecture des bons de commande ouverts : ${ouverts.error.message}`)
   if (budgets.error) throw new Error(`Lecture des bons de commande à valider : ${budgets.error.message}`)
   if (demandes.error) throw new Error(`Lecture des demandes : ${demandes.error.message}`)
   if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
@@ -525,7 +529,16 @@ export async function listerAValider(): Promise<AValider> {
   return {
     budgets: (budgets.data as unknown as LigneBudget[]).map((b) => ({ ...versBudget(b), ...de(b.client_id), recu_le: b.created_at ?? '' })),
     demandes: (demandes.data as Demande[]).map((d) => ({ ...d, ...de(d.client_id) })),
+    ouverts: (ouverts.data as unknown as LigneBudget[]).map(versBudget),
   }
+}
+
+// Une demande de campagne, si elle est à moi.
+export async function lireDemande(id: string): Promise<Demande | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data } = await supabase.from('demandes').select('id,client_id,genre,texte,etat,created_at,traitee_le').eq('id', id).maybeSingle()
+  return (data as Demande | null) ?? null
 }
 
 // Un budget, s'il est à moi.
@@ -644,4 +657,14 @@ export async function listerToutesCampagnes(): Promise<CampagneSuivie[]> {
     const client = budget ? parClient.get(budget.client_id) : undefined
     return budget && client ? [{ ...c, budget, client_nom: client.nom, client_type: client.type }] : []
   })
+}
+
+// Le nombre d'envois de mes clients qui attendent ma réponse (bons de commande et demandes de campagne).
+export async function compterAValider(): Promise<number> {
+  const supabase = await createClient()
+  const [b, d] = await Promise.all([
+    supabase.from('budgets').select('id', { count: 'exact', head: true }).eq('etat', 'attente'),
+    supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee'),
+  ])
+  return (b.count ?? 0) + (d.count ?? 0)
 }

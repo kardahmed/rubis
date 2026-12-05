@@ -2383,3 +2383,18 @@ textarea.saisie {
   line-height: 1.45;
   resize: vertical;
 }
+
+/* Nombre d'envois en attente, à droite d'une ligne du menu. */
+.lien .pastille {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--rouge);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 20px;
+  text-align: center;
+}

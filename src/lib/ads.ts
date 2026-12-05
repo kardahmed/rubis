@@ -132,3 +132,15 @@ export const ACTIONS: Record<string, [string, string, string][]> = {
   ],
   terminee: [],
 }
+
+// Une demande de campagne envoyée par un client : une ligne « Libellé : valeur » par champ.
+export function champsDemande(texte: string): Record<string, string> {
+  const champs: Record<string, string> = {}
+  for (const ligne of texte.split('\n')) {
+    const i = ligne.indexOf(' : ')
+    if (i > 0) champs[ligne.slice(0, i).trim()] = ligne.slice(i + 3).trim()
+  }
+  return champs
+}
+// « 15/12/2026 » devient « 2026-12-15 ».
+export const jourDemande = (v?: string) => (v && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split('/').reverse().join('-') : '')

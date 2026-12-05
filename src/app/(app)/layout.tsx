@@ -2,13 +2,18 @@ import { Suspense, type ReactNode } from 'react'
 import { BarreBas } from '@/components/BarreBas'
 import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
-import { lireProfil } from '@/lib/donnees'
+import { compterAValider, lireProfil } from '@/lib/donnees'
 import { basePrete } from '@/lib/supabase/config'
 
 // Nom et logo de « Mes informations », pour le bas du menu.
 async function CompteConnecte() {
   const profil = await lireProfil()
   return <CompteActif nom={profil.nom} logo={Boolean(profil.logo)} />
+}
+
+// Le menu, avec le nombre d'envois de mes clients qui attendent ma réponse.
+async function MenuConnecte() {
+  return <MenuActif attente={await compterAValider()} />
 }
 
 // Trois niveaux : le menu sur le fond, la barre du haut en verre, puis les cartes blanches de la page.
@@ -19,7 +24,7 @@ export default function AppLayout({ children, modale }: { children: ReactNode; m
       <nav className="menu" aria-label="Menu principal">
         <Logo />
         <Suspense fallback={<MenuLiens chemin="" />}>
-          <MenuActif />
+          {basePrete() ? <MenuConnecte /> : <MenuActif />}
         </Suspense>
         {basePrete() ? (
           <Suspense fallback={<Compte nom="" logo={false} />}>

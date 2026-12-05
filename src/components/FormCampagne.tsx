@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
-import { OBJECTIFS, PLATEFORMES, ZONES, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { OBJECTIFS, PLATEFORMES, ZONES, champsDemande, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
-import type { Campagne, ComptePub, CoutPeriode } from '@/lib/types'
+import type { Campagne, ComptePub, CoutPeriode, Demande } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
@@ -16,16 +16,19 @@ type Props = {
   comptes: ComptePub[]
   couts: CoutPeriode[]
   campagne?: Campagne
+  // La demande du client d'où vient la campagne : elle préremplit la fenêtre, et quitte « À valider » à l'enregistrement.
+  demande?: Demande
   // Numéro d'ordre que prendra une nouvelle campagne.
   ordre: number
 }
 
-function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
+function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props) {
+  const voulu = demande ? champsDemande(demande.texte) : {}
   const [etat, action, enCours] = useActionState(enregistrerCampagne, {})
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
   const terminee = campagne?.etat === 'terminee'
-  const [plateforme, setPlateforme] = useState<string>(campagne?.plateforme ?? PLATEFORMES[0])
-  const [objectif, setObjectif] = useState(campagne?.objectif ?? OBJECTIFS[0].nom)
+  const [plateforme, setPlateforme] = useState<string>(campagne?.plateforme ?? PLATEFORMES.find((p) => p === voulu['Plateforme']) ?? PLATEFORMES[0])
+  const [objectif, setObjectif] = useState(campagne?.objectif ?? OBJECTIFS.find((x) => x.nom === voulu['Objectif'])?.nom ?? OBJECTIFS[0].nom)
   const [compteId, setCompteId] = useState(campagne?.compte_id ?? '')
   const [mode, setMode] = useState<string>(campagne?.mode ?? 'cbo')
   const [montant, setMontant] = useState(campagne && campagne.mode === 'cbo' ? saisieCentimes(campagne.budget_usd) : '')
@@ -49,7 +52,16 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
           {budget.nom}. Il reste {usd(Math.max(budget.reste, 0))} à répartir.
         </p>
       </div>
+      {demande && (
+        <div className="bloc" style={{ padding: 16 }}>
+          <p className="fort">La demande du client</p>
+          <p className="sous" style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', marginTop: 6 }}>
+            {demande.texte}
+          </p>
+        </div>
+      )}
       <form action={action}>
+        {demande && <input type="hidden" name="demande_id" value={demande.id} />}
         {campagne ? <input type="hidden" name="id" value={campagne.id} /> : <input type="hidden" name="budget_id" value={budget.id} />}
         <div className="rangee">
           <div className="champ">
@@ -70,7 +82,7 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
           </div>
         </div>
         <div className="rangee">
-          <Champ id="zone" label="Zone" maxLength={160} list="zones" autoComplete="off" placeholder="Alger, Blida" defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? ''} />
+          <Champ id="zone" label="Zone" maxLength={160} list="zones" autoComplete="off" placeholder="Alger, Blida" defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
           <datalist id="zones">
             {ZONES.map((z) => (
               <option key={z} value={z} />
@@ -120,7 +132,7 @@ function Formulaire({ budget, comptes, couts, campagne, ordre }: Props) {
           </p>
         )}
         <div className="rangee">
-          <Champ id="debut" label="Date de début" type="date" defaultValue={etat.valeurs?.debut ?? campagne?.debut ?? ''} disabled={lancee} />
+          <Champ id="debut" label="Date de début" type="date" defaultValue={etat.valeurs?.debut ?? campagne?.debut ?? jourDemande(voulu['Début souhaité'])} disabled={lancee} />
           <Champ id="fin" label="Date de fin" type="date" defaultValue={etat.valeurs?.fin ?? campagne?.fin ?? ''} disabled={lancee} />
         </div>
         <p className="remarque">

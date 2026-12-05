@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { traiterDemande } from '@/app/(app)/clients/actions'
 import { Remarque } from '@/components/plan'
 import { Entete, classeBouton } from '@/components/ui'
+import { champsDemande } from '@/lib/ads'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr, jourDe } from '@/lib/calculs'
 import { listerAValider } from '@/lib/donnees'
@@ -16,7 +17,13 @@ const heure = (instant: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 
 // Ma file « À valider » : ce que mes clients ont envoyé depuis leur espace et qui attend ma réponse.
 // Le plus ancien est en haut. Rien ne s'ouvre et rien ne change avant ma réponse.
 export default async function AValider() {
-  const { budgets, demandes } = await listerAValider()
+  const { budgets, demandes, ouverts } = await listerAValider()
+  // Le bon de commande choisi par le client, sinon son dernier bon de commande ouvert.
+  const bcDe = (d: (typeof demandes)[number]) => {
+    const siens = ouverts.filter((b) => b.client_id === d.client_id)
+    const choisi = champsDemande(d.texte)['Bon de commande']?.split(',')[0]
+    return siens.find((b) => choisi && nomBudget(b) === choisi) ?? siens[0]
+  }
   const total = budgets.length + demandes.length
   return (
     <>
@@ -107,12 +114,23 @@ export default async function AValider() {
                     </td>
                     <td style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{d.texte}</td>
                     <td>
-                      <form action={traiterDemande}>
-                        <input type="hidden" name="id" value={d.id} />
-                        <button type="submit" className={classeBouton()}>
-                          Traitée
-                        </button>
-                      </form>
+                      <div className="pile" style={{ gap: 8, justifyItems: 'end' }}>
+                        {bcDe(d) ? (
+                          <Link href={`/plan/campagne?budget=${bcDe(d)!.id}&demande=${d.id}`} className={classeBouton('principal')} style={{ whiteSpace: 'nowrap' }}>
+                            Préparer la campagne
+                          </Link>
+                        ) : (
+                          <Link href={`/clients/${d.client_id}`} className={classeBouton('principal')} style={{ whiteSpace: 'nowrap' }}>
+                            Ouvrir un bon de commande
+                          </Link>
+                        )}
+                        <form action={traiterDemande}>
+                          <input type="hidden" name="id" value={d.id} />
+                          <button type="submit" className={classeBouton()} style={{ whiteSpace: 'nowrap' }}>
+                            Classer sans campagne
+                          </button>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -124,7 +142,7 @@ export default async function AValider() {
       <Remarque>L’envoi le plus ancien est en haut. Rien ne s’ouvre et rien ne change avant ta réponse.</Remarque>
       <Remarque>Un bon de commande créé par un client attend ton accord : c’est toujours toi qui l’acceptes, et son budget s’ouvre à ce moment-là.</Remarque>
       <Remarque>Un refus demande toujours un motif : le client le lit dans son espace.</Remarque>
-      <Remarque>Une demande de campagne se traite dans le plan média du client : marque-la « Traitée » quand ses campagnes sont en place.</Remarque>
+      <Remarque>« Préparer la campagne » ouvre le plan média du bon de commande, avec la plateforme, l’objectif, la zone et le début déjà remplis. La demande quitte cette file quand la campagne est enregistrée.</Remarque>
     </>
   )
 }

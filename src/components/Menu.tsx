@@ -39,19 +39,21 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 
-function Lien({ href, label, icone, chemin }: Entree & { chemin: string }) {
+function Lien({ href, label, icone, chemin, nombre }: Entree & { chemin: string; nombre?: number }) {
   return (
     <Link href={href} className="lien" aria-current={estActif(chemin, href) ? 'page' : undefined}>
       <span className="ic">
         <Icone nom={icone} taille={19} />
       </span>
       {label}
+      {Boolean(nombre) && <span className="pastille" aria-label={`${nombre} en attente`}>{nombre}</span>}
     </Link>
   )
 }
 
 // Lignes de 42 px, icônes Rouge Rubis. La ligne active est une carte blanche, en graisse 650.
-export function MenuLiens({ chemin }: { chemin: string }) {
+// « À valider » porte le nombre d'envois qui attendent ma réponse.
+export function MenuLiens({ chemin, attente = 0 }: { chemin: string; attente?: number }) {
   return (
     <div className="groupes">
       {GROUPES.map((g) => (
@@ -62,7 +64,7 @@ export function MenuLiens({ chemin }: { chemin: string }) {
             </div>
           )}
           {g.entrees.map((e) => (
-            <Lien key={e.href} {...e} chemin={chemin} />
+            <Lien key={e.href} {...e} chemin={chemin} nombre={e.href === '/a-valider' ? attente : undefined} />
           ))}
         </div>
       ))}
@@ -71,7 +73,7 @@ export function MenuLiens({ chemin }: { chemin: string }) {
 }
 
 // Lit l'adresse de la page pour marquer la ligne active.
-export function MenuActif() {
+export function MenuActif({ attente = 0 }: { attente?: number }) {
   const chemin = usePathname()
   // Sur téléphone, le menu est un bandeau qui défile : la ligne active est ramenée au milieu.
   useEffect(() => {
@@ -81,7 +83,7 @@ export function MenuActif() {
       menu.scrollTo({ left: lien.offsetLeft - (menu.clientWidth - lien.offsetWidth) / 2 })
     }
   }, [chemin])
-  return <MenuLiens chemin={chemin} />
+  return <MenuLiens chemin={chemin} attente={attente} />
 }
 
 const initiales = (nom: string) =>
