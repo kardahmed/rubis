@@ -127,7 +127,8 @@ export type Budget = {
 }
 
 // Demande d'un client depuis son espace : aujourd'hui, une demande de campagne.
-export type Demande = { id: string; client_id: string; genre: 'campagne'; texte: string; etat: 'envoyee' | 'traitee'; created_at: string; traitee_le: string | null }
+// Trois statuts : envoyée (à traiter), campagne préparée (liée à sa campagne), classée sans campagne.
+export type Demande = { id: string; client_id: string; genre: 'campagne'; texte: string; etat: 'envoyee' | 'preparee' | 'classee' | 'traitee'; created_at: string; traitee_le: string | null; campagne_id?: string | null }
 
 // Augmentation d'un bon de commande : son budget ne baisse jamais.
 export type Augmentation = { id: string; date: string; ancien: number; nouveau: number }

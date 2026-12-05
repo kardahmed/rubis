@@ -668,3 +668,24 @@ export async function compterAValider(): Promise<number> {
   ])
   return (b.count ?? 0) + (d.count ?? 0)
 }
+
+// Toutes les demandes de campagne de mes clients, la plus récente en haut, avec le client et la campagne préparée.
+export type DemandeSuivie = Demande & { client_nom: string; client_type: Client['type']; campagne?: { id: string; nom: string; budget_id: string } }
+export async function listerDemandes(): Promise<DemandeSuivie[]> {
+  const supabase = await createClient()
+  const [demandes, clients, campagnes] = await Promise.all([
+    supabase.from('demandes').select('*').order('created_at', { ascending: false }),
+    supabase.from('clients').select('id,nom,type'),
+    supabase.from('campagnes').select('id,nom,budget_id'),
+  ])
+  if (demandes.error) throw new Error(`Lecture des demandes : ${demandes.error.message}`)
+  if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
+  const parClient = new Map((clients.data as Pick<Client, 'id' | 'nom' | 'type'>[]).map((c) => [c.id, c]))
+  const parCampagne = new Map(((campagnes.data ?? []) as { id: string; nom: string; budget_id: string }[]).map((c) => [c.id, c]))
+  return (demandes.data as Demande[]).map((d) => ({
+    ...d,
+    client_nom: parClient.get(d.client_id)?.nom ?? '',
+    client_type: parClient.get(d.client_id)?.type ?? 'pro',
+    campagne: d.campagne_id ? parCampagne.get(d.campagne_id) : undefined,
+  }))
+}

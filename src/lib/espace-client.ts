@@ -64,7 +64,7 @@ export type CampagneClient = {
   // Rien si mon réglage « Ad sets et ads dans son espace » est sur « Cachés ».
   adsets: AdSetClient[] | null
 }
-export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'traitee'; date: string; traitee_le: string | null }
+export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'preparee' | 'classee' | 'traitee'; date: string; traitee_le: string | null; campagne?: string | null }
 export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campagnes: CampagneClient[] }
 
 // Les budgets, les demandes et les campagnes du client connecté.
@@ -186,3 +186,12 @@ export async function lireEmetteur(): Promise<Emetteur | null> {
 export const objetDevis = (d: Pick<DevisClient, 'lignes'>) => d.lignes.map((l) => l.designation).join(', ')
 // Un devis envoyé dont la date de validité est passée ne s'accepte plus.
 export const devisExpire = (d: Pick<DevisClient, 'statut' | 'valable_jusqu'>, jour: string) => d.statut === 'envoye' && Boolean(d.valable_jusqu) && (d.valable_jusqu as string) < jour
+
+// Les demandes de campagne du client connecté, avec le nom de la campagne préparée.
+export async function lireMesDemandes(): Promise<DemandeClient[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_demandes')
+  // Tant que la base n'a pas la fonction, les demandes viennent de la lecture des Ads.
+  if (error) return (await lireMesAds()).demandes
+  return (data as DemandeClient[] | null) ?? []
+}

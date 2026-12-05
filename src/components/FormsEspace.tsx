@@ -95,7 +95,7 @@ export function FormDemande({ plateformes, budgets }: { plateformes: string[]; b
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href="/espace/ads" className={classeBouton()}>
+          <Link href="/espace/demandes" className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>

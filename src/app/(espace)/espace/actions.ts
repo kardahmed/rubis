@@ -72,7 +72,7 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
   const { error } = await supabase.rpc('espace_demander_campagne', { p_texte: lignes.join('\n') })
   if (error) return { erreur: /attendent/.test(error.message) ? 'Plusieurs demandes attendent déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.', valeurs }
   revalidatePath('/espace', 'layout')
-  redirect('/espace/ads')
+  redirect('/espace/demandes')
 }
 
 // Le client accepte un devis envoyé par son agence : son accord est enregistré avec sa date.

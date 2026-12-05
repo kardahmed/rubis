@@ -10,6 +10,12 @@ async function CompteConnecte() {
   return <CompteEspace nom={espace?.client.nom ?? ''} agence={espace?.agence?.nom ?? ''} />
 }
 
+// Le menu : « Mes demandes » seulement pour une entreprise.
+async function MenuConnecte() {
+  const espace = await lireMonEspace()
+  return <MenuEspaceActif entreprise={espace?.client.type === 'pro'} />
+}
+
 // L'espace d'un client : son menu à gauche, son nom en bas, sa page à droite. Même cadre que mon côté, autre contenu.
 export default function EspaceLayout({ children }: { children: ReactNode }) {
   return (
@@ -17,7 +23,7 @@ export default function EspaceLayout({ children }: { children: ReactNode }) {
       <nav className="menu" aria-label="Menu principal">
         <Logo href="/espace" />
         <Suspense fallback={<MenuEspaceLiens chemin="" />}>
-          <MenuEspaceActif />
+          {basePrete() ? <MenuConnecte /> : <MenuEspaceActif />}
         </Suspense>
         {basePrete() ? (
           <Suspense fallback={<CompteEspace nom="" agence="" />}>

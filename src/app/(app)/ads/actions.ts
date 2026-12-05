@@ -209,7 +209,10 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     const { error } = await enregistrer((f) => supabase.from('campagnes').insert({ ...f, budget_id: budget.id, ordre }))
     if (error) return { erreur: 'La campagne n’a pas pu être créée. Réessaie.', valeurs }
     const demande = String(formData.get('demande_id') ?? '')
-    if (estIdentifiant(demande)) await supabase.from('demandes').update({ etat: 'traitee', traitee_le: aujourdhui() }).eq('id', demande).eq('client_id', budget.client_id)
+    if (estIdentifiant(demande)) {
+      const { data: creee } = await supabase.from('campagnes').select('id').eq('budget_id', budget.id).eq('ordre', ordre).maybeSingle()
+      await supabase.from('demandes').update({ etat: 'preparee', traitee_le: aujourdhui(), campagne_id: creee?.id ?? null }).eq('id', demande).eq('client_id', budget.client_id)
+    }
   }
   revalidatePath('/clients', 'layout')
   redirect(pagePlan(budget))

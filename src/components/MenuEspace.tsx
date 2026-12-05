@@ -11,6 +11,8 @@ type Entree = { href: string; label: string; court: string; icone: NomIcone }
 // Les rubriques de l'espace d'un client (particulier ou entreprise).
 export const RUBRIQUES_ESPACE: Entree[] = [
   { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
+  // Seulement pour une entreprise : un particulier ne demande pas de campagne.
+  { href: '/espace/demandes', label: 'Mes demandes', court: 'Demandes', icone: 'envoi' },
   { href: '/espace/services', label: 'Services', court: 'Services', icone: 'services' },
   { href: '/espace/abonnements', label: 'Abonnements', court: 'Abonnements', icone: 'cycle' },
   { href: '/espace/devis', label: 'Devis et bons de commande', court: 'Devis', icone: 'devis' },
@@ -20,11 +22,11 @@ export const RUBRIQUES_ESPACE: Entree[] = [
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 
-export function MenuEspaceLiens({ chemin }: { chemin: string }) {
+export function MenuEspaceLiens({ chemin, entreprise = false }: { chemin: string; entreprise?: boolean }) {
   return (
     <div className="groupes">
       <div className="groupe">
-        {RUBRIQUES_ESPACE.map((e) => (
+        {RUBRIQUES_ESPACE.filter((e) => entreprise || e.href !== '/espace/demandes').map((e) => (
           <Link key={e.href} href={e.href} className="lien" aria-current={estActif(chemin, e.href) ? 'page' : undefined}>
             <span className="ic">
               <Icone nom={e.icone} taille={19} />
@@ -37,8 +39,8 @@ export function MenuEspaceLiens({ chemin }: { chemin: string }) {
   )
 }
 
-export function MenuEspaceActif() {
-  return <MenuEspaceLiens chemin={usePathname()} />
+export function MenuEspaceActif({ entreprise = false }: { entreprise?: boolean }) {
+  return <MenuEspaceLiens chemin={usePathname()} entreprise={entreprise} />
 }
 
 const initiales = (nom: string) =>

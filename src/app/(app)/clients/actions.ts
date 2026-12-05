@@ -197,7 +197,7 @@ export async function traiterDemande(formData: FormData) {
   const { supabase, id: moi } = await utilisateur()
   const id = String(formData.get('id') ?? '')
   if (!moi || !estIdentifiant(id)) return
-  await supabase.from('demandes').update({ etat: 'traitee', traitee_le: aujourdhui() }).eq('id', id)
+  await supabase.from('demandes').update({ etat: 'classee', traitee_le: aujourdhui() }).eq('id', id)
   revalidatePath('/', 'layout')
 }
 

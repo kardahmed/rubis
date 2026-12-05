@@ -79,20 +79,10 @@ export default async function AdsClient() {
         </section>
       )}
 
-      {ads.demandes.length > 0 && (
-        <section className="pile">
-          <h2>Demandes de campagne</h2>
-          <dl className="coordonnees">
-            {ads.demandes.map((d) => (
-              <div key={d.id}>
-                <dt>
-                  Envoyée le {dateFr(d.date)} : {d.etat === 'traitee' ? 'traitée par votre agence' : 'plan média en préparation'}
-                </dt>
-                <dd style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{d.texte}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+      {ads.demandes.some((d) => d.etat === 'envoyee') && (
+        <Remarque>
+          Une demande de campagne attend votre agence : suivez-la dans « Mes demandes ».
+        </Remarque>
       )}
 
       {ouverts.length > 0 && (
