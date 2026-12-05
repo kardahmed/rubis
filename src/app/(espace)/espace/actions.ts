@@ -43,10 +43,10 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
   if (!moi) return { erreur: SESSION, valeurs }
   const plateforme = PLATEFORMES.find((p) => p === formData.get('plateforme'))
   const objectif = OBJECTIFS.find((o) => o.nom === formData.get('objectif'))?.nom
-  const zone = texte(formData.get('zone'), 120)
+  const zone = texte(formData.get('zone'), 400)
   if (!plateforme) return { erreur: 'Choisissez la plateforme.', valeurs }
   if (!objectif) return { erreur: 'Choisissez l’objectif.', valeurs }
-  if (!zone) return { erreur: 'Indiquez la zone.', valeurs }
+  if (!zone || zone.startsWith('sauf')) return { erreur: 'Choisissez au moins un lieu à inclure.', valeurs }
   const budget = lireMontant(formData.get('budget'))
   const date = (n: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(formData.get(n) ?? '')) ? String(formData.get(n)) : '')
   const debut = date('debut')

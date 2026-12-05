@@ -177,7 +177,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   const fiche = {
     plateforme,
     objectif: objectif.nom,
-    zone: texte(formData.get('zone'), 160),
+    zone: texte(formData.get('zone'), 600),
     compte_id: compte.id,
     mode,
     budget_usd: budgetUsd,

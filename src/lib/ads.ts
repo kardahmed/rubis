@@ -24,6 +24,18 @@ export const DEVISES = ['Dollar', 'AED', 'Roupie', 'Euro']
 // Wilayas proposées pour la zone d'une campagne (on peut en taper plusieurs, séparées par une virgule).
 export const ZONES = ['Toute l’Algérie', 'Alger', 'Blida', 'Chlef', 'Oran', 'Constantine', 'Sétif', 'Annaba', 'Tizi Ouzou', 'Béjaïa', 'Tlemcen', 'Batna', 'Boumerdès', 'Tipaza']
 
+// Les lieux qu'on peut viser, comme dans Meta : des pays, et les wilayas d'Algérie.
+export const PAYS = ['Algérie', 'France', 'Tunisie', 'Maroc', 'Libye', 'Mauritanie', 'Égypte', 'Belgique', 'Suisse', 'Espagne', 'Italie', 'Allemagne', 'Royaume-Uni', 'Canada', 'États-Unis', 'Turquie', 'Émirats arabes unis', 'Arabie saoudite', 'Qatar', 'Sénégal', 'Côte d’Ivoire', 'Mali', 'Niger']
+export const WILAYAS = ['Adrar', 'Chlef', 'Laghouat', 'Oum El Bouaghi', 'Batna', 'Béjaïa', 'Biskra', 'Béchar', 'Blida', 'Bouira', 'Tamanrasset', 'Tébessa', 'Tlemcen', 'Tiaret', 'Tizi Ouzou', 'Alger', 'Djelfa', 'Jijel', 'Sétif', 'Saïda', 'Skikda', 'Sidi Bel Abbès', 'Annaba', 'Guelma', 'Constantine', 'Médéa', 'Mostaganem', 'M’Sila', 'Mascara', 'Ouargla', 'Oran', 'El Bayadh', 'Illizi', 'Bordj Bou Arréridj', 'Boumerdès', 'El Tarf', 'Tindouf', 'Tissemsilt', 'El Oued', 'Khenchela', 'Souk Ahras', 'Tipaza', 'Mila', 'Aïn Defla', 'Naâma', 'Aïn Témouchent', 'Ghardaïa', 'Relizane', 'Timimoun', 'Bordj Badji Mokhtar', 'Ouled Djellal', 'Béni Abbès', 'In Salah', 'In Guezzam', 'Touggourt', 'Djanet', 'El M’Ghair', 'El Meniaa']
+
+// Une zone s'écrit « Alger, Blida, sauf Oran » : les lieux inclus, puis les lieux exclus.
+export function lireZone(zone: string): { inclus: string[]; exclus: string[] } {
+  const [a, b = ''] = zone.split(/,?\s*sauf\s+/)
+  const liste = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
+  return { inclus: liste(a), exclus: liste(b) }
+}
+export const ecrireZone = (inclus: string[], exclus: string[]) => [inclus.join(', '), exclus.length ? `sauf ${exclus.join(', ')}` : ''].filter(Boolean).join(', ')
+
 // Trimestre d'un jour (AAAA-MM-JJ) : « 2026-T4 », et son nom : « 4e trimestre 2026 ».
 export const trimestreDe = (jour: string) => `${jour.slice(0, 4)}-T${Math.ceil(Number(jour.slice(5, 7)) / 3)}`
 export const nomTrimestre = (t: string) => `${t.slice(6) === '1' ? '1er' : `${t.slice(6)}e`} trimestre ${t.slice(0, 4)}`

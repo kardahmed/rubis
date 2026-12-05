@@ -2398,3 +2398,94 @@ textarea.saisie {
   line-height: 20px;
   text-align: center;
 }
+
+/* Choix des lieux, comme dans Meta : les lieux choisis en pastilles, puis Inclure ou Exclure et la recherche. */
+.zones {
+  display: grid;
+  gap: 10px;
+}
+.zones-choisies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.puce-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: 16px;
+  background: var(--vert-fond);
+  color: var(--vert);
+  font-size: 14px;
+  font-weight: 550;
+}
+.puce-zone.exclu {
+  background: var(--sombre-fond);
+  color: var(--sombre);
+}
+.puce-zone.exclu span {
+  font-weight: 650;
+}
+.puce-zone button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.puce-zone button:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.zones-recherche {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 8px;
+}
+.zones-saisie {
+  position: relative;
+}
+.liste-zones {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--filet);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
+}
+.liste-zones-titre {
+  margin: 6px 8px 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--gris);
+}
+.liste-zones button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 15px;
+  color: var(--encre);
+  text-align: left;
+  cursor: pointer;
+}
+.liste-zones button:hover,
+.liste-zones button:focus-visible {
+  background: var(--surface-2);
+}

@@ -3,10 +3,11 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
-import { OBJECTIFS, PLATEFORMES, ZONES, champsDemande, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { OBJECTIFS, PLATEFORMES, champsDemande, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import type { Campagne, ComptePub, CoutPeriode, Demande } from '@/lib/types'
 import { ANeuf } from './ANeuf'
+import { ChoixZones } from './ChoixZones'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
 type Props = {
@@ -81,14 +82,7 @@ function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props)
             </select>
           </div>
         </div>
-        <div className="rangee">
-          <Champ id="zone" label="Zone" maxLength={160} list="zones" autoComplete="off" placeholder="Alger, Blida" defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
-          <datalist id="zones">
-            {ZONES.map((z) => (
-              <option key={z} value={z} />
-            ))}
-          </datalist>
-        </div>
+        <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
         <div className="rangee">
           <div className="champ">
             <label htmlFor="compte_id">Compte pub</label>

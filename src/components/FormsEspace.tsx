@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useActionState } from 'react'
 import { creerBonDeCommande, demanderCampagne } from '@/app/(espace)/espace/actions'
+import { ChoixZones } from './ChoixZones'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
 // Fenêtre « Nouveau bon de commande » d'une entreprise : le budget seulement. Son agence l'accepte, puis il s'ouvre.
@@ -38,7 +39,7 @@ export function FormBonDeCommande() {
 }
 
 // Fenêtre « Demander une campagne » : l'entreprise dit ce qu'elle veut, champ par champ. Son agence prépare le plan média.
-export function FormDemande({ plateformes, objectifs, zones, budgets }: { plateformes: string[]; objectifs: string[]; zones: string[]; budgets: { id: string; label: string }[] }) {
+export function FormDemande({ plateformes, objectifs, budgets }: { plateformes: string[]; objectifs: string[]; budgets: { id: string; label: string }[] }) {
   const [etat, action, enCours] = useActionState(demanderCampagne, {})
   const v = etat.valeurs ?? {}
   return (
@@ -67,30 +68,22 @@ export function FormDemande({ plateformes, objectifs, zones, budgets }: { platef
             </select>
           </div>
         </div>
+        <ChoixZones defaultValue={v.zone ?? ''} />
         <div className="rangee">
-          <div className="champ">
-            <label htmlFor="zone">Zone</label>
-            <input id="zone" name="zone" className="saisie" list="zones" maxLength={120} placeholder="Alger, Blida" defaultValue={v.zone ?? ''} required />
-            <datalist id="zones">
-              {zones.map((z) => (
-                <option key={z} value={z} />
-              ))}
-            </datalist>
-          </div>
           <Champ id="budget" label="Budget souhaité" droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={v.budget ?? ''} />
+          {budgets.length > 0 && (
+            <div className="champ">
+              <label htmlFor="bc">Sur quel bon de commande</label>
+              <select id="bc" name="bc_label" className="choix" defaultValue={v.bc_label ?? budgets[0].label}>
+                {budgets.map((b) => (
+                  <option key={b.id} value={b.label}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
-        {budgets.length > 0 && (
-          <div className="champ">
-            <label htmlFor="bc">Sur quel bon de commande</label>
-            <select id="bc" name="bc_label" className="choix" defaultValue={v.bc_label ?? budgets[0].label}>
-              {budgets.map((b) => (
-                <option key={b.id} value={b.label}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         <div className="rangee">
           <Champ id="debut" label="Début souhaité" type="date" defaultValue={v.debut ?? ''} />
           <Champ id="fin" label="Fin prévue" type="date" defaultValue={v.fin ?? ''} />
