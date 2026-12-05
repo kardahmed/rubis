@@ -3,12 +3,12 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { refacturer } from '@/app/(app)/abonnements/actions'
-import { dateFr } from '@/lib/calculs'
+import { dateFr, lireRemise } from '@/lib/calculs'
 import { da, enDevise, lireCentimes, taux as virgule } from '@/lib/format'
 import type { Devise } from '@/lib/types'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
-type Ligne = { nom: string; devise: Devise; prix: number; echeance: string }
+type Ligne = { id: string; n: number; nom: string; devise: Devise; prix: number; echeance: string }
 type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null }
 
 // Refacturer : une facture pour un client, au taux du dollar de ce jour, gardé sur la facture.
@@ -18,7 +18,20 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
   const taux = lireCentimes(saisie)
   const dollars = lignes.some((l) => l.devise === 'USD')
   const enDa = (l: Ligne) => (l.devise === 'USD' ? (taux ? Math.round(l.prix * taux) : null) : Math.round(l.prix))
-  const total = lignes.reduce((s, l) => s + (enDa(l) ?? 0), 0)
+  // Une remise par élément, comme sur une facture : « 10 % » ou « 1 000 » (en DA), jamais plus que le montant.
+  const [remises, setRemises] = useState<string[]>(() => lignes.map(() => ''))
+  const remiseDe = (l: Ligne, i: number) => {
+    const brut = enDa(l)
+    const { type, valeur } = lireRemise(remises[i] ?? '')
+    if (brut === null || !type) return 0
+    return type === 'pct' ? Math.round((brut * valeur) / 100) : Math.min(valeur, brut)
+  }
+  const netDe = (l: Ligne, i: number) => (enDa(l) === null ? null : (enDa(l) as number) - remiseDe(l, i))
+  const total = lignes.reduce((s, l, i) => s + (netDe(l, i) ?? 0), 0)
+  const aEnvoyer = lignes.flatMap((l, i) => {
+    const { type, valeur } = lireRemise(remises[i] ?? '')
+    return type ? [{ id: l.id, n: l.n, type, valeur }] : []
+  })
   // Période couverte : un an à partir de l'échéance.
   const fin = (d: string) => {
     const x = new Date(`${d}T00:00:00Z`)
@@ -39,6 +52,7 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
         {ids.map((id) => (
           <input key={id} type="hidden" name="ids" value={id} />
         ))}
+        <input type="hidden" name="remises" value={JSON.stringify(aEnvoyer)} />
         {dollars && (
           <div className="rangee">
             <Champ
@@ -63,6 +77,9 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
                   Prix
                 </th>
                 <th scope="col" className="num">
+                  Remise
+                </th>
+                <th scope="col" className="num">
                   En DA
                 </th>
               </tr>
@@ -75,13 +92,37 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut }: Props) {
                     Du {dateFr(l.echeance)} au {dateFr(fin(l.echeance))}
                   </td>
                   <td className="num">{enDevise(l.prix, l.devise)}</td>
-                  <td className="num fort">{enDa(l) !== null ? da(enDa(l) as number) : <span className="sous">—</span>}</td>
+                  <td className="num">
+                    <input
+                      className="saisie droite"
+                      style={{ width: 120, height: 38 }}
+                      aria-label={`Remise sur ${l.nom}`}
+                      placeholder="10 % ou 1 000"
+                      maxLength={12}
+                      value={remises[i] ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/[^\d\s%,.]/g, '')
+                        setRemises((r) => r.map((x, j) => (j === i ? v : x)))
+                      }}
+                    />
+                  </td>
+                  <td className="num fort">
+                    {netDe(l, i) !== null ? (
+                      <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
+                        <span>{da(netDe(l, i) as number)}</span>
+                        {remiseDe(l, i) > 0 && <span className="petit">sur {da(enDa(l) as number)}</span>}
+                      </div>
+                    ) : (
+                      <span className="sous">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
                 <td>Total de la facture</td>
+                <td />
                 <td />
                 <td />
                 <td className="num">{dollars && !taux ? '—' : da(total)}</td>

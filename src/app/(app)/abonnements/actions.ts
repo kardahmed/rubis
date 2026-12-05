@@ -88,6 +88,23 @@ export async function refacturer(_: Etat, formData: FormData): Promise<Etat> {
   const ids = [...new Set(formData.getAll('ids').map(String).filter(estIdentifiant))]
   if (!ids.length) return { erreur: 'Aucun abonnement à refacturer.', valeurs }
   const taux = lireDecimal(formData.get('taux'), 0, 100000) || null
+  // Les remises : une par élément, en pourcentage (jusqu'à 100 %) ou en dinars.
+  let brutes: unknown = []
+  try {
+    brutes = JSON.parse(String(formData.get('remises') ?? '[]'))
+  } catch {
+    brutes = []
+  }
+  const remises = (Array.isArray(brutes) ? brutes.slice(0, 200) : []).flatMap((r) => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+    const id = String(o.id ?? '')
+    const n = Number(o.n)
+    const valeur = Number(o.valeur)
+    if (!ids.includes(id) || !Number.isInteger(n) || n < 1 || n > 1000 || !Number.isFinite(valeur) || valeur <= 0) return []
+    if (o.type === 'pct') return [{ id, n, type: 'pct', valeur: Math.min(valeur, 100) }]
+    if (o.type === 'da') return [{ id, n, type: 'da', valeur: Math.min(Math.round(valeur), 2_000_000_000) }]
+    return []
+  })
 
   const profil = await lireProfil()
   const jour = aujourdhui()
@@ -97,6 +114,7 @@ export async function refacturer(_: Etat, formData: FormData): Promise<Etat> {
     p_echeance: ajouterJours(jour, profil.delai_jours),
     p_mention: profil.mention_tva,
     p_taux: taux,
+    p_remises: remises,
   })
   if (error?.message.includes('taux du dollar')) return { erreur: 'Saisis le taux du dollar de cette facture.', valeurs }
   if (error?.message.includes('seul client')) return { erreur: 'Une facture ne porte qu’un seul client.', valeurs }

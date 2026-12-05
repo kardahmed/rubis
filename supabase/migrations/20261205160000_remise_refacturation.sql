@@ -1,0 +1,94 @@
+-- Refacturer : une remise par élément, en pourcentage (« 10 % ») ou en dinars (« 1 000 »), comme sur une facture.
+-- La fonction prend la liste des remises : [{ id (l'abonnement), n (la place de l'élément, à partir de 1), type, valeur }].
+-- Le reste ne change pas : même numéro, même période, même taux du dollar gardé sur la facture.
+
+drop function if exists public.facturer_abonnements(uuid[], date, date, text, numeric);
+
+create or replace function public.facturer_abonnements(p_ids uuid[], p_date date, p_echeance date, p_mention text, p_taux numeric, p_remises jsonb default '[]'::jsonb)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_clients int;
+  v_client uuid;
+  v_nombre int;
+  v_facture uuid;
+  v_echeances text;
+  v_dollars boolean;
+  v_remises jsonb := case when jsonb_typeof(p_remises) = 'array' then p_remises else '[]'::jsonb end;
+begin
+  select count(distinct client_id), min(client_id::text)::uuid, count(*)
+    into v_clients, v_client, v_nombre
+  from public.abonnements_vue where id = any(p_ids);
+  select string_agg(to_char(e, 'DD/MM/YYYY'), ', ' order by e) into v_echeances
+  from (select distinct echeance as e from public.abonnements where id = any(p_ids)) d;
+
+  if v_nombre = 0 or v_nombre <> cardinality(p_ids) then
+    raise exception 'Abonnement introuvable';
+  end if;
+  if v_clients > 1 then
+    raise exception 'Une facture ne porte qu’un seul client';
+  end if;
+  if not exists (select 1 from public.abonnements_vue where id = any(p_ids) and jsonb_array_length(elements) > 0) then
+    raise exception 'Ces abonnements n’ont aucun élément';
+  end if;
+  select coalesce(bool_or(l.e ->> 'devise' = 'USD'), false) into v_dollars
+  from public.abonnements_vue a cross join lateral jsonb_array_elements(a.elements) as l(e)
+  where a.id = any(p_ids);
+  if v_dollars and (p_taux is null or p_taux <= 0) then
+    raise exception 'Saisis le taux du dollar de cette facture';
+  end if;
+
+  insert into public.factures (numero, client_id, date, echeance, objet, mention_tva, taux_dollar)
+  values (
+    public.prendre_numero('facture'), v_client, p_date, p_echeance,
+    'Renouvellement annuel, échéance' || case when v_nombre > 1 then 's' else '' end || ' du ' || v_echeances,
+    coalesce(p_mention, ''),
+    case when v_dollars then p_taux end
+  )
+  returning id into v_facture;
+
+  -- Chaque ligne : la période couverte (un an à partir de l'échéance), le montant en DA au taux de cette facture,
+  -- puis sa remise : un pourcentage du montant, ou des dinars (jamais plus que le montant).
+  insert into public.facture_lignes (facture_id, designation, description, quantite, unite, prix_unitaire, remise_type, remise_valeur, brut, remise, net, position)
+  select v_facture, y.nom, y.periode, 1, '', y.montant, y.rtype, y.rvaleur, y.montant, y.remise, y.montant - y.remise, y.position
+  from (
+    select x.*,
+           r.rtype,
+           coalesce(r.rvaleur, 0) as rvaleur,
+           case when r.rtype = 'pct' then round(x.montant * r.rvaleur / 100)::integer
+                when r.rtype = 'da' then least(round(r.rvaleur)::integer, x.montant)
+                else 0 end as remise
+    from (
+      select a.id as abonnement_id,
+             l.n::integer as n,
+             l.e ->> 'nom' as nom,
+             'Période du ' || to_char(a.echeance, 'DD/MM/YYYY') || ' au ' || to_char(a.echeance + interval '1 year' - interval '1 day', 'DD/MM/YYYY') as periode,
+             (case when l.e ->> 'devise' = 'USD' then round((l.e ->> 'prix')::numeric * p_taux) else round((l.e ->> 'prix')::numeric) end)::integer as montant,
+             (row_number() over (order by a.echeance, a.id, l.n) - 1)::integer as position
+      from public.abonnements_vue a
+      cross join lateral jsonb_array_elements(a.elements) with ordinality as l(e, n)
+      where a.id = any(p_ids)
+    ) x
+    left join lateral (
+      select case when j ->> 'type' in ('pct', 'da') then j ->> 'type' end as rtype,
+             case when j ->> 'type' = 'pct' then least(greatest((j ->> 'valeur')::numeric, 0), 100)
+                  when j ->> 'type' = 'da' then greatest(round((j ->> 'valeur')::numeric), 0)
+                  else 0 end as rvaleur
+      from jsonb_array_elements(v_remises) as j
+      where j ->> 'id' = x.abonnement_id::text and (j ->> 'n')::integer = x.n
+      limit 1
+    ) r on true
+  ) y;
+
+  -- Une seule facture : on la rattache au premier abonnement.
+  update public.factures set abonnement_id = (select id from public.abonnements_vue where id = any(p_ids) order by echeance, id limit 1)
+  where id = v_facture;
+  update public.abonnements set echeance = (echeance + interval '1 year')::date where id = any(p_ids);
+  return v_facture;
+end;
+$$;
+revoke execute on function public.facturer_abonnements(uuid[], date, date, text, numeric, jsonb) from public, anon;
+grant execute on function public.facturer_abonnements(uuid[], date, date, text, numeric, jsonb) to authenticated;

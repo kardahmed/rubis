@@ -38,6 +38,7 @@ export default async function Refacturer({ searchParams }: { searchParams: Promi
       </>
     )
 
-  const lignes = choisis.flatMap((a) => a.elements.map((e) => ({ nom: e.nom, devise: e.devise, prix: e.prix, echeance: a.echeance })))
+  // Chaque élément garde son abonnement et sa place (à partir de 1) : sa remise s'y rattache.
+  const lignes = choisis.flatMap((a) => a.elements.map((e, i) => ({ id: a.id, n: i + 1, nom: e.nom, devise: e.devise, prix: e.prix, echeance: a.echeance })))
   return <FormRefacturer ids={choisis.map((a) => a.id)} client={choisis[0].client_nom} lignes={lignes} tauxDefaut={profil.taux_dollar} />
 }
