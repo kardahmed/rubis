@@ -1,6 +1,8 @@
 // Lectures de la LLC : ses informations et ses clients. Ses tables sont à part de celles de l'auto-entreprise.
 import { estIdentifiant } from './donnees'
-import { LLC_VIDE, type ClientLlc, type FactureLlc, type Llc } from './llc'
+import { LLC_VIDE, type ClientLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
+import { COLONNES_COMPTE_LLC, COLONNES_MOUVEMENT_LLC, typerCompteLlc, typerMouvementLlc, type CompteLlc, type MouvementLlc, type ReglementLlc } from './tresorerie-llc'
+import type { SoldeBanque } from './tresorerie'
 import { createClient } from './supabase/server'
 
 // Ses informations : vides tant qu'il ne les a pas enregistrées.
@@ -28,18 +30,31 @@ export async function lireClientLlc(id: string): Promise<ClientLlc | null> {
 
 // ---------- Factures de la LLC (lot 2) ----------
 
-const CHAMPS_FACTURE = 'id,client_id,statut,numero,date,echeance,devise,paiement,lien_stripe,objet,projet_id,created_at,llc_clients(nom,pays),llc_lignes(designation,detail,quantite,prix,position)'
+const CHAMPS_FACTURE =
+  'id,client_id,statut,numero,date,echeance,devise,paiement,lien_stripe,objet,projet_id,created_at,llc_clients(nom,pays),llc_lignes(designation,detail,quantite,prix,position),llc_paiements(id,date,montant,frais,mode,compte_id,created_at)'
 type LigneBrute = { designation: string; detail: string; quantite: number | string; prix: number | string; position: number }
-type FactureBrute = Omit<FactureLlc, 'lignes' | 'client_nom' | 'client_pays'> & { llc_clients: { nom: string; pays: string } | null; llc_lignes: LigneBrute[] | null }
+type PaiementBrut = Omit<PaiementFactureLlc, 'montant' | 'frais'> & { montant: number | string; frais: number | string }
+type FactureBrute = Omit<FactureLlc, 'lignes' | 'client_nom' | 'client_pays' | 'paiements' | 'paye'> & {
+  llc_clients: { nom: string; pays: string } | null
+  llc_lignes: LigneBrute[] | null
+  llc_paiements: PaiementBrut[] | null
+}
 
-const versFacture = ({ llc_clients, llc_lignes, ...f }: FactureBrute): FactureLlc => ({
-  ...f,
-  client_nom: llc_clients?.nom ?? '',
-  client_pays: llc_clients?.pays ?? '',
-  lignes: [...(llc_lignes ?? [])]
-    .sort((a, b) => a.position - b.position)
-    .map((l) => ({ designation: l.designation, detail: l.detail, quantite: Number(l.quantite), prix: Number(l.prix) })),
-})
+const versFacture = ({ llc_clients, llc_lignes, llc_paiements, ...f }: FactureBrute): FactureLlc => {
+  const paiements = [...(llc_paiements ?? [])]
+    .map((p) => ({ ...p, montant: Number(p.montant), frais: Number(p.frais) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at))
+  return {
+    ...f,
+    client_nom: llc_clients?.nom ?? '',
+    client_pays: llc_clients?.pays ?? '',
+    lignes: [...(llc_lignes ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((l) => ({ designation: l.designation, detail: l.detail, quantite: Number(l.quantite), prix: Number(l.prix) })),
+    paiements,
+    paye: Math.round(paiements.reduce((t, p) => t + p.montant * 100, 0)) / 100,
+  }
+}
 
 // Les brouillons d'abord, puis les factures de la plus récente à la plus ancienne.
 export async function listerFacturesLlc(): Promise<FactureLlc[]> {
@@ -56,4 +71,60 @@ export async function lireFactureLlc(id: string): Promise<FactureLlc | null> {
   const { data, error } = await supabase.from('llc_factures').select(CHAMPS_FACTURE).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture de la facture de la LLC : ${error.message}`)
   return data ? versFacture(data as unknown as FactureBrute) : null
+}
+
+// ---------- Trésorerie de la LLC (lot 3) ----------
+
+export async function listerComptesLlc(): Promise<CompteLlc[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_comptes').select(COLONNES_COMPTE_LLC).order('created_at')
+  if (error) throw new Error(`Lecture des comptes de la LLC : ${error.message}`)
+  return (data as CompteLlc[]).map(typerCompteLlc)
+}
+
+export async function lireCompteLlc(id: string): Promise<CompteLlc | null> {
+  if (!estIdentifiant(id)) return null
+  return (await listerComptesLlc()).find((c) => c.id === id) ?? null
+}
+
+export type TresorerieLlc = {
+  comptes: CompteLlc[]
+  mouvements: MouvementLlc[]
+  reglements: ReglementLlc[]
+  soldes: SoldeBanque[]
+  // Ses comptes à lui (pour « La LLC te verse ») : leur nom.
+  tesComptes: Map<string, string>
+}
+
+export async function lireTresorerieLlc(): Promise<TresorerieLlc> {
+  const supabase = await createClient()
+  const [comptes, mouvements, soldes, paiements, siens] = await Promise.all([
+    listerComptesLlc(),
+    supabase.from('llc_mouvements').select(COLONNES_MOUVEMENT_LLC).order('date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('llc_soldes').select('id,compte_id,date,montant,created_at').order('date', { ascending: false }),
+    supabase.from('llc_paiements').select('id,facture_id,compte_id,mode,date,montant,frais,created_at,llc_factures(numero,llc_clients(nom))'),
+    supabase.from('comptes').select('id,nom'),
+  ])
+  if (mouvements.error) throw new Error(`Lecture des mouvements de la LLC : ${mouvements.error.message}`)
+  if (soldes.error) throw new Error(`Lecture des soldes de la LLC : ${soldes.error.message}`)
+  if (paiements.error) throw new Error(`Lecture des paiements de la LLC : ${paiements.error.message}`)
+  if (siens.error) throw new Error(`Lecture de tes comptes : ${siens.error.message}`)
+  type Brut = Omit<ReglementLlc, 'facture_numero' | 'client_nom' | 'montant' | 'frais'> & {
+    montant: number | string
+    frais: number | string
+    llc_factures: { numero: string | null; llc_clients: { nom: string } | null } | null
+  }
+  return {
+    comptes,
+    mouvements: (mouvements.data as MouvementLlc[]).map(typerMouvementLlc),
+    soldes: (soldes.data as SoldeBanque[]).map((x) => ({ ...x, montant: Number(x.montant) })),
+    reglements: (paiements.data as unknown as Brut[]).map(({ llc_factures, ...p }) => ({
+      ...p,
+      montant: Number(p.montant),
+      frais: Number(p.frais),
+      facture_numero: llc_factures?.numero ?? '',
+      client_nom: llc_factures?.llc_clients?.nom ?? '',
+    })),
+    tesComptes: new Map((siens.data as { id: string; nom: string }[]).map((c) => [c.id, c.nom])),
+  }
 }

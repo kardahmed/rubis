@@ -49,6 +49,7 @@ const GROUPES_LLC: { titre?: string; entrees: Entree[] }[] = [
       { href: '/llc/clients', label: 'Clients', icone: 'clients' },
     ],
   },
+  { titre: 'Finances', entrees: [{ href: '/llc/tresorerie', label: 'Trésorerie', icone: 'portefeuille' }] },
 ]
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
@@ -199,6 +200,7 @@ const RUBRIQUES: Record<string, string> = {
 const RUBRIQUES_LLC: Record<string, string> = {
   factures: 'Factures',
   clients: 'Clients',
+  tresorerie: 'Trésorerie',
   informations: 'Informations de la LLC',
 }
 

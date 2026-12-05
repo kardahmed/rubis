@@ -55,7 +55,7 @@ export type Tresorerie = {
 
 export async function lireTresorerie(): Promise<Tresorerie> {
   const supabase = await createClient()
-  const [comptes, mouvements, soldes, paiements] = await Promise.all([
+  const [comptes, mouvements, soldes, paiements, verses, llc] = await Promise.all([
     listerComptes(),
     supabase.from('mouvements').select(COLONNES_MOUVEMENT).order('date', { ascending: false }).order('created_at', { ascending: false }),
     supabase.from('soldes_banque').select('id,compte_id,date,montant,created_at').order('date', { ascending: false }),
@@ -63,8 +63,25 @@ export async function lireTresorerie(): Promise<Tresorerie> {
       .from('paiements')
       .select('id,facture_id,date,mode,montant,timbre,cheque_statut,encaisse_date,compte_id,created_at')
       .not('compte_id', 'is', null),
+    // « La LLC te verse » (partie 3) : l'argent de la LLC arrivé sur un de ses comptes.
+    supabase.from('llc_mouvements').select('id,date,vers_toi,montant,libelle,created_at').eq('genre', 'verse'),
+    supabase.from('llc').select('nom').maybeSingle(),
   ])
   if (mouvements.error) throw new Error(`Lecture des mouvements : ${mouvements.error.message}`)
+  if (verses.error) throw new Error(`Lecture de ce que la LLC t'a versé : ${verses.error.message}`)
+  const nomLlc = (llc.data as { nom: string } | null)?.nom || 'La LLC'
+  const recusLlc = (verses.data as { id: string; date: string; vers_toi: string; montant: number | string; libelle: string; created_at: string }[]).map((v) => ({
+    id: `llc-${v.id}`,
+    facture_id: '',
+    facture_numero: v.libelle || 'Versé par la LLC',
+    client_nom: nomLlc,
+    mode: 'llc' as const,
+    date: v.date,
+    montant: Number(v.montant),
+    timbre: 0,
+    compte_id: v.vers_toi,
+    created_at: v.created_at,
+  }))
   if (soldes.error) throw new Error(`Lecture des soldes : ${soldes.error.message}`)
   if (paiements.error) throw new Error(`Lecture des paiements : ${paiements.error.message}`)
 
@@ -90,18 +107,21 @@ export async function lireTresorerie(): Promise<Tresorerie> {
     comptes,
     mouvements: lus.map(typerMouvement),
     soldes: (soldes.data as SoldeBanque[]).map((s) => ({ ...s, montant: Number(s.montant) })),
-    paiements: recus.map((p) => ({
-      id: p.id,
-      facture_id: p.facture_id,
-      facture_numero: parFacture.get(p.facture_id)?.numero ?? '',
-      client_nom: parFacture.get(p.facture_id)?.client_nom ?? '',
-      mode: p.mode,
-      date: p.mode === 'cheque' ? (p.encaisse_date as string) : p.date,
-      montant: Number(p.montant),
-      timbre: Number(p.timbre),
-      compte_id: p.compte_id,
-      created_at: p.created_at,
-    })),
+    paiements: [
+      ...recus.map((p) => ({
+        id: p.id,
+        facture_id: p.facture_id,
+        facture_numero: parFacture.get(p.facture_id)?.numero ?? '',
+        client_nom: parFacture.get(p.facture_id)?.client_nom ?? '',
+        mode: p.mode,
+        date: p.mode === 'cheque' ? (p.encaisse_date as string) : p.date,
+        montant: Number(p.montant),
+        timbre: Number(p.timbre),
+        compte_id: p.compte_id,
+        created_at: p.created_at,
+      })),
+      ...recusLlc,
+    ],
     nomsBC: new Map(lignesBC.map((b) => [b.id, [nomBudget(b), nomsClients.get(b.client_id)].filter(Boolean).join(', ')])),
   }
 }

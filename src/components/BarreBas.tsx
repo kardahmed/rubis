@@ -27,6 +27,7 @@ const AUTRES: Entree[] = [
 const PRINCIPALES_LLC: Entree[] = [
   { href: '/llc/factures', label: 'Factures', icone: 'facture' },
   { href: '/llc/clients', label: 'Clients', icone: 'clients' },
+  { href: '/llc/tresorerie', label: 'Trésorerie', icone: 'portefeuille' },
 ]
 const AUTRES_LLC: Entree[] = [{ href: '/llc/informations', label: 'Informations de la LLC', icone: 'personne' }]
 const actif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)

@@ -5,7 +5,7 @@ import { EditeurFactureLlc } from '@/components/EditeurFactureLlc'
 import { PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, joursEntre } from '@/lib/calculs'
-import { lireFactureLlc, lireLlc, listerClientsLlc } from '@/lib/donnees-llc'
+import { lireFactureLlc, lireLlc, listerClientsLlc, listerComptesLlc } from '@/lib/donnees-llc'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
 import { HORS_CA, etatFactureLlc, montantLlc, nomDevise, nomPaiement, numeroSuivant, totalFacture, totalLigne } from '@/lib/llc'
 
@@ -22,7 +22,8 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
     return <EditeurFactureLlc key={facture.id} facture={facture} clients={clients} projets={projets} prochain={numeroSuivant(llc)} jour={aujourdhui()} />
   }
 
-  const projets = await listerProjets()
+  const [projets, comptesLlc] = await Promise.all([listerProjets(), listerComptesLlc()])
+  const comptes = new Map(comptesLlc.map((c) => [c.id, c.nom]))
   // Le projet de la facture (l'agence d'office), quand il y en a plusieurs.
   const projet = projets.length > 1 ? projets.find((p) => p.id === projetOuAgence(facture.projet_id, projets)) : undefined
   const jour = aujourdhui()
@@ -39,10 +40,18 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
         etiquette={<PastilleFacture etat={etat} retard={retard} />}
         sous={`${facture.client_nom}, émise le ${dateFr(facture.date)}`}
         actions={
-          <a href={`/llc/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
-            <Icone nom="telecharger" />
-            Télécharger le PDF
-          </a>
+          <>
+            <a href={`/llc/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
+              <Icone nom="telecharger" />
+              Télécharger le PDF
+            </a>
+            {reste > 0 && (
+              <Link href={`/llc/factures/${facture.id}/paiement`} className={classeBouton('principal')}>
+                <Icone nom="plus" />
+                Enregistrer un paiement
+              </Link>
+            )}
+          </>
         }
       />
       <dl className="reperes">
@@ -139,6 +148,51 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
           <div className="grand">
             <span>Total</span>
             <span className="chiffre">{montantLlc(total, facture.devise)}</span>
+          </div>
+        </div>
+      </section>
+      <section className="pile">
+        <h2>Paiements</h2>
+        {facture.paiements.length === 0 ? (
+          <p className="sous">Aucun paiement pour l’instant.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table style={{ minWidth: 640 }}>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Payée par</th>
+                  <th scope="col">Arrivé sur</th>
+                  <th scope="col" className="num">
+                    Montant
+                  </th>
+                  <th scope="col" className="num">
+                    Frais
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {facture.paiements.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dateFr(p.date)}</td>
+                    <td>{nomPaiement(p.mode)}</td>
+                    <td>{comptes.get(p.compte_id) ?? <span className="sous">—</span>}</td>
+                    <td className="num fort">{montantLlc(p.montant, facture.devise)}</td>
+                    <td className="num">{p.frais ? `− ${montantLlc(p.frais, facture.devise)}` : <span className="sous">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="totaux">
+          <div>
+            <span>Payé</span>
+            <span className="chiffre">{montantLlc(facture.paye, facture.devise)}</span>
+          </div>
+          <div className="grand">
+            <span>Reste à payer</span>
+            <span className="chiffre">{montantLlc(reste, facture.devise)}</span>
           </div>
         </div>
       </section>

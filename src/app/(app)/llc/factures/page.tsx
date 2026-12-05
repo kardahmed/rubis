@@ -39,6 +39,12 @@ export default async function FacturesLlc({ searchParams }: { searchParams: Prom
   const enRetard = factures.filter((f) => f.etat === 'retard')
   const aEncaisser = deuxDevises(ouvertes)
   const retard = deuxDevises(enRetard)
+  // Ce qui est encaissé cette année : les paiements reçus, dans leur devise.
+  const annee = jour.slice(0, 4)
+  const encaisse = (devise: DeviseLlc) =>
+    Math.round(factures.filter((f) => f.devise === devise).reduce((t, f) => t + f.paiements.filter((p) => p.date.startsWith(annee)).reduce((u, p) => u + p.montant * 100, 0), 0)) / 100
+  const encUsd = encaisse('USD')
+  const encEur = encaisse('EUR')
 
   const mot = recherche.trim().toLowerCase()
   const affichees = liste
@@ -76,6 +82,7 @@ export default async function FacturesLlc({ searchParams }: { searchParams: Prom
             chiffres={[
               { label: 'À encaisser', valeur: aEncaisser.valeur, note: `${aEncaisser.et}${pluriel(ouvertes.length)}${brouillons ? ', brouillons non comptés' : ''}` },
               { label: 'En retard', valeur: retard.valeur, note: `${retard.et}${pluriel(enRetard.length)}`, ...(enRetard.length ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}) },
+              { label: `Encaissé en ${annee}`, valeur: encUsd || !encEur ? montantLlc(encUsd, 'USD') : montantLlc(encEur, 'EUR'), note: encUsd && encEur ? `Et ${montantLlc(encEur, 'EUR')}` : 'Les paiements reçus' },
             ]}
           />
           <div className="ligne entre">

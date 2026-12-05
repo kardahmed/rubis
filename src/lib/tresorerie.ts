@@ -34,12 +34,13 @@ export type Mouvement = {
 }
 export type SoldeBanque = { id: string; compte_id: string; date: string; montant: number; created_at: string }
 // Un paiement de facture arrivé sur un compte. Pour un chèque, il compte le jour de son encaissement.
+// « llc » : de l'argent que la LLC lui a versé (« La LLC te verse », partie 3) ; ce n'est pas un paiement de facture.
 export type PaiementRecu = {
   id: string
   facture_id: string
   facture_numero: string
   client_nom: string
-  mode: 'virement' | 'cheque' | 'especes'
+  mode: 'virement' | 'cheque' | 'especes' | 'llc'
   date: string
   montant: number
   timbre: number
@@ -151,7 +152,7 @@ export const TITRES: Record<GenreMouvement, string> = {
   pour_moi: 'Pour toi',
   frais: 'Abonnement payé',
 }
-const TITRE_PAIEMENT = { virement: 'Paiement par virement', cheque: 'Paiement par chèque', especes: 'Paiement en espèces' } as const
+const TITRE_PAIEMENT = { virement: 'Paiement par virement', cheque: 'Paiement par chèque', especes: 'Paiement en espèces', llc: 'Reçu de la LLC' } as const
 
 export const lignesTresorerie = (
   comptes: Compte[],

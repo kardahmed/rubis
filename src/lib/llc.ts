@@ -73,7 +73,11 @@ export type FactureLlc = {
   // Le client, pour les listes et la facture.
   client_nom: string
   client_pays: string
+  // Ses paiements (lot 3) et ce qui est déjà payé.
+  paiements: PaiementFactureLlc[]
+  paye: number
 }
+export type PaiementFactureLlc = { id: string; date: string; montant: number; frais: number; mode: PaiementLlc; compte_id: string; created_at: string }
 
 const centimes = (n: number) => Math.round(n * 100)
 export const totalLigne = (l: { quantite: number; prix: number }) => centimes(l.quantite * l.prix) / 100
@@ -86,8 +90,8 @@ export const montantAnglais = (n: number, devise: DeviseLlc) =>
   `${devise === 'EUR' ? '€' : '$'}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 // L'état d'une facture de la LLC, comme pour l'auto-entreprise : brouillon, non payée, en retard, partielle, payée.
-// `paye` : ce qui a déjà été reçu (les paiements arrivent avec la trésorerie de la LLC).
-export const etatFactureLlc = (f: FactureLlc, jour: string, paye = 0): { etat: 'brouillon' | 'nonpayee' | 'retard' | 'partielle' | 'payee'; retard: number; reste: number } => {
+// `paye` : ce qui a déjà été reçu.
+export const etatFactureLlc = (f: FactureLlc, jour: string, paye = f.paye): { etat: 'brouillon' | 'nonpayee' | 'retard' | 'partielle' | 'payee'; retard: number; reste: number } => {
   const total = totalFacture(f.lignes)
   const reste = Math.max(0, Math.round((total - paye) * 100) / 100)
   if (f.statut === 'brouillon') return { etat: 'brouillon', retard: 0, reste: total }

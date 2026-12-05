@@ -1,0 +1,11 @@
+import { Modale } from '@/components/Modale'
+import Page from '@/app/(dialogue)/llc/tresorerie/mouvement/page'
+
+// Même écran que la page, ouvert en fenêtre par-dessus la page en cours.
+export default function Fenetre() {
+  return (
+    <Modale>
+      <Page />
+    </Modale>
+  )
+}
