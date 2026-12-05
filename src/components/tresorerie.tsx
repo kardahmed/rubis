@@ -23,8 +23,9 @@ function Ligne({ label, valeur, note }: { label: string; valeur: string; note?: 
   )
 }
 
-// La date du dernier solde recopié : « au 05/12 », ou « mis à jour le 05/12 » s'il y a eu des mouvements depuis.
-export const quandReleve = (e: EtatCompte) => (e.depuis ? `mis à jour le ${jour(e.releve)}` : `au ${jour(e.releve)}`)
+// La date du dernier solde recopié : « au 05/12 » ; s'il y a eu des mouvements depuis, « mis à jour le 05/12 »,
+// ou « depuis le départ, le 05/12 » tant qu'il n'a jamais recopié son solde.
+export const quandReleve = (e: EtatCompte) => (!e.depuis ? `au ${jour(e.releve)}` : e.auDepart ? `depuis le départ, le ${jour(e.releve)}` : `mis à jour le ${jour(e.releve)}`)
 
 export function CarteCompte({ etat }: { etat: EtatCompte }) {
   const c = etat.compte

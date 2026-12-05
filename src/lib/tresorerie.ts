@@ -89,9 +89,10 @@ export type EtatCompte = {
   banque: number
   // Ton argent à toi : la différence.
   aToi: number
-  // Le dernier solde recopié : sa date, et s'il y a eu des mouvements depuis.
+  // Le dernier solde recopié : sa date, s'il y a eu des mouvements depuis, et si c'est encore celui du départ.
   releve: string
   depuis: boolean
+  auDepart: boolean
 }
 
 const somme = (effets: Effet[]) => Math.round(effets.reduce((s, e) => s + e.montant, 0) * 100) / 100
@@ -116,6 +117,7 @@ export const etatCompte = (compte: Compte, mouvements: Mouvement[], paiements: P
     aToi: Math.round((banque - travail) * 100) / 100,
     releve: reference.date,
     depuis: apres.some((e) => e.banque),
+    auDepart: !dernier,
   }
 }
 

@@ -46,7 +46,7 @@ export default async function PageCompte({ params }: { params: Promise<{ id: str
       <Tuiles
         chiffres={[
           { label: 'Argent du travail', valeur: m(etat.travail), note: 'Ce que Rubis suit sur ce compte' },
-          { label: liquide ? 'Liquide compté' : 'Solde de la banque', valeur: m(etat.banque), note: `${quandReleve(etat).replace(/^./, (x) => x.toUpperCase())}${etat.depuis ? ', plus les mouvements notés depuis' : ', mis à jour par toi'}` },
+          { label: liquide ? 'Liquide compté' : 'Solde de la banque', valeur: m(etat.banque), note: `${quandReleve(etat).replace(/^./, (x) => x.toUpperCase())}${etat.depuis ? ', plus les mouvements notés depuis' : etat.auDepart ? ', au départ' : ', mis à jour par toi'}` },
           { label: 'Ton argent à toi', valeur: m(etat.aToi), note: 'La différence entre les deux' },
         ]}
       />
