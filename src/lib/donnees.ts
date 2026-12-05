@@ -1,4 +1,5 @@
-import { bornesTrimestre } from './ads'
+import { bornesTrimestre, depenseDe } from './ads'
+import { calculDe, consomme as consommeDe, nomBudget } from './budgets'
 import { createClient } from './supabase/server'
 import type { AccesPlateforme } from './acces'
 import type {
@@ -35,7 +36,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const estIdentifiant = (id: string) => UUID.test(id)
 
 const CLIENT =
-  'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id,mode_paiement,budget_ads,gestion,gestion_pct,plan_agence,voit_adsets,plateformes,tracking_ok_le'
+  'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id,mode_paiement,budget_ads,gestion,gestion_pct,plan_agence,voit_adsets,plateformes,tracking_ok_le,agence_id,ajoute_par_agence,created_at'
 const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
 
 type LigneService = Omit<Service, 'service_elements'> & {
@@ -46,9 +47,10 @@ const ranger = (s: LigneService): Service => ({
   service_elements: [...s.service_elements].sort((a, b) => a.position - b.position),
 })
 
+// Mes clients. Les clients d'une agence n'y sont pas : ils se rangent sous elle, sur sa fiche.
 export async function listerClients(): Promise<Client[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('clients').select(CLIENT).order('nom')
+  const { data, error } = await supabase.from('clients').select(CLIENT).is('agence_id', null).order('nom')
   if (error) throw new Error(`Lecture des clients : ${error.message}`)
   return data as Client[]
 }
@@ -688,4 +690,56 @@ export async function listerDemandes(): Promise<DemandeSuivie[]> {
     client_type: parClient.get(d.client_id)?.type ?? 'pro',
     campagne: d.campagne_id ? parCampagne.get(d.campagne_id) : undefined,
   }))
+}
+
+// Les clients d'une agence, avec ce que je suis pour chacun : ses accès, ses bons de commande, ses campagnes actives,
+// son budget consommé et son budget disponible (sur ses bons de commande en cours, au prix de l'agence).
+export type ClientAgence = {
+  client: Client
+  acces: 'recus' | 'afaire'
+  budgets: { id: string; nom: string; etat: Budget['etat'] }[]
+  actives: number
+  consomme: number | null
+  disponible: number | null
+  retirable: boolean
+}
+export async function listerClientsAgence(agenceId: string): Promise<ClientAgence[]> {
+  if (!estIdentifiant(agenceId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select(CLIENT).eq('agence_id', agenceId).order('nom')
+  if (error) throw new Error(`Lecture des clients de l’agence : ${error.message}`)
+  const clients = data as Client[]
+  if (!clients.length) return []
+  const ids = clients.map((c) => c.id)
+  const [budgets, acces, campagnes] = await Promise.all([
+    supabase.from('budgets').select(BUDGET).in('client_id', ids).order('created_at'),
+    supabase.from('acces_plateformes').select('client_id,plateforme,recu_le').in('client_id', ids),
+    listerToutesCampagnes(),
+  ])
+  if (budgets.error) throw new Error(`Lecture des bons de commande : ${budgets.error.message}`)
+  if (acces.error) throw new Error(`Lecture des accès : ${acces.error.message}`)
+  const tousBudgets = (budgets.data as unknown as LigneBudget[]).map(versBudget)
+  const tousAcces = acces.data as { client_id: string; plateforme: string; recu_le: string | null }[]
+  return clients.map((client) => {
+    const siens = tousBudgets.filter((b) => b.client_id === client.id)
+    const ouverts = siens.filter((b) => b.etat === 'ouvert')
+    const sesCampagnes = campagnes.filter((c) => siens.some((b) => b.id === c.budget_id))
+    const consomme = ouverts.reduce((s, b) => {
+      const { dollars } = calculDe(b)
+      const depense = sesCampagnes.filter((c) => c.budget_id === b.id).reduce((t, c) => t + depenseDe(c), 0)
+      return s + consommeDe(b.budget, dollars, depense)
+    }, 0)
+    const demandees = client.plateformes
+    const recus = demandees.length > 0 && demandees.every((p) => tousAcces.some((a) => a.client_id === client.id && a.plateforme === p && a.recu_le))
+    return {
+      client,
+      acces: recus ? 'recus' : 'afaire',
+      budgets: siens.map((b) => ({ id: b.id, nom: nomBudget(b), etat: b.etat })),
+      actives: sesCampagnes.filter((c) => c.etat === 'encours').length,
+      consomme: ouverts.length ? consomme : null,
+      disponible: ouverts.length ? ouverts.reduce((s, b) => s + b.budget, 0) - consomme : null,
+      // Un client qui a un bon de commande ou une campagne ne se retire pas : son historique reste.
+      retirable: siens.length === 0,
+    }
+  })
 }

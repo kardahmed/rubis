@@ -9,37 +9,40 @@ import { Icone, LienBouton, classeBouton } from './ui'
 
 // De mon côté, sur la fiche du client : son invitation, les plateformes que je lui demande,
 // puis où en est le partage des accès. Le client dit « C'est fait », je confirme « Accès reçu », et je teste le tracking.
-export function EspaceClient({ client, espace, acces }: { client: Client; espace: Espace | null; acces: AccesPlateforme[] }) {
+// Pour le client d'une agence (`agence`), pas d'invitation : il ne voit pas Rubis, c'est son agence qui partage ses accès.
+export function EspaceClient({ client, espace, acces, agence }: { client: Client; espace: Espace | null; acces: AccesPlateforme[]; agence?: string }) {
   const demandees = plateformesDemandees(client.plateformes)
   const de = (p: string) => acces.find((a) => a.plateforme === p)
   const recus = demandees.filter((p) => de(p)?.recu_le).length
   const pret = demandees.length > 0 && recus === demandees.length && Boolean(client.tracking_ok_le)
   return (
     <>
-      <section className="pile">
-        <div className="ligne entre">
-          <h2>Invitation</h2>
-          <LienBouton href={`/clients/${client.id}/inviter`} icone="envoi">
-            {espace ? 'Renvoyer l’invitation' : 'Inviter dans son espace'}
-          </LienBouton>
-        </div>
-        <dl className="coordonnees">
-          <div>
-            <dt>Invitation</dt>
-            <dd>{espace ? `Créée le ${dateFr(jourDe(espace.invite_le))}` : <span className="sous">Pas encore invité</span>}</dd>
+      {!agence && (
+        <section className="pile">
+          <div className="ligne entre">
+            <h2>Invitation</h2>
+            <LienBouton href={`/clients/${client.id}/inviter`} icone="envoi">
+              {espace ? 'Renvoyer l’invitation' : 'Inviter dans son espace'}
+            </LienBouton>
           </div>
-          <div>
-            <dt>Première connexion</dt>
-            <dd>{espace?.connecte_le ? `Le ${dateFr(jourDe(espace.connecte_le))}` : <span className="sous">Pas encore connecté</span>}</dd>
-          </div>
-          {espace && (
+          <dl className="coordonnees">
             <div>
-              <dt>Adresse de connexion</dt>
-              <dd>{espace.email}</dd>
+              <dt>Invitation</dt>
+              <dd>{espace ? `Créée le ${dateFr(jourDe(espace.invite_le))}` : <span className="sous">Pas encore invité</span>}</dd>
             </div>
-          )}
-        </dl>
-      </section>
+            <div>
+              <dt>Première connexion</dt>
+              <dd>{espace?.connecte_le ? `Le ${dateFr(jourDe(espace.connecte_le))}` : <span className="sous">Pas encore connecté</span>}</dd>
+            </div>
+            {espace && (
+              <div>
+                <dt>Adresse de connexion</dt>
+                <dd>{espace.email}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
 
       <section className="pile">
         <h2>Plateformes demandées</h2>
@@ -60,7 +63,7 @@ export function EspaceClient({ client, espace, acces }: { client: Client; espace
             </button>
           </div>
         </form>
-        <Remarque>Le client voit seulement les plateformes cochées.</Remarque>
+        <Remarque>{agence ? `${agence} voit seulement les plateformes cochées, pour ce client.` : 'Le client voit seulement les plateformes cochées.'}</Remarque>
       </section>
 
       <section className="pile">
@@ -80,7 +83,7 @@ export function EspaceClient({ client, espace, acces }: { client: Client; espace
               <thead>
                 <tr>
                   <th scope="col">Plateforme</th>
-                  <th scope="col">Côté client</th>
+                  <th scope="col">{agence ? 'Côté agence' : 'Côté client'}</th>
                   <th scope="col">État</th>
                   <th scope="col" />
                 </tr>

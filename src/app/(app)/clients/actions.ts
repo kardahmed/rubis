@@ -59,7 +59,12 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
   if (id) {
     if (!estIdentifiant(id)) return { erreur: 'Ce client est introuvable.', valeurs }
     const { error } = await supabase.from('clients').update(fiche).eq('id', id)
-    if (error) return { erreur: 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
+    if (error) return { erreur: /reste une agence/.test(error.message) ? 'Cette agence a des clients : elle reste une agence.' : 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
+    // Les clients d'une agence suivent ses réglages : budget Ads, gestion, et ce qu'ils voient de leurs ad sets.
+    if (type === 'agence') {
+      const { error: suite } = await supabase.from('clients').update({ budget_ads, gestion, gestion_pct, voit_adsets }).eq('agence_id', id)
+      if (suite) return { erreur: 'L’agence est enregistrée, mais ses clients n’ont pas pu suivre ses réglages. Réessaie.', valeurs }
+    }
   } else {
     const { data, error } = await supabase.from('clients').insert(fiche).select('id').single()
     if (error || !data) return { erreur: 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
@@ -73,6 +78,39 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
   // Toutes les pages sous /clients (liste, fiches, groupes) se mettent à jour.
   revalidatePath('/clients', 'layout')
   redirect(`/clients/${cible}`)
+}
+
+// ---------- Clients d'une agence ----------
+
+// Renomme un client d'agence. L'agence peut aussi le faire, dans son espace.
+export async function renommerClientAgence(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const id = String(formData.get('id') ?? '')
+  const nom = texte(formData.get('nom'), 160).replace(/\s+/g, ' ')
+  if (!estIdentifiant(id)) return { erreur: 'Ce client est introuvable.', valeurs }
+  if (!nom) return { erreur: 'Saisis le nom du client.', valeurs }
+  const { data, error } = await supabase.from('clients').update({ nom }).eq('id', id).not('agence_id', 'is', null).select('agence_id').maybeSingle()
+  if (error || !data) return { erreur: 'Le client n’a pas pu être renommé. Réessaie.', valeurs }
+  revalidatePath('/clients', 'layout')
+  redirect(`/clients/${data.agence_id as string}`)
+}
+
+// Retire un client d'agence qui n'a ni bon de commande ni campagne. Les autres gardent leur historique.
+export async function retirerClientAgence(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Ce client est introuvable.' }
+  const { data: client } = await supabase.from('clients').select('agence_id').eq('id', id).maybeSingle()
+  if (!client?.agence_id) return { erreur: 'Ce client est introuvable.' }
+  const { count } = await supabase.from('budgets').select('id', { count: 'exact', head: true }).eq('client_id', id)
+  if (count) return { erreur: 'Ce client a un bon de commande : il ne se retire pas, son historique reste.' }
+  const { error } = await supabase.from('clients').delete().eq('id', id)
+  if (error) return { erreur: 'Le client n’a pas pu être retiré. Réessaie.' }
+  revalidatePath('/clients', 'layout')
+  redirect(`/clients/${client.agence_id as string}`)
 }
 
 // Renomme un groupe de sociétés.

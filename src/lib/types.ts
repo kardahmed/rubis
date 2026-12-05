@@ -29,6 +29,10 @@ export type Client = {
   plateformes: string[]
   // Tracking testé par moi, une fois les accès reçus.
   tracking_ok_le: string | null
+  // Client d'une agence partenaire : rangé sous elle, il ne voit pas Rubis. Ajouté par l'agence, dans son espace, ou par moi.
+  agence_id: string | null
+  ajoute_par_agence: boolean
+  created_at: string
 }
 
 // L'espace d'un client : son invitation et sa première connexion.

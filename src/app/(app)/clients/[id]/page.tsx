@@ -2,11 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Pastille, PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
+import { Remarque } from '@/components/plan'
 import { EspaceClient } from '@/components/EspaceClient'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
-import { aujourdhui, dateFr, etatFacture, joursEntre } from '@/lib/calculs'
-import { estIdentifiant, lireClient, lireEspace, lireProfil, listerAbonnements, listerAcces, listerBudgets, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
+import { aujourdhui, dateFr, etatFacture, jourDe, joursEntre } from '@/lib/calculs'
+import { estIdentifiant, lireClient, lireEspace, lireProfil, listerAbonnements, listerAcces, listerBudgets, listerClientsAgence, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
 import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
 import { da, taux, usd } from '@/lib/format'
 import type { Devise } from '@/lib/types'
@@ -39,6 +40,11 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   ])
   if (!client) notFound()
   const groupe = groupes.find((g) => g.id === client.groupe_id)
+  // Une agence partenaire : ses clients, rangés sous elle. Un client d'agence : son agence.
+  const [clientsAgence, agence] = await Promise.all([
+    client.type === 'agence' ? listerClientsAgence(client.id) : Promise.resolve([]),
+    client.agence_id ? lireClient(client.agence_id) : Promise.resolve(null),
+  ])
 
   const jour = aujourdhui()
   const annee = jour.slice(0, 4)
@@ -75,11 +81,188 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
     },
   ]
 
+  // Les budgets Ads du client : ses bons de commande ou ses budgets payés d'avance, et leur plan média.
+  const sectionBudgets = (
+  <section className="pile">
+    <div className="ligne entre">
+      <h2>Budget Ads</h2>
+      {client.budget_ads !== 'compte_client' && (
+        <LienBouton href={`/clients/${client.id}/budget`} icone="plus">
+          {client.budget_ads === 'bc' ? 'Nouveau bon de commande' : 'Ajouter un budget payé d’avance'}
+        </LienBouton>
+      )}
+    </div>
+    {client.budget_ads === 'compte_client' ? (
+      <p className="sous">Ce client paie la pub sur son propre compte : pas de bon de commande ni de budget vendu.</p>
+    ) : budgets.length === 0 ? (
+      <p className="sous">
+        {client.budget_ads === 'bc'
+          ? 'Aucun bon de commande pour ce client pour l’instant.'
+          : 'Aucun budget pour ce client pour l’instant. Tu l’ajoutes après le paiement de sa facture d’avance.'}
+      </p>
+    ) : (
+      <div className="tableau bloc">
+        <table style={{ minWidth: 900 }}>
+          <thead>
+            <tr>
+              <th scope="col">Budget</th>
+              <th scope="col">Date</th>
+              <th scope="col" className="num">
+                Budget vendu
+              </th>
+              <th scope="col" className="num">
+                Commission
+              </th>
+              <th scope="col" className="num">
+                Total client
+              </th>
+              <th scope="col" className="num">
+                Vrai budget pub
+              </th>
+              <th scope="col">État</th>
+              <th scope="col">Plan média</th>
+            </tr>
+          </thead>
+          <tbody>
+            {budgets.map((b) => {
+              const c = calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
+              // Un bon de commande créé par le client n'a pas encore mes leviers : ni commission, ni total, ni vrai budget.
+              const sansLeviers = b.etat === 'attente' || b.etat === 'refuse'
+              return (
+                <tr key={b.id}>
+                  <td>
+                    <div className="deux-lignes">
+                      {sansLeviers ? (
+                        <span className="fort">{nomBudget(b)}</span>
+                      ) : (
+                        <Link href={`/clients/${client.id}/budgets/${b.id}`} className="fort">
+                          {nomBudget(b)}
+                        </Link>
+                      )}
+                      <span className="petit">{b.cree_par_client ? 'Bon de commande, créé par le client' : b.genre === 'bc' ? 'Bon de commande' : 'Payé d’avance'}</span>
+                    </div>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{dateFr(b.date)}</td>
+                  <td className="num">{da(b.budget)}</td>
+                  <td className="num">
+                    {sansLeviers ? (
+                      <span className="sous">—</span>
+                    ) : (
+                      <div className="deux-lignes">
+                        <span>{da(c.commission)}</span>
+                        <span className="petit">{taux(b.commission_pct)}&nbsp;%</span>
+                      </div>
+                    )}
+                  </td>
+                  <td className="num" style={{ fontWeight: 700 }}>
+                    {sansLeviers ? <span className="sous">—</span> : da(c.total)}
+                  </td>
+                  <td className="num">
+                    {sansLeviers ? (
+                      <span className="sous">—</span>
+                    ) : (
+                      <div className="deux-lignes">
+                        <span>{usd(c.dollars)}</span>
+                        <span className="petit">
+                          {da(c.vrai)}, à {taux(c.toutCompris)}&nbsp;DA
+                        </span>
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' || b.etat === 'termine' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
+                      {ETATS_BUDGET[b.etat]}
+                    </Pastille>
+                  </td>
+                  <td>
+                    <div className="ligne" style={{ gap: 12, flexWrap: 'nowrap' }}>
+                      {b.etat === 'attente' ? (
+                        <Link href={`/plan/accepter?budget=${b.id}`} className="lien fort">
+                          Accepter ou refuser
+                        </Link>
+                      ) : b.etat === 'refuse' ? (
+                        <span className="petit" style={{ overflowWrap: 'anywhere' }}>
+                          {b.refus_motif}
+                        </span>
+                      ) : (
+                        <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
+                          Ouvrir
+                        </Link>
+                      )}
+                      {b.etat === 'termine' && (
+                        <Link href={`/clients/${client.id}/budgets/${b.id}/bilan`} className="lien fort">
+                          Bilan
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+  )
+
+  // Le client d'une agence : il ne voit pas Rubis. Ses accès, ses bons de commande et son plan média se gèrent ici ;
+  // ses factures, ses devis et ses réglages sont ceux de son agence.
+  if (client.agence_id) {
+    return (
+      <>
+        <Entete
+          retour={{ href: `/clients/${client.agence_id}`, label: agence?.nom ?? 'Agence' }}
+          titre={client.nom}
+          etiquette={
+            <Pastille genre="neutre" icone="clients">
+              Client d’agence
+            </Pastille>
+          }
+          sous={`Client de ${agence?.nom ?? 'son agence'}, ajouté ${client.ajoute_par_agence ? 'par l’agence' : 'par toi'} le ${dateFr(jourDe(client.created_at))}.`}
+          actions={
+            <>
+              <LienBouton href={`/clients/${client.id}/renommer`} icone="crayon">
+                Renommer
+              </LienBouton>
+              {budgets.length === 0 && (
+                <LienBouton href={`/clients/${client.id}/retirer`} icone="corbeille">
+                  Retirer
+                </LienBouton>
+              )}
+            </>
+          }
+        />
+        <EspaceClient client={client} espace={null} acces={acces} agence={agence?.nom ?? 'L’agence'} />
+        {sectionBudgets}
+        <Remarque>Ses réglages sont ceux de {agence?.nom ?? 'son agence'} : budget Ads, ce qu’elle crée dans son plan média, ce qu’elle voit de ses ad sets. Ses factures vont à l’agence.</Remarque>
+        <Remarque>Un client qui a un bon de commande ou une campagne ne se retire pas : son historique reste.</Remarque>
+      </>
+    )
+  }
+
+  // Une agence partenaire : ses clients, avec les chiffres que l'agence voit dans son espace, à son prix.
+  const dispoAgence = clientsAgence.reduce((t, c) => t + (c.disponible ?? 0), 0)
+  const activesAgence = clientsAgence.reduce((t, c) => t + c.actives, 0)
+  const chiffresAgence: Chiffre[] = [
+    { label: 'Clients de l’agence', valeur: String(clientsAgence.length), note: `${clientsAgence.filter((c) => c.actives).length} avec des campagnes actives` },
+    { label: 'Budget disponible', valeur: da(dispoAgence), note: 'Sur leurs bons de commande en cours' },
+    { label: 'Campagnes actives', valeur: String(activesAgence), note: 'Tous ses clients réunis' },
+  ]
+  const ETAT_BC: Record<string, string> = { ouvert: 'en cours', attente: 'à accepter', termine: 'terminé', refuse: 'refusé' }
+
   return (
     <>
       <Entete
         retour={groupe ? { href: `/clients/groupe/${groupe.id}`, label: groupe.nom } : { href: '/clients', label: 'Clients' }}
         titre={client.nom}
+        etiquette={
+          client.type === 'agence' ? (
+            <Pastille genre="neutre" icone="coche">
+              Agence partenaire
+            </Pastille>
+          ) : undefined
+        }
         sous={[client.contact, client.adresse].filter(Boolean).join(', ') || undefined}
         actions={
           <>
@@ -92,7 +275,114 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           </>
         }
       />
-      <Tuiles chiffres={chiffres} />
+      {client.type === 'agence' ? (
+        <>
+          <Tuiles chiffres={chiffresAgence} />
+          <section className="pile">
+            <div className="ligne entre">
+              <h2>Ses clients</h2>
+              <span className="sous">Ajoutés par l’agence, dans son espace</span>
+            </div>
+            {clientsAgence.length === 0 ? (
+              <p className="sous">Aucun client pour l’instant. L’agence ajoute ses clients dans son espace.</p>
+            ) : (
+              <div className="tableau bloc">
+                <table style={{ minWidth: 1000 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Client</th>
+                      <th scope="col">Accès</th>
+                      <th scope="col">Bons de commande</th>
+                      <th scope="col" className="num">
+                        Campagnes
+                        <br />
+                        actives
+                      </th>
+                      <th scope="col" className="num">
+                        Budget
+                        <br />
+                        consommé
+                      </th>
+                      <th scope="col" className="num">
+                        Budget
+                        <br />
+                        disponible
+                      </th>
+                      <th scope="col" aria-label="Renommer ou retirer" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clientsAgence.map((c) => (
+                      <tr key={c.client.id}>
+                        <td>
+                          <div className="deux-lignes">
+                            <Link href={`/clients/${c.client.id}`} className="fort">
+                              {c.client.nom}
+                            </Link>
+                            <span className="petit">
+                              Ajouté par {c.client.ajoute_par_agence ? 'l’agence' : 'toi'} le {dateFr(jourDe(c.client.created_at))}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          {c.acces === 'recus' ? (
+                            <Pastille genre="ok" icone="coche">
+                              Accès reçus
+                            </Pastille>
+                          ) : (
+                            <Pastille genre="discret" icone="crayon">
+                              Accès à partager
+                            </Pastille>
+                          )}
+                        </td>
+                        <td>
+                          {c.budgets.length ? (
+                            <div className="pile" style={{ gap: 4 }}>
+                              {c.budgets.map((b) => (
+                                <span key={b.id}>
+                                  <Link href={b.etat === 'attente' ? `/plan/accepter?budget=${b.id}` : `/clients/${c.client.id}/budgets/${b.id}`} className="fort" style={{ whiteSpace: 'nowrap' }}>
+                                    {b.nom}
+                                  </Link>
+                                  <span className="petit">, {ETAT_BC[b.etat]}</span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="sous">Aucun</span>
+                          )}
+                        </td>
+                        <td className="num">{c.actives}</td>
+                        <td className={c.consomme === null ? 'num sous' : 'num'}>{c.consomme === null ? '—' : da(c.consomme)}</td>
+                        <td className={c.disponible === null ? 'num sous' : 'num'} style={c.disponible === null ? undefined : { fontWeight: 600 }}>
+                          {c.disponible === null ? '—' : da(c.disponible)}
+                        </td>
+                        <td>
+                          <div className="ligne" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                            <LienBouton href={`/clients/${c.client.id}/renommer`} icone="crayon">
+                              Renommer
+                            </LienBouton>
+                            {c.retirable && (
+                              <LienBouton href={`/clients/${c.client.id}/retirer`} icone="corbeille">
+                                Retirer
+                              </LienBouton>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <Remarque>C’est l’agence qui ajoute ses clients, dans son espace. Ils se rangent ici, sous elle : ils ne sont pas dans ta liste « Clients ».</Remarque>
+          <Remarque>L’agence peut aussi renommer ou retirer ses clients elle-même, dans son espace.</Remarque>
+          <Remarque>Un client qui a un bon de commande ou une campagne ne se retire pas : son historique reste.</Remarque>
+          <Remarque>Ses clients finaux ne voient pas Rubis. Les chiffres sont ceux que l’agence voit dans son espace, à son prix.</Remarque>
+        </>
+      ) : (
+        <Tuiles chiffres={chiffres} />
+      )}
 
       <section className="pile">
         <h2>Coordonnées</h2>
@@ -137,127 +427,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
       {/* Une agence partenaire a son propre espace, avec ses clients dedans : il arrive avec le lot des agences. */}
       {client.type !== 'agence' && <EspaceClient client={client} espace={espace} acces={acces} />}
 
-      <section className="pile">
-        <div className="ligne entre">
-          <h2>Budget Ads</h2>
-          {client.budget_ads !== 'compte_client' && (
-            <LienBouton href={`/clients/${client.id}/budget`} icone="plus">
-              {client.budget_ads === 'bc' ? 'Nouveau bon de commande' : 'Ajouter un budget payé d’avance'}
-            </LienBouton>
-          )}
-        </div>
-        {client.budget_ads === 'compte_client' ? (
-          <p className="sous">Ce client paie la pub sur son propre compte : pas de bon de commande ni de budget vendu.</p>
-        ) : budgets.length === 0 ? (
-          <p className="sous">
-            {client.budget_ads === 'bc'
-              ? 'Aucun bon de commande pour ce client pour l’instant.'
-              : 'Aucun budget pour ce client pour l’instant. Tu l’ajoutes après le paiement de sa facture d’avance.'}
-          </p>
-        ) : (
-          <div className="tableau bloc">
-            <table style={{ minWidth: 900 }}>
-              <thead>
-                <tr>
-                  <th scope="col">Budget</th>
-                  <th scope="col">Date</th>
-                  <th scope="col" className="num">
-                    Budget vendu
-                  </th>
-                  <th scope="col" className="num">
-                    Commission
-                  </th>
-                  <th scope="col" className="num">
-                    Total client
-                  </th>
-                  <th scope="col" className="num">
-                    Vrai budget pub
-                  </th>
-                  <th scope="col">État</th>
-                  <th scope="col">Plan média</th>
-                </tr>
-              </thead>
-              <tbody>
-                {budgets.map((b) => {
-                  const c = calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
-                  // Un bon de commande créé par le client n'a pas encore mes leviers : ni commission, ni total, ni vrai budget.
-                  const sansLeviers = b.etat === 'attente' || b.etat === 'refuse'
-                  return (
-                    <tr key={b.id}>
-                      <td>
-                        <div className="deux-lignes">
-                          {sansLeviers ? (
-                            <span className="fort">{nomBudget(b)}</span>
-                          ) : (
-                            <Link href={`/clients/${client.id}/budgets/${b.id}`} className="fort">
-                              {nomBudget(b)}
-                            </Link>
-                          )}
-                          <span className="petit">{b.cree_par_client ? 'Bon de commande, créé par le client' : b.genre === 'bc' ? 'Bon de commande' : 'Payé d’avance'}</span>
-                        </div>
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(b.date)}</td>
-                      <td className="num">{da(b.budget)}</td>
-                      <td className="num">
-                        {sansLeviers ? (
-                          <span className="sous">—</span>
-                        ) : (
-                          <div className="deux-lignes">
-                            <span>{da(c.commission)}</span>
-                            <span className="petit">{taux(b.commission_pct)}&nbsp;%</span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="num" style={{ fontWeight: 700 }}>
-                        {sansLeviers ? <span className="sous">—</span> : da(c.total)}
-                      </td>
-                      <td className="num">
-                        {sansLeviers ? (
-                          <span className="sous">—</span>
-                        ) : (
-                          <div className="deux-lignes">
-                            <span>{usd(c.dollars)}</span>
-                            <span className="petit">
-                              {da(c.vrai)}, à {taux(c.toutCompris)}&nbsp;DA
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <Pastille genre={b.etat === 'ouvert' ? 'ok' : b.etat === 'attente' ? 'attention' : 'discret'} icone={b.etat === 'ouvert' || b.etat === 'termine' ? 'coche' : b.etat === 'attente' ? 'horloge' : 'croix'}>
-                          {ETATS_BUDGET[b.etat]}
-                        </Pastille>
-                      </td>
-                      <td>
-                        <div className="ligne" style={{ gap: 12, flexWrap: 'nowrap' }}>
-                          {b.etat === 'attente' ? (
-                            <Link href={`/plan/accepter?budget=${b.id}`} className="lien fort">
-                              Accepter ou refuser
-                            </Link>
-                          ) : b.etat === 'refuse' ? (
-                            <span className="petit" style={{ overflowWrap: 'anywhere' }}>
-                              {b.refus_motif}
-                            </span>
-                          ) : (
-                            <Link href={`/clients/${client.id}/budgets/${b.id}`} className="lien fort">
-                              Ouvrir
-                            </Link>
-                          )}
-                          {b.etat === 'termine' && (
-                            <Link href={`/clients/${client.id}/budgets/${b.id}/bilan`} className="lien fort">
-                              Bilan
-                            </Link>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {client.type !== 'agence' && sectionBudgets}
 
       <section className="pile">
         <h2>Factures</h2>
