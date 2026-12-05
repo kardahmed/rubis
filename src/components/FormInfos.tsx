@@ -161,8 +161,9 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <div className="champ moyen" aria-hidden="true" />
       </Section>
 
-      <Section titre="Dollar et refacturation" aide="Pour tes frais et tes abonnements clients en dollars. Change-les quand tu veux : les montants se recalculent.">
+      <Section titre="Devises et refacturation" aide="Pour tes frais et tes abonnements clients en dollars, et pour compter en DA les dollars et les euros de tes projets. Change-les quand tu veux : les montants se recalculent.">
         <Champ id="taux_dollar" label="Taux du dollar (1 $ =)" taille="moyen" unite="DA" droite inputMode="decimal" placeholder="À saisir" defaultValue={v('taux_dollar', taux)} />
+        <Champ id="taux_euro" label="Taux de l’euro (1 € =)" taille="moyen" unite="DA" droite inputMode="decimal" placeholder="À saisir" defaultValue={v('taux_euro', taux)} />
         <Champ id="frais_transaction" label="Frais de transaction" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('frais_transaction', taux)} />
         <Champ id="marge_refacturation" label="Marge de refacturation" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('marge_refacturation', taux)} />
         <div className="champ moyen" aria-hidden="true" />

@@ -97,6 +97,8 @@ export type Profil = {
   plafond: number
   // Dollar et refacturation
   taux_dollar: number | null
+  // Taux de l'euro, pour compter les euros de la LLC dans les projets (partie 3, lot 4).
+  taux_euro: number | null
   frais_transaction: number
   marge_refacturation: number
 }

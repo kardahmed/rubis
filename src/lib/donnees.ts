@@ -133,6 +133,7 @@ export async function lireProfil(): Promise<Profil> {
     return {
       ...p,
       taux_dollar: p.taux_dollar === null ? null : Number(p.taux_dollar),
+      taux_euro: p.taux_euro === null || p.taux_euro === undefined ? null : Number(p.taux_euro),
       frais_transaction: Number(p.frais_transaction ?? 0),
       marge_refacturation: Number(p.marge_refacturation ?? 0),
       partenaires: p.partenaires ?? {},
@@ -178,6 +179,7 @@ export async function lireProfil(): Promise<Profil> {
     casnos: 24000,
     plafond: 5_000_000,
     taux_dollar: null,
+    taux_euro: null,
     frais_transaction: 0,
     marge_refacturation: 0,
   }

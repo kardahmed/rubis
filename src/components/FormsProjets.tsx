@@ -3,6 +3,7 @@
 // Les fenêtres des projets : nouveau projet, renommer, et le projet d'une facture. Maquette validée le 05/12/2026.
 import Link from 'next/link'
 import { useActionState } from 'react'
+import { changerProjetFactureLlc } from '@/app/(app)/llc/factures/actions'
 import { changerProjetFacture, creerProjet, renommerProjet } from '@/app/(app)/projets/actions'
 import type { Projet } from '@/lib/projets'
 import { ANeuf } from './ANeuf'
@@ -93,8 +94,8 @@ export function FormRenommerProjet({ projet }: { projet: Projet }) {
   )
 }
 
-export function FormProjetFacture({ facture, projets, projetId }: { facture: { id: string; numero: string; client_nom: string }; projets: Projet[]; projetId: string }) {
-  const [etat, action, enCours] = useActionState(changerProjetFacture, {})
+export function FormProjetFacture({ facture, projets, projetId, llc }: { facture: { id: string; numero: string; client_nom: string }; projets: Projet[]; projetId: string; llc?: boolean }) {
+  const [etat, action, enCours] = useActionState(llc ? changerProjetFactureLlc : changerProjetFacture, {})
   return (
     <>
       <div className="pile" style={{ gap: 2 }}>
@@ -113,7 +114,7 @@ export function FormProjetFacture({ facture, projets, projetId }: { facture: { i
           <span>Ses paiements vont à ce projet. C’est un repère pour toi : rien ne change sur la facture.</span>
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
-        <Actions retour={`/factures/${facture.id}`} label="Enregistrer" enCours={enCours} />
+        <Actions retour={`${llc ? '/llc' : ''}/factures/${facture.id}`} label="Enregistrer" enCours={enCours} />
       </form>
     </>
   )

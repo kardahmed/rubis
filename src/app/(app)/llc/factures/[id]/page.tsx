@@ -100,9 +100,12 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
           <div>
             <dt>Projet</dt>
             <dd>
-              <Link href={`/projets/${projet.id}`} className="fort">
+              <Link href={`/llc/projets/${projet.id}`} className="fort">
                 {projet.nom}
               </Link>
+              <div className="petit">
+                <Link href={`/llc/factures/${facture.id}/projet`}>Changer</Link>
+              </div>
             </dd>
           </div>
         )}

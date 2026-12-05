@@ -111,3 +111,19 @@ export async function supprimerBrouillonLlc(formData: FormData) {
   revalidatePath('/llc/factures')
   redirect('/llc/factures')
 }
+
+// Le projet d'une facture de la LLC, même validée : un repère pour lui, rien ne change sur la facture.
+export async function changerProjetFactureLlc(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const factureId = String(formData.get('facture_id') ?? '')
+  if (!estIdentifiant(factureId)) return { erreur: 'Cette facture est introuvable.', valeurs }
+  const projet = (await listerProjets()).find((p) => p.id === String(formData.get('projet_id') ?? ''))
+  if (!projet) return { erreur: 'Choisis le projet.', valeurs }
+  const { error } = await supabase.from('llc_factures').update({ projet_id: projet.id }).eq('id', factureId)
+  if (error) return { erreur: 'Le projet n’a pas pu être changé. Réessaie.', valeurs }
+  revalidatePath('/projets', 'layout')
+  revalidatePath('/llc', 'layout')
+  redirect(`/llc/factures/${factureId}`)
+}

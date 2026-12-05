@@ -29,7 +29,10 @@ const PRINCIPALES_LLC: Entree[] = [
   { href: '/llc/clients', label: 'Clients', icone: 'clients' },
   { href: '/llc/tresorerie', label: 'Trésorerie', icone: 'portefeuille' },
 ]
-const AUTRES_LLC: Entree[] = [{ href: '/llc/informations', label: 'Informations de la LLC', icone: 'personne' }]
+const AUTRES_LLC: Entree[] = [
+  { href: '/llc/projets', label: 'Projets', icone: 'dossier' },
+  { href: '/llc/informations', label: 'Informations de la LLC', icone: 'personne' },
+]
 const actif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 
 // Sur téléphone : la barre du bas, et « Plus » pour le reste du menu, avec le choix de l'entreprise.
