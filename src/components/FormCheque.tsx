@@ -10,10 +10,12 @@ type Props = {
   genre: 'depot' | 'rejet'
   cheque: { id: string; facture_id: string; resume: string; montant: string; facture: string }
   jour: string
+  // Trésorerie : les comptes en banque en DA où le chèque peut être déposé (le principal d'abord).
+  comptes?: { id: string; nom: string; principal: boolean }[]
 }
 
 // Fenêtres du suivi d'un chèque : déposé à la banque (bordereau), ou rejeté par la banque (avis de rejet).
-export function FormCheque({ genre, cheque, jour }: Props) {
+export function FormCheque({ genre, cheque, jour, comptes = [] }: Props) {
   const [etat, action, enCours] = useActionState(genre === 'depot' ? deposerCheque : rejeterCheque, {})
   const [justificatif, setJustificatif] = useState('')
   const [joint, setJoint] = useState<Joint | null>(null)
@@ -45,7 +47,18 @@ export function FormCheque({ genre, cheque, jour }: Props) {
         {!depot && motif === 'Autre' && <Champ id="precision" label="Préciser le motif" taille="plein" maxLength={160} defaultValue={etat.valeurs?.precision} />}
         <div className="rangee">
           <Champ id="date" label={depot ? 'Date du dépôt' : 'Date du rejet'} type="date" defaultValue={etat.valeurs?.date ?? jour} required />
-          {depot ? (
+          {depot && comptes.length > 0 ? (
+            <div className="champ">
+              <label htmlFor="compte_id">Déposé sur</label>
+              <select id="compte_id" name="compte_id" className="choix" defaultValue={etat.valeurs?.compte_id ?? (comptes.find((c) => c.principal) ?? comptes[0]).id}>
+                {comptes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.principal ? `${c.nom} (principal)` : c.nom}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : depot ? (
             <Champ id="banque" label="Banque et agence" maxLength={120} defaultValue={etat.valeurs?.banque} placeholder="Par exemple : BNA Chéraga" />
           ) : (
             <Champ id="frais" label="Frais de rejet de ta banque (DA)" droite inputMode="numeric" defaultValue={etat.valeurs?.frais ?? '0'} />
@@ -74,6 +87,12 @@ export function FormCheque({ genre, cheque, jour }: Props) {
               : `Le paiement ne compte plus : ${cheque.montant} redeviennent à payer sur ${cheque.facture}. Les frais de rejet vont dans tes frais bancaires.`}
           </span>
         </p>
+        {depot && comptes.length > 0 && (
+          <p className="remarque">
+            <Icone nom="info" taille={16} />
+            <span>Il entre dans l’argent du travail de ce compte quand tu confirmes son encaissement.</span>
+          </p>
+        )}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
           <Link href={`/factures/${cheque.facture_id}`} className={classeBouton()}>

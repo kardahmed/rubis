@@ -16,6 +16,9 @@ type Props = {
   facture: { id: string; numero: string; client_nom: string; reste: number; mode_paiement?: ModePaiement | null }
   bareme: Taux
   jour: string
+  // Trésorerie : les comptes en banque en DA où peut arriver un virement (le principal d'abord), et s'il suit sa trésorerie.
+  comptes?: { id: string; nom: string; principal: boolean }[]
+  tresorerie?: boolean
 }
 
 // Textes de la zone de scan selon le mode de paiement.
@@ -30,7 +33,7 @@ const SCANS = {
 } as const
 
 // Fenêtre « Enregistrer un paiement » : virement, chèque ou espèces.
-export function FormPaiement({ facture, bareme, jour }: Props) {
+export function FormPaiement({ facture, bareme, jour, comptes = [], tresorerie = false }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerPaiement, {})
   const [mode, setMode] = useState<ModePaiement>(facture.mode_paiement ?? 'virement')
   const [montant, setMontant] = useState(nombre(facture.reste))
@@ -148,6 +151,20 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
             required
           />
         </div>
+        {mode === 'virement' && comptes.length > 0 && (
+          <div className="rangee">
+            <div className="champ">
+              <label htmlFor="compte_id">Arrive sur</label>
+              <select id="compte_id" name="compte_id" className="choix" defaultValue={(comptes.find((c) => c.principal) ?? comptes[0]).id}>
+                {comptes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.principal ? `${c.nom} (principal)` : c.nom}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
         {mode === 'cheque' && (
           <div className="rangee">
             <Champ id="cheque_numero" label="N° du chèque" value={numero} onChange={saisir('cheque_numero', setNumero)} scan={lus.includes('cheque_numero')} maxLength={40} />
@@ -181,6 +198,12 @@ export function FormPaiement({ facture, bareme, jour }: Props) {
           <p className="note">{apres === 0 ? 'Après ce paiement, la facture sera payée en totalité.' : `Après ce paiement, il restera ${da(apres)} à payer.`}</p>
         )}
         {mode !== 'cheque' && scan}
+        {tresorerie && (
+          <p className="remarque">
+            <Icone nom="info" taille={16} />
+            <span>En espèces, le paiement va dans « Espèces en main ». Par chèque, tu choisis le compte quand tu notes le dépôt.</span>
+          </p>
+        )}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
           <Link href={`/factures/${facture.id}`} className={classeBouton()}>

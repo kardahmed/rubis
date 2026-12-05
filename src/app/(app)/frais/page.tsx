@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Pastille } from '@/components/pastilles'
-import { Entete, Icone, LienBouton, Tuiles } from '@/components/ui'
+import { Entete, Icone, LienBouton, Tuiles, classeBouton } from '@/components/ui'
 import { dateFr, parAn, prochainPaiement } from '@/lib/calculs'
 import { lireProfil, listerAbonnements, listerClients, listerDepenses, listerFrais } from '@/lib/donnees'
 import { jourCourant } from '@/lib/jour'
@@ -130,6 +130,7 @@ export default async function MesFrais({ searchParams }: { searchParams: Promise
                   </th>
                   <th scope="col">Prochain paiement</th>
                   <th scope="col">Renouvellement</th>
+                  <th scope="col" aria-label="Noter un paiement" />
                   <th scope="col" aria-label="Modifier l’abonnement" style={{ width: 56 }} />
                 </tr>
               </thead>
@@ -158,6 +159,11 @@ export default async function MesFrais({ searchParams }: { searchParams: Promise
                       )}
                     </td>
                     <td>
+                      <Link href={`/frais/${f.id}/paye`} className={classeBouton('action', 'bas')} aria-label={`Payé : ${f.nom}`}>
+                        Payé
+                      </Link>
+                    </td>
+                    <td>
                       <Link href={`/frais/${f.id}`} className="ouvrir" aria-label={`Modifier ${f.nom}`}>
                         <Icone nom="droite" />
                       </Link>
@@ -172,6 +178,7 @@ export default async function MesFrais({ searchParams }: { searchParams: Promise
                   <td />
                   <td className="num">{[totalDzd ? da(totalDzd) : '', totalUsd ? usd(totalUsd) : ''].filter(Boolean).join(' + ') || da(0)}</td>
                   <td className="num">{totalDa !== null ? da(totalDa) : ''}</td>
+                  <td />
                   <td />
                   <td />
                   <td />

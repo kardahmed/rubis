@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, timbre, totaux, type Taux } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
 import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
+import { compteEspeces, listerComptes } from '@/lib/donnees-tresorerie'
 import { estAMoi, retirer } from '@/lib/fichiers'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -196,6 +197,18 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
   const solde = montant === facture.reste
   const libelle = solde ? (facture.paye > 0 ? 'Solde' : 'Paiement') : facture.paye > 0 ? 'Paiement partiel' : 'Acompte'
   const justificatif = texte(formData.get('justificatif'), 300)
+  // Trésorerie : un virement arrive sur le compte choisi, un paiement en espèces dans « Espèces en main ».
+  // Un chèque reçoit son compte au dépôt.
+  let compteId: string | null = null
+  if (mode === 'especes') compteId = await compteEspeces()
+  if (mode === 'virement') {
+    const choisi = String(formData.get('compte_id') ?? '')
+    if (choisi) {
+      const compte = (await listerComptes()).find((c) => c.id === choisi && c.genre === 'banque' && c.devise === 'DZD')
+      if (!compte) return { erreur: 'Choisis le compte où arrive le virement.', valeurs }
+      compteId = compte.id
+    }
+  }
 
   const { error } = await supabase.from('paiements').insert({
     facture_id: facture.id,
@@ -210,11 +223,13 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
     cheque_statut: mode === 'cheque' ? 'recu' : null,
     // Seuls les fichiers rangés dans le dossier de la personne connectée sont acceptés.
     justificatif: justificatif.startsWith(`${moi}/`) ? justificatif : '',
+    compte_id: compteId,
   })
   if (error) return { erreur: 'Le paiement n’a pas pu être enregistré. Réessaie.', valeurs }
 
   revalidatePath('/factures')
   revalidatePath(`/factures/${facture.id}`)
+  revalidatePath('/tresorerie', 'layout')
   redirect(`/factures/${facture.id}`)
 }
 
@@ -285,14 +300,19 @@ export async function deposerCheque(_: Etat, formData: FormData): Promise<Etat> 
   const date = String(formData.get('date') ?? '')
   if (!estDate(date)) return { erreur: 'Saisis la date du dépôt.', valeurs }
   const piece = texte(formData.get('justificatif'), 300)
+  // Trésorerie : le compte où il est déposé (il y entre à son encaissement). Sans compte, la banque se saisit à la main.
+  const choisi = String(formData.get('compte_id') ?? '')
+  const compte = choisi ? (await listerComptes()).find((c) => c.id === choisi && c.genre === 'banque' && c.devise === 'DZD') : undefined
+  if (choisi && !compte) return { erreur: 'Choisis le compte où tu déposes le chèque.', valeurs }
 
   const { error } = await supabase
     .from('paiements')
     .update({
       cheque_statut: 'depose',
       depot_date: date,
-      depot_banque: texte(formData.get('banque'), 120),
+      depot_banque: compte ? [compte.nom, compte.banque].filter(Boolean).join(', ') : texte(formData.get('banque'), 120),
       depot_justificatif: piece && estAMoi(piece, moi) ? piece : '',
+      ...(compte ? { compte_id: compte.id } : {}),
     })
     .eq('id', cheque.id)
   if (error) return { erreur: 'Le dépôt n’a pas pu être enregistré. Réessaie.', valeurs }

@@ -74,6 +74,12 @@ const ICONES = {
     </>
   ),
   banque: <path d="M12 3l9 5H3zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" />,
+  portefeuille: (
+    <>
+      <path d="M18 7V5.5A1.5 1.5 0 0 0 16.5 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5" />
+      <path d="M16.5 13.5h.01" />
+    </>
+  ),
   telecharger: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
   televerser: <path d="M12 20V9M7 13l5-5 5 5M5 4h14" />,
   horloge: (

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { estDate, joursEntre } from '@/lib/calculs'
 import { estIdentifiant, listerClients, listerFactures, listerPaiements } from '@/lib/donnees'
+import { listerComptes } from '@/lib/donnees-tresorerie'
 import { CATEGORIES, categoriser, lireEntree, lireReleve, type Categorie } from '@/lib/releve'
 import { utilisateur } from '@/lib/supabase/server'
 
@@ -193,6 +194,8 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
   const aPayer = (envoi.paiements ?? []).slice(0, 200)
   const factures = new Map((await listerFactures()).map((f) => [f.id, f]))
   const reste = new Map([...factures.values()].map((f) => [f.id, f.reste]))
+  // Trésorerie : ce que le relevé montre est arrivé sur le compte principal.
+  const principal = (await listerComptes()).find((c) => c.principal)?.id ?? null
   const lignes = []
   for (const p of aPayer) {
     const f = p.facture_id && estIdentifiant(p.facture_id) ? factures.get(p.facture_id) : undefined
@@ -217,6 +220,7 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
       // Lu sur le relevé : le chèque est déjà encaissé.
       cheque_statut: mode === 'cheque' ? 'encaisse' : null,
       encaisse_date: mode === 'cheque' ? String(p.date) : null,
+      compte_id: principal,
     })
   }
 
@@ -239,6 +243,7 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
       .eq('id', e.paiement_id!)
       .in('cheque_statut', ['recu', 'depose'])
     if (error) return { erreur: 'Un chèque n’a pas pu passer en encaissé. Réessaie.' }
+    if (principal) await supabase.from('paiements').update({ compte_id: principal }).eq('id', e.paiement_id!).is('compte_id', null)
   }
   const rejets = (envoi.rejets ?? []).filter((e) => e.paiement_id && estIdentifiant(e.paiement_id) && estDate(String(e.date ?? ''))).slice(0, 200)
   for (const e of rejets) {

@@ -1,0 +1,117 @@
+// Lectures de la trésorerie : ses comptes, ses mouvements, les soldes recopiés et les paiements arrivés sur un compte.
+import { nomBudget } from './budgets'
+import { estIdentifiant, listerBudgetsOuverts } from './donnees'
+import { createClient } from './supabase/server'
+import {
+  COLONNES_COMPTE,
+  COLONNES_MOUVEMENT,
+  typerCompte,
+  typerMouvement,
+  type Compte,
+  type Mouvement,
+  type PaiementRecu,
+  type SoldeBanque,
+} from './tresorerie'
+
+// Le compte principal d'abord, puis les comptes en banque dans l'ordre où il les a ajoutés, « Espèces en main » à la fin.
+const rang = (c: Compte) => (c.principal ? 0 : c.genre === 'banque' ? 1 : 2)
+
+export async function listerComptes(): Promise<Compte[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('comptes').select(COLONNES_COMPTE).order('created_at')
+  if (error) throw new Error(`Lecture des comptes : ${error.message}`)
+  return ((data ?? []) as Compte[]).map(typerCompte).sort((a, b) => rang(a) - rang(b))
+}
+
+// « Espèces en main » existe d'office : créé la première fois qu'on en a besoin.
+export async function compteEspeces(): Promise<string | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('tresorerie_especes')
+  if (error || !data) return null
+  return data as string
+}
+
+type LignePaiement = {
+  id: string
+  facture_id: string
+  date: string
+  mode: 'virement' | 'cheque' | 'especes'
+  montant: number
+  timbre: number
+  cheque_statut: string | null
+  encaisse_date: string | null
+  compte_id: string
+  created_at: string
+}
+
+export type Tresorerie = {
+  comptes: Compte[]
+  mouvements: Mouvement[]
+  soldes: SoldeBanque[]
+  paiements: PaiementRecu[]
+  // Nom d'un bon de commande (avec son client), pour les achats de devises et la pub payée.
+  nomsBC: Map<string, string>
+}
+
+export async function lireTresorerie(): Promise<Tresorerie> {
+  const supabase = await createClient()
+  const [comptes, mouvements, soldes, paiements] = await Promise.all([
+    listerComptes(),
+    supabase.from('mouvements').select(COLONNES_MOUVEMENT).order('date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('soldes_banque').select('id,compte_id,date,montant,created_at').order('date', { ascending: false }),
+    supabase
+      .from('paiements')
+      .select('id,facture_id,date,mode,montant,timbre,cheque_statut,encaisse_date,compte_id,created_at')
+      .not('compte_id', 'is', null),
+  ])
+  if (mouvements.error) throw new Error(`Lecture des mouvements : ${mouvements.error.message}`)
+  if (soldes.error) throw new Error(`Lecture des soldes : ${soldes.error.message}`)
+  if (paiements.error) throw new Error(`Lecture des paiements : ${paiements.error.message}`)
+
+  // Un chèque arrive sur le compte le jour où il est encaissé ; rejeté ou pas encore encaissé, il ne compte pas.
+  const recus = (paiements.data as LignePaiement[]).filter((p) => p.mode !== 'cheque' || (p.cheque_statut === 'encaisse' && p.encaisse_date))
+  const idsFactures = [...new Set(recus.map((p) => p.facture_id))]
+  const lus = mouvements.data as Mouvement[]
+  const idsBC = [...new Set(lus.map((m) => m.budget_id).filter((x): x is string => !!x))]
+  const [factures, budgets] = await Promise.all([
+    idsFactures.length ? supabase.from('factures_vue').select('id,numero,client_nom').in('id', idsFactures) : Promise.resolve({ data: [], error: null }),
+    idsBC.length ? supabase.from('budgets').select('id,genre,numero,facture_numero,client_id').in('id', idsBC) : Promise.resolve({ data: [], error: null }),
+  ])
+  if (factures.error) throw new Error(`Lecture des factures : ${factures.error.message}`)
+  if (budgets.error) throw new Error(`Lecture des bons de commande : ${budgets.error.message}`)
+  const parFacture = new Map((factures.data as { id: string; numero: string | null; client_nom: string }[]).map((f) => [f.id, f]))
+  const lignesBC = budgets.data as { id: string; genre: 'bc' | 'avance'; numero: string | null; facture_numero: string | null; client_id: string }[]
+  const idsClients = [...new Set(lignesBC.map((b) => b.client_id))]
+  const clients = idsClients.length ? await supabase.from('clients').select('id,nom').in('id', idsClients) : { data: [], error: null }
+  if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
+  const nomsClients = new Map((clients.data as { id: string; nom: string }[]).map((c) => [c.id, c.nom]))
+
+  return {
+    comptes,
+    mouvements: lus.map(typerMouvement),
+    soldes: (soldes.data as SoldeBanque[]).map((s) => ({ ...s, montant: Number(s.montant) })),
+    paiements: recus.map((p) => ({
+      id: p.id,
+      facture_id: p.facture_id,
+      facture_numero: parFacture.get(p.facture_id)?.numero ?? '',
+      client_nom: parFacture.get(p.facture_id)?.client_nom ?? '',
+      mode: p.mode,
+      date: p.mode === 'cheque' ? (p.encaisse_date as string) : p.date,
+      montant: Number(p.montant),
+      timbre: Number(p.timbre),
+      compte_id: p.compte_id,
+      created_at: p.created_at,
+    })),
+    nomsBC: new Map(lignesBC.map((b) => [b.id, [nomBudget(b), nomsClients.get(b.client_id)].filter(Boolean).join(', ')])),
+  }
+}
+
+export async function lireCompte(id: string): Promise<Compte | null> {
+  if (!estIdentifiant(id)) return null
+  return (await listerComptes()).find((c) => c.id === id) ?? null
+}
+
+// Les bons de commande ouverts, pour rattacher un achat de devises ou une pub payée : [id, « BC 2026-012, client »].
+export async function choixBC(): Promise<[string, string][]> {
+  return (await listerBudgetsOuverts()).filter((b) => b.genre === 'bc').map((b) => [b.id, [nomBudget(b), b.client_nom].filter(Boolean).join(', ')])
+}

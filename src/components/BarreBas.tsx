@@ -17,6 +17,7 @@ const PRINCIPALES: Entree[] = [
 const AUTRES: Entree[] = [
   { href: '/services', label: 'Services', icone: 'services' },
   { href: '/abonnements', label: 'Abonnements', icone: 'cycle' },
+  { href: '/tresorerie', label: 'Trésorerie', icone: 'portefeuille' },
   { href: '/frais', label: 'Mes frais', icone: 'carte' },
   { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
   { href: '/mes-informations', label: 'Mes informations', icone: 'personne' },
