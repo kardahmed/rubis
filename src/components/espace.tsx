@@ -1,9 +1,10 @@
 import Link from 'next/link'
-import { CREATIFS, LIENS, joursRestants, nomAd, nomAdSet, trouverObjectif } from '@/lib/ads'
+import { CREATIFS, LIENS, joursRestants, lienFinal, nomAd, nomAdSet, trouverObjectif, utmAd } from '@/lib/ads'
 import { partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import { ETATS_BUDGET_CLIENT, devisExpire, nomBudgetClient, type BudgetClient, type CampagneClient, type DevisClient } from '@/lib/espace-client'
 import { da, nombre } from '@/lib/format'
+import { Copier } from './Copier'
 import { Pastille } from './pastilles'
 import { Ecart, NomCampagne } from './plan'
 
@@ -107,16 +108,21 @@ export function TableBudgetsClient({ budgets }: { budgets: BudgetClient[] }) {
 }
 
 // Les campagnes du client : état, dates, budget consommé, objectif calculé, résultat, écart. Jamais de rouge ici.
-export function TableCampagnesClient({ campagnes, jour }: { campagnes: CampagneClient[]; jour: string }) {
+export function TableCampagnesClient({ campagnes, jour, avecBudget = false }: { campagnes: CampagneClient[]; jour: string; avecBudget?: boolean }) {
   return (
     <div className="tableau bloc">
-      <table style={{ minWidth: 1040 }}>
+      <table style={{ minWidth: avecBudget ? 1140 : 1040 }}>
         <thead>
           <tr>
             <th scope="col">Campagne</th>
             <th scope="col">État</th>
             <th scope="col">Date de début</th>
             <th scope="col">Date de fin</th>
+            {avecBudget && (
+              <th scope="col" className="num">
+                Budget
+              </th>
+            )}
             <th scope="col" className="num">
               Budget consommé
             </th>
@@ -161,6 +167,7 @@ export function TableCampagnesClient({ campagnes, jour }: { campagnes: CampagneC
                     <span className="sous">À fixer</span>
                   )}
                 </td>
+                {avecBudget && <td className="num fort">{da(c.budget_da)}</td>}
                 <td className="num">
                   {lancee ? (
                     <div className="deux-lignes">
@@ -210,8 +217,9 @@ const adresse = (url: string) => {
 }
 
 // Sous les campagnes, leurs ad sets et leurs ads : seulement si mon réglage le montre. Les résultats par ligne sont une option de plus.
-export function TableAdsetsClient({ campagnes }: { campagnes: CampagneClient[] }) {
+export function TableAdsetsClient({ campagnes, utm = false }: { campagnes: CampagneClient[]; utm?: boolean }) {
   const avecResultats = campagnes.some((c) => c.adsets?.some((a) => a.resultat !== null))
+  const colonnes = utm ? 4 : 3
   return (
     <div className="tableau bloc">
       <table style={{ minWidth: 860 }}>
@@ -220,6 +228,7 @@ export function TableAdsetsClient({ campagnes }: { campagnes: CampagneClient[] }
             <th scope="col">Campagne, ad set ou ad</th>
             <th scope="col">Ciblage ou créatif</th>
             <th scope="col">Lien de destination</th>
+            {utm && <th scope="col">UTM</th>}
             {avecResultats && (
               <th scope="col" className="num">
                 Résultat
@@ -230,7 +239,7 @@ export function TableAdsetsClient({ campagnes }: { campagnes: CampagneClient[] }
         {campagnes.map((c) => (
           <tbody key={c.id}>
             <tr>
-              <td colSpan={3}>
+              <td colSpan={colonnes}>
                 <div className="deux-lignes">
                   <NomCampagne nom={c.nom} />
                   <span className="petit">{[c.plateforme, c.objectif, c.zone].filter(Boolean).join(', ')}</span>
@@ -255,7 +264,7 @@ export function TableAdsetsClient({ campagnes }: { campagnes: CampagneClient[] }
                     </span>
                   </div>
                 </td>
-                <td colSpan={2}>{a.ciblage || <span className="sous">—</span>}</td>
+                <td colSpan={colonnes - 1}>{a.ciblage || <span className="sous">—</span>}</td>
                 {avecResultats && (
                   <td className="num">
                     {a.resultat === null ? (
@@ -304,6 +313,24 @@ export function TableAdsetsClient({ campagnes }: { campagnes: CampagneClient[] }
                         )}
                       </div>
                     </td>
+                    {utm && (
+                      <td>
+                        {x.lien_type === 'site' && lien ? (
+                          <div className="deux-lignes" style={{ alignItems: 'flex-start' }}>
+                            <span className="fort">
+                              {utmAd(c.plateforme, c.nom, a.ordre, x.ordre).source}, {utmAd(c.plateforme, c.nom, a.ordre, x.ordre).medium}
+                            </span>
+                            <span className="petit" style={{ overflowWrap: 'anywhere' }}>
+                              {utmAd(c.plateforme, c.nom, a.ordre, x.ordre).campaign}
+                            </span>
+                            <span className="petit">{utmAd(c.plateforme, c.nom, a.ordre, x.ordre).content}</span>
+                            <Copier texte={lienFinal(lien.href, utmAd(c.plateforme, c.nom, a.ordre, x.ordre))} label="Copier le lien final" />
+                          </div>
+                        ) : (
+                          <span className="sous">{x.lien_type === 'whatsapp' ? 'Pas d’UTM : la destination est WhatsApp' : 'Pas d’UTM'}</span>
+                        )}
+                      </td>
+                    )}
                     {avecResultats && <td className="num">{x.resultat === null ? <span className="sous">—</span> : nombre(x.resultat)}</td>}
                   </tr>
                 )

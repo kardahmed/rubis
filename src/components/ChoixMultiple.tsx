@@ -4,8 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 
 // Un menu déroulant à choix multiples : il s'affiche comme un menu (« Toutes les langues ▾ ») et s'ouvre sur des cases.
 // Le formulaire reçoit la liste en JSON dans `name`.
-export function ChoixMultiple({ id, name, label, options, defaut = [], vide }: { id: string; name: string; label: string; options: string[]; defaut?: string[]; vide: string }) {
-  const [choisis, setChoisis] = useState(defaut)
+export function ChoixMultiple({ id, name, label, options, defaut = [], vide, onChange }: { id: string; name: string; label: string; options: string[]; defaut?: string[]; vide: string; onChange?: (choisis: string[]) => void }) {
+  const [choisis, setChoisisBrut] = useState(defaut)
+  const setChoisis = (l: string[]) => {
+    setChoisisBrut(l)
+    onChange?.(l)
+  }
   const [ouvert, setOuvert] = useState(false)
   const boite = useRef<HTMLDivElement>(null)
   useEffect(() => {

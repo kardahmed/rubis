@@ -5,9 +5,10 @@ import { redirect } from 'next/navigation'
 import { PLATEFORMES, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
-import { estIdentifiant, lireBudget, lireCampagne, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
+import { estIdentifiant, lireBudget, lireCampagne, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
 import { GENRES, lireAudience, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { MOTIFS_REFUS, calculCampagne, lirePlan, typeDeLien } from '@/lib/plan-agence'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
 
@@ -728,4 +729,99 @@ export async function importerResultats(compteId: string, jusquAu: string, ligne
   for (const c of await listerCampagnesDuCompte(compte.id)) if (c.etat === 'terminee') await ajusterTerminee(supabase, c)
   revalidatePath('/', 'layout')
   return { ok: `${faites} ${faites > 1 ? 'ads importées' : 'ad importée'}.` }
+}
+
+// ---------- Plan média d'une agence partenaire ----------
+
+// J'accepte le plan d'une agence : je choisis le compte pub de chaque campagne et je garde (ou corrige) son coût prévu.
+// Rubis relit tout le plan, calcule les budgets en dollars et les objectifs, puis la base crée campagnes, ad sets et ads d'un seul coup.
+export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const recu = await lirePlanRecu(String(formData.get('plan_id') ?? ''))
+  if (!recu) return { erreur: 'Ce plan est introuvable.' }
+  const { plan, budget, client } = recu
+  if (plan.etat !== 'envoye') return { erreur: 'Ce plan n’attend plus de réponse.' }
+  if (budget.etat !== 'ouvert') return { erreur: 'Ce bon de commande n’est pas ouvert.' }
+  if ((await listerCampagnes(budget.id)).length > 0) return { erreur: 'Ce bon de commande a déjà des campagnes : refuse ce plan avec un motif.' }
+  const profil = await lireProfil()
+  const lu = lirePlan(plan.brut, { niveau: plan.niveau, plateformes: client.plateformes, limites: profil.limites_ads, budget: budget.budget }, true)
+  if ('erreur' in lu) return { erreur: `Ce plan ne passe pas le contrôle : ${lu.erreur}` }
+
+  const comptes = (await listerComptesPub()).filter((c) => !c.client_id && !c.ferme_le)
+  const { data: reglages } = await supabase.from('couts_periode').select('compte_id,objectif,cout').eq('trimestre', trimestreDe(aujourdhui()))
+  const { dollars } = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
+  const nomBc = nomBudget(budget)
+  const lignes = []
+  for (const [i, c] of lu.campagnes.entries()) {
+    const n = `Campagne ${i + 1}`
+    const compte = comptes.find((x) => x.id === formData.get(`compte_${i}`) && x.plateforme === c.plateforme)
+    if (!compte) return { erreur: `${n} : choisis son compte pub ${c.plateforme}.` }
+    const objectif = trouverObjectif(c.objectif)
+    if (!objectif) return { erreur: `${n} : son objectif est inconnu.` }
+    const saisi = decimal(formData.get(`cout_${i}`))
+    const regle = ((reglages ?? []) as { compte_id: string; objectif: string; cout: number }[]).find((x) => x.compte_id === compte.id && x.objectif === objectif.nom)
+    const cout = saisi && saisi > 0 ? saisi : regle ? Number(regle.cout) : null
+    if (!cout) return { erreur: `${n} : saisis son coût prévu.` }
+    const calcul = calculCampagne(c, budget.budget, dollars, cout, objectif.cpm)
+    if (calcul.usd <= 0) return { erreur: `${n} : son budget pub en dollars est nul. Vérifie les leviers du bon de commande.` }
+    const statut = (drive: string, cle: string) => (drive && formData.get(cle) === 'on' ? 'valide' : drive ? 'recu' : 'afournir')
+    // « Les campagnes » : un premier ad set et un premier ad portent le lien et le créatif donnés par l'agence. Le reste, c'est moi.
+    const adsets =
+      plan.niveau === 'tout'
+        ? c.adsets.map((a, j) => ({
+            ordre: j + 1,
+            ciblage: a.ciblage,
+            budget_usd: c.mode === 'abo' ? calcul.adsets[j].usd : null,
+            objectif_calcule: c.mode === 'abo' ? calcul.adsets[j].objectif : null,
+            audience: a.audience,
+            placements: a.placements,
+            ads: a.ads.map((x, k) => ({ ordre: k + 1, lien_type: typeDeLien(x.lien_url), lien_url: x.lien_url, drive_url: x.drive_url, creatif: statut(x.drive_url, `valide_${i}_${j}_${k}`) })),
+          }))
+        : [{ ordre: 1, ciblage: '', budget_usd: null, objectif_calcule: null, audience: null, placements: null, ads: [{ ordre: 1, lien_type: typeDeLien(c.lien_url), lien_url: c.lien_url, drive_url: c.drive_url, creatif: statut(c.drive_url, `valide_${i}`) }] }]
+    lignes.push({
+      ordre: i + 1,
+      nom: nomCampagne(nomBc, plan.cree_le, c.plateforme, c.objectif, i + 1),
+      plateforme: c.plateforme,
+      objectif: objectif.nom,
+      lieu: c.lieu,
+      zone: c.zone.slice(0, 600),
+      compte_id: compte.id,
+      mode: c.mode,
+      budget_usd: calcul.usd,
+      cout,
+      cpm: objectif.cpm,
+      objectif_calcule: calcul.objectif,
+      debut: c.debut,
+      fin: c.fin,
+      adsets,
+    })
+  }
+  const total = cents(lignes.reduce((s, l) => s + l.budget_usd, 0))
+  if (total > dollars) return { erreur: `Le total des campagnes (${usd(total)}) dépasse le vrai budget pub du bon de commande (${usd(dollars)}).` }
+  const { error } = await supabase.rpc('accepter_plan_agence', { p_plan: plan.id, p_campagnes: lignes })
+  if (error) return { erreur: /déjà des campagnes/.test(error.message) ? 'Ce bon de commande a déjà des campagnes.' : /n’attend pas/.test(error.message) ? 'Ce plan n’attend plus de réponse.' : 'Le plan n’a pas pu être accepté. Réessaie.' }
+  revalidatePath('/', 'layout')
+  redirect(`/clients/${budget.client_id}/budgets/${budget.id}`)
+}
+
+// Je refuse le plan d'une agence, toujours avec un motif : elle le lit dans son espace, corrige son plan et le renvoie.
+export async function refuserPlanAgence(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const id = String(formData.get('plan_id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Ce plan est introuvable.' }
+  const motif = MOTIFS_REFUS.find((m) => m === formData.get('motif'))
+  if (!motif) return { erreur: 'Choisis le motif du refus.' }
+  const detail = texte(formData.get('detail'), 300).replace(/\s+/g, ' ')
+  if (motif === 'Autre motif' && !detail) return { erreur: 'Écris la précision : l’agence doit savoir quoi corriger.' }
+  const { data, error } = await supabase
+    .from('plans_agence')
+    .update({ etat: 'refuse', motif, detail, repondu_le: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('etat', 'envoye')
+    .select('id')
+  if (error || !data?.length) return { erreur: 'Le plan n’a pas pu être refusé. Il a peut-être déjà reçu une réponse.' }
+  revalidatePath('/', 'layout')
+  redirect('/a-valider')
 }

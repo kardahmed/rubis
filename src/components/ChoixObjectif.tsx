@@ -5,7 +5,7 @@ import { OBJECTIFS_CAMPAGNE, cleObjectif, lieuxDe, partiesObjectif, performances
 
 // Trois menus qui s'enchaînent, comme dans Meta : objectif de campagne, lieu de conversion, objectif de performance.
 // Le formulaire reçoit « objectif » (la clé de coût, « Interactions · Conversations WhatsApp ») et « lieu ».
-export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange }: { objectif?: string; lieu?: string; disabled?: boolean; onChange?: (objectif: string) => void }) {
+export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange, prefixe = '' }: { objectif?: string; lieu?: string; disabled?: boolean; onChange?: (objectif: string, lieu: string) => void; prefixe?: string }) {
   const depart = partiesObjectif(objectif)
   const connu = OBJECTIFS_CAMPAGNE.some((o) => o.nom === depart.campagne)
   const [campagne, setCampagne] = useState(connu ? depart.campagne : '')
@@ -20,7 +20,7 @@ export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange }: 
     setCampagne(c)
     setLieu(l)
     setPerformance(p)
-    onChange?.(c && l && p ? cleObjectif(c, p) : '')
+    onChange?.(c && l && p ? cleObjectif(c, p) : '', c && l && p ? l : '')
   }
 
   return (
@@ -29,9 +29,9 @@ export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange }: 
       <input type="hidden" name="lieu" value={choixLieu} />
       <div className="rangee">
         <div className="champ">
-          <label htmlFor="objectif_campagne">Objectif de campagne</label>
+          <label htmlFor={`${prefixe}objectif_campagne`}>Objectif de campagne</label>
           <select
-            id="objectif_campagne"
+            id={`${prefixe}objectif_campagne`}
             className="choix"
             value={campagne}
             disabled={disabled}
@@ -50,9 +50,9 @@ export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange }: 
           </select>
         </div>
         <div className="champ">
-          <label htmlFor="lieu_conversion">Lieu de conversion</label>
+          <label htmlFor={`${prefixe}lieu_conversion`}>Lieu de conversion</label>
           <select
-            id="lieu_conversion"
+            id={`${prefixe}lieu_conversion`}
             className="choix"
             value={choixLieu}
             disabled={disabled || !campagne}
@@ -67,8 +67,8 @@ export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange }: 
         </div>
       </div>
       <div className="champ">
-        <label htmlFor="performance">Objectif de performance</label>
-        <select id="performance" className="choix" value={performance} disabled={disabled || !choixLieu} required onChange={(e) => changer(campagne, choixLieu, e.target.value)}>
+        <label htmlFor={`${prefixe}performance`}>Objectif de performance</label>
+        <select id={`${prefixe}performance`} className="choix" value={performance} disabled={disabled || !choixLieu} required onChange={(e) => changer(campagne, choixLieu, e.target.value)}>
           <option value="">{choixLieu ? 'Choisir' : 'Choisis d’abord le lieu de conversion'}</option>
           {performances.map((p) => (
             <option key={p}>{p}</option>

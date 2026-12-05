@@ -311,6 +311,16 @@ export function Segment({
   )
 }
 
+// Valeur en lecture seule, à la place d'un champ : libellé au-dessus, valeur sur fond gris.
+export function ChampLu({ label, taille, children }: { label: string; taille?: 'plein' | 'moyen' | 'court'; children: ReactNode }) {
+  return (
+    <div className={taille ? `champ ${taille}` : 'champ'}>
+      <span className="etiquette-lue">{label}</span>
+      <div className="valeur-lue">{children}</div>
+    </div>
+  )
+}
+
 export function Message({ genre, children }: { genre: 'erreur' | 'ok'; children: ReactNode }) {
   return (
     <p className={`message ${genre}`} role={genre === 'erreur' ? 'alert' : 'status'}>

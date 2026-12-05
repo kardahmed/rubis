@@ -4,11 +4,11 @@ import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
 import { Ecart, EtatEtActions, NomCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
 import { terminerBudget } from '@/app/(app)/ads/actions'
-import { Entete, LienBouton, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
+import { Entete, Icone, LienBouton, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
 import { avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
-import { aujourdhui, dateFr } from '@/lib/calculs'
-import { lireBudget, lireClient, listerCampagnes, listerComptesPub } from '@/lib/donnees'
+import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
+import { lireBudget, lireClient, lirePlanDuBudget, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 import { da, nombre, taux, usd } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Plan média' }
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: 'Plan média' }
 // Elles s'ajoutent après sa création, une par une. Rien de cette page n'est montré au client.
 export default async function PlanMedia({ params }: { params: Promise<{ id: string; budget: string }> }) {
   const { id, budget: budgetId } = await params
-  const [client, budget, campagnes, comptes] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub()])
+  const [client, budget, campagnes, comptes, planAgence] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub(), lirePlanDuBudget(budgetId)])
   if (!client || !budget || budget.client_id !== client.id) notFound()
   // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
   if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
@@ -82,6 +82,20 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
           </>
         }
       />
+      {planAgence && planAgence.etat === 'envoye' && campagnes.length === 0 && (
+        <div className="ligne entre bloc" style={{ padding: '14px 18px' }}>
+          <p className="sous">L’agence a envoyé son plan média pour ce bon de commande{planAgence.envoye_le ? ` le ${dateFr(jourDe(planAgence.envoye_le))}` : ''} : il attend ta vérification.</p>
+          <LienBouton href={`/a-valider/plan/${planAgence.id}`} genre="principal">
+            Vérifier le plan
+          </LienBouton>
+        </div>
+      )}
+      {planAgence && (planAgence.etat === 'brouillon' || planAgence.etat === 'refuse') && campagnes.length === 0 && (
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>{planAgence.etat === 'refuse' ? 'Tu as refusé le plan de l’agence : elle le corrige, puis elle le renvoie.' : 'L’agence prépare le plan média de ce bon de commande.'}</span>
+        </p>
+      )}
       <Tuiles chiffres={chiffres} />
       <section className="pile">
         <div className="ligne entre">

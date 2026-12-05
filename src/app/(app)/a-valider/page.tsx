@@ -9,6 +9,7 @@ import { dateFr, jourDe } from '@/lib/calculs'
 import { listerAValider } from '@/lib/donnees'
 import { TYPES_CLIENT, libelle } from '@/lib/espace'
 import { da } from '@/lib/format'
+import { totalPlan } from '@/lib/plan-agence'
 
 export const metadata: Metadata = { title: 'À valider' }
 
@@ -17,14 +18,14 @@ const heure = (instant: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 
 // Ma file « À valider » : ce que mes clients ont envoyé depuis leur espace et qui attend ma réponse.
 // Le plus ancien est en haut. Rien ne s'ouvre et rien ne change avant ma réponse.
 export default async function AValider() {
-  const { budgets, demandes, ouverts } = await listerAValider()
+  const { budgets, demandes, ouverts, plans } = await listerAValider()
   // Le bon de commande choisi par le client, sinon son dernier bon de commande ouvert.
   const bcDe = (d: (typeof demandes)[number]) => {
     const siens = ouverts.filter((b) => b.client_id === d.client_id)
     const choisi = champsDemande(d.texte)['Bon de commande']?.split(',')[0]
     return siens.find((b) => choisi && nomBudget(b) === choisi) ?? siens[0]
   }
-  const total = budgets.length + demandes.length
+  const total = budgets.length + demandes.length + plans.length
   return (
     <>
       <Entete titre="À valider" sous={total === 0 ? 'Rien n’attend ta réponse.' : `${total} ${total > 1 ? 'envois attendent' : 'envoi attend'} ta réponse.`} />
@@ -70,6 +71,62 @@ export default async function AValider() {
                     </td>
                     <td>
                       <Link href={`/plan/accepter?budget=${b.id}`} className={classeBouton('principal')}>
+                        Ouvrir
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className="pile">
+        <h2>Plans média</h2>
+        {plans.length === 0 ? (
+          <p className="sous">Aucun plan média à vérifier.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table style={{ minWidth: 760 }}>
+              <thead>
+                <tr>
+                  <th scope="col">Reçu le</th>
+                  <th scope="col">De qui</th>
+                  <th scope="col">Détail</th>
+                  <th scope="col" />
+                </tr>
+              </thead>
+              <tbody>
+                {plans.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {p.envoye_le ? (
+                        <div className="deux-lignes">
+                          <span>{dateFr(jourDe(p.envoye_le))}</span>
+                          <span className="petit">{heure(p.envoye_le)}</span>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>
+                      <div className="deux-lignes">
+                        <span className="fort">{p.agence_nom}</span>
+                        <Link href={`/clients/${p.client_id}`} className="petit" style={{ color: 'inherit' }}>
+                          {p.client_nom}
+                        </Link>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="deux-lignes">
+                        <span className="fort">
+                          {p.bc}, {p.campagnes.length} campagne{p.campagnes.length > 1 ? 's' : ''}, {da(totalPlan(p.campagnes))}
+                        </span>
+                        <span className="petit">Objectifs : {[...new Set(p.campagnes.map((c) => c.objectif.split(' · ')[0]).filter(Boolean))].join(', ') || '—'}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <Link href={`/a-valider/plan/${p.id}`} className={classeBouton('principal')}>
                         Ouvrir
                       </Link>
                     </td>
@@ -141,7 +198,8 @@ export default async function AValider() {
       </section>
       <Remarque>L’envoi le plus ancien est en haut. Rien ne s’ouvre et rien ne change avant ta réponse.</Remarque>
       <Remarque>Un bon de commande créé par un client attend ton accord : c’est toujours toi qui l’acceptes, et son budget s’ouvre à ce moment-là.</Remarque>
-      <Remarque>Un refus demande toujours un motif : le client le lit dans son espace.</Remarque>
+      <Remarque>Un refus demande toujours un motif : l’agence ou le client le lit dans son espace.</Remarque>
+      <Remarque>Un plan média envoyé par une agence ne se lance pas avant ton acceptation : tu y ajoutes le compte pub et le coût de chaque campagne.</Remarque>
       <Remarque>« Préparer la campagne » ouvre le plan média du bon de commande, avec la plateforme, l’objectif, la zone et le début déjà remplis. La demande quitte cette file quand la campagne est enregistrée.</Remarque>
     </>
   )

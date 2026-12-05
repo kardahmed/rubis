@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { OBJECTIFS, PAYS, PLATEFORMES, WILAYAS, ecrireZone, lireZone, partiesObjectif, performancesDe } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
+import { lirePlanBC } from '@/lib/espace-client'
+import { lirePlan } from '@/lib/plan-agence'
 import { estLien, estNombre, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
@@ -169,4 +171,34 @@ export async function accesFaitClient(formData: FormData) {
   if (!moi || !plateforme || !estIdentifiant(client)) return
   await supabase.rpc('espace_agence_acces_fait', { p_client: client, p_plateforme: plateforme })
   revalidatePath('/espace', 'layout')
+}
+
+// L'agence enregistre le plan média d'un de ses clients en brouillon, ou l'envoie pour validation.
+// Tout est relu et contrôlé ici, puis la base vérifie encore que le bon de commande est bien à elle, ouvert et sans plan.
+export async function enregistrerPlanAgence(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const client = String(formData.get('client_id') ?? '')
+  const budget = String(formData.get('budget_id') ?? '')
+  if (!estIdentifiant(client) || !estIdentifiant(budget)) return { erreur: 'Ce bon de commande est introuvable.' }
+  const envoyer = formData.get('envoyer') === '1'
+  const ctx = await lirePlanBC(budget)
+  if (!ctx || ctx.client.id !== client) return { erreur: 'Ce bon de commande est introuvable.' }
+  if (ctx.niveau !== 'campagnes' && ctx.niveau !== 'tout') return { erreur: 'Le plan média de ce client est préparé par votre agence.' }
+  if (ctx.bc.etat !== 'ouvert') return { erreur: 'Ce bon de commande n’est pas ouvert.' }
+  if (ctx.campagnes > 0) return { erreur: 'Ce bon de commande a déjà son plan média.' }
+  if (ctx.plan && (ctx.plan.etat === 'envoye' || ctx.plan.etat === 'accepte')) return { erreur: 'Ce plan a déjà été envoyé.' }
+  let brut: unknown
+  try {
+    brut = JSON.parse(String(formData.get('campagnes') ?? '[]'))
+  } catch {
+    return { erreur: 'Ce plan n’a pas pu être lu. Réessayez.' }
+  }
+  const lu = lirePlan(brut, { niveau: ctx.niveau, plateformes: ctx.client.plateformes, limites: ctx.limites, budget: ctx.bc.budget }, envoyer)
+  if ('erreur' in lu) return { erreur: lu.erreur }
+  const { error } = await supabase.rpc('espace_agence_enregistrer_plan', { p_budget: budget, p_campagnes: lu.campagnes, p_envoyer: envoyer })
+  if (error) return { erreur: /son plan média/.test(error.message) ? 'Ce bon de commande a déjà son plan média.' : /déjà été envoyé/.test(error.message) ? 'Ce plan a déjà été envoyé.' : 'Le plan n’a pas pu être enregistré. Réessayez.' }
+  revalidatePath('/espace', 'layout')
+  if (envoyer) redirect(`/espace/clients/${client}/plan/${budget}`)
+  return { ok: 'Brouillon enregistré.' }
 }

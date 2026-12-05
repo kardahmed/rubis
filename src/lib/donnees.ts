@@ -1,6 +1,7 @@
 import { bornesTrimestre, depenseDe } from './ads'
 import { calculDe, consomme as consommeDe, nomBudget } from './budgets'
 import { createClient } from './supabase/server'
+import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan } from './plan-agence'
 import type { AccesPlateforme } from './acces'
 import type {
   Abonnement,
@@ -513,14 +514,18 @@ export type AValider = {
   demandes: (Demande & { client_nom: string; client_type: Client['type'] })[]
   // Les bons de commande ouverts : une demande de campagne se prépare dans l'un d'eux.
   ouverts: Budget[]
+  // Les plans média envoyés par une agence partenaire, avec son nom, celui de son client et le bon de commande.
+  plans: PlanEnvoye[]
 }
+export type PlanEnvoye = { id: string; budget_id: string; envoye_le: string; campagnes: CampagnePlan[]; client_id: string; client_nom: string; agence_nom: string; bc: string; budget: number }
 export async function listerAValider(): Promise<AValider> {
   const supabase = await createClient()
-  const [budgets, demandes, clients, ouverts] = await Promise.all([
+  const [budgets, demandes, clients, ouverts, plans] = await Promise.all([
     supabase.from('budgets').select(BUDGET).eq('etat', 'attente').order('created_at'),
     supabase.from('demandes').select('id,client_id,genre,texte,etat,created_at,traitee_le').eq('etat', 'envoyee').order('created_at'),
     supabase.from('clients').select('id,nom,type'),
     supabase.from('budgets').select(BUDGET).eq('etat', 'ouvert').order('created_at', { ascending: false }),
+    supabase.from('plans_agence').select('id,budget_id,envoye_le,campagnes').eq('etat', 'envoye').order('envoye_le'),
   ])
   if (ouverts.error) throw new Error(`Lecture des bons de commande ouverts : ${ouverts.error.message}`)
   if (budgets.error) throw new Error(`Lecture des bons de commande à valider : ${budgets.error.message}`)
@@ -528,11 +533,61 @@ export async function listerAValider(): Promise<AValider> {
   if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
   const parClient = new Map((clients.data as Pick<Client, 'id' | 'nom' | 'type'>[]).map((c) => [c.id, c]))
   const de = (id: string) => ({ client_nom: parClient.get(id)?.nom ?? '', client_type: parClient.get(id)?.type ?? ('pro' as Client['type']) })
+  const lesOuverts = (ouverts.data as unknown as LigneBudget[]).map(versBudget)
+  // Les plans envoyés : tant que la base n'a pas leur table, la file s'affiche sans eux.
+  const recus = (plans.error ? [] : (plans.data as { id: string; budget_id: string; envoye_le: string | null; campagnes: unknown }[])).flatMap((p) => {
+    const b = lesOuverts.find((x) => x.id === p.budget_id)
+    if (!b) return []
+    const client = parClient.get(b.client_id) as (Pick<Client, 'id' | 'nom' | 'type'> & { agence_id?: string | null }) | undefined
+    return [{ id: p.id, budget_id: p.budget_id, envoye_le: p.envoye_le ?? '', campagnes: typerPlan(p.campagnes), client_id: b.client_id, client_nom: client?.nom ?? '', agence_nom: '', bc: nomBudget(b), budget: b.budget }]
+  })
+  if (recus.length) {
+    const { data: liens } = await supabase.from('clients').select('id,agence_id').in('id', recus.map((p) => p.client_id))
+    for (const p of recus) p.agence_nom = parClient.get(((liens ?? []) as { id: string; agence_id: string | null }[]).find((x) => x.id === p.client_id)?.agence_id ?? '')?.nom ?? ''
+  }
   return {
     budgets: (budgets.data as unknown as LigneBudget[]).map((b) => ({ ...versBudget(b), ...de(b.client_id), recu_le: b.created_at ?? '' })),
     demandes: (demandes.data as Demande[]).map((d) => ({ ...d, ...de(d.client_id) })),
-    ouverts: (ouverts.data as unknown as LigneBudget[]).map(versBudget),
+    ouverts: lesOuverts,
+    plans: recus,
   }
+}
+
+// Le plan qu'une agence fait sur un de mes bons de commande, s'il y en a un.
+export async function lirePlanDuBudget(budgetId: string): Promise<{ id: string; etat: EtatPlan; envoye_le: string | null; repondu_le: string | null } | null> {
+  if (!estIdentifiant(budgetId)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('plans_agence').select('id,etat,envoye_le,repondu_le').eq('budget_id', budgetId).maybeSingle()
+  if (error) return null
+  return (data as { id: string; etat: EtatPlan; envoye_le: string | null; repondu_le: string | null } | null) ?? null
+}
+
+// Un plan média envoyé par une agence, avec son bon de commande, son client et l'agence. Rien s'il n'est pas à moi.
+export type PlanRecu = {
+  id: string
+  budget_id: string
+  niveau: NiveauPlan
+  etat: EtatPlan
+  // Tel qu'il est dans la base : il se contrôle avant d'être accepté.
+  brut: unknown
+  campagnes: CampagnePlan[]
+  cree_le: string
+  envoye_le: string | null
+  motif: string
+  detail: string
+  repondu_le: string | null
+}
+export async function lirePlanRecu(id: string): Promise<{ plan: PlanRecu; budget: Budget; client: Client; agence: Client } | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('plans_agence').select('id,budget_id,niveau,etat,campagnes,cree_le,envoye_le,motif,detail,repondu_le').eq('id', id).maybeSingle()
+  if (error || !data) return null
+  const ligne = data as Omit<PlanRecu, 'brut' | 'campagnes'> & { campagnes: unknown }
+  const budget = await lireBudget(ligne.budget_id)
+  const client = budget ? await lireClient(budget.client_id) : null
+  const agence = client?.agence_id ? await lireClient(client.agence_id) : null
+  if (!budget || !client || !agence) return null
+  return { plan: { ...ligne, brut: ligne.campagnes, campagnes: typerPlan(ligne.campagnes) }, budget, client, agence }
 }
 
 // Une demande de campagne, si elle est à moi.
@@ -664,11 +719,12 @@ export async function listerToutesCampagnes(): Promise<CampagneSuivie[]> {
 // Le nombre d'envois de mes clients qui attendent ma réponse (bons de commande et demandes de campagne).
 export async function compterAValider(): Promise<number> {
   const supabase = await createClient()
-  const [b, d] = await Promise.all([
+  const [b, d, p] = await Promise.all([
     supabase.from('budgets').select('id', { count: 'exact', head: true }).eq('etat', 'attente'),
     supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee'),
+    supabase.from('plans_agence').select('id', { count: 'exact', head: true }).eq('etat', 'envoye'),
   ])
-  return (b.count ?? 0) + (d.count ?? 0)
+  return (b.count ?? 0) + (d.count ?? 0) + (p.count ?? 0)
 }
 
 // Toutes les demandes de campagne de mes clients, la plus récente en haut, avec le client et la campagne préparée.

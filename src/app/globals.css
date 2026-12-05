@@ -2650,3 +2650,77 @@ fieldset.groupe-reglages {
   background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1b1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat;
   cursor: pointer;
 }
+
+/* ---------- Plan média d'une agence : valeurs lues, blocs d'ad set et d'ad ---------- */
+.champ > .etiquette-lue {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}
+.valeur-lue {
+  min-height: 44px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--encre);
+  overflow-wrap: anywhere;
+}
+.valeur-lue.grande {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.valeur-lue.normale {
+  font-weight: 400;
+}
+.bloc-adset {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.bloc-ad {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--filet);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.tete-bloc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tete-bloc h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.tete-bloc .sous {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sans-cadre {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.controles-auto {
+  display: grid;
+  gap: 8px;
+}
+.controles-auto > span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}

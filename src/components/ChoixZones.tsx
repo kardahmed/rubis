@@ -6,7 +6,7 @@ import { Icone } from './ui'
 
 // Choisir plusieurs lieux, comme dans Meta : on inclut ou on exclut des pays et des wilayas.
 // Le champ envoie une seule ligne, « Alger, Blida, sauf Oran ».
-export function ChoixZones({ id = 'zone', label = 'Zone', defaultValue = '', disabled }: { id?: string; label?: string; defaultValue?: string; disabled?: boolean }) {
+export function ChoixZones({ id = 'zone', label = 'Zone', defaultValue = '', disabled, onChange }: { id?: string; label?: string; defaultValue?: string; disabled?: boolean; onChange?: (zone: string) => void }) {
   const depart = lireZone(defaultValue.replace('Toute l’Algérie', 'Algérie'))
   const [inclus, setInclus] = useState(depart.inclus)
   const [exclus, setExclus] = useState(depart.exclus)
@@ -26,15 +26,17 @@ export function ChoixZones({ id = 'zone', label = 'Zone', defaultValue = '', dis
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cherche, inclus, exclus])
 
+  const changer = (i: string[], e: string[]) => {
+    setInclus(i)
+    setExclus(e)
+    onChange?.(ecrireZone(i, e))
+  }
   const ajouter = (lieu: string) => {
-    if (mode === 'inclure') setInclus([...inclus, lieu])
-    else setExclus([...exclus, lieu])
+    if (mode === 'inclure') changer([...inclus, lieu], exclus)
+    else changer(inclus, [...exclus, lieu])
     setCherche('')
   }
-  const retirer = (lieu: string) => {
-    setInclus(inclus.filter((x) => x !== lieu))
-    setExclus(exclus.filter((x) => x !== lieu))
-  }
+  const retirer = (lieu: string) => changer(inclus.filter((x) => x !== lieu), exclus.filter((x) => x !== lieu))
 
   return (
     <div className="champ">

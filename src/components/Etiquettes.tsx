@@ -4,8 +4,12 @@ import { useId, useState } from 'react'
 import { Icone } from './ui'
 
 // Une liste d'étiquettes : on tape, Entrée ajoute, la croix retire. Le formulaire reçoit la liste en JSON dans `name`.
-export function Etiquettes({ name, label, defaut = [], suggestions = [], placeholder, exclu = false }: { name: string; label: string; defaut?: string[]; suggestions?: string[]; placeholder?: string; exclu?: boolean }) {
-  const [liste, setListe] = useState(defaut)
+export function Etiquettes({ name, label, defaut = [], suggestions = [], placeholder, exclu = false, onChange }: { name: string; label: string; defaut?: string[]; suggestions?: string[]; placeholder?: string; exclu?: boolean; onChange?: (liste: string[]) => void }) {
+  const [liste, setListeBrute] = useState(defaut)
+  const setListe = (l: string[]) => {
+    setListeBrute(l)
+    onChange?.(l)
+  }
   const [saisie, setSaisie] = useState('')
   const id = useId()
   const ajouter = (v: string) => {

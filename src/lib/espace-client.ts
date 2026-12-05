@@ -1,5 +1,7 @@
 import { cache } from 'react'
 import type { AccesPlateforme, Partenaires } from './acces'
+import type { Limites } from './ads'
+import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan, type PlanAgence } from './plan-agence'
 import { createClient } from './supabase/server'
 import type { Ad, Budget, Campagne, Client, Devise, Ligne, ModePaiement } from './types'
 
@@ -127,6 +129,47 @@ export async function lireAdsClientAgence(id: string): Promise<MesAds> {
   const { data, error } = await supabase.rpc('espace_agence_ads', { p_client: id })
   if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
   return versAds(data)
+}
+
+// ---------- Le plan média créé par l'agence ----------
+
+// Un bon de commande d'un client de l'agence et son plan : ce qu'elle peut créer, les plateformes demandées, mes limites.
+// Une fois le plan accepté : le lien et le créatif du premier ad de chaque campagne.
+export type PlanDuBC = {
+  niveau: Client['plan_agence']
+  client: { id: string; nom: string; plateformes: string[] }
+  bc: { id: string; genre: Budget['genre']; numero: string | null; date: string; budget: number; etat: Budget['etat']; repondu_le: string | null }
+  limites: Limites
+  // Les campagnes déjà dans le plan média de ce bon de commande.
+  campagnes: number
+  plan: PlanAgence | null
+  liens: { campagne_id: string; lien_type: Ad['lien_type']; lien_url: string; drive_url: string; creatif: Ad['creatif'] }[]
+}
+export async function lirePlanBC(budgetId: string): Promise<PlanDuBC | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(budgetId)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_agence_plan', { p_budget: budgetId })
+  if (error) throw new Error(`Lecture du plan média : ${error.message}`)
+  const d = data as (Omit<PlanDuBC, 'plan'> & { plan: (Omit<PlanAgence, 'campagnes'> & { campagnes: unknown }) | null }) | null
+  if (!d) return null
+  return {
+    ...d,
+    client: { ...d.client, plateformes: Array.isArray(d.client.plateformes) ? d.client.plateformes : [] },
+    bc: { ...d.bc, budget: Number(d.bc.budget) },
+    limites: d.limites ?? {},
+    campagnes: Number(d.campagnes),
+    plan: d.plan ? { ...d.plan, campagnes: typerPlan(d.plan.campagnes) } : null,
+    liens: d.liens ?? [],
+  }
+}
+
+// Tous les plans de l'agence connectée, du plus récent au plus ancien.
+export type PlanDeLAgence = { id: string; budget_id: string; client_id: string; client: string; bc: string | null; etat: EtatPlan; niveau: NiveauPlan; cree_le: string; campagnes: CampagnePlan[] }
+export async function lirePlansAgence(): Promise<PlanDeLAgence[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_agence_plans')
+  if (error) throw new Error(`Lecture de vos plans : ${error.message}`)
+  return ((data as (Omit<PlanDeLAgence, 'campagnes'> & { campagnes: unknown })[] | null) ?? []).map((p) => ({ ...p, campagnes: typerPlan(p.campagnes) }))
 }
 
 // Ce que le client lit pour l'état d'un budget et d'une campagne.
