@@ -1,8 +1,8 @@
 import { renderToBuffer } from '@react-pdf/renderer'
-import { pdfDevis } from '@/lib/documents'
 import { lireEmetteur, lireMesDevis, lireMonEspace } from '@/lib/espace-client'
 import { clientPourPdf, logoPourClient, profilPourPdf, reponsePdf } from '@/lib/espace-pdf'
-import { documentPdf } from '@/lib/pdf'
+import { devisPdf } from '@/lib/pdf-devis'
+import { lirePlan } from '@/lib/plan'
 import type { Devis } from '@/lib/types'
 
 // Le PDF d'un de ses devis, demandé par le client depuis son espace.
@@ -18,8 +18,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     created_at: lu.date,
     lignes: lu.lignes.map((l) => ({ ...l, service_id: null })),
     annuels: lu.annuels.map((a) => ({ ...a, cout_an: 0 })),
+    plan: lirePlan(lu.plan),
   } as Devis
   const logo = await logoPourClient(emetteur.logo)
-  const pdf = await renderToBuffer(documentPdf(pdfDevis(devis, clientPourPdf(espace.client, null), profilPourPdf(emetteur), logo)))
+  const pdf = await renderToBuffer(devisPdf(devis, clientPourPdf(espace.client, null), profilPourPdf(emetteur), logo))
   return reponsePdf(pdf, `Devis ${devis.numero}`)
 }

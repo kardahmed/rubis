@@ -1,3 +1,5 @@
+import type { PlanDevis } from './plan'
+
 export type Client = {
   id: string
   // Particulier, entreprise ('pro') ou agence partenaire.
@@ -268,7 +270,7 @@ export type DevisResume = {
   montant_facture?: number
 }
 
-export type Devis = DevisResume & { lignes: Ligne[]; annuels: Annuel[] }
+export type Devis = DevisResume & { lignes: Ligne[]; annuels: Annuel[]; plan?: PlanDevis | null }
 
 // ---------- Factures et paiements ----------
 

@@ -2790,3 +2790,54 @@ fieldset.groupe-reglages {
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
+
+/* ---------- Plan du devis (page 2 du PDF) ---------- */
+.option-plan {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.option-plan input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--rouge);
+}
+.titre-etapes {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.etapes-plan {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.etape-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.etape-plan .tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+textarea.saisie.basse {
+  min-height: 64px;
+}

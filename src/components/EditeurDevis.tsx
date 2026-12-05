@@ -5,6 +5,7 @@ import { useActionState, useState, type ReactNode } from 'react'
 import { enregistrerDevis } from '@/app/(app)/devis/actions'
 import { ajouterAns, ajouterJours, calculerLigne, dateFr, estDate, jourDe, totaux } from '@/lib/calculs'
 import { da, lireMontant, nombre } from '@/lib/format'
+import { ETAPE_VIDE, type EtapePlan } from '@/lib/plan'
 import type { Client, Devis, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { AjoutServices, TableLignes, depuisService, versSaisie, type LigneSaisie } from './Lignes'
@@ -12,6 +13,7 @@ import { PastilleDevis } from './pastilles'
 import { Champ, Entete, Icone, Message, classeBouton } from './ui'
 
 type AnnuelSaisie = { cle: number; nom: string; prix: string; cout: number }
+type EtapeSaisie = EtapePlan & { cle: number }
 
 type Props = {
   devis?: Devis
@@ -54,6 +56,25 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
   )
   const [suivante, setSuivante] = useState(lignes.length + annuels.length)
 
+  // Le plan, page 2 du PDF (maquette validée le 05/12/2026).
+  const plan0 = devis?.plan ?? null
+  const [avecPlan, setAvecPlan] = useState(Boolean(plan0))
+  const [planTitre, setPlanTitre] = useState(plan0?.titre ?? '')
+  const [planSous, setPlanSous] = useState(plan0?.sous_titre ?? '')
+  const [planIntro, setPlanIntro] = useState(plan0?.intro ?? '')
+  const [planLibelle, setPlanLibelle] = useState(plan0?.libelle ?? '')
+  const [etapes, setEtapes] = useState<EtapeSaisie[]>(() => (plan0?.etapes ?? []).map((e, cle) => ({ ...e, cle })))
+  const [prochaineEtape, setProchaineEtape] = useState(plan0?.etapes.length ?? 0)
+  const [preparer, setPreparer] = useState((plan0?.preparer ?? []).join('\n'))
+  const [preparerAvant, setPreparerAvant] = useState(plan0?.preparer_avant ?? '')
+  const nomEtape = planLibelle.trim() || 'Étape'
+  const ajouterEtape = () => {
+    setEtapes((l) => [...l, { ...ETAPE_VIDE, cle: prochaineEtape }])
+    setProchaineEtape((n) => n + 1)
+  }
+  const changerEtape = (cle: number, champ: keyof EtapePlan, valeur: string) =>
+    setEtapes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: champ === 'date' ? valeur || null : valeur } : x)))
+
   const client = clients.find((c) => c.id === clientId)
   const t = totaux(lignes.map(calculerLigne))
   const totalAnnuel = annuels.reduce((a, x) => a + lireMontant(x.prix), 0)
@@ -79,6 +100,17 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     mention_tva: devis?.mention_tva ?? defauts.mention_tva,
     lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
     annuels: annuels.map(({ nom, prix, cout }) => ({ nom, prix, cout })),
+    plan: avecPlan
+      ? {
+          titre: planTitre,
+          sous_titre: planSous,
+          intro: planIntro,
+          libelle: planLibelle,
+          etapes: etapes.map(({ date, titre, precision, detail, appel }) => ({ date, titre, precision, detail, appel })),
+          preparer: preparer.split('\n'),
+          preparer_avant: preparerAvant || null,
+        }
+      : null,
   })
 
   const bouton = (intention: string, label: string, genre: 'principal' | 'secondaire' | 'nu' = 'secondaire', icone?: 'coche' | 'envoi') => (
@@ -270,6 +302,90 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
               Paiement par virement, par chèque ou en espèces. Un paiement en espèces ajoute le droit de timbre à la facture.
             </p>
           </section>
+
+          <section className="pile">
+            <h2>Plan</h2>
+            <label className="option-plan">
+              <input
+                type="checkbox"
+                checked={avecPlan}
+                disabled={fige}
+                onChange={(e) => {
+                  setAvecPlan(e.target.checked)
+                  if (e.target.checked && !etapes.length) ajouterEtape()
+                }}
+              />
+              <span className="deux-lignes">
+                <span className="fort">Ajouter le plan en page 2 du PDF</span>
+                <span className="petit">Le client reçoit le devis, puis le plan sur une page à part.</span>
+              </span>
+            </label>
+            {avecPlan && (
+              <>
+                <div className="rangee">
+                  <Champ id="plan_titre" label="Titre du plan" taille="plein" maxLength={120} value={planTitre} disabled={fige} onChange={(e) => setPlanTitre(e.target.value)} />
+                </div>
+                <div className="rangee">
+                  <Champ id="plan_sous_titre" label="Sous-titre" taille="plein" maxLength={200} placeholder="Le lieu et les dates, par exemple" value={planSous} disabled={fige} onChange={(e) => setPlanSous(e.target.value)} />
+                </div>
+                <div className="champ plein">
+                  <label htmlFor="plan_intro">Introduction</label>
+                  <textarea id="plan_intro" className="saisie" rows={3} maxLength={800} value={planIntro} disabled={fige} onChange={(e) => setPlanIntro(e.target.value)} />
+                </div>
+                <div className="rangee" style={{ alignItems: 'flex-end' }}>
+                  <Champ id="plan_libelle" label="Nom de chaque étape" taille="court" maxLength={30} placeholder="Étape" value={planLibelle} disabled={fige} onChange={(e) => setPlanLibelle(e.target.value)} />
+                  <p className="petit" style={{ flex: '2 1 260px', marginBottom: 12 }}>
+                    Sur le PDF : « {nomEtape} 1 », « {nomEtape} 2 »…
+                  </p>
+                </div>
+                <h3 className="titre-etapes">Étapes</h3>
+                <ol className="etapes-plan">
+                  {etapes.map((e, i) => (
+                    <li key={e.cle} className="etape-plan">
+                      <div className="tete">
+                        <span className="fort">
+                          {nomEtape} {i + 1}
+                        </span>
+                        {!fige && (
+                          <button type="button" className="btn-icone" aria-label={`Retirer ${nomEtape.toLowerCase()} ${i + 1}`} onClick={() => setEtapes((l) => l.filter((x) => x.cle !== e.cle))}>
+                            <Icone nom="croix" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="rangee">
+                        <Champ id={`etape_date_${e.cle}`} label="Date" type="date" taille="court" value={e.date ?? ''} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'date', ev.target.value)} />
+                        <Champ id={`etape_titre_${e.cle}`} label="Titre" maxLength={80} value={e.titre} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'titre', ev.target.value)} />
+                        <Champ id={`etape_precision_${e.cle}`} label="Durée ou précision" taille="court" maxLength={40} value={e.precision} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'precision', ev.target.value)} />
+                      </div>
+                      <div className="champ plein">
+                        <label htmlFor={`etape_detail_${e.cle}`}>Détail</label>
+                        <textarea id={`etape_detail_${e.cle}`} className="saisie basse" rows={2} maxLength={400} value={e.detail} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'detail', ev.target.value)} />
+                      </div>
+                      <div className="rangee">
+                        <Champ id={`etape_appel_${e.cle}`} label="Appel à l’action" taille="plein" maxLength={160} value={e.appel} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'appel', ev.target.value)} />
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                {!fige && (
+                  <div>
+                    <button type="button" className={classeBouton('nu')} onClick={ajouterEtape}>
+                      <Icone nom="plus" />
+                      Ajouter une étape
+                    </button>
+                  </div>
+                )}
+                <div className="rangee" style={{ alignItems: 'flex-start' }}>
+                  <div className="champ" style={{ flex: '3 1 320px' }}>
+                    <label htmlFor="plan_preparer">À préparer par le client</label>
+                    <textarea id="plan_preparer" className="saisie" rows={4} maxLength={2000} placeholder="Un élément par ligne" value={preparer} disabled={fige} onChange={(e) => setPreparer(e.target.value)} />
+                  </div>
+                  <Champ id="plan_preparer_avant" label="Avant le" type="date" taille="court" value={preparerAvant} disabled={fige} onChange={(e) => setPreparerAvant(e.target.value)} />
+                </div>
+              </>
+            )}
+            <p className="petit">{avecPlan ? 'Décoche la case pour un devis sans plan : le PDF garde alors une seule page.' : 'Sans la case cochée, le PDF garde une seule page : le devis.'}</p>
+          </section>
         </div>
 
         <aside className="cote" aria-label="Résumé du devis">
@@ -296,6 +412,11 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             <div className="cle-valeur">
               <span>Solde à la livraison</span>
               <span>{da(t.total - partAcompte)}</span>
+            </div>
+            <hr />
+            <div className="cle-valeur">
+              <span>PDF</span>
+              <span>{avecPlan ? '2 pages : le devis, puis le plan' : '1 page'}</span>
             </div>
             {annuels.length > 0 && (
               <>

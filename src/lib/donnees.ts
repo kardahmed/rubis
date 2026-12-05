@@ -31,6 +31,7 @@ import type {
   Service,
 } from './types'
 import type { Reperes } from './controles'
+import { lirePlan } from './plan'
 
 // Lecture des données. La base ne rend que les lignes de la personne connectée (règles RLS).
 
@@ -205,18 +206,20 @@ export async function listerDevis(clientId?: string): Promise<DevisResume[]> {
 export async function lireDevis(id: string): Promise<Devis | null> {
   if (!estIdentifiant(id)) return null
   const supabase = await createClient()
-  const [devis, lignes, annuels] = await Promise.all([
+  const [devis, lignes, annuels, plan] = await Promise.all([
     supabase.from('devis_vue').select('*').eq('id', id).maybeSingle(),
     supabase.from('devis_lignes').select(LIGNE).eq('devis_id', id).order('position'),
     supabase.from('devis_annuels').select('nom,prix_an,cout_an').eq('devis_id', id).order('position'),
+    supabase.from('devis').select('plan').eq('id', id).maybeSingle(),
   ])
-  const erreur = devis.error ?? lignes.error ?? annuels.error
+  const erreur = devis.error ?? lignes.error ?? annuels.error ?? plan.error
   if (erreur) throw new Error(`Lecture du devis : ${erreur.message}`)
   if (!devis.data) return null
   return {
     ...(devis.data as DevisResume),
     lignes: (lignes.data as Ligne[]).map(enLigne),
     annuels: annuels.data as Annuel[],
+    plan: lirePlan(plan.data?.plan),
   }
 }
 

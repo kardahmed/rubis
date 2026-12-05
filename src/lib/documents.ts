@@ -1,11 +1,11 @@
-// Prépare les textes d'un devis ou d'une facture pour le PDF.
-import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, tauxTimbre, totaux, type Taux } from './calculs'
+// Prépare les textes d'une facture ou d'un avoir pour le PDF (le devis a le sien : pdf-devis.ts).
+import { dateFr, ecrireQuantite, ecrireRemise, enDinars, tauxTimbre, totaux, type Taux } from './calculs'
 import { estSociete } from './espace'
 import { da, taux } from './format'
 import type { DonneesPdf } from './pdf'
-import type { Avoir, Client, Devis, Facture, Profil } from './types'
+import type { Avoir, Client, Facture, Profil } from './types'
 
-const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
+export const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
   const activite = p.activite ? `Auto-entrepreneur, ${p.activite[0].toLowerCase()}${p.activite.slice(1)}` : 'Auto-entrepreneur'
   // Identifiants fiscaux, en tête de chaque devis et facture.
   const fiscal = [
@@ -17,7 +17,7 @@ const emetteur = (p: Profil, logo?: string): DonneesPdf['emetteur'] => {
 }
 
 // Coordonnées du client ; pour une entreprise, ses identifiants : NIF, NIS, registre du commerce, article d'imposition.
-const lignesClient = (c: Client | null) => {
+export const lignesClient = (c: Client | null) => {
   if (!c) return []
   const identifiants =
     estSociete(c)
@@ -27,59 +27,6 @@ const lignesClient = (c: Client | null) => {
 }
 
 const moins = (n: number) => `- ${da(n)}`
-
-export function pdfDevis(devis: Devis, client: Client | null, profil: Profil, logo?: string): DonneesPdf {
-  const t = totaux(devis.lignes)
-  const acompte = Math.round((t.total * devis.acompte_pct) / 100)
-  const conditions = [
-    devis.acompte_pct > 0 && devis.acompte_pct < 100
-      ? `Acompte de ${devis.acompte_pct} % à la commande : ${da(acompte)}.`
-      : devis.acompte_pct >= 100
-        ? `Paiement à la commande : ${da(t.total)}.`
-        : `Paiement à la livraison : ${da(t.total)}.`,
-    devis.acompte_pct > 0 && devis.acompte_pct < 100 ? `Solde à la livraison : ${da(t.total - acompte)}.` : '',
-    'Paiement par virement, par chèque ou en espèces. Un paiement en espèces ajoute le droit de timbre.',
-  ].filter(Boolean) as string[]
-  const totalAnnuel = devis.annuels.reduce((a, x) => a + x.prix_an, 0)
-  const meta: [string, string][] = [['Date', dateFr(devis.date)]]
-  if (devis.valable_jusqu) meta.push(['Valable jusqu’au', dateFr(devis.valable_jusqu)])
-
-  return {
-    genre: 'Devis',
-    numero: devis.numero,
-    emetteur: emetteur(profil, logo),
-    client: { nom: client?.nom ?? devis.client_nom, lignes: lignesClient(client) },
-    meta,
-    lignes: devis.lignes.map((l) => ({
-      designation: l.designation,
-      description: l.description,
-      quantite: ecrireQuantite(l.quantite, l.unite),
-      prix: da(l.prix_unitaire),
-      remise: ecrireRemise(l.remise_type, l.remise_valeur) + (l.remise_type === 'da' ? ' DA' : ''),
-      total: da(l.net),
-    })),
-    avecRemise: t.remise > 0,
-    conditions,
-    totaux: t.remise > 0 ? [{ label: 'Sous-total', valeur: da(t.brut) }, { label: 'Remises', valeur: moins(t.remise) }] : [],
-    total: { label: 'Total du devis', valeur: da(t.total) },
-    mention: devis.mention_tva || profil.mention_tva,
-    encadre: devis.annuels.length
-      ? {
-          titre: 'Paiements annuels',
-          intro: 'Après la mise en ligne, ces éléments se renouvellent chaque année.',
-          rangs: [
-            ...devis.annuels.map((a) => ({ label: a.nom, valeur: da(a.prix_an) })),
-            { label: 'Total par an', valeur: da(totalAnnuel), fort: true },
-          ],
-          note: `Première échéance : ${dateFr(devis.premiere_echeance ?? ajouterAns(devis.date, 1))}`,
-        }
-      : undefined,
-    signatures: [
-      ['Le prestataire', profil.nom],
-      ['Bon pour accord', 'Date, signature et cachet du client'],
-    ],
-  }
-}
 
 const MODES = { virement: 'par virement', cheque: 'par chèque', especes: 'en espèces' } as const
 

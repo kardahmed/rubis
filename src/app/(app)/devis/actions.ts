@@ -6,6 +6,7 @@ import { aujourdhui, calculerLigne, estDate } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
 import { lireEntier, lireMontant, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
+import { lirePlan } from '@/lib/plan'
 import type { Etat } from '@/lib/types'
 
 type Saisie = {
@@ -17,6 +18,8 @@ type Saisie = {
   mention_tva?: string
   lignes?: { service_id?: string | null; designation?: string; description?: string; quantite?: string; unite?: string; prix?: string; remise?: string }[]
   annuels?: { nom?: string; prix?: string; cout?: number }[]
+  // Le plan (page 2 du PDF) : null sans plan.
+  plan?: unknown
 }
 
 // Enregistre un devis, puis applique l'action demandée : envoyé, accepté ou refusé.
@@ -78,6 +81,13 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
   })
   if (error || !enregistre) return { erreur: 'Le devis n’a pas pu être enregistré. Réessaie.' }
   const devisId = enregistre as string
+
+  // Le plan, à part des lignes : vérifié champ par champ, rien d'utile = pas de plan.
+  const { error: erreurPlan } = await supabase.from('devis').update({ plan: lirePlan(saisie.plan) }).eq('id', devisId)
+  if (erreurPlan) {
+    if (!id) redirect(`/devis/${devisId}`)
+    return { erreur: 'Le devis est enregistré, mais pas son plan. Enregistre de nouveau.' }
+  }
 
   const suite = await changerStatut(supabase, devisId, intention)
   if (suite) return { erreur: suite }

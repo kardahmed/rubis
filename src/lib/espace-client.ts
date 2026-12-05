@@ -210,6 +210,8 @@ export type LigneClient = Omit<Ligne, 'service_id'>
 // Un devis vu par le client : envoyé (à accepter), accepté ou refusé. Jamais un brouillon.
 export type DevisClient = {
   id: string
+  // Le plan du devis, tel qu'il est enregistré (lu avec lirePlan).
+  plan?: unknown
   numero: string
   date: string
   valable_jusqu: string | null
