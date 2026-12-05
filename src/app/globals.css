@@ -529,7 +529,8 @@ h2 {
   outline: 2px solid var(--rubis);
   outline-offset: 2px;
 }
-.champ .unite input {
+/* Aussi précis que la règle des champs : le champ dans sa boîte à unité n'a pas de bord à lui. */
+.champ .unite input:not([type='radio']):not([type='checkbox']) {
   flex: 1;
   min-width: 0;
   height: 42px;

@@ -63,7 +63,7 @@ export default async function Tresorerie() {
             Ajouter un compte
           </LienBouton>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: 16 }}>
           {etats.map((e) => (
             <CarteCompte key={e.compte.id} etat={e} />
           ))}
