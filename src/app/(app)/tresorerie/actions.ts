@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { aujourdhui, estDate } from '@/lib/calculs'
 import { estIdentifiant, listerFrais } from '@/lib/donnees'
+import { listerProjets } from '@/lib/donnees-projets'
 import { choixBC, listerComptes } from '@/lib/donnees-tresorerie'
 import { lireCentimes, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -142,8 +143,12 @@ export async function enregistrerSortie(_: Etat, formData: FormData): Promise<Et
   if (genre === 'depense' && !libelle) return { erreur: 'Dis ce que c’est.', valeurs }
   const bc = genre === 'pub' ? String(formData.get('bc') ?? '') : ''
   if (bc && !(await choixBC()).some(([id]) => id === bc)) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  // Une dépense ou une pub va à un projet (l'agence d'office) ; « Pour toi » à aucun.
+  const projet = genre === 'pour_moi' ? undefined : (await listerProjets()).find((p) => p.id === String(formData.get('projet_id') ?? ''))
 
-  const { error } = await supabase.from('mouvements').insert({ date, genre, de: compte.id, montant, libelle: genre === 'pour_moi' ? '' : libelle, budget_id: bc || null })
+  const { error } = await supabase
+    .from('mouvements')
+    .insert({ date, genre, de: compte.id, montant, libelle: genre === 'pour_moi' ? '' : libelle, budget_id: bc || null, projet_id: projet?.id ?? null })
   if (error) return { erreur: 'La sortie n’a pas pu être enregistrée. Réessaie.', valeurs }
   finir()
 }
@@ -181,7 +186,10 @@ export async function abonnementPaye(_: Etat, formData: FormData): Promise<Etat>
   const montant = lireSelon(formData.get('montant'), compte.devise)
   if (montant <= 0) return { erreur: 'Saisis le montant payé.', valeurs }
 
-  const { error } = await supabase.from('mouvements').insert({ date, genre: 'frais', de: compte.id, montant, frais_id: frais.id, libelle: texte(frais.nom, 160) })
+  const projet = (await listerProjets()).find((p) => p.id === String(formData.get('projet_id') ?? ''))
+  const { error } = await supabase
+    .from('mouvements')
+    .insert({ date, genre: 'frais', de: compte.id, montant, frais_id: frais.id, libelle: texte(frais.nom, 160), projet_id: projet?.id ?? null })
   if (error) return { erreur: 'Le paiement n’a pas pu être enregistré. Réessaie.', valeurs }
   const prochain = prochainApresPaiement(frais.prochain_paiement, frais.rythme, date)
   if (prochain) await supabase.from('frais').update({ prochain_paiement: prochain }).eq('id', frais.id)

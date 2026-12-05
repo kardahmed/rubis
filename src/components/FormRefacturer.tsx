@@ -5,14 +5,16 @@ import { useActionState, useState } from 'react'
 import { refacturer } from '@/app/(app)/abonnements/actions'
 import { dateFr, lireRemise } from '@/lib/calculs'
 import { da, enDevise, lireCentimes, taux as virgule } from '@/lib/format'
+import type { Projet } from '@/lib/projets'
 import type { Devise, ModePaiement } from '@/lib/types'
+import { ChoixProjet } from './FormsProjets'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
 type Ligne = { id: string; n: number; nom: string; devise: Devise; prix: number; echeance: string }
-type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null; modeDefaut: ModePaiement }
+type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null; modeDefaut: ModePaiement; projets: Projet[] }
 
 // Refacturer : une facture pour un client, au taux du dollar de ce jour, gardé sur la facture.
-export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut }: Props) {
+export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut, projets }: Props) {
   const [etat, action, enCours] = useActionState(refacturer, {})
   const [saisie, setSaisie] = useState(etat.valeurs?.taux ?? (tauxDefaut ? virgule(tauxDefaut) : ''))
   const taux = lireCentimes(saisie)
@@ -140,6 +142,11 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut }: 
           ]}
           valeur={etat.valeurs?.mode_paiement ?? modeDefaut}
         />
+        {projets.length > 1 && (
+          <div className="rangee">
+            <ChoixProjet projets={projets} valeur={etat.valeurs?.projet_id} />
+          </div>
+        )}
         {dollars && (
           <p className="remarque">
             <Icone nom="info" taille={16} />

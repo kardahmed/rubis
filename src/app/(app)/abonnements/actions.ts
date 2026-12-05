@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { ajouterJours, aujourdhui, estDate } from '@/lib/calculs'
 import { estIdentifiant, lireProfil } from '@/lib/donnees'
+import { listerProjets } from '@/lib/donnees-projets'
 import { lireCentimes, lireDecimal, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
@@ -122,7 +123,9 @@ export async function refacturer(_: Etat, formData: FormData): Promise<Etat> {
   if (taux) await supabase.from('profil').update({ taux_dollar: taux }).eq('user_id', moi)
   // Le mode de paiement choisi pour cette facture.
   const mode = (['virement', 'cheque', 'especes'] as const).find((m) => m === formData.get('mode_paiement'))
-  if (mode) await supabase.from('factures').update({ mode_paiement: mode }).eq('id', data as string)
+  // Le projet choisi (l'agence d'office) : ses paiements y vont.
+  const projet = (await listerProjets()).find((p) => p.id === String(formData.get('projet_id') ?? ''))
+  if (mode || projet) await supabase.from('factures').update({ ...(mode ? { mode_paiement: mode } : {}), ...(projet ? { projet_id: projet.id } : {}) }).eq('id', data as string)
   revalidatePath('/abonnements')
   revalidatePath('/factures')
   revalidatePath('/tableau-de-bord')

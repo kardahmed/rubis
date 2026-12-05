@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { EditeurFacture } from '@/components/EditeurFacture'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireProfil, listerClients, listerServices, reperesFactures } from '@/lib/donnees'
+import { listerProjets } from '@/lib/donnees-projets'
 
 export const metadata: Metadata = { title: 'Nouvelle facture' }
 
@@ -18,7 +19,7 @@ export default async function NouvelleFacture({
   const devisId = un(params.devis)
   if (estIdentifiant(devisId)) redirect(`/devis/${devisId}/facturer`)
   const client = un(params.client)
-  const [clients, services, profil, factures] = await Promise.all([listerClients(), listerServices(), lireProfil(), reperesFactures()])
+  const [clients, services, profil, factures, projets] = await Promise.all([listerClients(), listerServices(), lireProfil(), reperesFactures(), listerProjets()])
   const { nom, nif, nin, carte_numero, adresse, rib } = profil
 
   return (
@@ -31,6 +32,7 @@ export default async function NouvelleFacture({
       prochainNumero={`${profil.prefixe_facture}${String(profil.prochain_facture).padStart(3, '0')}`}
       reperes={{ profil: { nom, nif, nin, carte_numero, adresse, rib }, plafond: profil.plafond, ...factures }}
       clientInitial={estIdentifiant(client) ? client : undefined}
+      projets={projets}
     />
   )
 }

@@ -7,8 +7,10 @@ import { useActionState, useState, type ReactNode } from 'react'
 import { abonnementPaye, ajouterCompte, enregistrerAchat, enregistrerMouvement, enregistrerSortie, mettreAJourSolde, modifierCompte } from '@/app/(app)/tresorerie/actions'
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes, lireMontant } from '@/lib/format'
+import type { Projet } from '@/lib/projets'
 import { enDeviseCompte, NOMS_DEVISE, pourChamp, prochainApresPaiement, tauxLisible, UNITE, type Compte, type DeviseCompte } from '@/lib/tresorerie'
 import { ANeuf } from './ANeuf'
+import { ChoixProjet } from './FormsProjets'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
 const lire = (v: string, d: DeviseCompte) => (d === 'DZD' ? lireMontant(v) : lireCentimes(v))
@@ -361,9 +363,9 @@ export function FormAchat(props: PropsAchat) {
 // ---------- Nouvelle sortie : dépense, pub, pour toi ----------
 
 type GenreSortie = 'depense' | 'pub' | 'pour_moi'
-type PropsSortie = { comptes: Compte[]; bcs: [string, string][]; jour: string }
+type PropsSortie = { comptes: Compte[]; bcs: [string, string][]; jour: string; projets: Projet[] }
 
-function FormulaireSortie({ comptes, bcs, jour }: PropsSortie) {
+function FormulaireSortie({ comptes, bcs, jour, projets }: PropsSortie) {
   const [etat, action, enCours] = useActionState(enregistrerSortie, {})
   const v = etat.valeurs
   const [genre, setGenre] = useState<GenreSortie>((v?.genre as GenreSortie) ?? 'depense')
@@ -404,6 +406,11 @@ function FormulaireSortie({ comptes, bcs, jour }: PropsSortie) {
         <div className="rangee">
           <ChoixCompte id="compte" label={genre === 'pour_moi' ? 'Compte' : 'Payé depuis'} comptes={comptes} valeur={compte} surChoix={setCompte} />
         </div>
+        {genre !== 'pour_moi' && projets.length > 1 && (
+          <div className="rangee">
+            <ChoixProjet projets={projets} valeur={v?.projet_id} />
+          </div>
+        )}
         {genre === 'pub' && (
           <div className="rangee">
             <div className="champ plein">
@@ -500,9 +507,10 @@ type PropsPaye = {
   frais: { id: string; nom: string; rythme: 'mensuel' | 'annuel'; montant: number; devise: 'DZD' | 'USD'; prochain_paiement: string | null }
   comptes: Compte[]
   jour: string
+  projets: Projet[]
 }
 
-function FormulairePaye({ frais, comptes, jour }: PropsPaye) {
+function FormulairePaye({ frais, comptes, jour, projets }: PropsPaye) {
   const [etat, action, enCours] = useActionState(abonnementPaye, {})
   const v = etat.valeurs
   const dansSaDevise = comptes.filter((c) => c.devise === frais.devise)
@@ -527,6 +535,11 @@ function FormulairePaye({ frais, comptes, jour }: PropsPaye) {
         <div className="rangee">
           <ChoixCompte id="compte" label="Payé depuis" comptes={comptes} valeur={compte} surChoix={setCompte} />
         </div>
+        {projets.length > 1 && (
+          <div className="rangee">
+            <ChoixProjet projets={projets} valeur={v?.projet_id} />
+          </div>
+        )}
         {prochain && <Encart lignes={[['Prochain paiement', dateFr(prochain)]]} />}
         <Remarque>La dépense sort de l’argent du travail du compte choisi, et la date du prochain paiement avance {frais.rythme === 'annuel' ? 'd’un an' : 'd’un mois'}.</Remarque>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}

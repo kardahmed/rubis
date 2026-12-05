@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, timbre, totaux, type Taux } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
 import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
+import { listerProjets } from '@/lib/donnees-projets'
 import { compteEspeces, listerComptes } from '@/lib/donnees-tresorerie'
 import { estAMoi, retirer } from '@/lib/fichiers'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
@@ -20,6 +21,7 @@ type Saisie = {
   objet?: string
   mention_tva?: string
   mode_paiement?: string
+  projet_id?: string
   lignes?: LigneSaisie[]
 }
 
@@ -76,9 +78,14 @@ export async function enregistrerFacture(_: Etat, formData: FormData): Promise<E
   })
   if (error || !enregistre) return { erreur: 'Le brouillon n’a pas pu être enregistré. Réessaie.' }
   const factureId = enregistre as string
-  // Le mode de paiement de cette facture, choisi dans l'éditeur, tant qu'elle est en brouillon.
+  // Le mode de paiement et le projet de cette facture, choisis dans l'éditeur, tant qu'elle est en brouillon.
   const modePaiement = MODES.find((m) => m === saisie.mode_paiement) ?? null
-  await supabase.from('factures').update({ mode_paiement: modePaiement }).eq('id', factureId).eq('statut', 'brouillon')
+  const projet = saisie.projet_id ? (await listerProjets()).find((p) => p.id === saisie.projet_id) : undefined
+  await supabase
+    .from('factures')
+    .update({ mode_paiement: modePaiement, ...(projet ? { projet_id: projet.id } : {}) })
+    .eq('id', factureId)
+    .eq('statut', 'brouillon')
 
   revalidatePath('/factures')
   revalidatePath('/devis')

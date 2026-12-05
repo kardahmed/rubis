@@ -33,6 +33,7 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
     titre: 'Finances',
     entrees: [
       { href: '/tresorerie', label: 'Trésorerie', icone: 'portefeuille' },
+      { href: '/projets', label: 'Projets', icone: 'dossier' },
       { href: '/frais', label: 'Mes frais', icone: 'carte' },
       { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
     ],
@@ -136,6 +137,7 @@ const RUBRIQUES: Record<string, string> = {
   services: 'Services',
   abonnements: 'Abonnements',
   tresorerie: 'Trésorerie',
+  projets: 'Projets',
   frais: 'Mes frais',
   fiscalite: 'Fiscalité',
   'mes-informations': 'Mes informations',

@@ -8,6 +8,7 @@ import { SuiviCheque } from '@/components/SuiviCheque'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
 import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
+import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
 import { da, taux } from '@/lib/format'
 import { MODES, PREUVES } from '@/lib/modes'
 
@@ -20,11 +21,12 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
 
   // Un brouillon s'ouvre dans l'éditeur : tout se modifie jusqu'à la validation.
   if (facture.statut === 'brouillon') {
-    const [clients, services, devis, reperes] = await Promise.all([
+    const [clients, services, devis, reperes, projets] = await Promise.all([
       listerClients(),
       listerServices(),
       facture.devis_id ? lireDevis(facture.devis_id) : Promise.resolve(null),
       reperesValidation(profil),
+      listerProjets(),
     ])
     const profilBrouillon = profil
     return (
@@ -40,12 +42,15 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
         jour={aujourdhui()}
         prochainNumero={`${profilBrouillon.prefixe_facture}${String(profilBrouillon.prochain_facture).padStart(3, '0')}`}
         totalDevis={devis?.total}
+        projets={projets}
         reperes={reperes}
       />
     )
   }
 
-  const client = await lireClient(facture.client_id)
+  const [client, projets] = await Promise.all([lireClient(facture.client_id), listerProjets()])
+  // Le projet de la facture (l'agence d'office), quand il y en a plusieurs.
+  const projet = projets.length > 1 ? projets.find((p) => p.id === projetOuAgence(facture.projet_id, projets)) : undefined
 
   const jour = aujourdhui()
   const { etat, retard } = etatFacture(facture, jour)
@@ -130,6 +135,19 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               <div>
                 <dt>Mode de paiement</dt>
                 <dd>{MODES[facture.mode_paiement]}</dd>
+              </div>
+            )}
+            {projet && (
+              <div>
+                <dt>Projet</dt>
+                <dd>
+                  <Link href={`/projets/${projet.id}`} className="fort">
+                    {projet.nom}
+                  </Link>
+                  <div className="petit">
+                    <Link href={`/factures/${facture.id}/projet`}>Changer</Link>
+                  </div>
+                </dd>
               </div>
             )}
             {facture.devis_id && (

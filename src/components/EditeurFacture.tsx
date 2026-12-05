@@ -7,8 +7,10 @@ import { enregistrerFacture, supprimerBrouillon } from '@/app/(app)/factures/act
 import { ajouterJours, calculerLigne, totaux } from '@/lib/calculs'
 import { controlerFacture, type Controle, type Reperes } from '@/lib/controles'
 import { da } from '@/lib/format'
+import type { Projet } from '@/lib/projets'
 import type { Client, Facture, ModePaiement, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
+import { ChoixProjet } from './FormsProjets'
 import { AjoutServices, TableLignes, depuisService, ligneLibre, versSaisie, type LigneSaisie } from './Lignes'
 import { PastilleFacture } from './pastilles'
 import { Champ, Entete, Icone, Message, classeBouton, type Genre, type NomIcone } from './ui'
@@ -32,6 +34,8 @@ type Props = {
   // Total du devis d'origine, quand le brouillon est une tranche d'un devis.
   totalDevis?: number
   clientInitial?: string
+  // Les projets : la facture va à l'un d'eux (l'agence d'office), ses paiements suivent.
+  projets: Projet[]
   // Repères des vérifications faites avant la validation.
   reperes: Reperes
 }
@@ -70,7 +74,7 @@ function Fenetre({ fermer, children }: { fermer: () => void; children: ReactNode
 const part = (montant: number, total: number) => `${String(Math.round((montant / total) * 1000) / 10).replace('.', ',')} %`
 
 // Une facture en brouillon : tout se modifie. Elle prend son numéro quand on la valide, puis ne change plus.
-function Editeur({ clients, services, defauts, jour, facture, prochainNumero, totalDevis, clientInitial, reperes }: Props) {
+function Editeur({ clients, services, defauts, jour, facture, prochainNumero, totalDevis, clientInitial, projets, reperes }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerFacture, {})
   const [clientId, setClientId] = useState(facture?.client_id ?? clientInitial ?? '')
   const [choix, setChoix] = useState(false)
@@ -79,6 +83,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
   const [objet, setObjet] = useState(facture?.objet ?? '')
   // Le mode de paiement de cette facture : celui de la fiche du client tant qu'on ne le change pas.
   const [mode, setMode] = useState<ModePaiement | null>(facture?.mode_paiement ?? null)
+  const [projet, setProjet] = useState(facture?.projet_id ?? projets.find((p) => p.agence)?.id ?? '')
   const [lignes, setLignes] = useState<LigneSaisie[]>(() => versSaisie(facture?.lignes ?? []))
   const [suivante, setSuivante] = useState(lignes.length)
   const [fenetre, setFenetre] = useState<'bloque' | 'attention' | null>(null)
@@ -99,6 +104,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
     objet,
     mention_tva: facture?.mention_tva || defauts.mention_tva,
     mode_paiement: modeChoisi,
+    projet_id: projet,
     lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
   })
 
@@ -220,6 +226,11 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                   ))}
                 </div>
               </fieldset>
+              {projets.length > 1 && (
+                <div className="rangee">
+                  <ChoixProjet projets={projets} valeur={projet} surChoix={setProjet} id="projet_choix" />
+                </div>
+              )}
               <div className="rangee">
                 <Champ
                   id="objet"
