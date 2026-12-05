@@ -189,8 +189,14 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     // La date du nom est celle où la campagne a été ajoutée au plan : elle ne change plus ensuite.
     nom: lancee ? ancienne!.nom : nomCampagne(nomBudget(budget), ancienne?.nom.split('_')[1] ?? aujourdhui(), plateforme, objectif.nom, ordre),
   }
+  // Le lieu de conversion s'écrit s'il est choisi. Tant que la base n'a pas sa colonne « lieu », la campagne s'enregistre sans.
+  const lieu = lancee ? (ancienne!.lieu ?? '') : texte(formData.get('lieu'), 80)
+  const enregistrer = async (ecrire: (f: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>) => {
+    const r = await ecrire({ ...fiche, lieu })
+    return r.error && /lieu/.test(r.error.message) ? ecrire(fiche) : r
+  }
   if (ancienne) {
-    const { error } = await supabase.from('campagnes').update(fiche).eq('id', ancienne.id)
+    const { error } = await enregistrer((f) => supabase.from('campagnes').update(f).eq('id', ancienne.id))
     if (error) return { erreur: 'La campagne n’a pas pu être enregistrée. Réessaie.', valeurs }
     // En ABO, chaque ad set garde son budget : son objectif se recalcule avec le coût retenu. En CBO, ils n'en portent pas.
     for (const a of adsets) {
@@ -198,7 +204,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
       await supabase.from('adsets').update(maj).eq('id', a.id)
     }
   } else {
-    const { error } = await supabase.from('campagnes').insert({ ...fiche, budget_id: budget.id, ordre })
+    const { error } = await enregistrer((f) => supabase.from('campagnes').insert({ ...f, budget_id: budget.id, ordre }))
     if (error) return { erreur: 'La campagne n’a pas pu être créée. Réessaie.', valeurs }
     const demande = String(formData.get('demande_id') ?? '')
     if (estIdentifiant(demande)) await supabase.from('demandes').update({ etat: 'traitee', traitee_le: aujourdhui() }).eq('id', demande).eq('client_id', budget.client_id)
@@ -446,6 +452,7 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
       plateforme: ancienne.plateforme,
       objectif: ancienne.objectif,
       zone: ancienne.zone,
+      ...(ancienne.lieu !== undefined ? { lieu: ancienne.lieu } : {}),
       compte_id: compte.id,
       mode: ancienne.mode,
       budget_usd: nouveauBudget,
@@ -613,6 +620,7 @@ export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> 
         plateforme: m.plateforme,
         objectif: m.objectif,
         zone: m.zone,
+        ...(m.lieu !== undefined ? { lieu: m.lieu } : {}),
         compte_id: m.compte_id,
         mode: m.mode,
         budget_usd: budgetUsd,

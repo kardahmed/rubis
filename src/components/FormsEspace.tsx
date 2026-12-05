@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useActionState } from 'react'
 import { creerBonDeCommande, demanderCampagne } from '@/app/(espace)/espace/actions'
+import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
@@ -39,7 +40,7 @@ export function FormBonDeCommande() {
 }
 
 // Fenêtre « Demander une campagne » : l'entreprise dit ce qu'elle veut, champ par champ. Son agence prépare le plan média.
-export function FormDemande({ plateformes, objectifs, budgets }: { plateformes: string[]; objectifs: string[]; budgets: { id: string; label: string }[] }) {
+export function FormDemande({ plateformes, budgets }: { plateformes: string[]; budgets: { id: string; label: string }[] }) {
   const [etat, action, enCours] = useActionState(demanderCampagne, {})
   const v = etat.valeurs ?? {}
   return (
@@ -58,16 +59,8 @@ export function FormDemande({ plateformes, objectifs, budgets }: { plateformes: 
               ))}
             </select>
           </div>
-          <div className="champ">
-            <label htmlFor="objectif">Objectif</label>
-            <select id="objectif" name="objectif" className="choix" defaultValue={v.objectif ?? ''} required>
-              <option value="">Choisir</option>
-              {objectifs.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-          </div>
         </div>
+        <ChoixObjectif objectif={v.objectif ?? ''} lieu={v.lieu ?? ''} />
         <ChoixZones defaultValue={v.zone ?? ''} />
         <div className="rangee">
           <Champ id="budget" label="Budget souhaité" droite unite="DA" inputMode="numeric" maxLength={14} defaultValue={v.budget ?? ''} />

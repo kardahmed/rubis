@@ -3,9 +3,118 @@
 
 export const PLATEFORMES = ['Meta', 'TikTok', 'Google Ads', 'Snapchat', 'LinkedIn', 'YouTube'] as const
 
-// Chaque objectif a son résultat (« conversations »), et son coût : pour mille impressions (CPM), ou par résultat.
+// Comme dans Meta : un objectif de campagne, puis un lieu de conversion, puis un objectif de performance.
+// Le coût de la période se règle par objectif de performance, dans son objectif de campagne : « Interactions · Conversations WhatsApp ».
+// C'est cette clé que la campagne garde dans « objectif ».
 export type Objectif = { nom: string; resultats: string; par: string; cpm: boolean }
-export const OBJECTIFS: Objectif[] = [
+
+// Chaque objectif de performance a son résultat et son coût : pour mille impressions (CPM), ou par résultat.
+const PERFORMANCES: Record<string, [resultats: string, par: string, cpm?: true]> = {
+  Couverture: ['impressions', '', true],
+  Impressions: ['impressions', '', true],
+  'Mémorisation publicitaire': ['impressions', '', true],
+  'Couverture unique quotidienne': ['impressions', '', true],
+  'Vues ThruPlay': ['vues ThruPlay', 'vue'],
+  'Vues de 2 s': ['vues de 2 s', 'vue'],
+  'Vues de la page de destination': ['vues de la page', 'vue'],
+  'Clics sur un lien': ['clics', 'clic'],
+  'Visites du profil': ['visites du profil', 'visite'],
+  Appels: ['appels', 'appel'],
+  'Conversations WhatsApp': ['conversations', 'conversation'],
+  'Conversations Messenger': ['conversations', 'conversation'],
+  'Conversations Instagram': ['conversations', 'conversation'],
+  'Interactions avec la publication': ['interactions', 'interaction'],
+  'Réponses aux évènements': ['réponses', 'réponse'],
+  'Rappels programmés': ['rappels', 'rappel'],
+  Conversions: ['conversions', 'conversion'],
+  'Valeur des conversions': ['conversions', 'conversion'],
+  'Évènements d’application': ['évènements', 'évènement'],
+  Installations: ['installations', 'installation'],
+  Prospects: ['prospects', 'prospect'],
+  'Prospects de conversion': ['prospects', 'prospect'],
+  'Prospects par message': ['prospects', 'prospect'],
+  'Achats par message': ['achats', 'achat'],
+}
+const SITE = ['Vues de la page de destination', 'Clics sur un lien', 'Couverture unique quotidienne', 'Impressions']
+const VENTES_SITE = ['Valeur des conversions', 'Conversions', ...SITE]
+
+// Objectif de campagne, puis ses lieux de conversion, puis les objectifs de performance de chaque lieu.
+export const OBJECTIFS_CAMPAGNE: { nom: string; lieux: [lieu: string, performances: string[]][] }[] = [
+  { nom: 'Notoriété', lieux: [['Sur votre publicité', ['Couverture', 'Impressions', 'Mémorisation publicitaire', 'Vues ThruPlay', 'Vues de 2 s']]] },
+  {
+    nom: 'Trafic',
+    lieux: [
+      ['Site Web', SITE],
+      ['Application', SITE],
+      ['Applications de messagerie', ['Clics sur un lien']],
+      ['Instagram ou Facebook', ['Visites du profil']],
+      ['Appels', ['Appels']],
+      ['Site Web et appels', ['Clics sur un lien', 'Appels']],
+    ],
+  },
+  {
+    nom: 'Interactions',
+    lieux: [
+      ['WhatsApp', ['Conversations WhatsApp', 'Clics sur un lien']],
+      ['Messenger', ['Conversations Messenger', 'Clics sur un lien']],
+      ['Instagram Direct', ['Conversations Instagram', 'Clics sur un lien']],
+      ['Sur votre publicité', ['Interactions avec la publication', 'Vues ThruPlay', 'Vues de 2 s', 'Réponses aux évènements', 'Rappels programmés']],
+      ['Site Web', ['Conversions', ...SITE]],
+      ['Application', ['Évènements d’application', 'Vues de la page de destination', 'Clics sur un lien', 'Couverture unique quotidienne']],
+      ['Instagram ou Facebook', ['Visites du profil']],
+      ['Appels', ['Appels']],
+      ['Vidéo Instagram en direct', ['Interactions avec la publication']],
+    ],
+  },
+  {
+    nom: 'Prospects',
+    lieux: [
+      ['Site Web', VENTES_SITE],
+      ['Formulaires instantanés', ['Prospects', 'Prospects de conversion']],
+      ['WhatsApp', ['Prospects par message', 'Conversations WhatsApp']],
+      ['Messenger', ['Prospects par message', 'Conversations Messenger']],
+      ['Instagram Direct', ['Prospects par message', 'Conversations Instagram']],
+      ['Appels', ['Appels']],
+      ['Application', ['Évènements d’application']],
+      ['Site Web et formulaires instantanés', ['Prospects', 'Conversions']],
+      ['Site Web et appels', ['Conversions', 'Appels']],
+      ['Formulaires instantanés et Messenger', ['Prospects']],
+      ['Vidéo Instagram en direct', ['Prospects']],
+    ],
+  },
+  { nom: 'Promotion de l’app', lieux: [['Application', ['Installations', 'Évènements d’application', 'Valeur des conversions']]] },
+  {
+    nom: 'Ventes',
+    lieux: [
+      ['Site Web', VENTES_SITE],
+      ['Application', ['Évènements d’application', 'Valeur des conversions', 'Vues de la page de destination', 'Clics sur un lien']],
+      ['Site Web et application', ['Conversions', 'Valeur des conversions']],
+      ['WhatsApp', ['Achats par message', 'Conversations WhatsApp']],
+      ['Messenger', ['Achats par message', 'Conversations Messenger']],
+      ['Instagram Direct', ['Achats par message', 'Conversations Instagram']],
+      ['Appels', ['Appels']],
+    ],
+  },
+]
+
+// La clé de coût d'un objectif de performance : « Interactions · Conversations WhatsApp ». Et l'inverse.
+export const cleObjectif = (campagne: string, performance: string) => `${campagne} · ${performance}`
+export const partiesObjectif = (cle: string) => {
+  const i = cle.indexOf(' · ')
+  return i < 0 ? { campagne: cle, performance: '' } : { campagne: cle.slice(0, i), performance: cle.slice(i + 3) }
+}
+export const lieuxDe = (campagne: string) => OBJECTIFS_CAMPAGNE.find((o) => o.nom === campagne)?.lieux ?? []
+export const performancesDe = (campagne: string, lieu: string) => lieuxDe(campagne).find(([l]) => l === lieu)?.[1] ?? []
+
+// Tous les objectifs de performance, un par objectif de campagne : la liste des coûts à régler.
+export const OBJECTIFS: Objectif[] = OBJECTIFS_CAMPAGNE.flatMap((o) =>
+  [...new Set(o.lieux.flatMap(([, p]) => p))].map((p) => {
+    const [resultats, par, cpm] = PERFORMANCES[p]
+    return { nom: cleObjectif(o.nom, p), resultats, par, cpm: Boolean(cpm) }
+  }),
+)
+// Les objectifs d'avant (une seule liste) : les anciennes campagnes les gardent.
+const ANCIENS: Objectif[] = [
   { nom: 'Notoriété', resultats: 'impressions', par: '', cpm: true },
   { nom: 'Trafic', resultats: 'clics', par: 'clic', cpm: false },
   { nom: 'Interactions', resultats: 'interactions', par: 'interaction', cpm: false },
@@ -16,7 +125,7 @@ export const OBJECTIFS: Objectif[] = [
   { nom: 'Vues de vidéo', resultats: 'vues de vidéo', par: 'vue', cpm: false },
   { nom: 'Appels WhatsApp', resultats: 'conversations', par: 'conversation', cpm: false },
 ]
-export const trouverObjectif = (nom: string) => OBJECTIFS.find((o) => o.nom === nom)
+export const trouverObjectif = (nom: string) => OBJECTIFS.find((o) => o.nom === nom) ?? ANCIENS.find((o) => o.nom === nom)
 
 // Devises proposées pour un compte pub (on peut en taper une autre).
 export const DEVISES = ['Dollar', 'AED', 'Roupie', 'Euro']
@@ -75,7 +184,7 @@ const colle = (t: string) => t.trim().replace(/\s+/g, '-')
 // Nom d'une campagne : numéro du budget (sans espace), date, plateforme, objectif, numéro d'ordre.
 // La zone n'y est pas : elle peut changer en cours de route.
 export const nomCampagne = (budget: string, date: string, plateforme: string, objectif: string, ordre: number) =>
-  `${budget.replace(/\s+/g, '')}_${date}_${colle(plateforme)}_${colle(objectif)}_${ordre}`
+  `${budget.replace(/\s+/g, '')}_${date}_${colle(plateforme)}_${colle(partiesObjectif(objectif).campagne)}_${ordre}`
 // Ad set et ad : le nom de la campagne, puis _AS1, puis _AS1_AD1.
 export const nomAdSet = (campagne: string, ordre: number) => `${campagne}_AS${ordre}`
 export const nomAd = (campagne: string, adset: number, ad: number) => `${campagne}_AS${adset}_AD${ad}`

@@ -3,10 +3,11 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
-import { OBJECTIFS, PLATEFORMES, champsDemande, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { PLATEFORMES, champsDemande, cleObjectif, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import type { Campagne, ComptePub, CoutPeriode, Demande } from '@/lib/types'
 import { ANeuf } from './ANeuf'
+import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
@@ -29,7 +30,8 @@ function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props)
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
   const terminee = campagne?.etat === 'terminee'
   const [plateforme, setPlateforme] = useState<string>(campagne?.plateforme ?? PLATEFORMES.find((p) => p === voulu['Plateforme']) ?? PLATEFORMES[0])
-  const [objectif, setObjectif] = useState(campagne?.objectif ?? OBJECTIFS.find((x) => x.nom === voulu['Objectif'])?.nom ?? OBJECTIFS[0].nom)
+  const demandee = voulu['Objectif de campagne'] && voulu['Objectif de performance'] ? cleObjectif(voulu['Objectif de campagne'], voulu['Objectif de performance']) : ''
+  const [objectif, setObjectif] = useState(campagne?.objectif ?? (trouverObjectif(demandee) ? demandee : ''))
   const [compteId, setCompteId] = useState(campagne?.compte_id ?? '')
   const [mode, setMode] = useState<string>(campagne?.mode ?? 'cbo')
   const [montant, setMontant] = useState(campagne && campagne.mode === 'cbo' ? saisieCentimes(campagne.budget_usd) : '')
@@ -73,15 +75,8 @@ function Formulaire({ budget, comptes, couts, campagne, demande, ordre }: Props)
               ))}
             </select>
           </div>
-          <div className="champ">
-            <label htmlFor="objectif">Objectif</label>
-            <select id="objectif" name="objectif" className="choix" value={objectif} onChange={(e) => setObjectif(e.target.value)} disabled={lancee}>
-              {OBJECTIFS.map((x) => (
-                <option key={x.nom}>{x.nom}</option>
-              ))}
-            </select>
-          </div>
         </div>
+        <ChoixObjectif objectif={objectif} lieu={campagne?.lieu ?? voulu['Lieu de conversion'] ?? ''} disabled={lancee} onChange={setObjectif} />
         <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
         <div className="rangee">
           <div className="champ">

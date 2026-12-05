@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 import { enregistrerCouts } from '@/app/(app)/ads/actions'
-import { OBJECTIFS, coutReel, ecartCout, ecrireCout, trouverObjectif, uniteCout } from '@/lib/ads'
+import { OBJECTIFS, OBJECTIFS_CAMPAGNE, coutReel, partiesObjectif, ecartCout, ecrireCout, trouverObjectif, uniteCout } from '@/lib/ads'
 import type { CoutsReels } from '@/lib/donnees'
 import type { ComptePub, CoutPeriode } from '@/lib/types'
 import { Icone, Message, classeBouton } from './ui'
@@ -21,7 +21,7 @@ export function FormCouts({ comptes, couts, reels, trimestre }: { comptes: Compt
           <thead>
             <tr>
               <th scope="col">Compte</th>
-              <th scope="col">Objectif</th>
+              <th scope="col">Objectif de performance</th>
               <th scope="col" className="num">
                 Coût de la période, réglé par toi
               </th>
@@ -48,7 +48,8 @@ export function FormCouts({ comptes, couts, reels, trimestre }: { comptes: Compt
                 </td>
                 <td>
                   <div className="deux-lignes">
-                    <span className="fort">{c.objectif}</span>
+                    <span className="fort">{partiesObjectif(c.objectif).performance || c.objectif}</span>
+                    {partiesObjectif(c.objectif).performance && <span className="petit">{partiesObjectif(c.objectif).campagne}</span>}
                     <span className="petit">{uniteCout(trouverObjectif(c.objectif))}</span>
                   </div>
                 </td>
@@ -87,10 +88,14 @@ export function FormCouts({ comptes, couts, reels, trimestre }: { comptes: Compt
               <td>
                 <select name="nouveau_objectif" aria-label="Objectif du coût à ajouter" className="choix" defaultValue={etat.valeurs?.nouveau_objectif ?? ''}>
                   <option value="">Objectif</option>
-                  {OBJECTIFS.map((o) => (
-                    <option key={o.nom} value={o.nom}>
-                      {o.nom} ({uniteCout(o).toLowerCase()})
-                    </option>
+                  {OBJECTIFS_CAMPAGNE.map((g) => (
+                    <optgroup key={g.nom} label={g.nom}>
+                      {OBJECTIFS.filter((o) => partiesObjectif(o.nom).campagne === g.nom).map((o) => (
+                        <option key={o.nom} value={o.nom}>
+                          {partiesObjectif(o.nom).performance} ({uniteCout(o).toLowerCase()})
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </td>

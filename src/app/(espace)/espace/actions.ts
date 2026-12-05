@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { OBJECTIFS, PLATEFORMES } from '@/lib/ads'
+import { OBJECTIFS, PLATEFORMES, partiesObjectif } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
 import { lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -43,9 +43,10 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
   if (!moi) return { erreur: SESSION, valeurs }
   const plateforme = PLATEFORMES.find((p) => p === formData.get('plateforme'))
   const objectif = OBJECTIFS.find((o) => o.nom === formData.get('objectif'))?.nom
+  const lieu = texte(formData.get('lieu'), 80)
   const zone = texte(formData.get('zone'), 400)
   if (!plateforme) return { erreur: 'Choisissez la plateforme.', valeurs }
-  if (!objectif) return { erreur: 'Choisissez l’objectif.', valeurs }
+  if (!objectif || !lieu) return { erreur: 'Choisissez l’objectif de campagne, le lieu de conversion et l’objectif de performance.', valeurs }
   if (!zone || zone.startsWith('sauf')) return { erreur: 'Choisissez au moins un lieu à inclure.', valeurs }
   const budget = lireMontant(formData.get('budget'))
   const date = (n: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(formData.get(n) ?? '')) ? String(formData.get(n)) : '')
@@ -56,7 +57,9 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
   const bc = texte(formData.get('bc_label'), 120)
   const lignes = [
     `Plateforme : ${plateforme}`,
-    `Objectif : ${objectif}`,
+    `Objectif de campagne : ${partiesObjectif(objectif).campagne}`,
+    `Lieu de conversion : ${lieu}`,
+    `Objectif de performance : ${partiesObjectif(objectif).performance}`,
     `Zone : ${zone}`,
     budget > 0 ? `Budget souhaité : ${budget.toLocaleString('fr-FR').replace(/\u202f/g, ' ')} DA` : '',
     bc ? `Bon de commande : ${bc}` : '',

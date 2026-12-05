@@ -185,6 +185,8 @@ export type Campagne = {
   nom: string
   plateforme: string
   objectif: string
+  // Lieu de conversion (Site Web, WhatsApp…). Vide pour les campagnes d'avant.
+  lieu?: string
   zone: string
   compte_id: string
   mode: 'cbo' | 'abo'
