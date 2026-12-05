@@ -40,7 +40,27 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
   },
 ]
 
+// Le menu de la LLC (partie 3, maquette du 05/12/2026) : ses rubriques arrivent lot après lot.
+const GROUPES_LLC: { titre?: string; entrees: Entree[] }[] = [{ titre: 'Ventes', entrees: [{ href: '/llc/clients', label: 'Clients', icone: 'clients' }] }]
+
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
+// Les pages de la LLC sont sous /llc : le menu, le haut de la page et le bas du menu suivent l'entreprise choisie.
+export const estLlc = (chemin: string) => estActif(chemin, '/llc')
+
+// Le choix de l'entreprise, en haut du menu : « Auto-entreprise » ou « LLC ».
+function ChoixEntreprise({ chemin }: { chemin: string }) {
+  const llc = estLlc(chemin)
+  return (
+    <nav className="bascule controle" aria-label="Entreprise">
+      <Link href="/tableau-de-bord" aria-current={llc ? undefined : 'true'}>
+        Auto-entreprise
+      </Link>
+      <Link href="/llc" aria-current={llc ? 'true' : undefined}>
+        LLC
+      </Link>
+    </nav>
+  )
+}
 
 function Lien({ href, label, icone, chemin, nombre }: Entree & { chemin: string; nombre?: number }) {
   return (
@@ -58,8 +78,10 @@ function Lien({ href, label, icone, chemin, nombre }: Entree & { chemin: string;
 // « À valider » porte le nombre d'envois qui attendent ma réponse.
 export function MenuLiens({ chemin, attente = 0 }: { chemin: string; attente?: number }) {
   return (
+    <>
+    <ChoixEntreprise chemin={chemin} />
     <div className="groupes">
-      {GROUPES.map((g) => (
+      {(estLlc(chemin) ? GROUPES_LLC : GROUPES).map((g) => (
         <div key={g.titre ?? 'accueil'} className="groupe" role={g.titre ? 'group' : undefined} aria-label={g.titre}>
           {g.titre && (
             <div className="groupe-titre" aria-hidden="true">
@@ -72,6 +94,7 @@ export function MenuLiens({ chemin, attente = 0 }: { chemin: string; attente?: n
         </div>
       ))}
     </div>
+    </>
   )
 }
 
@@ -98,7 +121,26 @@ const initiales = (nom: string) =>
     .join('')
 
 // Bas du menu : la personne connectée (vers « Mes informations ») et la déconnexion.
-export function Compte({ nom, logo, chemin = '' }: { nom: string; logo: boolean; chemin?: string }) {
+// Côté LLC : la LLC (vers ses informations).
+export function Compte({ nom, logo, chemin = '', nomLlc = '' }: { nom: string; logo: boolean; chemin?: string; nomLlc?: string }) {
+  if (estLlc(chemin)) {
+    return (
+      <div className="compte">
+        <Link href="/llc/informations" className="compte-lien" aria-current={estActif(chemin, '/llc/informations') ? 'page' : undefined}>
+          <span className="avatar">{initiales(nomLlc) || <Icone nom="personne" />}</span>
+          <span className="compte-texte">
+            <span className="nom">{nomLlc || 'Ma LLC'}</span>
+            <span className="role">Informations de la LLC</span>
+          </span>
+        </Link>
+        <form action={seDeconnecter}>
+          <button type="submit" className="btn-icone" aria-label="Déconnexion" title="Déconnexion">
+            <Icone nom="sortie" taille={20} />
+          </button>
+        </form>
+      </div>
+    )
+  }
   return (
     <div className="compte">
       <Link href="/mes-informations" className="compte-lien" aria-current={estActif(chemin, '/mes-informations') ? 'page' : undefined}>
@@ -125,8 +167,8 @@ export function Compte({ nom, logo, chemin = '' }: { nom: string; logo: boolean;
   )
 }
 
-export function CompteActif({ nom, logo }: { nom: string; logo: boolean }) {
-  return <Compte nom={nom} logo={logo} chemin={usePathname()} />
+export function CompteActif({ nom, logo, nomLlc }: { nom: string; logo: boolean; nomLlc: string }) {
+  return <Compte nom={nom} logo={logo} chemin={usePathname()} nomLlc={nomLlc} />
 }
 
 const RUBRIQUES: Record<string, string> = {
@@ -146,19 +188,29 @@ const RUBRIQUES: Record<string, string> = {
   demandes: 'Demandes de campagne',
 }
 
+const RUBRIQUES_LLC: Record<string, string> = {
+  clients: 'Clients',
+  informations: 'Informations de la LLC',
+}
+
 // Barre du haut : où l'on se trouve (Rubis, la rubrique, puis la page), et l'accès aux réglages.
+// Côté LLC, le fil commence par « LLC » et la roue mène aux informations de la LLC.
 export function BarreHaut({ chemin = '' }: { chemin?: string }) {
-  const [un, deux] = chemin.split('/').filter(Boolean)
-  const rubrique = un ? RUBRIQUES[un] : undefined
+  const morceaux = chemin.split('/').filter(Boolean)
+  const llc = morceaux[0] === 'llc'
+  const [un, deux] = llc ? morceaux.slice(1) : morceaux
+  const base = llc ? '/llc' : ''
+  const rubrique = un ? (llc ? RUBRIQUES_LLC : RUBRIQUES)[un] : undefined
   const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : deux === 'releve' ? 'Relevé bancaire' : deux === 'groupe' ? 'Groupe' : 'Détail'
+  const infos = llc ? 'Informations de la LLC' : 'Mes informations'
   return (
     <header className="barre-haut">
       <nav className="fil" aria-label="Fil d’Ariane">
-        <Link href="/tableau-de-bord">Rubis</Link>
+        <Link href={llc ? '/llc' : '/tableau-de-bord'}>{llc ? 'LLC' : 'Rubis'}</Link>
         {rubrique && (
           <>
             <Icone nom="droite" taille={15} />
-            {suite ? <Link href={`/${un}`}>{rubrique}</Link> : <span aria-current="page">{rubrique}</span>}
+            {suite ? <Link href={`${base}/${un}`}>{rubrique}</Link> : <span aria-current="page">{rubrique}</span>}
           </>
         )}
         {rubrique && suite && (
@@ -168,7 +220,7 @@ export function BarreHaut({ chemin = '' }: { chemin?: string }) {
           </>
         )}
       </nav>
-      <Link href="/mes-informations" className="btn-icone" aria-label="Mes informations" title="Mes informations">
+      <Link href={llc ? '/llc/informations' : '/mes-informations'} className="btn-icone" aria-label={infos} title={infos}>
         <Icone nom="reglages" taille={20} />
       </Link>
     </header>

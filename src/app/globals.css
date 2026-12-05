@@ -2761,3 +2761,32 @@ fieldset.groupe-reglages {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- Choix de l'entreprise, en haut du menu (partie 3, LLC) : comme un contrôle segmenté, avec des liens ---------- */
+
+.bascule {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  height: 42px;
+  margin: -6px 0 18px;
+  padding: 3px;
+  border-radius: 12px;
+}
+.bascule a {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+  white-space: nowrap;
+}
+.bascule a[aria-current] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}

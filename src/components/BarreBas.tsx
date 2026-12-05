@@ -23,20 +23,30 @@ const AUTRES: Entree[] = [
   { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
   { href: '/mes-informations', label: 'Mes informations', icone: 'personne' },
 ]
+// Côté LLC (partie 3, maquette du 05/12/2026) : ses rubriques, qui arrivent lot après lot.
+const PRINCIPALES_LLC: Entree[] = [{ href: '/llc/clients', label: 'Clients', icone: 'clients' }]
+const AUTRES_LLC: Entree[] = [{ href: '/llc/informations', label: 'Informations de la LLC', icone: 'personne' }]
 const actif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 
-// Sur téléphone : la barre du bas, et « Plus » pour le reste du menu.
+// Sur téléphone : la barre du bas, et « Plus » pour le reste du menu, avec le choix de l'entreprise.
 export function BarreBas() {
   const chemin = usePathname()
   const [ouvert, setOuvert] = useState(false)
-  const dansPlus = AUTRES.some((e) => actif(chemin, e.href))
+  const llc = actif(chemin, '/llc')
+  const principales = llc ? PRINCIPALES_LLC : PRINCIPALES
+  const autres = llc ? AUTRES_LLC : AUTRES
+  const dansPlus = autres.some((e) => actif(chemin, e.href))
 
   return (
     <>
       {ouvert && (
         <div className="feuille-plus" onClick={() => setOuvert(false)}>
           <div className="verre" role="dialog" aria-label="Plus" onClick={(e) => e.stopPropagation()}>
-            {AUTRES.map((e) => (
+            <Link href={llc ? '/tableau-de-bord' : '/llc'} className="lien" onClick={() => setOuvert(false)}>
+              <Icone nom="cycle" taille={20} />
+              {llc ? 'Passer à l’auto-entreprise' : 'Passer à la LLC'}
+            </Link>
+            {autres.map((e) => (
               <Link key={e.href} href={e.href} className="lien" aria-current={actif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
                 <Icone nom={e.icone} taille={20} />
                 {e.label}
@@ -52,7 +62,7 @@ export function BarreBas() {
         </div>
       )}
       <nav className="barre-bas" aria-label="Menu">
-        {PRINCIPALES.map((e) => (
+        {principales.map((e) => (
           <Link key={e.href} href={e.href} aria-current={actif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
             <Icone nom={e.icone} taille={22} />
             {e.label}

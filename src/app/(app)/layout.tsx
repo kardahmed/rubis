@@ -3,12 +3,13 @@ import { BarreBas } from '@/components/BarreBas'
 import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
 import { compterAValider, lireProfil } from '@/lib/donnees'
+import { lireLlc } from '@/lib/donnees-llc'
 import { basePrete } from '@/lib/supabase/config'
 
-// Nom et logo de « Mes informations », pour le bas du menu.
+// Nom et logo de « Mes informations », pour le bas du menu ; côté LLC, le nom de la LLC.
 async function CompteConnecte() {
-  const profil = await lireProfil()
-  return <CompteActif nom={profil.nom} logo={Boolean(profil.logo)} />
+  const [profil, llc] = await Promise.all([lireProfil(), lireLlc()])
+  return <CompteActif nom={profil.nom} logo={Boolean(profil.logo)} nomLlc={llc.nom} />
 }
 
 // Le menu, avec le nombre d'envois de mes clients qui attendent ma réponse.
