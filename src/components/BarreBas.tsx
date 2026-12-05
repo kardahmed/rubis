@@ -24,7 +24,10 @@ const AUTRES: Entree[] = [
   { href: '/mes-informations', label: 'Mes informations', icone: 'personne' },
 ]
 // Côté LLC (partie 3, maquette du 05/12/2026) : ses rubriques, qui arrivent lot après lot.
-const PRINCIPALES_LLC: Entree[] = [{ href: '/llc/clients', label: 'Clients', icone: 'clients' }]
+const PRINCIPALES_LLC: Entree[] = [
+  { href: '/llc/factures', label: 'Factures', icone: 'facture' },
+  { href: '/llc/clients', label: 'Clients', icone: 'clients' },
+]
 const AUTRES_LLC: Entree[] = [{ href: '/llc/informations', label: 'Informations de la LLC', icone: 'personne' }]
 const actif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 

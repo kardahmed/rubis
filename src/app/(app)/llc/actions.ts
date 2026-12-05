@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
-import { saisies, texte } from '@/lib/format'
+import { lireEntier, saisies, texte } from '@/lib/format'
 import { estDeviseLlc, estPaiementLlc } from '@/lib/llc'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
@@ -25,9 +25,12 @@ export async function enregistrerLlc(_: Etat, formData: FormData): Promise<Etat>
     ein: texte(formData.get('ein'), 40),
     virement_usd: texte(formData.get('virement_usd'), 600),
     virement_eur: texte(formData.get('virement_eur'), 600),
+    prefixe: texte(formData.get('prefixe'), 20),
+    prochain: Math.max(1, lireEntier(formData.get('prochain'), 1, 999999)),
     updated_at: new Date().toISOString(),
   }
   if (!fiche.nom) return { erreur: 'Donne le nom de la LLC.', valeurs }
+  if (!fiche.prefixe) return { erreur: 'Donne le début des numéros des factures (par exemple « INV 2026- »).', valeurs }
   const { error } = await supabase.from('llc').upsert(fiche, { onConflict: 'user_id' })
   if (error) return { erreur: 'Les informations de la LLC n’ont pas pu être enregistrées. Réessaie.', valeurs }
   revalidatePath('/llc', 'layout')

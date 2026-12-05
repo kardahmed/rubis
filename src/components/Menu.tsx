@@ -41,7 +41,15 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
 ]
 
 // Le menu de la LLC (partie 3, maquette du 05/12/2026) : ses rubriques arrivent lot après lot.
-const GROUPES_LLC: { titre?: string; entrees: Entree[] }[] = [{ titre: 'Ventes', entrees: [{ href: '/llc/clients', label: 'Clients', icone: 'clients' }] }]
+const GROUPES_LLC: { titre?: string; entrees: Entree[] }[] = [
+  {
+    titre: 'Ventes',
+    entrees: [
+      { href: '/llc/factures', label: 'Factures', icone: 'facture' },
+      { href: '/llc/clients', label: 'Clients', icone: 'clients' },
+    ],
+  },
+]
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
 // Les pages de la LLC sont sous /llc : le menu, le haut de la page et le bas du menu suivent l'entreprise choisie.
@@ -130,7 +138,7 @@ export function Compte({ nom, logo, chemin = '', nomLlc = '' }: { nom: string; l
           <span className="avatar">{initiales(nomLlc) || <Icone nom="personne" />}</span>
           <span className="compte-texte">
             <span className="nom">{nomLlc || 'Ma LLC'}</span>
-            <span className="role">Informations de la LLC</span>
+            <span className="role">Informations</span>
           </span>
         </Link>
         <form action={seDeconnecter}>
@@ -189,6 +197,7 @@ const RUBRIQUES: Record<string, string> = {
 }
 
 const RUBRIQUES_LLC: Record<string, string> = {
+  factures: 'Factures',
   clients: 'Clients',
   informations: 'Informations de la LLC',
 }

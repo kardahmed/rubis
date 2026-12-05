@@ -4,7 +4,7 @@
 import Link from 'next/link'
 import { useActionState, type ReactNode } from 'react'
 import { creerClientLlc, enregistrerLlc, modifierClientLlc } from '@/app/(app)/llc/actions'
-import { DEVISES_LLC, PAIEMENTS_LLC, PAYS, type ClientLlc, type Llc } from '@/lib/llc'
+import { DEVISES_LLC, PAIEMENTS_LLC, PAYS, numeroSuivant, type ClientLlc, type Llc } from '@/lib/llc'
 import { ANeuf } from './ANeuf'
 import { Champ, Entete, Icone, Message, Segment, classeBouton } from './ui'
 
@@ -43,7 +43,7 @@ function Zone({ id, label, valeur, aide }: { id: string; label: string; valeur: 
 // Les informations de la LLC : ce qui va sur ses factures. L'EIN et les coordonnées bancaires, il les tape lui-même.
 export function FormInfosLlc({ llc }: { llc: Llc }) {
   const [etat, action, enCours] = useActionState(enregistrerLlc, {})
-  const v = (cle: keyof Llc) => etat.valeurs?.[cle] ?? llc[cle]
+  const v = (cle: keyof Llc) => String(etat.valeurs?.[cle] ?? llc[cle])
   return (
     <form action={action} className="pile" style={{ gap: 24 }}>
       <Entete
@@ -71,6 +71,20 @@ export function FormInfosLlc({ llc }: { llc: Llc }) {
       <Section titre="Pour être payé" aide="Sur les factures payées par virement, selon leur devise.">
         <Zone id="virement_usd" label="Coordonnées pour un virement en dollars" valeur={v('virement_usd')} aide="Banque, titulaire, numéro de compte, routing, SWIFT" />
         <Zone id="virement_eur" label="Coordonnées pour un virement en euros" valeur={v('virement_eur')} aide="Titulaire, IBAN, BIC" />
+        <p className="remarque" style={{ flex: '1 1 100%' }}>
+          <Icone nom="horloge" taille={16} />
+          <span>Stripe sera relié plus tard. En attendant, tu colles le lien de paiement Stripe sur chaque facture.</span>
+        </p>
+      </Section>
+      <Section titre="Factures de la LLC" aide="Leur série est à part : elle ne se mélange pas avec celle de l’auto-entreprise (FAC…). Elle se suit sans trou.">
+        <Champ id="prefixe" label="Début des numéros" taille="moyen" maxLength={20} defaultValue={v('prefixe')} required />
+        <Champ id="prochain" label="Prochain numéro" taille="moyen" droite inputMode="numeric" defaultValue={v('prochain')} />
+        <p className="remarque" style={{ flex: '1 1 100%' }}>
+          <Icone nom="info" taille={16} />
+          <span>
+            La prochaine facture de la LLC portera le numéro {numeroSuivant(llc)}. Elles partent en anglais, sans droit de timbre.
+          </span>
+        </p>
       </Section>
     </form>
   )

@@ -1,10 +1,26 @@
 // LLC (partie 3, maquette du 05/12/2026) : sa deuxième entreprise, gérée dans Rubis mais à part de l'auto-entreprise.
 // Des clients hors d'Algérie, payés en dollars ou en euros, par Stripe ou par virement.
+import { usd } from './format'
+import { eur } from './tresorerie'
+
 export type DeviseLlc = 'USD' | 'EUR'
 export type PaiementLlc = 'stripe' | 'virement'
 
-export type Llc = { nom: string; pays: string; adresse: string; email: string; telephone: string; ein: string; virement_usd: string; virement_eur: string }
-export const LLC_VIDE: Llc = { nom: '', pays: '', adresse: '', email: '', telephone: '', ein: '', virement_usd: '', virement_eur: '' }
+export type Llc = {
+  nom: string
+  pays: string
+  adresse: string
+  email: string
+  telephone: string
+  ein: string
+  virement_usd: string
+  virement_eur: string
+  // Sa série de numéros : le début (« INV 2026- ») et le prochain numéro.
+  prefixe: string
+  prochain: number
+}
+export const LLC_VIDE: Llc = { nom: '', pays: '', adresse: '', email: '', telephone: '', ein: '', virement_usd: '', virement_eur: '', prefixe: `INV ${new Date().getFullYear()}-`, prochain: 1 }
+export const numeroSuivant = (llc: Llc) => `${llc.prefixe}${String(llc.prochain).padStart(3, '0')}`
 
 export type ClientLlc = {
   id: string
@@ -31,5 +47,75 @@ export const estPaiementLlc = (v: string): v is PaiementLlc => PAIEMENTS_LLC.som
 export const nomDevise = (d: DeviseLlc) => (d === 'EUR' ? 'Euros' : 'Dollars')
 export const nomPaiement = (p: PaiementLlc) => (p === 'virement' ? 'Virement' : 'Stripe')
 
+// Ce qui ne change pas : l'argent de la LLC reste à part de l'auto-entreprise.
+export const HORS_CA = 'Ce que la LLC encaisse ne compte pas dans ton chiffre d’affaires d’auto-entrepreneur, ni dans son plafond, ni dans « Fiscalité ».'
+
 // Pays proposés pendant la saisie ; on peut en écrire un autre.
 export const PAYS = ['États-Unis', 'Canada', 'Royaume-Uni', 'France', 'Belgique', 'Suisse', 'Allemagne', 'Espagne', 'Italie', 'Pays-Bas', 'Émirats arabes unis', 'Arabie saoudite', 'Qatar', 'Maroc', 'Tunisie']
+
+// ---------- Factures de la LLC (lot 2) ----------
+
+export type LigneLlc = { designation: string; detail: string; quantite: number; prix: number }
+export type FactureLlc = {
+  id: string
+  client_id: string
+  statut: 'brouillon' | 'validee'
+  numero: string | null
+  date: string
+  echeance: string
+  devise: DeviseLlc
+  paiement: PaiementLlc
+  lien_stripe: string
+  objet: string
+  projet_id: string | null
+  created_at: string
+  lignes: LigneLlc[]
+  // Le client, pour les listes et la facture.
+  client_nom: string
+  client_pays: string
+}
+
+const centimes = (n: number) => Math.round(n * 100)
+export const totalLigne = (l: { quantite: number; prix: number }) => centimes(l.quantite * l.prix) / 100
+export const totalFacture = (lignes: { quantite: number; prix: number }[]) => lignes.reduce((t, l) => t + centimes(totalLigne(l)), 0) / 100
+
+// Montant dans la devise de la facture, en français : « 1 500,00 $ » ou « 1 200,00 € ».
+export const montantLlc = (n: number, devise: DeviseLlc) => (devise === 'EUR' ? eur(n) : usd(n))
+// Sur la facture en anglais : « $1,500.00 » ou « €1,200.00 ».
+export const montantAnglais = (n: number, devise: DeviseLlc) =>
+  `${devise === 'EUR' ? '€' : '$'}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+// L'état d'une facture de la LLC, comme pour l'auto-entreprise : brouillon, non payée, en retard, partielle, payée.
+// `paye` : ce qui a déjà été reçu (les paiements arrivent avec la trésorerie de la LLC).
+export const etatFactureLlc = (f: FactureLlc, jour: string, paye = 0): { etat: 'brouillon' | 'nonpayee' | 'retard' | 'partielle' | 'payee'; retard: number; reste: number } => {
+  const total = totalFacture(f.lignes)
+  const reste = Math.max(0, Math.round((total - paye) * 100) / 100)
+  if (f.statut === 'brouillon') return { etat: 'brouillon', retard: 0, reste: total }
+  if (reste <= 0) return { etat: 'payee', retard: 0, reste: 0 }
+  const retard = Math.round((Date.parse(jour) - Date.parse(f.echeance)) / 86_400_000)
+  if (retard > 0) return { etat: 'retard', retard, reste }
+  return { etat: paye > 0 ? 'partielle' : 'nonpayee', retard: 0, reste }
+}
+
+// Sur la facture en anglais : le pays et la date en anglais.
+const PAYS_EN: Record<string, string> = {
+  'États-Unis': 'United States',
+  'Canada': 'Canada',
+  'Royaume-Uni': 'United Kingdom',
+  'France': 'France',
+  'Belgique': 'Belgium',
+  'Suisse': 'Switzerland',
+  'Allemagne': 'Germany',
+  'Espagne': 'Spain',
+  'Italie': 'Italy',
+  'Pays-Bas': 'Netherlands',
+  'Émirats arabes unis': 'United Arab Emirates',
+  'Arabie saoudite': 'Saudi Arabia',
+  'Qatar': 'Qatar',
+  'Maroc': 'Morocco',
+  'Tunisie': 'Tunisia',
+  'Algérie': 'Algeria',
+}
+export const paysEnAnglais = (p: string) => PAYS_EN[p.trim()] ?? p.trim()
+const MOIS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+export const dateAnglais = (iso: string) => `${MOIS_EN[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`
