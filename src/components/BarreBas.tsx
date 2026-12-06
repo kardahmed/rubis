@@ -20,6 +20,7 @@ const AUTRES: Entree[] = [
   { href: '/tresorerie', label: 'Trésorerie', icone: 'portefeuille' },
   { href: '/projets', label: 'Projets', icone: 'dossier' },
   { href: '/frais', label: 'Mes frais', icone: 'carte' },
+  { href: '/prets', label: 'Prêts', icone: 'main' },
   { href: '/fiscalite', label: 'Fiscalité', icone: 'banque' },
   { href: '/mes-informations', label: 'Mes informations', icone: 'personne' },
 ]
