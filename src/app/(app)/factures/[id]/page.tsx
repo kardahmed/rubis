@@ -60,7 +60,9 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
   const { etat, retard } = etatFacture(facture, jour)
   const t = totaux(facture.lignes)
   const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
-  const aPayer = t.total + facture.timbre
+  // Remise sur le total : le total de la facture est déjà après elle.
+  const remiseTotal = Number(facture.remise_globale ?? 0)
+  const aPayer = facture.total + facture.timbre
   const regle = facture.paye + facture.timbre
   // Chèques reçus ou déposés, pas encore apparus sur le compte.
   const enAttente = facture.paiements.filter((p) => p.cheque_statut === 'recu' || p.cheque_statut === 'depose').reduce((a, p) => a + p.montant, 0)
@@ -213,9 +215,21 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               </table>
             </div>
             <div className="totaux">
+              {remiseTotal > 0 && (
+                <>
+                  <div>
+                    <span>Sous-total</span>
+                    <span className="chiffre">{da(t.total)}</span>
+                  </div>
+                  <div>
+                    <span>Remise sur le total</span>
+                    <span className="chiffre">− {da(remiseTotal)}</span>
+                  </div>
+                </>
+              )}
               <div>
                 <span>Total</span>
-                <span className="chiffre">{da(t.total)}</span>
+                <span className="chiffre">{da(facture.total)}</span>
               </div>
               {facture.timbre > 0 && (
                 <div>

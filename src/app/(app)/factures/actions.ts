@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, timbre, totaux, type Taux } from '@/lib/calculs'
+import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
 import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
@@ -22,6 +22,8 @@ type Saisie = {
   mention_tva?: string
   mode_paiement?: string
   projet_id?: string
+  // Remise sur le total, saisie comme celle d'une ligne (« 454 » ou « 10 % »).
+  remise_globale?: string
   lignes?: LigneSaisie[]
 }
 
@@ -63,7 +65,9 @@ export async function enregistrerFacture(_: Etat, formData: FormData): Promise<E
     )
     .filter((l) => l.designation)
   if (!lignes.length) return { erreur: 'Ajoute au moins une ligne à la facture.' }
-  if (totaux(lignes).total <= 0) return { erreur: 'Le total de la facture doit dépasser 0 DA.' }
+  const remise = lireRemise(String(saisie.remise_globale ?? ''))
+  const sousTotal = totaux(lignes).total
+  if (sousTotal - montantRemiseGlobale(sousTotal, remise.type, remise.valeur) <= 0) return { erreur: 'Le total de la facture doit dépasser 0 DA.' }
 
   const { data: enregistre, error } = await supabase.rpc('enregistrer_facture', {
     p_id: id || null,
@@ -86,6 +90,18 @@ export async function enregistrerFacture(_: Etat, formData: FormData): Promise<E
     .update({ mode_paiement: modePaiement, ...(projet ? { projet_id: projet.id } : {}) })
     .eq('id', factureId)
     .eq('statut', 'brouillon')
+  // La remise sur le total, avant toute validation. Une facture issue d'un devis n'en a pas : celle du devis s'y applique.
+  const { error: erreurRemise } = await supabase
+    .from('factures')
+    .update({ remise_type: remise.type, remise_valeur: remise.valeur })
+    .eq('id', factureId)
+    .eq('statut', 'brouillon')
+    .is('devis_id', null)
+  if (erreurRemise) {
+    if (!id) redirect(`/factures/${factureId}`)
+    revalidatePath(`/factures/${factureId}`)
+    return { erreur: 'Le brouillon est enregistré, mais pas sa remise sur le total. Enregistre de nouveau.' }
+  }
 
   revalidatePath('/factures')
   revalidatePath('/devis')

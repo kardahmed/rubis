@@ -341,6 +341,12 @@ export type FactureResume = {
   projet_id: string | null
   // Total des avoirs faits sur la facture.
   avoir: number
+  // Remise sur le total, après celles des lignes (demandée le 06/12/2026) : réglage, sous-total et montant.
+  // `total` est le total après cette remise. Jamais sur une facture issue d'un devis.
+  remise_type?: 'pct' | 'da' | null
+  remise_valeur?: number
+  sous_total?: number
+  remise_globale?: number
 }
 
 // Avoir : annule tout ou partie d'une facture validée. Il a son propre numéro et ne se modifie plus.

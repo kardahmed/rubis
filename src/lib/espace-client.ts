@@ -250,6 +250,11 @@ export type FactureClient = {
   timbre: number
   reste: number
   avoir: number
+  // Remise sur le total : le sous-total des lignes et le montant de la remise (total = sous-total - remise).
+  sous_total?: number
+  remise_globale?: number
+  remise_type?: 'pct' | 'da' | null
+  remise_valeur?: number
   mode_paiement: ModePaiement | null
   lignes: LigneClient[]
   paiements: { id: string; date: string; libelle: string; mode: ModePaiement; montant: number; timbre: number }[]
@@ -302,7 +307,18 @@ export async function lireMesFactures(): Promise<MesFactures> {
   const lu = (data as MesFactures | null) ?? { mode_paiement: null, factures: [] }
   return {
     mode_paiement: lu.mode_paiement,
-    factures: lu.factures.map((f) => ({ ...f, total: Number(f.total), paye: Number(f.paye), timbre: Number(f.timbre), reste: Number(f.reste), avoir: Number(f.avoir), lignes: f.lignes.map(enLigne) })),
+    factures: lu.factures.map((f) => ({
+      ...f,
+      total: Number(f.total),
+      paye: Number(f.paye),
+      timbre: Number(f.timbre),
+      reste: Number(f.reste),
+      avoir: Number(f.avoir),
+      sous_total: Number(f.sous_total ?? f.total),
+      remise_globale: Number(f.remise_globale ?? 0),
+      remise_valeur: Number(f.remise_valeur ?? 0),
+      lignes: f.lignes.map(enLigne),
+    })),
   }
 }
 

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { enregistrerFacture, supprimerBrouillon } from '@/app/(app)/factures/actions'
-import { ajouterJours, calculerLigne, totaux } from '@/lib/calculs'
+import { ajouterJours, calculerLigne, ecrireRemise, lireRemise, montantRemiseGlobale, totaux } from '@/lib/calculs'
 import { controlerFacture, type Controle, type Reperes } from '@/lib/controles'
 import { da } from '@/lib/format'
 import type { Projet } from '@/lib/projets'
@@ -85,6 +85,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
   const [mode, setMode] = useState<ModePaiement | null>(facture?.mode_paiement ?? null)
   const [projet, setProjet] = useState(facture?.projet_id ?? projets.find((p) => p.agence)?.id ?? '')
   const [lignes, setLignes] = useState<LigneSaisie[]>(() => versSaisie(facture?.lignes ?? []))
+  const [remiseTotal, setRemiseTotal] = useState(ecrireRemise(facture?.remise_type ?? null, Number(facture?.remise_valeur ?? 0)))
   const [suivante, setSuivante] = useState(lignes.length)
   const [fenetre, setFenetre] = useState<'bloque' | 'attention' | null>(null)
   const [lu, setLu] = useState(false)
@@ -94,7 +95,13 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
   const client = clients.find((c) => c.id === clientId)
   const modeChoisi: ModePaiement = mode ?? client?.mode_paiement ?? 'virement'
   const t = totaux(lignes.map(calculerLigne))
-  const controles = controlerFacture(reperes, client, date, t.total, prochainNumero)
+  // Remise sur le total : les prix des lignes ne bougent pas, elle s'écrit à la fin de la facture.
+  // Sur une facture issue d'un devis, la remise est celle du devis : pas de champ.
+  const deDevis = !!facture?.devis_id
+  const remiseSaisie = lireRemise(deDevis ? '' : remiseTotal)
+  const remiseTotalDa = montantRemiseGlobale(t.total, remiseSaisie.type, remiseSaisie.valeur)
+  const total = t.total - remiseTotalDa
+  const controles = controlerFacture(reperes, client, date, total, prochainNumero)
   const aBloquer = controles.filter((c) => c.genre === 'bloque')
   const aAvertir = controles.filter((c) => c.genre === 'attention')
   const donnees = JSON.stringify({
@@ -105,6 +112,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
     mention_tva: facture?.mention_tva || defauts.mention_tva,
     mode_paiement: modeChoisi,
     projet_id: projet,
+    remise_globale: deDevis ? '' : remiseTotal,
     lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
   })
 
@@ -273,23 +281,49 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                   setSuivante((n) => n + 1)
                 }}
               />
+              {!deDevis && (
+                <div className="rangee" style={{ alignItems: 'flex-end' }}>
+                  <Champ
+                    id="remise_total"
+                    label="Remise sur le total"
+                    taille="court"
+                    droite
+                    placeholder="% ou DA"
+                    value={remiseTotal}
+                    onChange={(e) => setRemiseTotal(e.target.value)}
+                  />
+                  <p style={{ flex: '2 1 260px', marginBottom: 12 }}>
+                    {remiseTotalDa > 0
+                      ? `Les prix des prestations restent les mêmes : ${da(t.total)}, moins ${da(remiseTotalDa)} de remise, soit ${da(total)}.`
+                      : 'Les prix des prestations restent les mêmes : la remise s’écrit à la fin de la facture.'}
+                  </p>
+                </div>
+              )}
               <div className="totaux">
-                {t.remise > 0 && (
+                {(t.remise > 0 || remiseTotalDa > 0) && (
                   <>
                     <div>
                       <span>Sous-total</span>
                       <span className="chiffre">{da(t.brut)}</span>
                     </div>
-                    <div>
-                      <span>Remises</span>
-                      <span className="chiffre">− {da(t.remise)}</span>
-                    </div>
+                    {t.remise > 0 && (
+                      <div>
+                        <span>Remises</span>
+                        <span className="chiffre">− {da(t.remise)}</span>
+                      </div>
+                    )}
+                    {remiseTotalDa > 0 && (
+                      <div>
+                        <span>{t.remise > 0 ? 'Remise sur le total' : 'Remise'}</span>
+                        <span className="chiffre">− {da(remiseTotalDa)}</span>
+                      </div>
+                    )}
                     <div className="trait" />
                   </>
                 )}
                 <div className="grand">
                   <span>Total</span>
-                  <span className="chiffre">{da(t.total)}</span>
+                  <span className="chiffre">{da(total)}</span>
                 </div>
                 <div className="petit" style={{ textAlign: 'right' }}>
                   TVA non applicable

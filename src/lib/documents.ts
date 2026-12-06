@@ -1,5 +1,5 @@
 // Prépare les textes d'une facture ou d'un avoir pour le PDF (le devis a le sien : pdf-devis.ts).
-import { dateFr, ecrireQuantite, ecrireRemise, enDinars, tauxTimbre, totaux, type Taux } from './calculs'
+import { dateFr, ecrireQuantite, ecrireRemise, enDinars, montantRemiseGlobale, tauxTimbre, totaux, type Taux } from './calculs'
 import { estSociete } from './espace'
 import { da, taux } from './format'
 import type { DonneesPdf } from './pdf'
@@ -33,7 +33,10 @@ const MODES = { virement: 'par virement', cheque: 'par chèque', especes: 'en es
 export function pdfFacture(facture: Facture, client: Client | null, profil: Profil, logo?: string): DonneesPdf {
   const t = totaux(facture.lignes)
   const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
-  const aPayer = t.total + facture.timbre
+  // Remise sur le total : les prix des lignes restent les mêmes, elle s'écrit dans les totaux.
+  const remiseTotal = montantRemiseGlobale(t.total, facture.remise_type ?? null, Number(facture.remise_valeur ?? 0))
+  const total = t.total - remiseTotal
+  const aPayer = total + facture.timbre
   const meta: [string, string][] = [
     ['Date', dateFr(facture.date)],
     ['Échéance', dateFr(facture.echeance)],
@@ -75,9 +78,11 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
     })),
     avecRemise: t.remise > 0,
     totaux: [
-      ...(t.remise > 0 ? [{ label: 'Sous-total', valeur: da(t.brut) }, { label: 'Remises', valeur: moins(t.remise) }] : []),
+      ...(t.remise > 0 || remiseTotal > 0 ? [{ label: 'Sous-total', valeur: da(t.brut) }] : []),
+      ...(t.remise > 0 ? [{ label: 'Remises', valeur: moins(t.remise) }] : []),
+      ...(remiseTotal > 0 ? [{ label: t.remise > 0 ? 'Remise sur le total' : 'Remise', valeur: moins(remiseTotal) }] : []),
       ...(facture.timbre > 0
-        ? [{ label: 'Total', valeur: da(t.total) }, { label: 'Droit de timbre (paiement en espèces)', valeur: da(facture.timbre) }]
+        ? [{ label: 'Total', valeur: da(total) }, { label: 'Droit de timbre (paiement en espèces)', valeur: da(facture.timbre) }]
         : []),
     ],
     total: { label: facture.timbre > 0 ? 'Total à payer' : 'Total', valeur: da(aPayer) },
@@ -93,7 +98,7 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
               facture.reste > 0
                 ? { label: `Reste à payer avant le ${dateFr(facture.echeance)}`, valeur: da(facture.reste), fort: true }
                 : {
-                    label: facture.avoir >= t.total ? 'Facture annulée par avoir' : 'Facture réglée en totalité',
+                    label: facture.avoir >= total ? 'Facture annulée par avoir' : 'Facture réglée en totalité',
                     valeur: da(0),
                     fort: true,
                   },
