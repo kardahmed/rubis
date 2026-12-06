@@ -218,6 +218,7 @@ export async function lireDevis(id: string): Promise<Devis | null> {
   if (!devis.data) return null
   return {
     ...(devis.data as DevisResume),
+    remise_valeur: Number((devis.data as DevisResume).remise_valeur ?? 0),
     lignes: (lignes.data as Ligne[]).map(enLigne),
     annuels: annuels.data as Annuel[],
     plan: lirePlan(plan.data?.plan),

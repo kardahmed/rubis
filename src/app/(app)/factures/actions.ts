@@ -152,6 +152,9 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   if (somme !== reste) return { erreur: `Les tranches font ${da(somme)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
 
   const mode = formData.get('mode') === 'detail' ? 'detail' : 'unique'
+  // Avec une remise sur le total, les lignes du devis ne font plus le total : la facture se fait en une seule ligne.
+  if (mode === 'detail' && (devis.remise_globale ?? 0) > 0)
+    return { erreur: 'Ce devis a une remise sur le total : choisis « Une seule ligne » pour la facture.', valeurs }
   const designation = texte(formData.get('designation'), 160)
   const description = texte(formData.get('description'), 300)
   if (mode === 'unique' && !designation) return { erreur: 'Saisis la désignation écrite sur la facture.', valeurs }

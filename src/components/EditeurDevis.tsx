@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
 import { enregistrerDevis } from '@/app/(app)/devis/actions'
-import { ajouterAns, ajouterJours, calculerLigne, dateFr, estDate, jourDe, totaux } from '@/lib/calculs'
+import { ajouterAns, ajouterJours, calculerLigne, dateFr, ecrireRemise, estDate, jourDe, lireRemise, montantRemiseGlobale, totaux } from '@/lib/calculs'
 import { da, lireEntier, lireMontant, nombre } from '@/lib/format'
 import { ETAPE_VIDE, lirePlan, type EtapePlan } from '@/lib/plan'
 import type { Client, Devis, Service } from '@/lib/types'
@@ -53,6 +53,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
   const [date, setDate] = useState(devis?.date ?? jour)
   const [valable, setValable] = useState(devis?.valable_jusqu ?? ajouterJours(jour, defauts.validite_jours))
   const [acompte, setAcompte] = useState(String(devis?.acompte_pct ?? defauts.acompte_pct))
+  const [remiseTotal, setRemiseTotal] = useState(ecrireRemise(devis?.remise_type ?? null, devis?.remise_valeur ?? 0))
   const [echeance, setEcheance] = useState(devis?.premiere_echeance ?? '')
   const [lignes, setLignes] = useState<LigneSaisie[]>(() => versSaisie(devis?.lignes ?? []))
   const [annuels, setAnnuels] = useState<AnnuelSaisie[]>(() =>
@@ -82,9 +83,13 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
   const client = clients.find((c) => c.id === clientId)
   const lignesCalculees = lignes.map(calculerLigne)
   const t = totaux(lignesCalculees)
+  // Remise sur le total : les prix des prestations ne bougent pas, elle s'écrit à la fin du devis.
+  const remiseSaisie = lireRemise(remiseTotal)
+  const remiseTotalDa = montantRemiseGlobale(t.total, remiseSaisie.type, remiseSaisie.valeur)
+  const total = t.total - remiseTotalDa
   const totalAnnuel = annuels.reduce((a, x) => a + lireMontant(x.prix), 0)
   const pct = Math.min(100, lireMontant(acompte))
-  const partAcompte = Math.round((t.total * pct) / 100)
+  const partAcompte = Math.round((total * pct) / 100)
   const echeanceEffective = echeance || (estDate(date) ? ajouterAns(date, 1) : '')
 
   const ajouterService = (s: Service) => {
@@ -113,6 +118,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     date,
     valable_jusqu: valable,
     acompte,
+    remise_globale: remiseTotal,
     premiere_echeance: annuels.length ? echeanceEffective : '',
     mention_tva: mention,
     lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
@@ -134,8 +140,12 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     acompte_pct: lireEntier(acompte, 50, 100),
     premiere_echeance: annuelsSaisis.length && estDate(echeanceEffective) ? echeanceEffective : null,
     mention_tva: mention,
-    total: t.total,
+    total,
     total_annuel: annuelsSaisis.reduce((a, x) => a + x.prix_an, 0),
+    remise_type: remiseSaisie.type,
+    remise_valeur: remiseSaisie.valeur,
+    sous_total: t.total,
+    remise_globale: remiseTotalDa,
     client_id: clientId,
     client_nom: client?.nom ?? '',
     lignes: lignesCalculees.filter((l) => l.designation),
@@ -308,6 +318,23 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 </span>
               </p>
             )}
+            <div className="rangee" style={{ alignItems: 'flex-end' }}>
+              <Champ
+                id="remise_total"
+                label="Remise sur le total"
+                taille="court"
+                droite
+                placeholder="% ou DA"
+                value={remiseTotal}
+                disabled={fige}
+                onChange={(e) => setRemiseTotal(e.target.value)}
+              />
+              <p style={{ flex: '2 1 260px', marginBottom: 12 }}>
+                {remiseTotalDa > 0
+                  ? `Les prix des prestations restent les mêmes : ${da(t.total)}, moins ${da(remiseTotalDa)} de remise, soit ${da(total)}.`
+                  : 'Les prix des prestations restent les mêmes : la remise s’écrit à la fin du devis.'}
+              </p>
+            </div>
           </section>
 
           {annuels.length > 0 && (
@@ -374,7 +401,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             <div className="rangee" style={{ alignItems: 'flex-end' }}>
               <Champ id="acompte" label="Acompte à la commande" taille="court" unite="%" droite inputMode="numeric" value={acompte} disabled={fige} onChange={(e) => setAcompte(e.target.value)} />
               <p style={{ flex: '2 1 260px', marginBottom: 12 }}>
-                Soit {da(partAcompte)} à la commande, puis {da(t.total - partAcompte)} à la livraison.
+                Soit {da(partAcompte)} à la commande, puis {da(total - partAcompte)} à la livraison.
               </p>
             </div>
             <p className="note">
@@ -471,8 +498,8 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
           <div className="tuile">
             <div className="deux-lignes">
               <span className="chiffre-titre">Total du devis</span>
-              <span className="chiffre-grand">{da(t.total)}</span>
-              {enPreparation && derniere && derniereVersion && derniere.total !== t.total && (
+              <span className="chiffre-grand">{da(total)}</span>
+              {enPreparation && derniere && derniereVersion && derniere.total !== total && (
                 <span className="petit total-avant">
                   Version {derniereVersion.numero} : {da(derniere.total)}
                 </span>
@@ -486,7 +513,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             </div>
             <div className="cle-valeur">
               <span>Remises</span>
-              <span>{t.remise ? `− ${da(t.remise)}` : da(0)}</span>
+              <span>{t.remise + remiseTotalDa ? `− ${da(t.remise + remiseTotalDa)}` : da(0)}</span>
             </div>
             <hr />
             <div className="cle-valeur">
@@ -495,7 +522,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             </div>
             <div className="cle-valeur">
               <span>Solde à la livraison</span>
-              <span>{da(t.total - partAcompte)}</span>
+              <span>{da(total - partAcompte)}</span>
             </div>
             <hr />
             <div className="cle-valeur">

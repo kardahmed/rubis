@@ -269,6 +269,12 @@ export type DevisResume = {
   montant_valide?: number
   // Brouillons compris : ce qui est déjà réparti en factures.
   montant_facture?: number
+  // Remise sur le total, après celles des lignes (demandée le 06/12/2026) : réglage, sous-total et montant.
+  // `total` est le total après cette remise.
+  remise_type?: 'pct' | 'da' | null
+  remise_valeur?: number
+  sous_total?: number
+  remise_globale?: number
 }
 
 export type Devis = DevisResume & { lignes: Ligne[]; annuels: Annuel[]; plan?: PlanDevis | null }

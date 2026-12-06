@@ -225,6 +225,11 @@ export type DevisClient = {
   envoye_le: string | null
   repondu_le: string | null
   total: number
+  // Remise sur le total : le sous-total des prestations et le montant de la remise (total = sous-total - remise).
+  sous_total?: number
+  remise_globale?: number
+  remise_type?: 'pct' | 'da' | null
+  remise_valeur?: number
   total_annuel: number
   lignes: LigneClient[]
   annuels: { nom: string; prix_an: number }[]
@@ -279,7 +284,15 @@ export async function lireMesDevis(): Promise<DevisClient[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('espace_devis')
   if (error) throw new Error(`Lecture des devis : ${error.message}`)
-  return ((data as DevisClient[] | null) ?? []).map((d) => ({ ...d, total: Number(d.total), total_annuel: Number(d.total_annuel), lignes: d.lignes.map(enLigne) }))
+  return ((data as DevisClient[] | null) ?? []).map((d) => ({
+    ...d,
+    total: Number(d.total),
+    total_annuel: Number(d.total_annuel),
+    sous_total: Number(d.sous_total ?? d.total),
+    remise_globale: Number(d.remise_globale ?? 0),
+    remise_valeur: Number(d.remise_valeur ?? 0),
+    lignes: d.lignes.map(enLigne),
+  }))
 }
 
 export async function lireMesFactures(): Promise<MesFactures> {

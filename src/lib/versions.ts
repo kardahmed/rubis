@@ -28,6 +28,11 @@ export type ContenuDevis = {
   mention_tva: string
   total: number
   total_annuel: number
+  // Remise sur le total : réglage, sous-total des lignes et montant (total = sous_total - remise_globale).
+  remise_type: 'pct' | 'da' | null
+  remise_valeur: number
+  sous_total: number
+  remise_globale: number
   client_id: string
   client_nom: string
   lignes: LigneVersion[]
@@ -79,6 +84,10 @@ export function lireContenu(v: unknown): ContenuDevis | null {
     mention_tva: chaine(v.mention_tva),
     total: nombre(v.total),
     total_annuel: nombre(v.total_annuel),
+    remise_type: v.remise_type === 'pct' || v.remise_type === 'da' ? v.remise_type : null,
+    remise_valeur: nombre(v.remise_valeur),
+    sous_total: nombre(v.sous_total, nombre(v.total)),
+    remise_globale: nombre(v.remise_globale),
     client_id: chaine(v.client_id),
     client_nom: chaine(v.client_nom),
     lignes: lignes.map((l) => ({
@@ -184,6 +193,8 @@ export function comparerContenus(avant: ContenuDevis, apres: ContenuDevis): Chan
   if (avant.premiere_echeance !== apres.premiere_echeance)
     c.push({ quoi: 'Première échéance', avant: dateFr(avant.premiere_echeance) || 'aucune', apres: dateFr(apres.premiere_echeance) || 'aucune' })
 
+  if (avant.remise_type !== apres.remise_type || avant.remise_valeur !== apres.remise_valeur)
+    c.push({ quoi: 'Remise sur le total', avant: remiseTexte(avant), apres: remiseTexte(apres) })
   if (avant.acompte_pct !== apres.acompte_pct) c.push({ quoi: 'Acompte à la commande', avant: pourcent(avant.acompte_pct), apres: pourcent(apres.acompte_pct) })
   if (avant.mention_tva !== apres.mention_tva) c.push({ quoi: 'Mention de TVA modifiée' })
   if (JSON.stringify(avant.plan) !== JSON.stringify(apres.plan)) c.push({ quoi: !avant.plan ? 'Plan ajouté' : !apres.plan ? 'Plan retiré' : 'Plan modifié' })
@@ -228,6 +239,10 @@ export function devisDeLaVersion(devis: Devis, c: ContenuDevis): Devis {
     mention_tva: c.mention_tva,
     total: c.total,
     total_annuel: c.total_annuel,
+    remise_type: c.remise_type,
+    remise_valeur: c.remise_valeur,
+    sous_total: c.sous_total,
+    remise_globale: c.remise_globale,
     lignes: c.lignes.map((l) => ({ ...l, service_id: null })),
     annuels: c.annuels.map((a) => ({ ...a, cout_an: 0 })),
     plan: c.plan,

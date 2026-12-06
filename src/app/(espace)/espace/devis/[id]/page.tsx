@@ -58,6 +58,18 @@ export default async function DevisDuClient({ params }: { params: Promise<{ id: 
                   <td className="num">{da(l.net)}</td>
                 </tr>
               ))}
+              {(devis.remise_globale ?? 0) > 0 && (
+                <>
+                  <tr>
+                    <td>Sous-total</td>
+                    <td className="num">{da(devis.sous_total ?? devis.total)}</td>
+                  </tr>
+                  <tr>
+                    <td>Remise</td>
+                    <td className="num">−&nbsp;{da(devis.remise_globale ?? 0)}</td>
+                  </tr>
+                </>
+              )}
               <tr>
                 <td className="fort">Total</td>
                 <td className="num" style={{ fontWeight: 700 }}>

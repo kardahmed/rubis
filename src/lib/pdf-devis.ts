@@ -3,7 +3,7 @@
 // Page 2, quand le devis en a un : le plan, en frise jour par jour, puis ce que le client prépare. Les factures gardent leur PDF.
 import { Document, Font, Image, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
 import { createElement as h, type ComponentProps, type ReactElement, type ReactNode } from 'react'
-import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, totaux } from './calculs'
+import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, montantRemiseGlobale, totaux } from './calculs'
 import { emetteur } from './documents'
 import { estSociete } from './espace'
 import { da } from './format'
@@ -179,16 +179,19 @@ const piedDePage = (em: Emetteur, page: string) =>
 function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emetteur, page: string, version?: number | null) {
   const tt = totaux(devis.lignes)
   const avecRemise = tt.remise > 0
-  const acompte = Math.round((tt.total * devis.acompte_pct) / 100)
+  // Remise sur le total : les prix des prestations restent les mêmes, elle s'écrit dans les totaux.
+  const remiseTotal = montantRemiseGlobale(tt.total, devis.remise_type ?? null, Number(devis.remise_valeur ?? 0))
+  const total = tt.total - remiseTotal
+  const acompte = Math.round((total * devis.acompte_pct) / 100)
   const conditions: [string, string][] =
     devis.acompte_pct > 0 && devis.acompte_pct < 100
       ? [
           [`Acompte de ${devis.acompte_pct} % à la commande`, da(acompte)],
-          ['Solde à la livraison', da(tt.total - acompte)],
+          ['Solde à la livraison', da(total - acompte)],
         ]
       : devis.acompte_pct >= 100
-        ? [['Paiement à la commande', da(tt.total)]]
-        : [['Paiement à la livraison', da(tt.total)]]
+        ? [['Paiement à la commande', da(total)]]
+        : [['Paiement à la livraison', da(total)]]
   const meta: [string, string][] = [['Date du devis', dateFr(devis.date)]]
   if (devis.valable_jusqu) meta.push(['Valable jusqu’au', dateFr(devis.valable_jusqu)])
   const totalAnnuel = devis.annuels.reduce((a, x) => a + x.prix_an, 0)
@@ -247,14 +250,16 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
     h(
       View,
       { style: s.boiteTotal },
-      ...(avecRemise ? [ligneMontant('Sous-total', da(tt.brut), 'brut', true), ligneMontant('Remises', `- ${da(tt.remise)}`, 'remise', true)] : []),
+      ...(avecRemise || remiseTotal > 0 ? [ligneMontant('Sous-total', da(tt.brut), 'brut', true)] : []),
+      ...(avecRemise ? [ligneMontant('Remises', `- ${da(tt.remise)}`, 'remise', true)] : []),
+      ...(remiseTotal > 0 ? [ligneMontant(avecRemise ? 'Remise sur le total' : 'Remise', `- ${da(remiseTotal)}`, 'remise-total', true)] : []),
       t(s.totalLabel, 'Total du devis'),
-      t(s.totalMontant, da(tt.total)),
+      t(s.totalMontant, da(total)),
       t(s.totalClair, devis.mention_tva || profil.mention_tva),
     ),
   )
 
-  const lettres = h(Text, { style: s.bloc } as never, 'Arrêté le présent devis à la somme de ', t(s.gras, enDinars(tt.total)), '.')
+  const lettres = h(Text, { style: s.bloc } as never, 'Arrêté le présent devis à la somme de ', t(s.gras, enDinars(total)), '.')
 
   const annuels = devis.annuels.length
     ? h(

@@ -122,6 +122,10 @@ export function calculerLigne(l: {
   }
 }
 
+// Remise sur le total d'un devis, en DA : un pourcentage du sous-total, ou un montant jamais plus grand que lui.
+export const montantRemiseGlobale = (sousTotal: number, type: RemiseType | undefined, valeur: number) =>
+  type === 'pct' ? Math.round((sousTotal * Math.min(100, valeur)) / 100) : type === 'da' ? Math.min(Math.round(valeur), sousTotal) : 0
+
 export const totaux = (lignes: { brut: number; remise: number; net: number }[]) => ({
   brut: lignes.reduce((a, l) => a + l.brut, 0),
   remise: lignes.reduce((a, l) => a + l.remise, 0),

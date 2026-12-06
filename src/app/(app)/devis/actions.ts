@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { aujourdhui, calculerLigne, estDate } from '@/lib/calculs'
+import { aujourdhui, calculerLigne, estDate, lireRemise } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
 import { lireEntier, lireMontant, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -15,6 +15,8 @@ type Saisie = {
   date?: string
   valable_jusqu?: string
   acompte?: string
+  // Remise sur le total : « 130000 » (DA) ou « 10 % ».
+  remise_globale?: string
   premiere_echeance?: string
   mention_tva?: string
   lignes?: { service_id?: string | null; designation?: string; description?: string; quantite?: string; unite?: string; prix?: string; remise?: string }[]
@@ -83,11 +85,17 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
   if (error || !enregistre) return { erreur: 'Le devis n’a pas pu être enregistré. Réessaie.' }
   const devisId = enregistre as string
 
-  // Le plan, à part des lignes : vérifié champ par champ, rien d'utile = pas de plan.
-  const { error: erreurPlan } = await supabase.from('devis').update({ plan: lirePlan(saisie.plan) }).eq('id', devisId)
+  // Le plan et la remise sur le total, à part des lignes : le plan vérifié champ par champ (rien d'utile = pas de plan),
+  // la remise lue comme celle d'une ligne (« 130000 » ou « 10 % »). Jamais sur un devis accepté ou refusé.
+  const remise = lireRemise(String(saisie.remise_globale ?? ''))
+  const { error: erreurPlan } = await supabase
+    .from('devis')
+    .update({ plan: lirePlan(saisie.plan), remise_type: remise.type, remise_valeur: remise.valeur })
+    .eq('id', devisId)
+    .not('statut', 'in', '(accepte,refuse)')
   if (erreurPlan) {
     if (!id) redirect(`/devis/${devisId}`)
-    return { erreur: 'Le devis est enregistré, mais pas son plan. Enregistre de nouveau.' }
+    return { erreur: 'Le devis est enregistré, mais pas son plan ni sa remise. Enregistre de nouveau.' }
   }
 
   const suite = await changerStatut(supabase, devisId, intention)
