@@ -176,15 +176,15 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut, margeDefaut, m
             <ChoixProjet projets={projets} valeur={etat.valeurs?.projet_id} />
           </div>
         )}
-        {(dollars || calcules) && (
-          <p className="remarque">
-            <Icone nom="info" taille={16} />
-            <span>
-              {calcules ? 'Prix = achat + frais de transaction + marge sur l’achat. ' : ''}
-              {dollars ? 'Le taux et la période restent sur cette facture. Le prochain renouvellement te demandera le taux du moment.' : 'La période reste sur cette facture.'}
-            </span>
-          </p>
-        )}
+        {/* Depuis le 06/12/2026, la facture s'ouvre en brouillon : on y ajoute un autre service (une maintenance…) avant de la valider. */}
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>
+            La facture s’ouvre en brouillon : tu peux y ajouter un autre service, puis la valider.{' '}
+            {calcules ? 'Prix = achat + frais de transaction + marge sur l’achat. ' : ''}
+            {dollars ? 'Le taux et la période restent sur cette facture. Le prochain renouvellement te demandera le taux du moment.' : 'La période reste sur cette facture.'}
+          </span>
+        </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
           <Link href="/abonnements" className={classeBouton()}>
