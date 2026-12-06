@@ -1,6 +1,7 @@
 // Lectures de la trésorerie : ses comptes, ses mouvements, les soldes recopiés et les paiements arrivés sur un compte.
 import { nomBudget } from './budgets'
-import { estIdentifiant, listerBudgetsOuverts } from './donnees'
+import { estIdentifiant, lireProfil, listerBudgetsOuverts } from './donnees'
+import { enDa, type Taux } from './projets'
 import { createClient } from './supabase/server'
 import {
   COLONNES_COMPTE,
@@ -10,6 +11,7 @@ import {
   type Compte,
   type Mouvement,
   type PaiementRecu,
+  type DeviseCompte,
   type SoldeBanque,
 } from './tresorerie'
 
@@ -134,4 +136,58 @@ export async function lireCompte(id: string): Promise<Compte | null> {
 // Les bons de commande ouverts, pour rattacher un achat de devises ou une pub payée : [id, « BC 2026-012, client »].
 export async function choixBC(): Promise<[string, string][]> {
   return (await listerBudgetsOuverts()).filter((b) => b.genre === 'bc').map((b) => [b.id, [nomBudget(b), b.client_nom].filter(Boolean).join(', ')])
+}
+
+// ---------- Frais d'une facture (maquette validée le 06/12/2026) ----------
+// Une dépense de la trésorerie peut viser une facture validée : ce que le client a payé, moins ces frais, dit ce que la facture rapporte.
+// Rien de tout cela n'est montré au client (ni PDF, ni espace).
+
+export type DepenseFacture = { id: string; date: string; libelle: string; montant: number; devise: DeviseCompte; compte_nom: string; montant_da: number | null }
+
+const tauxDuProfil = (p: { taux_dollar: number | null; taux_euro: number | null }): Taux => ({
+  usd: p.taux_dollar ? Number(p.taux_dollar) : null,
+  eur: p.taux_euro ? Number(p.taux_euro) : null,
+})
+
+async function lireDepenses(factureId: string | null): Promise<DepenseFacture[]> {
+  const supabase = await createClient()
+  const requete = supabase.from('mouvements').select('id,date,libelle,montant,de,created_at').eq('genre', 'depense')
+  const triee = factureId
+    ? requete.eq('facture_id', factureId).order('date').order('created_at')
+    : requete.is('facture_id', null).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200)
+  const [mouvements, comptes, profil] = await Promise.all([triee, listerComptes(), lireProfil()])
+  if (mouvements.error) throw new Error(`Lecture des dépenses : ${mouvements.error.message}`)
+  const taux = tauxDuProfil(profil)
+  const parCompte = new Map(comptes.map((c) => [c.id, c]))
+  return (mouvements.data as { id: string; date: string; libelle: string; montant: number | string; de: string }[]).map((m) => {
+    const compte = parCompte.get(m.de)
+    const devise = compte?.devise ?? 'DZD'
+    const montant = Number(m.montant)
+    return { id: m.id, date: m.date, libelle: m.libelle, montant, devise, compte_nom: compte?.nom ?? '', montant_da: enDa(montant, devise, taux) }
+  })
+}
+
+// Les frais d'une facture : ses dépenses, de la plus ancienne à la plus récente.
+export async function lireFraisFacture(factureId: string): Promise<DepenseFacture[]> {
+  if (!estIdentifiant(factureId)) return []
+  return lireDepenses(factureId)
+}
+
+// Les dépenses qui ne visent encore aucune facture, les plus récentes d'abord (200 au plus), pour en lier une après coup.
+export async function listerDepensesSansFacture(): Promise<DepenseFacture[]> {
+  return lireDepenses(null)
+}
+
+// Les factures validées qu'une dépense peut viser, les plus récentes d'abord : [id, « FAC 2026-007, client »].
+export async function choixFactures(): Promise<[string, string][]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('factures_vue')
+    .select('id,numero,client_nom,date')
+    .eq('statut', 'validee')
+    .order('date', { ascending: false })
+    .order('numero', { ascending: false })
+    .limit(100)
+  if (error) throw new Error(`Lecture des factures : ${error.message}`)
+  return (data as { id: string; numero: string; client_nom: string }[]).map((f) => [f.id, `${f.numero}, ${f.client_nom}`])
 }

@@ -1178,6 +1178,48 @@ fieldset.champ {
 .reponses-devis > .petit {
   margin: 0 0 4px;
 }
+/* « Lier une dépense déjà saisie » à une facture : les dépenses sans facture, à cocher. */
+.depenses-a-lier {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.depenses-a-lier legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}
+.depenses-a-lier .depense {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.depenses-a-lier .depense.choisie {
+  border-color: var(--rubis);
+  background: var(--rouge-clair);
+}
+.depenses-a-lier .depense input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--rouge);
+}
+.depenses-a-lier .depense .deux-lignes {
+  flex: 1;
+  min-width: 0;
+}
 /* Confirmation avant d'accepter ou de refuser un devis : fenêtre native, posée au-dessus de tout, fond voilé et flouté. */
 dialog.confirmation {
   width: min(480px, calc(100% - 32px));

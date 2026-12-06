@@ -4,7 +4,7 @@
 // et « Payé » sur un abonnement de « Mes frais ». Maquette validée le 05/12/2026.
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
-import { abonnementPaye, ajouterCompte, enregistrerAchat, enregistrerMouvement, enregistrerSortie, mettreAJourSolde, modifierCompte } from '@/app/(app)/tresorerie/actions'
+import { abonnementPaye, ajouterCompte, ajouterFraisFacture, enregistrerAchat, enregistrerMouvement, enregistrerSortie, mettreAJourSolde, modifierCompte } from '@/app/(app)/tresorerie/actions'
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes, lireMontant } from '@/lib/format'
 import type { Projet } from '@/lib/projets'
@@ -363,9 +363,10 @@ export function FormAchat(props: PropsAchat) {
 // ---------- Nouvelle sortie : dépense, pub, pour toi ----------
 
 type GenreSortie = 'depense' | 'pub' | 'pour_moi'
-type PropsSortie = { comptes: Compte[]; bcs: [string, string][]; jour: string; projets: Projet[] }
+// factures : les factures validées qu'une dépense peut viser, [id, « FAC 2026-007, client »] (frais d'une facture, 06/12/2026).
+type PropsSortie = { comptes: Compte[]; bcs: [string, string][]; jour: string; projets: Projet[]; factures: [string, string][] }
 
-function FormulaireSortie({ comptes, bcs, jour, projets }: PropsSortie) {
+function FormulaireSortie({ comptes, bcs, jour, projets, factures }: PropsSortie) {
   const [etat, action, enCours] = useActionState(enregistrerSortie, {})
   const v = etat.valeurs
   const [genre, setGenre] = useState<GenreSortie>((v?.genre as GenreSortie) ?? 'depense')
@@ -411,6 +412,21 @@ function FormulaireSortie({ comptes, bcs, jour, projets }: PropsSortie) {
             <ChoixProjet projets={projets} valeur={v?.projet_id} />
           </div>
         )}
+        {genre === 'depense' && factures.length > 0 && (
+          <div className="rangee">
+            <div className="champ plein">
+              <label htmlFor="facture_id">Facture (facultatif)</label>
+              <select id="facture_id" name="facture_id" className="choix" defaultValue={v?.facture_id ?? ''}>
+                <option value="">Aucune</option>
+                {factures.map(([id, nom]) => (
+                  <option key={id} value={id}>
+                    {nom}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
         {genre === 'pub' && (
           <div className="rangee">
             <div className="champ plein">
@@ -428,7 +444,9 @@ function FormulaireSortie({ comptes, bcs, jour, projets }: PropsSortie) {
         )}
         <Remarque>
           {genre === 'depense'
-            ? 'La dépense sort de l’argent du travail du compte choisi.'
+            ? factures.length > 0
+              ? 'La dépense sort de l’argent du travail du compte choisi. Avec une facture, elle compte aussi dans ce que cette facture te rapporte.'
+              : 'La dépense sort de l’argent du travail du compte choisi.'
             : genre === 'pub'
               ? 'La pub se paie en dollars ou en euros, selon le compte.'
               : 'L’argent du travail baisse, le solde de la banque ne bouge pas : l’argent reste sur le compte et devient le tien.'}
@@ -443,6 +461,50 @@ export function FormSortie(props: PropsSortie) {
   return (
     <ANeuf>
       <FormulaireSortie {...props} />
+    </ANeuf>
+  )
+}
+
+// ---------- Frais d'une facture : « Ajouter un frais » (maquette validée le 06/12/2026) ----------
+
+type PropsFraisFacture = { facture: { id: string; numero: string; client_nom: string }; comptes: Compte[]; jour: string }
+
+function FormulaireFraisFacture({ facture, comptes, jour }: PropsFraisFacture) {
+  const [etat, action, enCours] = useActionState(ajouterFraisFacture, {})
+  const v = etat.valeurs
+  const [compte, setCompte] = useState(v?.compte ?? principalOuPremier(comptes))
+  const devise = comptes.find((c) => c.id === compte)?.devise ?? 'DZD'
+  return (
+    <>
+      <div className="pile" style={{ gap: 2 }}>
+        <h1 id="titre">Ajouter un frais</h1>
+        <p className="sous">
+          Sur la facture {facture.numero}, {facture.client_nom}.
+        </p>
+      </div>
+      <form action={action}>
+        <input type="hidden" name="facture_id" value={facture.id} />
+        <div className="rangee">
+          <Champ id="libelle" label="Ce que c’est" taille="plein" placeholder="Matériel, prestataire, transport…" defaultValue={v?.libelle} maxLength={160} required />
+        </div>
+        <div className="rangee">
+          <Champ id="date" label="Date" type="date" defaultValue={v?.date ?? jour} required />
+          <Champ id="montant" label="Montant" droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.montant} required />
+        </div>
+        <div className="rangee">
+          <ChoixCompte id="compte" label="Payé depuis" comptes={comptes} valeur={compte} surChoix={setCompte} />
+        </div>
+        <Remarque>La dépense sort de l’argent du travail du compte choisi, comme une sortie de la trésorerie. Elle reste liée à cette facture.</Remarque>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={`/factures/${facture.id}`} label="Ajouter le frais" enCours={enCours} />
+      </form>
+    </>
+  )
+}
+export function FormFraisFacture(props: PropsFraisFacture) {
+  return (
+    <ANeuf>
+      <FormulaireFraisFacture {...props} />
     </ANeuf>
   )
 }

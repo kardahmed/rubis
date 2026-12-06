@@ -3,12 +3,14 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BoutonPartager } from '@/components/BoutonPartager'
 import { EditeurFacture } from '@/components/EditeurFacture'
+import { FraisFacture, RapporteFacture } from '@/components/FraisFacture'
 import { PastilleFacture } from '@/components/pastilles'
 import { SuiviCheque } from '@/components/SuiviCheque'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
 import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
+import { lireFraisFacture } from '@/lib/donnees-tresorerie'
 import { da, taux } from '@/lib/format'
 import { MODES, PREUVES } from '@/lib/modes'
 
@@ -48,7 +50,9 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
     )
   }
 
-  const [client, projets] = await Promise.all([lireClient(facture.client_id), listerProjets()])
+  const [client, projets, frais] = await Promise.all([lireClient(facture.client_id), listerProjets(), lireFraisFacture(facture.id)])
+  // Ce que le client a payé (sans le droit de timbre ni les chèques rejetés), pour ce que la facture rapporte une fois ses frais ôtés.
+  const payeClient = facture.paiements.filter((p) => p.cheque_statut !== 'rejete').reduce((a, p) => a + p.montant, 0)
   // Le projet de la facture (l'agence d'office), quand il y en a plusieurs.
   const projet = projets.length > 1 ? projets.find((p) => p.id === projetOuAgence(facture.projet_id, projets)) : undefined
 
@@ -338,6 +342,8 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               </p>
             </section>
           )}
+
+          <FraisFacture factureId={facture.id} frais={frais} />
         </div>
 
         <aside className="cote" aria-label="Reste à payer">
@@ -384,6 +390,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
             )}
             {facture.reste > 0 && paiement}
           </div>
+          {frais.length > 0 && <RapporteFacture paye={payeClient} frais={frais} />}
         </aside>
       </div>
     </>

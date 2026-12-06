@@ -145,10 +145,13 @@ export async function enregistrerSortie(_: Etat, formData: FormData): Promise<Et
   if (bc && !(await choixBC()).some(([id]) => id === bc)) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
   // Une dépense ou une pub va à un projet (l'agence d'office) ; « Pour toi » à aucun.
   const projet = genre === 'pour_moi' ? undefined : (await listerProjets()).find((p) => p.id === String(formData.get('projet_id') ?? ''))
+  // Une dépense peut viser une facture validée (frais d'une facture, 06/12/2026).
+  const facture = genre === 'depense' ? String(formData.get('facture_id') ?? '') : ''
+  if (facture && !(await factureValidee(supabase, facture))) return { erreur: 'Cette facture est introuvable.', valeurs }
 
   const { error } = await supabase
     .from('mouvements')
-    .insert({ date, genre, de: compte.id, montant, libelle: genre === 'pour_moi' ? '' : libelle, budget_id: bc || null, projet_id: projet?.id ?? null })
+    .insert({ date, genre, de: compte.id, montant, libelle: genre === 'pour_moi' ? '' : libelle, budget_id: bc || null, projet_id: projet?.id ?? null, facture_id: facture || null })
   if (error) return { erreur: 'La sortie n’a pas pu être enregistrée. Réessaie.', valeurs }
   finir()
 }
@@ -195,4 +198,68 @@ export async function abonnementPaye(_: Etat, formData: FormData): Promise<Etat>
   if (prochain) await supabase.from('frais').update({ prochain_paiement: prochain }).eq('id', frais.id)
   revalidatePath('/frais')
   finir('/frais')
+}
+
+// ---------- Frais d'une facture (maquette validée le 06/12/2026) ----------
+// Une dépense de la trésorerie qui vise une facture validée. Jamais montrée au client.
+
+type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
+
+// La seule facture qu'une dépense peut viser : une facture validée de la personne (le reste, la base le refuse aussi).
+async function factureValidee(supabase: Base, id: string): Promise<boolean> {
+  if (!estIdentifiant(id)) return false
+  const { data, error } = await supabase.from('factures').select('id').eq('id', id).eq('statut', 'validee').maybeSingle()
+  return !error && Boolean(data)
+}
+
+function finirFacture(id: string): never {
+  revalidatePath('/tresorerie', 'layout')
+  revalidatePath(`/factures/${id}`)
+  redirect(`/factures/${id}`)
+}
+
+// « Ajouter un frais » depuis la facture : une dépense du compte choisi, qui vise cette facture.
+export async function ajouterFraisFacture(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+  const facture = String(formData.get('facture_id') ?? '')
+  if (!(await factureValidee(supabase, facture))) return { erreur: 'Cette facture est introuvable.', valeurs }
+  const libelle = texte(formData.get('libelle'), 160)
+  if (!libelle) return { erreur: 'Dis ce que c’est.', valeurs }
+  const date = String(formData.get('date') ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date.', valeurs }
+  const compte = trouver(await listerComptes(), formData.get('compte'))
+  if (!compte) return { erreur: 'Choisis le compte.', valeurs }
+  const montant = lireSelon(formData.get('montant'), compte.devise)
+  if (montant <= 0) return { erreur: 'Saisis le montant.', valeurs }
+
+  const { error } = await supabase.from('mouvements').insert({ date, genre: 'depense', de: compte.id, montant, libelle, facture_id: facture })
+  if (error) return { erreur: 'Le frais n’a pas pu être ajouté. Réessaie.', valeurs }
+  finirFacture(facture)
+}
+
+// « Lier une dépense déjà saisie » : les dépenses cochées, encore sans facture, visent maintenant cette facture.
+export async function lierDepensesFacture(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const facture = String(formData.get('facture_id') ?? '')
+  if (!(await factureValidee(supabase, facture))) return { erreur: 'Cette facture est introuvable.' }
+  const ids = [...new Set(formData.getAll('depenses').map(String))].filter(estIdentifiant).slice(0, 200)
+  if (!ids.length) return { erreur: 'Coche au moins une dépense.' }
+
+  const { error } = await supabase.from('mouvements').update({ facture_id: facture }).in('id', ids).eq('genre', 'depense').is('facture_id', null)
+  if (error) return { erreur: 'Les dépenses n’ont pas pu être liées. Réessaie.' }
+  finirFacture(facture)
+}
+
+// « Retirer » un frais de la facture : la dépense reste dans la trésorerie, sans facture (elle peut se lier de nouveau).
+export async function retirerFraisFacture(formData: FormData): Promise<void> {
+  const { supabase, id: moi } = await utilisateur()
+  const facture = String(formData.get('facture_id') ?? '')
+  const depense = String(formData.get('depense_id') ?? '')
+  if (!moi || !estIdentifiant(facture) || !estIdentifiant(depense)) return
+  await supabase.from('mouvements').update({ facture_id: null }).eq('id', depense).eq('facture_id', facture)
+  revalidatePath('/tresorerie', 'layout')
+  revalidatePath(`/factures/${facture}`)
 }
