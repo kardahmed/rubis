@@ -1169,12 +1169,9 @@ fieldset.champ {
   height: 40px;
 }
 /* Suivi du devis : étapes faites, en cours, à venir */
-.suivi-cheque ol.etapes {
-  flex-direction: row;
-  align-items: center;
-}
 .etapes {
   list-style: none;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -2043,7 +2040,7 @@ fieldset.champ {
   flex-direction: row;
   align-items: center;
 }
-.etapes {
+.suivi-cheque .etapes {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2051,7 +2048,7 @@ fieldset.champ {
   flex-wrap: wrap;
   gap: 6px;
 }
-.etapes li {
+.suivi-cheque .etapes li {
   flex: none;
   width: auto;
   display: inline-flex;
@@ -2064,19 +2061,19 @@ fieldset.champ {
   color: var(--gris);
   box-shadow: inset 0 0 0 1px #d9d9df;
 }
-.etapes li.ici {
+.suivi-cheque .etapes li.ici {
   color: var(--encre);
   font-weight: 700;
   background: #fff;
   box-shadow: inset 0 0 0 1.5px var(--encre);
 }
-.etapes li.fait {
+.suivi-cheque .etapes li.fait {
   color: var(--vert);
   font-weight: 700;
   background: var(--vert-fond);
   box-shadow: none;
 }
-.etapes li.rejete {
+.suivi-cheque .etapes li.rejete {
   color: var(--sombre);
   font-weight: 700;
   background: var(--sombre-fond);
@@ -2593,14 +2590,14 @@ fieldset.groupe-reglages {
   grid-template-columns: 1fr 1fr;
   gap: 8px 20px;
 }
-.case {
+label.case {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 15px;
   cursor: pointer;
 }
-.case input {
+label.case input {
   appearance: none;
   flex: none;
   width: 20px;
@@ -2611,15 +2608,15 @@ fieldset.groupe-reglages {
   background: var(--surface);
   cursor: pointer;
 }
-.case input:checked {
+label.case input:checked {
   border-color: var(--rouge);
   background: var(--rouge) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 14px no-repeat;
 }
-.case input:focus-visible {
+label.case input:focus-visible {
   outline: 2px solid var(--rubis);
   outline-offset: 2px;
 }
-.note {
+.note-placements {
   padding: 12px 14px;
   border-radius: 12px;
   background: var(--rouge-clair);

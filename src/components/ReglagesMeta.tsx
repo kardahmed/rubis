@@ -156,7 +156,7 @@ export function ReglagesMeta({
           </div>
         ))}
       </fieldset>
-      {MESSAGERIES.includes(lieu) && <p className="note">Les choix suivent le lieu de conversion : pour {lieu}, Rubis ne propose que les placements compatibles.</p>}
+      {MESSAGERIES.includes(lieu) && <p className="note-placements">Les choix suivent le lieu de conversion : pour {lieu}, Rubis ne propose que les placements compatibles.</p>}
     </>
   )
 }
