@@ -1,10 +1,11 @@
 // Le devis en PDF, au design validé le 05/12/2026 (proposition A « Rubis ») : bandeau rubis en tête, client et dates en deux blocs,
 // prestations sous un en-tête teinté, total dans un aplat rubis à côté des conditions de paiement, somme en lettres, pages numérotées.
 // Page 2, quand le devis en a un : le plan, en frise jour par jour, puis ce que le client prépare. Les factures gardent leur PDF.
-import { Document, Image, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
+import { Document, Font, Image, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
 import { createElement as h, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, totaux } from './calculs'
-import { emetteur, lignesClient } from './documents'
+import { emetteur } from './documents'
+import { estSociete } from './espace'
 import { da } from './format'
 import { jourEtMois, pastilleJour, type EtapePlan, type PlanDevis } from './plan'
 import type { Client, Devis, Profil } from './types'
@@ -23,12 +24,16 @@ const VOILE = '#AB4655'
 const BLANC = '#FFFFFF'
 const GRAS = 'Helvetica-Bold'
 
+// Pas de coupure des mots en fin de ligne : la césure automatique coupe mal le français (« con-solidé »).
+Font.registerHyphenationCallback((mot) => [mot])
+
 const s = StyleSheet.create({
-  page: { fontFamily: 'Helvetica', fontSize: 10.5, lineHeight: 1.45, color: ENCRE, paddingBottom: 24 },
+  page: { fontFamily: 'Helvetica', fontSize: 10.5, lineHeight: 1.45, color: ENCRE, paddingTop: 30, paddingBottom: 50 },
   bandeau: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
+    marginTop: -30,
     paddingTop: 27,
     paddingBottom: 16.5,
     paddingHorizontal: 39,
@@ -43,7 +48,7 @@ const s = StyleSheet.create({
   genre: { fontFamily: GRAS, fontSize: 34.5, lineHeight: 1, color: BLANC, textAlign: 'right' },
   numero: { alignSelf: 'flex-end', marginTop: 6, backgroundColor: VOILE, borderRadius: 9, paddingVertical: 2.25, paddingHorizontal: 9 },
   numeroTexte: { fontFamily: GRAS, fontSize: 11.25, color: BLANC },
-  corps: { flexGrow: 1, paddingTop: 18, paddingHorizontal: 39 },
+  corps: { paddingTop: 18, paddingHorizontal: 39 },
   bloc: { marginBottom: 12 },
   rangee: { flexDirection: 'row' },
   gras: { fontFamily: GRAS },
@@ -56,7 +61,7 @@ const s = StyleSheet.create({
   titreSection: { fontFamily: GRAS, fontSize: 12, color: FORT, marginBottom: 6 },
   tete: { flexDirection: 'row', backgroundColor: TEINTE, paddingVertical: 6, paddingHorizontal: 7.5 },
   th: { fontFamily: GRAS, fontSize: 9, color: FORT },
-  rang: { flexDirection: 'row', paddingVertical: 6, paddingHorizontal: 7.5, borderBottomWidth: 0.75, borderBottomColor: FILET },
+  rang: { flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 7.5, borderBottomWidth: 0.75, borderBottomColor: FILET },
   cDesignation: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingRight: 9 },
   cQuantite: { width: 52, textAlign: 'right' },
   cPrix: { width: 80, textAlign: 'right' },
@@ -74,8 +79,22 @@ const s = StyleSheet.create({
   encadre: { backgroundColor: DOUX, borderRadius: 10.5, paddingVertical: 10.5, paddingHorizontal: 13.5 },
   signature: { flexGrow: 1, flexBasis: 0, height: 72, borderWidth: 0.75, borderColor: BORD, borderRadius: 9, paddingVertical: 7.5, paddingHorizontal: 10.5 },
   petit: { fontSize: 9, color: GRIS },
-  pied: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 0.75, borderTopColor: FILET, paddingTop: 7.5, fontSize: 9, color: GRIS },
-  numeroPage: { fontFamily: GRAS, color: FORT, marginLeft: 12 },
+  // Pied de page fixé en bas de chaque page : il ne crée jamais une page à lui seul.
+  pied: {
+    position: 'absolute',
+    bottom: 18,
+    left: 39,
+    right: 39,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderTopWidth: 0.75,
+    borderTopColor: FILET,
+    paddingTop: 7.5,
+    fontSize: 9,
+    color: GRIS,
+  },
+  numeroPage: { width: 78, marginLeft: 6, fontFamily: GRAS, color: FORT, textAlign: 'right' },
+  identifiants: { fontSize: 9.75 },
   // Le plan.
   planTitre: { fontFamily: GRAS, fontSize: 19.5, lineHeight: 1.2 },
   planSous: { fontFamily: GRAS, color: FORT, marginTop: 3 },
@@ -109,6 +128,20 @@ const ligneMontant = (label: string, valeur: string, key: string, clair = false)
 
 type Emetteur = ReturnType<typeof emetteur>
 
+// Le client : son contact, son adresse, puis ses identifiants d'entreprise sur deux lignes.
+function client2(c: Client | null): { lignes: string[]; identifiants: string[] } {
+  if (!c) return { lignes: [], identifiants: [] }
+  const identifiants = estSociete(c)
+    ? [
+        [c.nif && `NIF ${c.nif}`, c.nis && `NIS ${c.nis}`],
+        [c.rc && `RC ${c.rc}`, c.article_imposition && `Art. d’imposition ${c.article_imposition}`],
+      ]
+        .map((l) => l.filter(Boolean).join('   '))
+        .filter(Boolean)
+    : []
+  return { lignes: [c.contact, c.adresse].filter((l): l is string => Boolean(l)), identifiants }
+}
+
 function bandeau(titre: string, numero: string, em: Emetteur) {
   return h(
     View,
@@ -133,7 +166,7 @@ function bandeau(titre: string, numero: string, em: Emetteur) {
 const piedDePage = (em: Emetteur) =>
   h(
     View,
-    { style: s.pied, wrap: false },
+    { style: s.pied, fixed: true } as never,
     t({ flexShrink: 1, paddingRight: 12 }, em.pied),
     h(
       View,
@@ -160,10 +193,18 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
   if (devis.valable_jusqu) meta.push(['Valable jusqu’au', dateFr(devis.valable_jusqu)])
   const totalAnnuel = devis.annuels.reduce((a, x) => a + x.prix_an, 0)
 
+  const coordonnees = client2(client)
   const parties = h(
     View,
     { style: [s.rangee, s.bloc] },
-    h(View, { style: [s.boite, s.boiteClient] }, t(s.etiquette, 'Client'), t(s.client, client?.nom ?? devis.client_nom), ...lignesClient(client).map((l, i) => t({}, l, i))),
+    h(
+      View,
+      { style: [s.boite, s.boiteClient] },
+      t(s.etiquette, 'Client'),
+      t(s.client, client?.nom ?? devis.client_nom),
+      ...coordonnees.lignes.map((l, i) => t({}, l, `l${i}`)),
+      ...coordonnees.identifiants.map((l, i) => t(s.identifiants, l, `i${i}`)),
+    ),
     h(View, { style: s.boiteDates }, ...meta.map(([label, valeur]) => h(View, { style: s.metaRang, key: label }, t({}, label), t(s.gras, valeur)))),
   )
 
@@ -238,7 +279,8 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
     Page,
     { size: 'A4', style: s.page, key: 'devis' },
     bandeau('Devis', devis.numero, em),
-    h(View, { style: s.corps }, parties, prestations, sommes, lettres, annuels, signatures, h(View, { style: { flexGrow: 1 } }), piedDePage(em)),
+    h(View, { style: s.corps }, parties, prestations, sommes, lettres, annuels, signatures),
+    piedDePage(em),
   )
 }
 
@@ -288,9 +330,8 @@ function pagePlan(plan: PlanDevis, numero: string, em: Emetteur) {
             h(View, { style: s.liste }, ...plan.preparer.map((p, i) => h(View, { style: s.element, key: i }, h(View, { style: s.caseVide }), t(s.elementTexte, p)))),
           )
         : null,
-      h(View, { style: { flexGrow: 1 } }),
-      piedDePage(em),
     ),
+    piedDePage(em),
   )
 }
 
