@@ -50,7 +50,8 @@ const s = StyleSheet.create({
   numeroTexte: { fontFamily: GRAS, fontSize: 11.25, color: BLANC },
   version: { fontFamily: GRAS, fontSize: 10.5, color: CLAIR, marginTop: 4, textAlign: 'right' },
   corps: { paddingTop: 18, paddingHorizontal: 39 },
-  bloc: { marginBottom: 12 },
+  // 10 entre les blocs (12 avant le 06/12/2026) : avec la remise sur le total, le devis NDWI tient encore sur une page.
+  bloc: { marginBottom: 10 },
   rangee: { flexDirection: 'row' },
   gras: { fontFamily: GRAS },
   boite: { borderWidth: 0.75, borderColor: FILET, borderRadius: 9, paddingVertical: 10.5, paddingHorizontal: 12 },
@@ -273,9 +274,10 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
       )
     : null
 
+  // Dernier bloc de la page : sans marge dessous, pour ne pas le pousser seul sur une page de plus.
   const signatures = h(
     View,
-    { style: [s.rangee, s.bloc], wrap: false },
+    { style: s.rangee, wrap: false },
     h(View, { style: [s.signature, { marginRight: 12 }] }, t([s.gras, { color: FORT }], 'Le prestataire'), t(s.petit, profil.nom)),
     h(View, { style: s.signature }, t([s.gras, { color: FORT }], 'Bon pour accord'), t(s.petit, 'Date, signature et cachet du client')),
   )
