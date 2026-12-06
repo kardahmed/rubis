@@ -116,7 +116,9 @@ export async function accepterDevis(_: Etat, formData: FormData): Promise<Etat> 
         ? 'Cette offre a expiré : demandez un nouveau devis à votre agence.'
         : /attend pas/.test(error.message)
           ? 'Ce devis n’attend plus votre accord.'
-          : 'Votre accord n’a pas pu être enregistré. Réessayez.',
+          : /nouvelle version/.test(error.message)
+            ? 'Une nouvelle version de ce devis est en préparation : vous pourrez l’accepter dès que votre agence vous l’enverra.'
+            : 'Votre accord n’a pas pu être enregistré. Réessayez.',
     }
   revalidatePath('/espace', 'layout')
   return { ok: 'Votre accord est enregistré.' }

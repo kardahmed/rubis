@@ -2838,3 +2838,133 @@ label.case input:focus-visible {
 textarea.saisie.basse {
   min-height: 64px;
 }
+
+/* ---------- Négociation d'un devis : lignes changées depuis la dernière version envoyée, historique ---------- */
+
+.nom-ligne {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.marque-ligne {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ambre-fond);
+  color: var(--ambre);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lignes .avant {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ambre);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.total-avant {
+  color: var(--ambre);
+  font-variant-numeric: tabular-nums;
+}
+.historique {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.historique > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 18px;
+}
+.historique > li:last-child {
+  padding-bottom: 0;
+}
+.historique > li::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 20px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--filet);
+}
+.historique > li:last-child::before {
+  display: none;
+}
+.historique .point {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--rubis);
+}
+.historique .attente .point {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--ambre);
+}
+.historique .attente .fort {
+  color: var(--ambre);
+}
+.historique .chiffres {
+  font-variant-numeric: tabular-nums;
+}
+.historique .petit-texte {
+  font-size: 14px;
+  color: var(--gris);
+}
+.historique .petit-texte .fort {
+  color: var(--encre);
+}
+.historique .citation {
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.changements {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.changements li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.changements .valeurs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.changements .barre {
+  color: var(--gris);
+}
+.lien-pdf {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rouge-profond);
+}

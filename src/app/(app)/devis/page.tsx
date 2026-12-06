@@ -13,6 +13,7 @@ const ETATS: [string, string, StatutDevis | null][] = [
   ['', 'Tous', null],
   ['brouillon', 'Brouillons', 'brouillon'],
   ['envoye', 'Envoyés', 'envoye'],
+  ['negociation', 'En négociation', 'negociation'],
   ['accepte', 'Acceptés', 'accepte'],
   ['refuse', 'Refusés', 'refuse'],
 ]

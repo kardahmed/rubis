@@ -215,7 +215,10 @@ export type DevisClient = {
   numero: string
   date: string
   valable_jusqu: string | null
-  statut: 'envoye' | 'accepte' | 'refuse'
+  // En négociation : le client voit et peut accepter la dernière version envoyée, comme pour un devis envoyé.
+  statut: 'envoye' | 'negociation' | 'accepte' | 'refuse'
+  // Numéro de la dernière version envoyée (à partir de 2, il s'écrit sur le PDF).
+  version?: number | null
   acompte_pct: number
   premiere_echeance: string | null
   mention_tva: string
@@ -307,7 +310,8 @@ export async function lireEmetteur(): Promise<Emetteur | null> {
 // Objet d'un devis : ses prestations, à la suite.
 export const objetDevis = (d: Pick<DevisClient, 'lignes'>) => d.lignes.map((l) => l.designation).join(', ')
 // Un devis envoyé dont la date de validité est passée ne s'accepte plus.
-export const devisExpire = (d: Pick<DevisClient, 'statut' | 'valable_jusqu'>, jour: string) => d.statut === 'envoye' && Boolean(d.valable_jusqu) && (d.valable_jusqu as string) < jour
+export const devisAAccepter = (d: Pick<DevisClient, 'statut'>) => d.statut === 'envoye' || d.statut === 'negociation'
+export const devisExpire = (d: Pick<DevisClient, 'statut' | 'valable_jusqu'>, jour: string) => devisAAccepter(d) && Boolean(d.valable_jusqu) && (d.valable_jusqu as string) < jour
 
 // Les demandes de campagne du client connecté, avec le nom de la campagne préparée.
 export async function lireMesDemandes(): Promise<DemandeClient[]> {

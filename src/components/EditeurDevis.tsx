@@ -4,10 +4,12 @@ import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
 import { enregistrerDevis } from '@/app/(app)/devis/actions'
 import { ajouterAns, ajouterJours, calculerLigne, dateFr, estDate, jourDe, totaux } from '@/lib/calculs'
-import { da, lireMontant, nombre } from '@/lib/format'
-import { ETAPE_VIDE, type EtapePlan } from '@/lib/plan'
+import { da, lireEntier, lireMontant, nombre } from '@/lib/format'
+import { ETAPE_VIDE, lirePlan, type EtapePlan } from '@/lib/plan'
 import type { Client, Devis, Service } from '@/lib/types'
+import { comparerContenus, marquesLignes, type ContenuDevis, type MarqueLigne, type SuiviDevis, type VersionDevis } from '@/lib/versions'
 import { ANeuf } from './ANeuf'
+import { HistoriqueDevis } from './HistoriqueDevis'
 import { AjoutServices, TableLignes, depuisService, versSaisie, type LigneSaisie } from './Lignes'
 import { PastilleDevis } from './pastilles'
 import { Champ, Entete, Icone, Message, classeBouton } from './ui'
@@ -26,6 +28,8 @@ type Props = {
   facturation?: ReactNode
   // Bouton « Facturer ce devis » de l'en-tête, tant que le devis accepté n'est pas facturé.
   actionFacturer?: ReactNode
+  // Versions envoyées, contenu de la dernière et historique (négociation, maquette validée le 06/12/2026).
+  suivi?: SuiviDevis
 }
 
 function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; titre: string; note?: string }) {
@@ -40,7 +44,7 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
   )
 }
 
-function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer }: Props) {
+function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, suivi }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
   const fige = devis ? devis.statut === 'accepte' || devis.statut === 'refuse' : false
 
@@ -76,7 +80,8 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     setEtapes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: champ === 'date' ? valeur || null : valeur } : x)))
 
   const client = clients.find((c) => c.id === clientId)
-  const t = totaux(lignes.map(calculerLigne))
+  const lignesCalculees = lignes.map(calculerLigne)
+  const t = totaux(lignesCalculees)
   const totalAnnuel = annuels.reduce((a, x) => a + lireMontant(x.prix), 0)
   const pct = Math.min(100, lireMontant(acompte))
   const partAcompte = Math.round((t.total * pct) / 100)
@@ -91,27 +96,79 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     setSuivante((n) => n + 1 + nouveaux.length)
   }
 
+  const planSaisi = avecPlan
+    ? {
+        titre: planTitre,
+        sous_titre: planSous,
+        intro: planIntro,
+        libelle: planLibelle,
+        etapes: etapes.map(({ date, titre, precision, detail, appel }) => ({ date, titre, precision, detail, appel })),
+        preparer: preparer.split('\n'),
+        preparer_avant: preparerAvant || null,
+      }
+    : null
+  const mention = devis?.mention_tva ?? defauts.mention_tva
   const donnees = JSON.stringify({
     client_id: clientId,
     date,
     valable_jusqu: valable,
     acompte,
     premiere_echeance: annuels.length ? echeanceEffective : '',
-    mention_tva: devis?.mention_tva ?? defauts.mention_tva,
+    mention_tva: mention,
     lignes: lignes.map(({ service_id, designation, description, quantite, unite, prix, remise }) => ({ service_id, designation, description, quantite, unite, prix, remise })),
     annuels: annuels.map(({ nom, prix, cout }) => ({ nom, prix, cout })),
-    plan: avecPlan
-      ? {
-          titre: planTitre,
-          sous_titre: planSous,
-          intro: planIntro,
-          libelle: planLibelle,
-          etapes: etapes.map(({ date, titre, precision, detail, appel }) => ({ date, titre, precision, detail, appel })),
-          preparer: preparer.split('\n'),
-          preparer_avant: preparerAvant || null,
-        }
-      : null,
+    plan: planSaisi,
   })
+
+  // Négociation : le devis tel qu'il sera enregistré, face à la dernière version envoyée au client.
+  // Dès qu'il en diffère, une nouvelle version se prépare : les lignes changées sont marquées et l'historique le montre.
+  const statut = devis?.statut
+  const ouvert = statut === 'envoye' || statut === 'negociation'
+  const versions = suivi?.versions ?? []
+  const historique = suivi?.historique ?? []
+  const derniere = ouvert ? (suivi?.derniere ?? null) : null
+  const annuelsSaisis = annuels.map((a) => ({ nom: a.nom.trim().slice(0, 120), prix_an: lireMontant(a.prix) })).filter((a) => a.nom)
+  const actuel: ContenuDevis = {
+    date,
+    valable_jusqu: estDate(valable) ? valable : null,
+    acompte_pct: lireEntier(acompte, 50, 100),
+    premiere_echeance: annuelsSaisis.length && estDate(echeanceEffective) ? echeanceEffective : null,
+    mention_tva: mention,
+    total: t.total,
+    total_annuel: annuelsSaisis.reduce((a, x) => a + x.prix_an, 0),
+    client_id: clientId,
+    client_nom: client?.nom ?? '',
+    lignes: lignesCalculees.filter((l) => l.designation),
+    annuels: annuelsSaisis,
+    plan: lirePlan(planSaisi),
+  }
+  const changements = derniere ? comparerContenus(derniere, actuel) : []
+  const enPreparation = changements.length > 0
+  const derniereVersion: VersionDevis | undefined = versions[versions.length - 1]
+  const numeroPrepare = (derniereVersion?.numero ?? 0) + 1
+  const marques: Record<number, MarqueLigne> = {}
+  if (derniere) marquesLignes(derniere, lignesCalculees).forEach((m, i) => m && (marques[lignes[i].cle] = m))
+  const lignesMarquees = Object.values(marques)
+
+  // Notes du suivi. « Envoyé » : la version partie avant la négociation (ou la dernière, sans négociation).
+  // « En négociation » : la dernière version envoyée pendant, sinon le jour de la première demande.
+  const premiereDemande = historique.find((e) => e.type === 'negociation')
+  const debutNego = premiereDemande ? Date.parse(premiereDemande.quand) : Infinity
+  const avantNego = versions.filter((v) => Date.parse(v.envoyee_le) <= debutNego)
+  const pendantNego = versions.filter((v) => Date.parse(v.envoyee_le) > debutNego)
+  const jourVersion = (v: VersionDevis) => dateFr(jourDe(v.envoyee_le))
+  const envoyee = avantNego[avantNego.length - 1]
+  const renvoyee = pendantNego[pendantNego.length - 1]
+  const notes = {
+    envoye: envoyee ? `Version ${envoyee.numero}, le ${jourVersion(envoyee)}` : devis?.envoye_le ? `Le ${dateFr(devis.envoye_le)}` : undefined,
+    negocie: statut === 'negociation' || Boolean(premiereDemande),
+    negociation: renvoyee
+      ? `Version ${renvoyee.numero} envoyée le ${jourVersion(renvoyee)}`
+      : premiereDemande
+        ? `Depuis le ${dateFr(premiereDemande.jour ?? jourDe(premiereDemande.quand))}`
+        : undefined,
+    reponse: devis?.repondu_le ? (derniereVersion ? `Version ${derniereVersion.numero}, le ${dateFr(devis.repondu_le)}` : `Le ${dateFr(devis.repondu_le)}`) : undefined,
+  }
 
   const bouton = (intention: string, label: string, genre: 'principal' | 'secondaire' | 'nu' = 'secondaire', icone?: 'coche' | 'envoi') => (
     <button type="submit" name="intention" value={intention} className={classeBouton(genre)} disabled={enCours}>
@@ -119,7 +176,6 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
       {label}
     </button>
   )
-  const statut = devis?.statut
   // Où en est la facturation : rien, des brouillons, une partie validée, tout validé.
   const nbFactures = devis?.nb_factures ?? 0
   const nbValidees = devis?.nb_validees ?? 0
@@ -143,7 +199,11 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
         retour={{ href: '/devis', label: 'Devis' }}
         titre={devis ? `Devis ${devis.numero}` : 'Nouveau devis'}
         etiquette={statut && <PastilleDevis statut={statut} />}
-        sous={devis ? `${devis.client_nom}, créé le ${dateFr(jourDe(devis.created_at))}` : 'Il prend son numéro au premier enregistrement.'}
+        sous={
+          devis
+            ? `${devis.client_nom}, créé le ${dateFr(jourDe(devis.created_at))}${enPreparation ? `, version ${numeroPrepare} en préparation` : ''}`
+            : 'Il prend son numéro au premier enregistrement.'
+        }
         actions={
           <>
             {devis && (
@@ -159,9 +219,19 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 {bouton('envoyer', 'Marquer comme envoyé', 'principal', 'envoi')}
               </>
             )}
-            {statut === 'envoye' && (
+            {devis && ouvert && enPreparation && (
               <>
                 {bouton('enregistrer', 'Enregistrer')}
+                {bouton('envoyer', 'Marquer comme envoyé', 'principal', 'envoi')}
+              </>
+            )}
+            {devis && ouvert && !enPreparation && (
+              <>
+                {bouton('enregistrer', 'Enregistrer')}
+                <Link href={`/devis/${devis.id}/negocier`} className={classeBouton()}>
+                  <Icone nom="bulle" />
+                  Le client négocie
+                </Link>
                 {bouton('accepter', 'Marquer comme accepté', 'principal', 'coche')}
               </>
             )}
@@ -225,9 +295,18 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             <TableLignes
               lignes={lignes}
               fige={fige}
+              marques={marques}
               changer={(cle, champ, valeur) => setLignes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)))}
               retirer={(cle) => setLignes((l) => l.filter((x) => x.cle !== cle))}
             />
+            {lignesMarquees.length > 0 && (
+              <p className="remarque">
+                <Icone nom="info" taille={16} />
+                <span>
+                  Les lignes marquées «&nbsp;{lignesMarquees.some((m) => m.etat === 'ajoute') ? (lignesMarquees.some((m) => m.etat === 'modifie') ? 'Modifié » ou «\u00a0Ajouté' : 'Ajouté') : 'Modifié'}&nbsp;» ont changé depuis la version {derniereVersion?.numero}. Leurs changements partent avec la version {numeroPrepare} quand tu la marques comme envoyée.
+                </span>
+              </p>
+            )}
             {!fige && <AjoutServices services={services} pris={lignes.map((l) => l.service_id)} ajouter={ajouterService} />}
           </section>
 
@@ -393,6 +472,11 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             <div className="deux-lignes">
               <span className="chiffre-titre">Total du devis</span>
               <span className="chiffre-grand">{da(t.total)}</span>
+              {enPreparation && derniere && derniereVersion && derniere.total !== t.total && (
+                <span className="petit total-avant">
+                  Version {derniereVersion.numero} : {da(derniere.total)}
+                </span>
+              )}
               <span className="petit">TVA non applicable</span>
             </div>
             <hr />
@@ -437,30 +521,22 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
               <h2>Suivi</h2>
               <ol className="etapes">
                 <Etape etat={statut === 'brouillon' ? 'encours' : 'faite'} titre="Brouillon" note={`Créé le ${dateFr(jourDe(devis.created_at))}`} />
-                <Etape
-                  etat={statut === 'envoye' ? 'encours' : statut === 'brouillon' ? 'avenir' : 'faite'}
-                  titre="Envoyé"
-                  note={devis.envoye_le ? `Le ${dateFr(devis.envoye_le)}` : undefined}
-                />
+                <Etape etat={statut === 'envoye' ? 'encours' : statut === 'brouillon' ? 'avenir' : 'faite'} titre="Envoyé" note={notes.envoye} />
+                {notes.negocie && <Etape etat={statut === 'negociation' ? 'encours' : 'faite'} titre="En négociation" note={notes.negociation} />}
                 {statut === 'refuse' ? (
-                  <Etape etat="encours" titre="Refusé" note={devis.repondu_le ? `Le ${dateFr(devis.repondu_le)}` : undefined} />
+                  <Etape etat="encours" titre="Refusé" note={notes.reponse} />
                 ) : (
                   <>
-                    <Etape
-                      etat={statut === 'accepte' ? (nbFactures ? 'faite' : 'encours') : 'avenir'}
-                      titre="Accepté"
-                      note={statut === 'accepte' && devis.repondu_le ? `Le ${dateFr(devis.repondu_le)}` : undefined}
-                    />
+                    <Etape etat={statut === 'accepte' ? (nbFactures ? 'faite' : 'encours') : 'avenir'} titre="Accepté" note={statut === 'accepte' ? notes.reponse : undefined} />
                     <Etape etat={nbFactures ? 'encours' : 'avenir'} titre="Facturé" note={noteFacture} />
                   </>
                 )}
               </ol>
-              {(statut === 'brouillon' || statut === 'envoye') && (
-                <div>{bouton('refuser', 'Marquer comme refusé', 'nu')}</div>
-              )}
+              {(statut === 'brouillon' || ouvert) && <div>{bouton('refuser', 'Marquer comme refusé', 'nu')}</div>}
             </div>
           )}
           {devis && facturation}
+          {devis && <HistoriqueDevis devisId={devis.id} entrees={historique} attente={enPreparation ? { numero: numeroPrepare, changements } : null} />}
         </aside>
       </div>
     </form>

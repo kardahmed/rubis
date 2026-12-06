@@ -5,7 +5,7 @@ import { FormAccepterDevis } from '@/components/FormAccepterDevis'
 import { Remarque } from '@/components/plan'
 import { Entete, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { devisExpire, lireMesDevis } from '@/lib/espace-client'
+import { devisAAccepter, devisExpire, lireMesDevis } from '@/lib/espace-client'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Devis' }
@@ -80,9 +80,9 @@ export default async function DevisDuClient({ params }: { params: Promise<{ id: 
             </dl>
           </>
         )}
-        {devis.statut === 'envoye' && !expire && <FormAccepterDevis id={devis.id} />}
-        {devis.statut === 'envoye' && !expire && <Remarque>Votre accord est enregistré avec sa date. La facture vous est envoyée ensuite.</Remarque>}
-        {devis.valable_jusqu && devis.statut === 'envoye' && (
+        {devisAAccepter(devis) && !expire && <FormAccepterDevis id={devis.id} />}
+        {devisAAccepter(devis) && !expire && <Remarque>Votre accord est enregistré avec sa date. La facture vous est envoyée ensuite.</Remarque>}
+        {devis.valable_jusqu && devisAAccepter(devis) && (
           <Remarque>{expire ? `Cette offre était valable jusqu’au ${dateFr(devis.valable_jusqu)} : demandez un nouveau devis à votre agence.` : `Offre valable jusqu’au ${dateFr(devis.valable_jusqu)}.`}</Remarque>
         )}
       </section>

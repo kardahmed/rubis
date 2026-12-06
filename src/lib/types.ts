@@ -222,7 +222,8 @@ export type Etat = { erreur?: string; ok?: string; valeurs?: Record<string, stri
 
 // ---------- Devis ----------
 
-export type StatutDevis = 'brouillon' | 'envoye' | 'accepte' | 'refuse'
+// « En négociation » : du premier « Le client négocie » jusqu'à l'accord ou au refus, même sur plusieurs versions.
+export type StatutDevis = 'brouillon' | 'envoye' | 'negociation' | 'accepte' | 'refuse'
 
 // Ligne de devis ou de facture, telle qu'enregistrée (montants calculés par l'application).
 export type Ligne = {

@@ -18,6 +18,7 @@ export function Pastille({ genre, icone, children }: { genre: Genre; icone: NomI
 export function PastilleDevis({ statut }: { statut: StatutDevis }) {
   if (statut === 'accepte') return <Pastille genre="ok" icone="coche">Accepté</Pastille>
   if (statut === 'envoye') return <Pastille genre="neutre" icone="envoi">Envoyé</Pastille>
+  if (statut === 'negociation') return <Pastille genre="attention" icone="bulle">En négociation</Pastille>
   if (statut === 'refuse') return <Pastille genre="discret" icone="croix">Refusé</Pastille>
   return <Pastille genre="discret" icone="crayon">Brouillon</Pastille>
 }

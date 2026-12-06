@@ -5,7 +5,7 @@ import { PastilleDevisClient, TableBudgetsClient } from '@/components/espace'
 import { Remarque } from '@/components/plan'
 import { Entete, LienBouton } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { devisExpire, lireMesAds, lireMesDevis, lireMonEspace, nomBudgetClient, objetDevis } from '@/lib/espace-client'
+import { devisAAccepter, devisExpire, lireMesAds, lireMesDevis, lireMonEspace, nomBudgetClient, objetDevis } from '@/lib/espace-client'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Devis et bons de commande' }
@@ -18,7 +18,7 @@ export default async function DevisEtBonsDeCommande() {
   const bc = espace.client.budget_ads === 'bc'
   const cree = bc && espace.client.type === 'pro'
   const bons = ads.budgets.filter((b) => b.genre === 'bc')
-  const aAccepter = devis.filter((d) => d.statut === 'envoye' && !devisExpire(d, jour))
+  const aAccepter = devis.filter((d) => devisAAccepter(d) && !devisExpire(d, jour))
   return (
     <>
       <Entete
@@ -81,7 +81,7 @@ export default async function DevisEtBonsDeCommande() {
                         <a href={`/espace/devis/${d.id}/pdf`} target="_blank" rel="noopener noreferrer" className="lien fort">
                           PDF
                         </a>
-                        {d.statut === 'envoye' && !devisExpire(d, jour) && (
+                        {devisAAccepter(d) && !devisExpire(d, jour) && (
                           <Link href={`/espace/devis/${d.id}`} className="lien fort">
                             Accepter
                           </Link>

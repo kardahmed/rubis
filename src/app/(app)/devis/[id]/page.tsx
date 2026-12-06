@@ -5,7 +5,7 @@ import { EditeurDevis } from '@/components/EditeurDevis'
 import { PastilleFacture } from '@/components/pastilles'
 import { Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, etatFacture } from '@/lib/calculs'
-import { estIdentifiant, lireDevis, lireProfil, listerClients, listerFactures, listerServices } from '@/lib/donnees'
+import { estIdentifiant, lireDevis, lireProfil, lireSuiviDevis, listerClients, listerFactures, listerServices } from '@/lib/donnees'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Devis' }
@@ -15,13 +15,14 @@ const part = (montant: number, total: number) => (total > 0 ? `${String(Math.rou
 
 export default async function FicheDevis({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  // Tout est lu en une seule fois, en parallèle : le devis, ses factures, les listes de l'éditeur.
-  const [devis, liees, clients, services, profil] = await Promise.all([
+  // Tout est lu en une seule fois, en parallèle : le devis, ses factures, ses versions et son historique, les listes de l'éditeur.
+  const [devis, liees, clients, services, profil, suivi] = await Promise.all([
     lireDevis(id),
     estIdentifiant(id) ? listerFactures({ devisId: id, brouillons: true }) : Promise.resolve([]),
     listerClients(),
     listerServices(),
     lireProfil(),
+    lireSuiviDevis(id),
   ])
   if (!devis) notFound()
 
@@ -120,6 +121,7 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       jour={jour}
       facturation={facturation}
       actionFacturer={aFacturer && !factures.length ? boutonFacturer() : undefined}
+      suivi={suivi}
     />
   )
 }

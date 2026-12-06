@@ -48,6 +48,7 @@ const s = StyleSheet.create({
   genre: { fontFamily: GRAS, fontSize: 34.5, lineHeight: 1, color: BLANC, textAlign: 'right' },
   numero: { alignSelf: 'flex-end', marginTop: 6, backgroundColor: VOILE, borderRadius: 9, paddingVertical: 2.25, paddingHorizontal: 9 },
   numeroTexte: { fontFamily: GRAS, fontSize: 11.25, color: BLANC },
+  version: { fontFamily: GRAS, fontSize: 10.5, color: CLAIR, marginTop: 4, textAlign: 'right' },
   corps: { paddingTop: 18, paddingHorizontal: 39 },
   bloc: { marginBottom: 12 },
   rangee: { flexDirection: 'row' },
@@ -142,7 +143,8 @@ function client2(c: Client | null): { lignes: string[]; identifiants: string[] }
   return { lignes: [c.contact, c.adresse].filter((l): l is string => Boolean(l)), identifiants }
 }
 
-function bandeau(titre: string, numero: string, em: Emetteur) {
+// À partir de la version 2 d'un devis, « Version 2 » s'écrit sous le numéro.
+function bandeau(titre: string, numero: string, em: Emetteur, version?: number | null) {
   return h(
     View,
     { style: s.bandeau },
@@ -159,7 +161,13 @@ function bandeau(titre: string, numero: string, em: Emetteur) {
         ...(em.fiscal ?? []).map((l, i) => t([s.fiscal, { marginTop: i === 0 ? 3 : 0 }], l, `f${i}`)),
       ),
     ),
-    h(View, { style: { alignItems: 'flex-end' } }, t(s.genre, titre), h(View, { style: s.numero }, t(s.numeroTexte, numero))),
+    h(
+      View,
+      { style: { alignItems: 'flex-end' } },
+      t(s.genre, titre),
+      h(View, { style: s.numero }, t(s.numeroTexte, numero)),
+      version && version > 1 ? t(s.version, `Version ${version}`) : null,
+    ),
   )
 }
 
@@ -168,7 +176,7 @@ function bandeau(titre: string, numero: string, em: Emetteur) {
 const piedDePage = (em: Emetteur, page: string) =>
   h(View, { style: s.pied, fixed: true } as never, t({ flexShrink: 1, paddingRight: 12 }, em.pied), h(View, { style: s.rangee }, t({}, em.telephone), t(s.numeroPage, page)))
 
-function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emetteur, page: string) {
+function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emetteur, page: string, version?: number | null) {
   const tt = totaux(devis.lignes)
   const avecRemise = tt.remise > 0
   const acompte = Math.round((tt.total * devis.acompte_pct) / 100)
@@ -270,7 +278,7 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
   return h(
     Page,
     { size: 'A4', style: s.page, key: 'devis' },
-    bandeau('Devis', devis.numero, em),
+    bandeau('Devis', devis.numero, em, version),
     h(View, { style: s.corps }, parties, prestations, sommes, lettres, annuels, signatures),
     piedDePage(em, page),
   )
@@ -327,13 +335,13 @@ function pagePlan(plan: PlanDevis, numero: string, em: Emetteur, page: string) {
   )
 }
 
-// Le devis, et son plan s'il en a un.
-export function devisPdf(devis: Devis, client: Client | null, profil: Profil, logo?: string): ReactElement<DocumentProps> {
+// Le devis, et son plan s'il en a un. `version` : le numéro de la version, écrit à partir de la deuxième.
+export function devisPdf(devis: Devis, client: Client | null, profil: Profil, logo?: string, version?: number | null): ReactElement<DocumentProps> {
   const em = emetteur(profil, logo)
   return h(
     Document,
     { title: `Devis ${devis.numero}`, author: em.nom, language: 'fr' },
-    pageDevis(devis, client, profil, em, `Page 1 sur ${devis.plan ? 2 : 1}`),
+    pageDevis(devis, client, profil, em, `Page 1 sur ${devis.plan ? 2 : 1}`, version),
     devis.plan ? pagePlan(devis.plan, devis.numero, em, 'Page 2 sur 2') : null,
   )
 }

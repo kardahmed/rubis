@@ -96,6 +96,7 @@ const ICONES = {
     </>
   ),
   envoi: <path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />,
+  bulle: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
   megaphone: (
     <>
       <path d="M4 10v4h3l8 4V6l-8 4H4z" />

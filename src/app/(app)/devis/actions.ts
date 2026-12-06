@@ -7,6 +7,7 @@ import { estIdentifiant } from '@/lib/donnees'
 import { lireEntier, lireMontant, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
 import { lirePlan } from '@/lib/plan'
+import { comparerContenus, lireContenu } from '@/lib/versions'
 import type { Etat } from '@/lib/types'
 
 type Saisie = {
@@ -103,18 +104,54 @@ type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
 async function changerStatut(supabase: Base, id: string, intention: string): Promise<string | null> {
   const jour = aujourdhui()
   if (intention === 'envoyer') {
-    const { error } = await supabase.from('devis').update({ statut: 'envoye', envoye_le: jour }).eq('id', id).eq('statut', 'brouillon')
+    // Chaque envoi fige une version ; à partir de la deuxième, ce qui a changé depuis la précédente part dans l'historique.
+    const [contenu, derniere] = await Promise.all([
+      supabase.rpc('contenu_devis', { p_devis: id }),
+      supabase.from('devis_versions').select('numero,contenu').eq('devis_id', id).order('numero', { ascending: false }).limit(1).maybeSingle(),
+    ])
+    const avant = lireContenu(derniere.data?.contenu)
+    const apres = lireContenu(contenu.data)
+    if (contenu.error || derniere.error || !apres) return 'Le devis est enregistré, mais il n’a pas pu être marqué comme envoyé.'
+    const changements = avant ? comparerContenus(avant, apres) : []
+    if (avant && !changements.length) return `Rien n’a changé depuis la version ${derniere.data?.numero} : le client l’a déjà.`
+    const { error } = await supabase.rpc('envoyer_version_devis', { p_devis: id, p_changements: changements })
     return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme envoyé.' : null
   }
   if (intention === 'accepter') {
     // Accepte le devis et crée l'abonnement du client s'il y a des paiements annuels.
     const { error } = await supabase.rpc('accepter_devis', { p_id: id })
     if (!error) revalidatePath('/abonnements')
+    if (error?.message.includes('pas encore envoyée')) return 'Marque d’abord la nouvelle version comme envoyée : le client ne l’a pas encore.'
     return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme accepté.' : null
   }
   if (intention === 'refuser') {
-    const { error } = await supabase.from('devis').update({ statut: 'refuse', repondu_le: jour }).eq('id', id).in('statut', ['brouillon', 'envoye'])
+    const { error } = await supabase.from('devis').update({ statut: 'refuse', repondu_le: jour }).eq('id', id).in('statut', ['brouillon', 'envoye', 'negociation'])
     return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme refusé.' : null
   }
   return null
+}
+
+// « Le client négocie » : sa demande entre dans l'historique et le devis passe « En négociation ».
+export async function noterNegociation(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
+  const id = String(formData.get('devis_id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Ce devis est introuvable.' }
+  const valeurs = { date: String(formData.get('date') ?? ''), montant: String(formData.get('montant') ?? ''), demande: String(formData.get('demande') ?? '') }
+
+  const jour = valeurs.date
+  if (!estDate(jour)) return { erreur: 'Choisis la date de la demande.', valeurs }
+  if (jour > aujourdhui()) return { erreur: 'Choisis la date d’aujourd’hui ou d’un jour passé.', valeurs }
+  const demande = texte(formData.get('demande'), 1000)
+  if (!demande) return { erreur: 'Écris ce que le client demande.', valeurs }
+  const montant = valeurs.montant.trim() ? lireMontant(valeurs.montant) : null
+
+  const { error } = await supabase.rpc('noter_negociation_devis', { p_devis: id, p_jour: jour, p_demande: demande, p_montant: montant })
+  if (error) {
+    const envoye = error.message.includes('Seul un devis envoyé')
+    return { erreur: envoye ? 'Seul un devis envoyé peut être négocié.' : 'La demande n’a pas pu être enregistrée. Réessaie.', valeurs }
+  }
+  revalidatePath('/devis')
+  revalidatePath(`/devis/${id}`)
+  redirect(`/devis/${id}`)
 }

@@ -21,6 +21,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     plan: lirePlan(lu.plan),
   } as Devis
   const logo = await logoPourClient(emetteur.logo)
-  const pdf = await renderToBuffer(devisPdf(devis, clientPourPdf(espace.client, null), profilPourPdf(emetteur), logo))
+  const pdf = await renderToBuffer(devisPdf(devis, clientPourPdf(espace.client, null), profilPourPdf(emetteur), logo, lu.version))
   return reponsePdf(pdf, `Devis ${devis.numero}`)
 }

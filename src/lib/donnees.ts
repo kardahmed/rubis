@@ -3,6 +3,7 @@ import { calculDe, consomme as consommeDe, nomBudget } from './budgets'
 import { createClient } from './supabase/server'
 import { typerDemande, type DemandePlan, type LigneHistorique } from './demandes-plan'
 import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan } from './plan-agence'
+import { lireContenu, lireEntree, type ContenuDevis, type EntreeHistorique, type SuiviDevis } from './versions'
 import type { AccesPlateforme } from './acces'
 import type {
   Abonnement,
@@ -221,6 +222,47 @@ export async function lireDevis(id: string): Promise<Devis | null> {
     annuels: annuels.data as Annuel[],
     plan: lirePlan(plan.data?.plan),
   }
+}
+
+// Les versions envoyées d'un devis, le contenu de la dernière et son historique (du plus ancien au plus récent).
+export async function lireSuiviDevis(id: string): Promise<SuiviDevis> {
+  if (!estIdentifiant(id)) return { versions: [], derniere: null, historique: [] }
+  const supabase = await createClient()
+  const [versions, derniere, historique] = await Promise.all([
+    supabase.from('devis_versions').select('numero,envoyee_le,total').eq('devis_id', id).order('numero'),
+    supabase.from('devis_versions').select('contenu').eq('devis_id', id).order('numero', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('devis_historique').select('id,quand,type,version,details').eq('devis_id', id).order('quand').order('id'),
+  ])
+  const erreur = versions.error ?? derniere.error ?? historique.error
+  if (erreur) throw new Error(`Lecture du suivi du devis : ${erreur.message}`)
+  return {
+    versions: (versions.data ?? []).map((v) => ({ numero: Number(v.numero), envoyee_le: String(v.envoyee_le), total: Number(v.total) })),
+    derniere: lireContenu(derniere.data?.contenu),
+    historique: (historique.data ?? []).map(lireEntree).filter((e): e is EntreeHistorique => e !== null),
+  }
+}
+
+// Le contenu figé d'une version envoyée.
+export async function lireVersionDevis(id: string, numero: number): Promise<ContenuDevis | null> {
+  if (!estIdentifiant(id) || !Number.isInteger(numero) || numero < 1) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('devis_versions').select('contenu').eq('devis_id', id).eq('numero', numero).maybeSingle()
+  if (error) throw new Error(`Lecture d’une version du devis : ${error.message}`)
+  return lireContenu(data?.contenu)
+}
+
+// Le numéro de version que porte le devis tel qu'il est enregistré : celui de la dernière version envoyée,
+// ou le suivant quand des changements attendent d'être envoyés. Aucun avant le premier envoi.
+export async function versionActuelleDevis(id: string): Promise<number | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const [nombre, aJour] = await Promise.all([
+    supabase.from('devis_versions').select('numero', { count: 'exact', head: true }).eq('devis_id', id),
+    supabase.rpc('devis_a_jour', { p_devis: id }),
+  ])
+  if (nombre.error || aJour.error) throw new Error('Lecture des versions du devis impossible')
+  const n = nombre.count ?? 0
+  return n === 0 ? null : aJour.data === false ? n + 1 : n
 }
 
 // ---------- Factures et paiements ----------

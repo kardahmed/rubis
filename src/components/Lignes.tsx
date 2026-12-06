@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { calculerLigne, ecrireRemise } from '@/lib/calculs'
 import { da, nombre } from '@/lib/format'
 import type { Ligne, Service } from '@/lib/types'
+import type { MarqueLigne } from '@/lib/versions'
 import { Icone, classeBouton } from './ui'
 
 // Une ligne en cours de saisie : les champs restent du texte tant qu'on tape.
@@ -55,18 +56,21 @@ export const ligneLibre = (cle: number): LigneSaisie => ({
 
 // Tableau des services d'un devis ou d'une facture : quantité, prix unitaire et remise se modifient en place.
 // Avec `libre` (brouillon de facture), la désignation et la description se modifient aussi.
+// `marques` (devis déjà envoyé) : les lignes changées depuis la dernière version envoyée, par clé de ligne.
 export function TableLignes({
   lignes,
   changer,
   retirer,
   fige,
   libre,
+  marques,
 }: {
   lignes: LigneSaisie[]
   changer: (cle: number, champ: 'quantite' | 'prix' | 'remise' | 'designation' | 'description', valeur: string) => void
   retirer: (cle: number) => void
   fige?: boolean
   libre?: boolean
+  marques?: Record<number, MarqueLigne>
 }) {
   if (!lignes.length)
     return <p className="sous">{libre ? 'Aucune ligne pour l’instant.' : 'Aucun service pour l’instant. Ajoute-en un depuis ton catalogue.'}</p>
@@ -94,6 +98,7 @@ export function TableLignes({
         <tbody>
           {lignes.map((l) => {
             const c = calculerLigne(l)
+            const marque = marques?.[l.cle]
             return (
               <tr key={l.cle}>
                 <td>
@@ -118,7 +123,10 @@ export function TableLignes({
                     </div>
                   ) : (
                     <div className="deux-lignes">
-                      <span className="fort">{l.designation}</span>
+                      <span className="nom-ligne">
+                        <span className="fort">{l.designation}</span>
+                        {marque && <span className="marque-ligne">{marque.etat === 'ajoute' ? 'Ajouté' : 'Modifié'}</span>}
+                      </span>
                       {l.description && <span className="petit">{l.description}</span>}
                     </div>
                   )}
@@ -156,6 +164,7 @@ export function TableLignes({
                     disabled={fige}
                     onChange={(e) => changer(l.cle, 'prix', e.target.value)}
                   />
+                  {marque?.prixAvant !== undefined && <span className="avant">Avant : {nombre(marque.prixAvant)}</span>}
                 </td>
                 <td>
                   <input
@@ -168,10 +177,16 @@ export function TableLignes({
                   />
                 </td>
                 <td className="num">
-                  {c.remise > 0 ? (
+                  {c.remise > 0 || marque?.netAvant !== undefined ? (
                     <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
-                      <span className="petit barre">{da(c.brut)}</span>
+                      {c.remise > 0 && <span className="petit barre">{da(c.brut)}</span>}
                       <span className="fort">{da(c.net)}</span>
+                      {marque?.netAvant !== undefined && (
+                        <span className="petit barre">
+                          <span className="hors-ecran">Avant : </span>
+                          {da(marque.netAvant)}
+                        </span>
+                      )}
                     </div>
                   ) : (
                     <span className="fort">{da(c.net)}</span>
