@@ -93,7 +93,7 @@ const s = StyleSheet.create({
     fontSize: 9,
     color: GRIS,
   },
-  numeroPage: { width: 78, marginLeft: 6, fontFamily: GRAS, color: FORT, textAlign: 'right' },
+  numeroPage: { marginLeft: 12, fontFamily: GRAS, color: FORT },
   identifiants: { fontSize: 9.75 },
   // Le plan.
   planTitre: { fontFamily: GRAS, fontSize: 19.5, lineHeight: 1.2 },
@@ -163,20 +163,12 @@ function bandeau(titre: string, numero: string, em: Emetteur) {
   )
 }
 
-const piedDePage = (em: Emetteur) =>
-  h(
-    View,
-    { style: s.pied, fixed: true } as never,
-    t({ flexShrink: 1, paddingRight: 12 }, em.pied),
-    h(
-      View,
-      { style: s.rangee },
-      t({}, em.telephone),
-      h(Text, { style: s.numeroPage, render: ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) => `Page ${pageNumber} sur ${totalPages}` } as never),
-    ),
-  )
+// Le numéro de page est écrit d'avance (« Page 1 sur 2 ») : la bibliothèque n'affiche pas un numéro calculé
+// quand la page a un interligne. Un devis très long, sur deux feuilles, garderait « Page 1 » sur les deux.
+const piedDePage = (em: Emetteur, page: string) =>
+  h(View, { style: s.pied, fixed: true } as never, t({ flexShrink: 1, paddingRight: 12 }, em.pied), h(View, { style: s.rangee }, t({}, em.telephone), t(s.numeroPage, page)))
 
-function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emetteur) {
+function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emetteur, page: string) {
   const tt = totaux(devis.lignes)
   const avecRemise = tt.remise > 0
   const acompte = Math.round((tt.total * devis.acompte_pct) / 100)
@@ -280,7 +272,7 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
     { size: 'A4', style: s.page, key: 'devis' },
     bandeau('Devis', devis.numero, em),
     h(View, { style: s.corps }, parties, prestations, sommes, lettres, annuels, signatures),
-    piedDePage(em),
+    piedDePage(em, page),
   )
 }
 
@@ -306,7 +298,7 @@ function etape(e: EtapePlan, i: number, libelle: string) {
   )
 }
 
-function pagePlan(plan: PlanDevis, numero: string, em: Emetteur) {
+function pagePlan(plan: PlanDevis, numero: string, em: Emetteur, page: string) {
   const libelle = plan.libelle || 'Étape'
   const titrePreparer = `À préparer de votre côté${plan.preparer_avant ? `, d’ici le ${jourEtMois(plan.preparer_avant)}` : ''}`
   return h(
@@ -331,7 +323,7 @@ function pagePlan(plan: PlanDevis, numero: string, em: Emetteur) {
           )
         : null,
     ),
-    piedDePage(em),
+    piedDePage(em, page),
   )
 }
 
@@ -341,7 +333,7 @@ export function devisPdf(devis: Devis, client: Client | null, profil: Profil, lo
   return h(
     Document,
     { title: `Devis ${devis.numero}`, author: em.nom, language: 'fr' },
-    pageDevis(devis, client, profil, em),
-    devis.plan ? pagePlan(devis.plan, devis.numero, em) : null,
+    pageDevis(devis, client, profil, em, `Page 1 sur ${devis.plan ? 2 : 1}`),
+    devis.plan ? pagePlan(devis.plan, devis.numero, em, 'Page 2 sur 2') : null,
   )
 }
