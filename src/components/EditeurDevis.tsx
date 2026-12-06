@@ -299,6 +299,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
               changer={(cle, champ, valeur) => setLignes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)))}
               retirer={(cle) => setLignes((l) => l.filter((x) => x.cle !== cle))}
             />
+            {!fige && <AjoutServices services={services} pris={lignes.map((l) => l.service_id)} ajouter={ajouterService} />}
             {lignesMarquees.length > 0 && (
               <p className="remarque">
                 <Icone nom="info" taille={16} />
@@ -307,7 +308,6 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 </span>
               </p>
             )}
-            {!fige && <AjoutServices services={services} pris={lignes.map((l) => l.service_id)} ajouter={ajouterService} />}
           </section>
 
           {annuels.length > 0 && (

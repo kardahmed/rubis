@@ -31,7 +31,7 @@ export function FormNegociation({ devis, jour, version }: Props) {
       <form action={action}>
         <input type="hidden" name="devis_id" value={devis.id} />
         <div className="rangee">
-          <Champ id="date" label="Date" type="date" taille="court" max={jour} required defaultValue={v?.date ?? jour} />
+          <Champ id="jour_demande" label="Date" type="date" taille="court" max={jour} required defaultValue={v?.date ?? jour} />
           <Champ
             id="montant"
             label="Montant qu’il propose (facultatif)"

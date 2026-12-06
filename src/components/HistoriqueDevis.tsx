@@ -49,7 +49,7 @@ function Contenu({ e, devisId }: { e: EntreeHistorique; devisId: string }) {
         ) : (
           e.total !== null && (
             <span className="petit-texte">
-              Total : <span className="fort">{da(e.total)}</span>
+              Total&nbsp;: <span className="fort">{da(e.total)}</span>
             </span>
           )
         )}
@@ -66,7 +66,7 @@ function Contenu({ e, devisId }: { e: EntreeHistorique; devisId: string }) {
         {e.demande && <blockquote className="citation">« {e.demande} »</blockquote>}
         {e.montant !== null && (
           <span className="petit-texte">
-            Proposé : <span className="fort">{da(e.montant)}</span>
+            Proposé&nbsp;: <span className="fort">{da(e.montant)}</span>
           </span>
         )}
       </>
@@ -105,8 +105,8 @@ export function HistoriqueDevis({ devisId, entrees, attente }: { devisId: string
           <li className="attente">
             <span className="point" aria-hidden="true" />
             <div className="pile" style={{ gap: 4, minWidth: 0 }}>
-              <span className="fort">Version {attente.numero} en préparation</span>
-              <span className="petit-texte">Pas encore envoyée. Changements depuis la version {attente.numero - 1} :</span>
+              <span className="fort titre-attente">Version {attente.numero} en préparation</span>
+              <span className="petit-texte">Pas encore envoyée. Changements depuis la version {attente.numero - 1}&nbsp;:</span>
               <Changements liste={attente.changements} />
             </div>
           </li>

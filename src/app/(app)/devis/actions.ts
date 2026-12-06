@@ -137,7 +137,7 @@ export async function noterNegociation(_: Etat, formData: FormData): Promise<Eta
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.' }
   const id = String(formData.get('devis_id') ?? '')
   if (!estIdentifiant(id)) return { erreur: 'Ce devis est introuvable.' }
-  const valeurs = { date: String(formData.get('date') ?? ''), montant: String(formData.get('montant') ?? ''), demande: String(formData.get('demande') ?? '') }
+  const valeurs = { date: String(formData.get('jour_demande') ?? ''), montant: String(formData.get('montant') ?? ''), demande: String(formData.get('demande') ?? '') }
 
   const jour = valeurs.date
   if (!estDate(jour)) return { erreur: 'Choisis la date de la demande.', valeurs }
