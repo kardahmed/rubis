@@ -40,7 +40,9 @@ export default async function Refacturer({ searchParams }: { searchParams: Promi
     )
 
   // Chaque élément garde son abonnement et sa place (à partir de 1) : sa remise s'y rattache.
-  const lignes = choisis.flatMap((a) => a.elements.map((e, i) => ({ id: a.id, n: i + 1, nom: e.nom, devise: e.devise, prix: e.prix, echeance: a.echeance })))
+  const lignes = choisis.flatMap((a) =>
+    a.elements.map((e, i) => ({ id: a.id, n: i + 1, nom: e.nom, devise: e.devise, prix: e.prix, achat: e.achat, transaction: e.transaction, fixe: e.prix_an !== null, echeance: a.echeance })),
+  )
   const [fiche, projets] = await Promise.all([lireClient(choisis[0].client_id), listerProjets()])
-  return <FormRefacturer ids={choisis.map((a) => a.id)} client={choisis[0].client_nom} lignes={lignes} tauxDefaut={profil.taux_dollar} modeDefaut={fiche?.mode_paiement ?? 'virement'} projets={projets} />
+  return <FormRefacturer ids={choisis.map((a) => a.id)} client={choisis[0].client_nom} lignes={lignes} tauxDefaut={profil.taux_dollar} margeDefaut={profil.marge_refacturation} modeDefaut={fiche?.mode_paiement ?? 'virement'} projets={projets} />
 }

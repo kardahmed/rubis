@@ -89,6 +89,8 @@ export async function refacturer(_: Etat, formData: FormData): Promise<Etat> {
   const ids = [...new Set(formData.getAll('ids').map(String).filter(estIdentifiant))]
   if (!ids.length) return { erreur: 'Aucun abonnement à refacturer.', valeurs }
   const taux = lireDecimal(formData.get('taux'), 0, 100000) || null
+  // La marge de cette facture, en % (proposée : celle de « Mes informations ») ; vide = aucune marge.
+  const marge = lireDecimal(formData.get('marge'), 0, 1000)
   // Les remises : une par élément, en pourcentage (jusqu'à 100 %) ou en dinars.
   let brutes: unknown = []
   try {
@@ -116,6 +118,7 @@ export async function refacturer(_: Etat, formData: FormData): Promise<Etat> {
     p_mention: profil.mention_tva,
     p_taux: taux,
     p_remises: remises,
+    p_marge: marge,
   })
   if (error?.message.includes('taux du dollar')) return { erreur: 'Saisis le taux du dollar de cette facture.', valeurs }
   if (error?.message.includes('seul client')) return { erreur: 'Une facture ne porte qu’un seul client.', valeurs }

@@ -10,16 +10,22 @@ import type { Devise, ModePaiement } from '@/lib/types'
 import { ChoixProjet } from './FormsProjets'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
-type Ligne = { id: string; n: number; nom: string; devise: Devise; prix: number; echeance: string }
-type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null; modeDefaut: ModePaiement; projets: Projet[] }
+// `fixe` : prix saisi à la main sur l'abonnement ; sinon il se calcule (achat + frais de transaction + marge sur l'achat).
+type Ligne = { id: string; n: number; nom: string; devise: Devise; prix: number; achat: number; transaction: number; fixe: boolean; echeance: string }
+type Props = { ids: string[]; client: string; lignes: Ligne[]; tauxDefaut: number | null; margeDefaut: number; modeDefaut: ModePaiement; projets: Projet[] }
 
-// Refacturer : une facture pour un client, au taux du dollar de ce jour, gardé sur la facture.
-export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut, projets }: Props) {
+// Refacturer : une facture pour un client, au taux du dollar de ce jour (gardé sur la facture) et avec la marge choisie.
+export function FormRefacturer({ ids, client, lignes, tauxDefaut, margeDefaut, modeDefaut, projets }: Props) {
   const [etat, action, enCours] = useActionState(refacturer, {})
   const [saisie, setSaisie] = useState(etat.valeurs?.taux ?? (tauxDefaut ? virgule(tauxDefaut) : ''))
   const taux = lireCentimes(saisie)
   const dollars = lignes.some((l) => l.devise === 'USD')
-  const enDa = (l: Ligne) => (l.devise === 'USD' ? (taux ? Math.round(l.prix * taux) : null) : Math.round(l.prix))
+  // La marge de cette facture : celle de « Mes informations » proposée, modifiable ; elle ne touche que les prix calculés.
+  const [saisieMarge, setSaisieMarge] = useState(etat.valeurs?.marge ?? virgule(margeDefaut))
+  const marge = Math.max(0, Number(saisieMarge.replace(/\s/g, '').replace(',', '.')) || 0)
+  const calcules = lignes.some((l) => !l.fixe)
+  const prixDe = (l: Ligne) => (l.fixe ? l.prix : l.achat + l.transaction + Math.round(l.achat * marge) / 100)
+  const enDa = (l: Ligne) => (l.devise === 'USD' ? (taux ? Math.round(prixDe(l) * taux) : null) : Math.round(prixDe(l)))
   // Une remise par élément, comme sur une facture : « 10 % » ou « 1 000 » (en DA), jamais plus que le montant.
   const [remises, setRemises] = useState<string[]>(() => lignes.map(() => ''))
   const remiseDe = (l: Ligne, i: number) => {
@@ -55,18 +61,32 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut, pr
           <input key={id} type="hidden" name="ids" value={id} />
         ))}
         <input type="hidden" name="remises" value={JSON.stringify(aEnvoyer)} />
-        {dollars && (
+        {(dollars || calcules) && (
           <div className="rangee">
-            <Champ
-              id="taux"
-              label="Taux du dollar de cette facture (1 $ =)"
-              unite="DA"
-              droite
-              inputMode="decimal"
-              placeholder="À saisir"
-              value={saisie}
-              onChange={(e) => setSaisie(e.target.value)}
-            />
+            {dollars && (
+              <Champ
+                id="taux"
+                label="Taux du dollar de cette facture (1 $ =)"
+                unite="DA"
+                droite
+                inputMode="decimal"
+                placeholder="À saisir"
+                value={saisie}
+                onChange={(e) => setSaisie(e.target.value)}
+              />
+            )}
+            {calcules && (
+              <Champ
+                id="marge"
+                label="Marge de cette facture"
+                unite="%"
+                droite
+                inputMode="decimal"
+                maxLength={6}
+                value={saisieMarge}
+                onChange={(e) => setSaisieMarge(e.target.value.replace(/[^\d\s,.]/g, ''))}
+              />
+            )}
           </div>
         )}
         <div className="tableau serre bloc">
@@ -93,13 +113,22 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut, pr
                   <td style={{ whiteSpace: 'nowrap' }}>
                     Du {dateFr(l.echeance)} au {dateFr(fin(l.echeance))}
                   </td>
-                  <td className="num">{enDevise(l.prix, l.devise)}</td>
+                  <td className="num">
+                    {l.fixe ? (
+                      <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
+                        <span>{enDevise(l.prix, l.devise)}</span>
+                        <span className="petit">Prix fixé</span>
+                      </div>
+                    ) : (
+                      enDevise(prixDe(l), l.devise)
+                    )}
+                  </td>
                   <td className="num">
                     <input
                       className="saisie droite"
                       style={{ width: 120, height: 38 }}
                       aria-label={`Remise sur ${l.nom}`}
-                      placeholder="10 % ou 1 000"
+                      placeholder="% ou DA"
                       maxLength={12}
                       value={remises[i] ?? ''}
                       onChange={(e) => {
@@ -147,10 +176,13 @@ export function FormRefacturer({ ids, client, lignes, tauxDefaut, modeDefaut, pr
             <ChoixProjet projets={projets} valeur={etat.valeurs?.projet_id} />
           </div>
         )}
-        {dollars && (
+        {(dollars || calcules) && (
           <p className="remarque">
             <Icone nom="info" taille={16} />
-            <span>Le taux et la période restent sur cette facture. Le prochain renouvellement te demandera le taux du moment.</span>
+            <span>
+              {calcules ? 'Prix = achat + frais de transaction + marge sur l’achat. ' : ''}
+              {dollars ? 'Le taux et la période restent sur cette facture. Le prochain renouvellement te demandera le taux du moment.' : 'La période reste sur cette facture.'}
+            </span>
           </p>
         )}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
