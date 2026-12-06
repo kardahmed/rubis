@@ -166,7 +166,7 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <Champ id="taux_euro" label="Taux de l’euro (1 € =)" taille="moyen" unite="DA" droite inputMode="decimal" placeholder="À saisir" defaultValue={v('taux_euro', taux)} />
         <Champ id="frais_transaction" label="Frais de transaction" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('frais_transaction', taux)} />
         <Champ id="marge_refacturation" label="Marge de refacturation" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('marge_refacturation', taux)} />
-        <div className="champ moyen" aria-hidden="true" />
+        <Champ id="cout_dollar" label="Coût du dollar (1 $ =), pour Mes frais" taille="moyen" unite="DA" droite inputMode="decimal" placeholder="Comme le taux" defaultValue={v('cout_dollar', taux)} />
       </Section>
 
       <Section titre="Repères fiscaux" aide="Ils servent aux estimations de l’écran Fiscalité. À confirmer auprès de la recette des impôts ou d’un comptable.">

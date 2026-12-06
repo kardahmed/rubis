@@ -16,7 +16,8 @@ export default async function MesFrais({ searchParams }: { searchParams: Promise
   const jour = await jourCourant()
   const annee = Number(jour.slice(0, 4))
   const [brut, abonnements, depenses, clients, profil] = await Promise.all([listerFrais(), listerAbonnements(), listerDepenses(annee), listerClients(), lireProfil()])
-  const taux = profil.taux_dollar
+  // Tes frais en dollars se comptent à ce qu'un dollar te coûte (sans coût saisi : au taux du dollar).
+  const taux = profil.cout_dollar ?? profil.taux_dollar
   // Dépenses de l'activité : les retraits et les dépenses personnelles n'en font pas partie.
   const activite = depenses.filter((d) => d.categorie !== 'retrait' && d.categorie !== 'personnel')
   const parCategorie = (['outils', 'publicite', 'banque', 'a_classer'] as Categorie[])
@@ -72,9 +73,13 @@ export default async function MesFrais({ searchParams }: { searchParams: Promise
       <div className="bloc ligne" style={{ padding: '14px 20px', gap: '10px 16px', flexWrap: 'wrap' }}>
         {taux ? (
           <>
-            <span className="fort">1 $ = {virgule(taux)} DA</span>
+            <span className="fort">
+              1 $ = {virgule(taux)} DA{profil.cout_dollar ? ', ton coût du dollar' : ''}
+            </span>
             <span className="sous">
-              Frais de transaction {virgule(profil.frais_transaction)} %, marge {virgule(profil.marge_refacturation)} %
+              {profil.cout_dollar && profil.taux_dollar
+                ? `Refacturation aux clients : 1 $ = ${virgule(profil.taux_dollar)} DA, frais de transaction ${virgule(profil.frais_transaction)} %, marge ${virgule(profil.marge_refacturation)} %`
+                : `Frais de transaction ${virgule(profil.frais_transaction)} %, marge ${virgule(profil.marge_refacturation)} %`}
             </span>
           </>
         ) : (

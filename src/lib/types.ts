@@ -101,6 +101,8 @@ export type Profil = {
   taux_dollar: number | null
   // Taux de l'euro, pour compter les euros de la LLC dans les projets (partie 3, lot 4).
   taux_euro: number | null
+  // Ce que lui coûte un dollar : Mes frais compte ses abonnements en dollars à ce coût (vide : au taux du dollar).
+  cout_dollar: number | null
   frais_transaction: number
   marge_refacturation: number
 }
