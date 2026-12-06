@@ -104,7 +104,9 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
   revalidatePath('/devis')
   if (!id) redirect(`/devis/${devisId}`)
   revalidatePath(`/devis/${devisId}`)
-  return { ok: 'Devis enregistré.' }
+  // Le message dit ce qui vient de se passer, comme le bouton confirmé.
+  const fait: Record<string, string> = { accepter: 'Devis marqué comme accepté.', refuser: 'Devis marqué comme refusé.' }
+  return { ok: fait[intention] ?? 'Devis enregistré.' }
 }
 
 type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']

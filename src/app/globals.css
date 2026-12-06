@@ -1168,6 +1168,36 @@ fieldset.champ {
 .btn.bas {
   height: 40px;
 }
+/* Suivi du devis : accepter (bouton), refuser (lien), ou ce qui manque pour pouvoir accepter. */
+.reponses-devis {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.reponses-devis > .petit {
+  margin: 0 0 4px;
+}
+/* Confirmation avant d'accepter ou de refuser un devis : fenêtre native, posée au-dessus de tout, fond voilé et flouté. */
+dialog.confirmation {
+  width: min(480px, calc(100% - 32px));
+  max-width: none;
+  max-height: none;
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+dialog.confirmation::backdrop {
+  background: rgba(20, 16, 18, 0.32);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+dialog.confirmation > .dialogue {
+  width: 100%;
+}
 /* Suivi du devis : étapes faites, en cours, à venir */
 .etapes {
   list-style: none;

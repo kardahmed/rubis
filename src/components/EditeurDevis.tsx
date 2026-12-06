@@ -9,6 +9,7 @@ import { ETAPE_VIDE, lirePlan, type EtapePlan } from '@/lib/plan'
 import type { Client, Devis, Service } from '@/lib/types'
 import { comparerContenus, marquesLignes, type ContenuDevis, type MarqueLigne, type SuiviDevis, type VersionDevis } from '@/lib/versions'
 import { ANeuf } from './ANeuf'
+import { ConfirmationDevis, type Reponse } from './ConfirmationDevis'
 import { HistoriqueDevis } from './HistoriqueDevis'
 import { AjoutServices, TableLignes, depuisService, versSaisie, type LigneSaisie } from './Lignes'
 import { PastilleDevis } from './pastilles'
@@ -47,6 +48,10 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
 function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, suivi }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
   const fige = devis ? devis.statut === 'accepte' || devis.statut === 'refuse' : false
+  // « Accepté » et « Refusé » passent par une confirmation. Elle se ferme d'elle-même dès que l'envoi a répondu (nouvel état).
+  const [confirmation, setConfirmation] = useState<{ reponse: Reponse; etat: typeof etat } | null>(null)
+  const reponseAConfirmer = confirmation && confirmation.etat === etat ? confirmation.reponse : null
+  const confirmer = (reponse: Reponse) => setConfirmation({ reponse, etat })
 
   const [clientId, setClientId] = useState(devis?.client_id ?? clientInitial ?? '')
   const [choix, setChoix] = useState(false)
@@ -242,7 +247,10 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                   <Icone nom="bulle" />
                   Le client négocie
                 </Link>
-                {bouton('accepter', 'Marquer comme accepté', 'principal', 'coche')}
+                <button type="button" className={classeBouton('principal')} onClick={() => confirmer('accepter')} disabled={enCours}>
+                  <Icone nom="coche" />
+                  Marquer comme accepté
+                </button>
               </>
             )}
             {statut === 'accepte' && actionFacturer}
@@ -559,13 +567,37 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                   </>
                 )}
               </ol>
-              {(statut === 'brouillon' || ouvert) && <div>{bouton('refuser', 'Marquer comme refusé', 'nu')}</div>}
+              {(statut === 'brouillon' || ouvert) && (
+                <div className="reponses-devis">
+                  {ouvert && !enPreparation && (
+                    <button type="button" className={classeBouton('secondaire', 'bas large')} onClick={() => confirmer('accepter')} disabled={enCours}>
+                      <Icone nom="coche" />
+                      Marquer comme accepté
+                    </button>
+                  )}
+                  {ouvert && enPreparation && <p className="petit">Pour l’accepter, marque d’abord la version {numeroPrepare} comme envoyée.</p>}
+                  <button type="button" className={classeBouton('nu', 'bas')} onClick={() => confirmer('refuser')} disabled={enCours}>
+                    Marquer comme refusé
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {devis && facturation}
           {devis && <HistoriqueDevis devisId={devis.id} entrees={historique} attente={enPreparation ? { numero: numeroPrepare, changements } : null} />}
         </aside>
       </div>
+      {devis && reponseAConfirmer && (
+        <ConfirmationDevis
+          reponse={reponseAConfirmer}
+          numero={devis.numero}
+          client={client?.nom ?? devis.client_nom}
+          version={derniereVersion}
+          avecAbonnement={annuelsSaisis.length > 0}
+          enCours={enCours}
+          fermer={() => setConfirmation(null)}
+        />
+      )}
     </form>
   )
 }
