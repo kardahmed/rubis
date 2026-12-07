@@ -68,6 +68,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
           modifie: quand(m.modifie),
         }
       : null
+  const editeur = (q: string) => `/clients/${client.id}/budgets/${budget.id}/editeur?${q}`
   const lignesCampagnes: LignePlan[] = campagnes.map((c) => {
     const m = c.meta_campagne_id ? planMeta.campagnes.get(c.meta_campagne_id) : undefined
     const suivi = avancement(c)
@@ -79,13 +80,13 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       allume: m ? m.allume : null,
       basculer: surMeta && c.etat !== 'terminee' ? `/plan/actions?id=${c.id}` : null,
       nom: c.nom,
-      lien: `/plan/campagne?id=${c.id}`,
+      lien: editeur(`campagne=${c.id}`),
       sous: [[c.plateforme, c.objectif, c.zone].filter(Boolean).join(' · '), `${structure(c)}${compte ? ` · ${compte}` : ''}`],
       liens: [
         ...(c.plateforme === 'Meta'
           ? [c.meta_campagne_id ? (c.meta_publiee_le ? { label: 'Voir dans Meta', href: `/campagnes/meta/${c.meta_campagne_id}` } : { label: 'Publier sur Meta', href: `/campagnes/envoyer/${c.id}` }) : { label: 'Envoyer à Meta', href: `/campagnes/envoyer/${c.id}` }]
           : []),
-        { label: 'Ad sets et ads', href: `/clients/${client.id}/budgets/${budget.id}/detail` },
+        { label: 'Modifier', href: editeur(`campagne=${c.id}`) },
         ...(c.etat !== 'terminee' ? [{ label: 'Actions', href: `/plan/actions?id=${c.id}` }] : []),
       ],
       diffusion: m && c.meta_publiee_le ? m.diffusion : m ? { label: 'Brouillon sur Meta', ton: 'attention' } : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : c.etat === 'terminee' ? 'discret' : 'neutre' },
@@ -111,7 +112,8 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         allume: m ? m.allume : null,
         basculer: null,
         nom: nomAdSet(c.nom, a.ordre),
-        lien: `/plan/adset?campagne=${c.id}&id=${a.id}`,
+        lien: editeur(`campagne=${c.id}&adset=${a.id}`),
+        parent: c.id,
         sous: [`${a.ciblage || 'Ciblage à régler'} · ${a.ads.length} ad${a.ads.length > 1 ? 's' : ''}`],
         liens: c.etat !== 'terminee' ? [{ label: 'Dupliquer', href: `/plan/copies?campagne=${c.id}&adset=${a.id}` }] : [],
         diffusion: m ? m.diffusion : a.meta_adset_id ? { label: 'Créé sur Meta, en pause', ton: 'attention' } : { label: c.meta_campagne_id ? 'Pas encore sur Meta' : ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: 'neutre' },
@@ -139,7 +141,9 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
           allume: m ? m.allume : null,
           basculer: null,
           nom: nomAd(c.nom, a.ordre, x.ordre),
-          lien: `/plan/ad?campagne=${c.id}&id=${x.id}`,
+          lien: editeur(`campagne=${c.id}&ad=${x.id}`),
+          parent: c.id,
+          parentAdset: a.id,
           sous: [x.meta_media ? x.meta_media.nom : x.drive_url ? 'Créatif dans Drive' : 'Créatif à fournir', x.creatif === 'valide' ? 'Créatif validé' : x.creatif === 'recu' ? 'Créatif reçu' : 'Créatif à fournir'],
           liens: c.etat !== 'terminee' ? [{ label: 'Dupliquer', href: `/plan/copies?campagne=${c.id}&ad=${x.id}` }] : [],
           diffusion: m ? m.diffusion : x.meta_ad_id ? { label: 'Créée sur Meta, en pause', ton: 'attention' } : { label: c.meta_campagne_id ? 'Pas encore sur Meta' : ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: 'neutre' },

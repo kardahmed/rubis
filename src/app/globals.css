@@ -3763,3 +3763,147 @@ textarea.saisie.basse {
 .bascule.inactif {
   opacity: 0.45;
 }
+
+/* ---------- Éditeur du plan, comme l'édition du gestionnaire de pubs ---------- */
+.editeur {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1200px) {
+  .editeur {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  .editeur-droite {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 800px) {
+  .editeur {
+    grid-template-columns: 1fr;
+  }
+}
+.editeur-arbre {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 18px;
+}
+.arbre-ligne {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--encre);
+  font-size: 13px;
+  text-decoration: none;
+}
+.arbre-ligne span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arbre-ligne:hover {
+  background: rgba(22, 22, 30, 0.05);
+}
+.arbre-ligne.choisi {
+  background: var(--sombre-fond);
+  color: var(--rouge-profond);
+  font-weight: 600;
+}
+.arbre-ligne.niveau-1 {
+  font-weight: 600;
+}
+.arbre-ligne.niveau-2 {
+  padding-left: 26px;
+}
+.arbre-ligne.niveau-3 {
+  padding-left: 44px;
+  color: var(--gris);
+}
+.editeur-centre {
+  padding: 22px 26px;
+  border-radius: 18px;
+  min-width: 0;
+}
+.editeur-fil {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.editeur-formulaire {
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.editeur-droite {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.editeur-carte {
+  padding: 16px;
+  border-radius: 18px;
+}
+.editeur-chiffres {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0 0;
+}
+.editeur-chiffres dt {
+  font-size: 12px;
+  color: var(--gris);
+}
+.editeur-chiffres dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.plan-meta-onglets .onglet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.plan-meta-onglets .onglet.actif {
+  background: var(--surface);
+  border-color: var(--bord);
+  margin-bottom: -1px;
+}
+.plan-meta-onglets .onglet.actif > button[role='tab'] {
+  color: var(--encre);
+  font-weight: 700;
+}
+.plan-meta-onglets .onglet > button[role='tab'] {
+  border: 0;
+  background: transparent;
+}
+.plan-meta-onglets .coche-pastille {
+  margin-right: 10px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--rouge-profond);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.coche {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rouge-profond);
+  cursor: pointer;
+}
+.plan-meta-table tr.coche-ligne td {
+  background: var(--sombre-fond);
+}

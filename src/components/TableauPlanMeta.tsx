@@ -14,6 +14,9 @@ export type LignePlan = {
   basculer: string | null
   nom: string
   lien: string
+  // La campagne (et l'ad set) de la ligne : cocher une campagne ne montre que ses ad sets et ses ads, comme dans Meta.
+  parent?: string
+  parentAdset?: string
   sous: string[]
   liens: { label: string; href: string; externe?: boolean }[]
   diffusion: { label: string; ton: string }
@@ -57,23 +60,51 @@ function Interrupteur({ ligne }: { ligne: LignePlan }) {
 
 export function TableauPlanMeta({ onglets, note }: { onglets: OngletPlan[]; note: string }) {
   const [actif, setActif] = useState(onglets[0]?.cle ?? '')
-  const o = onglets.find((x) => x.cle === actif) ?? onglets[0]
-  if (!o) return null
+  const [coches, setCoches] = useState<Record<string, string[]>>({ campagnes: [], adsets: [], ads: [] })
+  const base = onglets.find((x) => x.cle === actif) ?? onglets[0]
+  if (!base) return null
+  // Comme dans Meta : les campagnes cochées filtrent les ad sets, les ad sets cochés filtrent les ads.
+  const filtre = (x: OngletPlan): LignePlan[] => {
+    if (x.cle === 'adsets' && coches.campagnes.length) return x.lignes.filter((l) => l.parent && coches.campagnes.includes(l.parent))
+    if (x.cle === 'ads' && coches.adsets.length) return x.lignes.filter((l) => l.parentAdset && coches.adsets.includes(l.parentAdset))
+    if (x.cle === 'ads' && coches.campagnes.length) return x.lignes.filter((l) => l.parent && coches.campagnes.includes(l.parent))
+    return x.lignes
+  }
+  const o = { ...base, lignes: filtre(base) }
+  const nomOnglet = (x: OngletPlan) => {
+    if (x.cle === 'adsets' && coches.campagnes.length) return `Ad sets pour ${coches.campagnes.length} campagne${coches.campagnes.length > 1 ? 's' : ''}`
+    if (x.cle === 'ads' && coches.adsets.length) return `Ads pour ${coches.adsets.length} ad set${coches.adsets.length > 1 ? 's' : ''}`
+    if (x.cle === 'ads' && coches.campagnes.length) return `Ads pour ${coches.campagnes.length} campagne${coches.campagnes.length > 1 ? 's' : ''}`
+    return x.nom
+  }
+  const lesMiennes = coches[o.cle] ?? []
+  const basculerCoche = (id: string) => setCoches((c) => ({ ...c, [o.cle]: (c[o.cle] ?? []).includes(id) ? (c[o.cle] ?? []).filter((x) => x !== id) : [...(c[o.cle] ?? []), id] }))
+  const toutes = o.lignes.length > 0 && o.lignes.every((l) => lesMiennes.includes(l.id))
   const niveau = o.cle === 'campagnes' ? 'Campagne' : o.cle === 'adsets' ? 'Ad set' : 'Ad'
   return (
     <div className="plan-meta">
       <div role="tablist" className="plan-meta-onglets">
         {onglets.map((x) => (
-          <button key={x.cle} type="button" role="tab" aria-selected={x.cle === o.cle} className={x.cle === o.cle ? 'actif' : undefined} onClick={() => setActif(x.cle)}>
-            {x.nom}
-            {x.lignes.length > 0 && <span className="compte">{x.lignes.length}</span>}
-          </button>
+          <span key={x.cle} className={`onglet${x.cle === o.cle ? ' actif' : ''}`}>
+            <button type="button" role="tab" aria-selected={x.cle === o.cle} onClick={() => setActif(x.cle)}>
+              {nomOnglet(x)}
+              {filtre(x).length > 0 && <span className="compte">{filtre(x).length}</span>}
+            </button>
+            {(coches[x.cle] ?? []).length > 0 && (
+              <button type="button" className="coche-pastille" onClick={() => setCoches((c) => ({ ...c, [x.cle]: [] }))} aria-label="Tout décocher">
+                {(coches[x.cle] ?? []).length} sélectionné{(coches[x.cle] ?? []).length > 1 ? 's' : ''} ✕
+              </button>
+            )}
+          </span>
         ))}
       </div>
       <div className="tableau plan-meta-table">
         <table style={{ minWidth: 1680 }}>
           <thead>
             <tr>
+              <th scope="col" style={{ width: 44 }}>
+                <input type="checkbox" className="coche" aria-label="Tout cocher" checked={toutes} onChange={() => setCoches((c) => ({ ...c, [o.cle]: toutes ? [] : o.lignes.map((l) => l.id) }))} />
+              </th>
               <th scope="col" style={{ width: 64 }}>
                 <span className="hors-ecran">Allumée</span>
               </th>
@@ -95,13 +126,16 @@ export function TableauPlanMeta({ onglets, note }: { onglets: OngletPlan[]; note
           <tbody>
             {o.lignes.length === 0 ? (
               <tr>
-                <td colSpan={14} className="sous">
+                <td colSpan={15} className="sous">
                   Rien ici pour l’instant.
                 </td>
               </tr>
             ) : (
               o.lignes.map((l) => (
-                <tr key={l.id}>
+                <tr key={l.id} className={lesMiennes.includes(l.id) ? 'coche-ligne' : undefined}>
+                  <td>
+                    <input type="checkbox" className="coche" aria-label={`Cocher ${l.nom}`} checked={lesMiennes.includes(l.id)} onChange={() => basculerCoche(l.id)} />
+                  </td>
                   <td>
                     <Interrupteur ligne={l} />
                   </td>
@@ -154,6 +188,7 @@ export function TableauPlanMeta({ onglets, note }: { onglets: OngletPlan[]; note
             )}
             {o.total && o.lignes.length > 0 && (
               <tr className="total">
+                <td />
                 <td />
                 <td className="fort">{o.total.label}</td>
                 <td />

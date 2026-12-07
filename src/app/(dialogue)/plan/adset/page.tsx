@@ -8,8 +8,8 @@ import { audiencesDuClient } from '@/lib/donnees-audiences'
 export const metadata: Metadata = { title: 'Ad set' }
 
 // Ajouter un ad set à une campagne (?campagne=…), ou modifier un de ses ad sets (&id=…).
-export default async function FicheAdSet({ searchParams }: { searchParams: Promise<{ campagne?: string | string[]; id?: string | string[] }> }) {
-  const { campagne: campagneId, id } = await searchParams
+export default async function FicheAdSet({ searchParams }: { searchParams: Promise<{ campagne?: string | string[]; id?: string | string[]; apres?: string | string[] }> }) {
+  const { campagne: campagneId, id, apres } = await searchParams
   const campagne = typeof campagneId === 'string' ? await lireCampagne(campagneId) : null
   if (!campagne) notFound()
   const adset = typeof id === 'string' ? campagne.adsets.find((a) => a.id === id) : undefined
@@ -31,6 +31,7 @@ export default async function FicheAdSet({ searchParams }: { searchParams: Promi
       clientId={budget.client_id}
       audiences={audiences}
       ciblages={ciblages}
+      apres={typeof apres === 'string' ? apres : undefined}
     />
   )
 }
