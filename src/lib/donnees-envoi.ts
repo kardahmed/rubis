@@ -50,14 +50,15 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   const campagne = { ...(data as unknown as CampagneDuPlan), budget_usd: Number((data as { budget_usd: number }).budget_usd) }
   campagne.adsets = (campagne.adsets ?? []).map((s) => ({ ...s, budget_usd: s.budget_usd === null ? null : Number(s.budget_usd) })).sort((a, b) => a.ordre - b.ordre)
   const [budget, compte, pages, connexion] = await Promise.all([
-    supabase.from('budgets').select('id,numero,facture_numero,genre,client_id').eq('id', campagne.budget_id).maybeSingle(),
+    supabase.from('budgets').select('id,numero,genre,client_id,factures!budgets_facture_id_fkey(numero)').eq('id', campagne.budget_id).maybeSingle(),
     supabase.from('meta_comptes').select('id,nom,devise').eq('compte_pub_id', campagne.compte_id).eq('lu', true).maybeSingle(),
     supabase.from('meta_pages').select('id,nom').eq('donnee', true).order('nom'),
     lireConnexionMeta(),
   ])
   if (budget.error) throw new Error(`Lecture du bon de commande : ${budget.error.message}`)
   if (!budget.data) return null
-  const b = budget.data as { id: string; numero: string | null; facture_numero: string | null; genre: string; client_id: string }
+  const brut = budget.data as unknown as { id: string; numero: string | null; genre: string; client_id: string; factures: { numero: string } | null }
+  const b = { ...brut, facture_numero: brut.factures?.numero ?? null }
   const { data: client, error: e2 } = await supabase.from('clients').select('id,nom').eq('id', b.client_id).maybeSingle()
   if (e2) throw new Error(`Lecture du client : ${e2.message}`)
   if (!client) return null
