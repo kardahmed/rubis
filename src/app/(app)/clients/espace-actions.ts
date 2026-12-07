@@ -4,6 +4,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { dossierAuDepart } from '@/lib/donnees-drive'
 import { PLATEFORMES } from '@/lib/ads'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireClient, lireEspace, lireProfil } from '@/lib/donnees'
@@ -63,6 +65,8 @@ export async function inviterClient(_: EtatInvitation, formData: FormData): Prom
   const hote = entetes.get('x-forwarded-host') ?? entetes.get('host')
   const origine = entetes.get('origin') ?? (hote ? `https://${hote}` : '')
   revalidatePath('/clients', 'layout')
+  // Son dossier Drive : créé s'il manque, et partagé avec l'email de son espace.
+  after(() => dossierAuDepart(moi, client.id))
   const lien = `${origine}/invitation/${jeton}`
   if (!emailPret()) return { lien }
   // L'invitation part par e-mail, depuis Rubis, au nom de mon agence ; le client répond à mon adresse.

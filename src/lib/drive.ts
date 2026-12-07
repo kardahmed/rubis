@@ -1,11 +1,13 @@
 import { lienDrive } from './drive-lien'
+import { DOSSIER, ErreurGoogle, contenuDrive, enfantsDrive, infosDrive, type InfosDrive } from './google-api'
 
 const ID = '[A-Za-z0-9_-]{10,}'
 
 // Les créatifs d'un ad, lus dans Drive : le lien d'un fichier, ou d'un dossier qui contient le visuel.
-// Rubis lit seulement ce qui est partagé avec « Tout le monde avec le lien » : il n'a aucun accès au Drive lui-même.
+// Drive connecté : Rubis lit avec mon accès, rien n'a besoin d'être public. Sinon, seulement ce qui est partagé
+// avec « Tout le monde avec le lien ».
 
-export type FichierDrive = { id: string; nom: string; genre: 'image' | 'video' }
+export type FichierDrive = { id: string; nom: string; genre: 'image' | 'video'; taille?: number; prive?: boolean }
 export type LectureDrive = { fichiers: FichierDrive[]; probleme: string | null }
 
 const IMAGES = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i
@@ -24,10 +26,41 @@ async function lireAdresse(url: string, attente = 20000) {
   return fetch(url, { cache: 'no-store', redirect: 'follow', signal: AbortSignal.timeout(attente) })
 }
 
+const versFichier = (f: InfosDrive): FichierDrive | null => {
+  const genre = f.mimeType === DOSSIER ? null : genreDe(f.name, f.mimeType)
+  return genre ? { id: f.id, nom: f.name, genre, taille: f.size ? Number(f.size) : undefined, prive: true } : null
+}
+
+// Avec mon accès au Drive.
+async function lireAvecAcces(lien: { dossier?: string; fichier?: string }, proprio: string): Promise<LectureDrive> {
+  if (lien.dossier) {
+    const fichiers = (await enfantsDrive(proprio, lien.dossier)).map(versFichier).filter((f): f is FichierDrive => f !== null)
+    if (fichiers.length === 0) return { fichiers, probleme: 'Le dossier ne contient encore aucune image ni vidéo.' }
+    return { fichiers, probleme: null }
+  }
+  const f = await infosDrive(proprio, lien.fichier!)
+  if (f.trashed) return { fichiers: [], probleme: 'Ce fichier est dans la corbeille de Drive.' }
+  if (f.mimeType === DOSSIER) return lireAvecAcces({ dossier: f.id }, proprio)
+  const fichier = versFichier(f)
+  if (!fichier) return { fichiers: [], probleme: 'Le fichier Drive n’est ni une image ni une vidéo.' }
+  return { fichiers: [fichier], probleme: null }
+}
+
 // Les images et vidéos d'un lien de Drive. Un dossier : les fichiers qu'il contient (pas ses sous-dossiers).
-export async function lireDrive(url: string): Promise<LectureDrive> {
+// « proprio » : le compte dont l'accès au Drive sert à lire (moi), s'il est connecté.
+export async function lireDrive(url: string, proprio?: string | null): Promise<LectureDrive> {
   const lien = lienDrive(url)
   if (!lien) return { fichiers: [], probleme: 'Le lien du créatif n’est pas un lien de Drive.' }
+  if (proprio) {
+    try {
+      return await lireAvecAcces(lien, proprio)
+    } catch (e) {
+      if (e instanceof ErreurGoogle && e.genre === 'introuvable') return { fichiers: [], probleme: 'Ce lien ne s’ouvre pas avec le compte Google connecté à Rubis.' }
+      if (e instanceof ErreurGoogle && e.genre === 'refus') return { fichiers: [], probleme: 'Le compte Google connecté à Rubis n’a pas accès à ce lien.' }
+      // Drive pas connecté ou connexion fermée : on essaie comme un lien public.
+      if (!(e instanceof ErreurGoogle && e.genre === 'reconnecter')) return { fichiers: [], probleme: 'Drive ne répond pas pour l’instant.' }
+    }
+  }
   try {
     if (lien.dossier) {
       const r = await lireAdresse(`https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(lien.dossier)}`)
@@ -68,8 +101,9 @@ export function visuelDe(fichiers: FichierDrive[]): { visuel: FichierDrive; aper
 }
 
 // Une image, téléchargée pour être envoyée à Meta (30 Mo au plus).
-export async function telechargerImage(id: string): Promise<Buffer> {
-  const r = await lireAdresse(adresseFichier(id), 60000)
+export async function telechargerImage(f: FichierDrive, proprio?: string | null): Promise<Buffer> {
+  const id = f.id
+  const r = f.prive && proprio ? await contenuDrive(proprio, id, undefined, 60000) : await lireAdresse(adresseFichier(id), 60000)
   const type = r.headers.get('content-type') ?? ''
   if (!r.ok || type.startsWith('text/html')) throw new Error('L’image ne s’ouvre pas dans Drive : elle doit être partagée avec « Tout le monde avec le lien ».')
   const taille = Number(r.headers.get('content-length') ?? 0)

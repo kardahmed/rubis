@@ -35,7 +35,8 @@ export function phraseErreurMeta(e: unknown) {
 type Valeur = string | number | boolean | undefined
 export type Params = Record<string, Valeur>
 // « corps » : les paramètres partent dans le corps de la requête (un visuel est trop long pour l'adresse).
-type Options = { jeton?: string; methode?: 'GET' | 'POST' | 'DELETE'; attente?: number; corps?: boolean }
+// « formulaire » : un envoi en plusieurs parties (un morceau de vidéo), sur l'adresse des vidéos de Meta.
+type Options = { jeton?: string; methode?: 'GET' | 'POST' | 'DELETE'; attente?: number; corps?: boolean; formulaire?: FormData; video?: boolean }
 
 // Ce que Meta dit de notre consommation dans sa dernière réponse, en pourcentage de son plafond.
 // La lecture s'arrête d'elle-même avant le plafond, et reprend à la lecture suivante.
@@ -66,10 +67,11 @@ function noterUsage(entetes: Headers) {
 }
 
 export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Options = {}): Promise<T> {
-  const url = new URL(chemin.startsWith('https://') ? chemin : `${BASE}/${chemin.replace(/^\/+/, '')}`)
+  const base = o.video ? `https://graph-video.facebook.com/${VERSION}` : BASE
+  const url = new URL(chemin.startsWith('https://') ? chemin : `${base}/${chemin.replace(/^\/+/, '')}`)
   // Jamais ailleurs que chez Meta : une adresse de « page suivante » venue d'une réponse est vérifiée comme les autres.
-  if (url.protocol !== 'https:' || url.hostname !== HOTE) throw new ErreurMeta('Adresse refusée', 0, 0, 'autre')
-  const corps = o.corps ? new URLSearchParams() : null
+  if (url.protocol !== 'https:' || (url.hostname !== HOTE && url.hostname !== 'graph-video.facebook.com')) throw new ErreurMeta('Adresse refusée', 0, 0, 'autre')
+  const corps: URLSearchParams | FormData | null = o.formulaire ?? (o.corps ? new URLSearchParams() : null)
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') (corps ?? url.searchParams).set(k, String(v))
   if (o.jeton) {
     url.searchParams.set('access_token', o.jeton)

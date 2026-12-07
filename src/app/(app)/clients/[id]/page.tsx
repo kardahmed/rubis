@@ -4,6 +4,9 @@ import { notFound } from 'next/navigation'
 import { Pastille, PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
 import { EspaceClient } from '@/components/EspaceClient'
+import { DossierDriveClient } from '@/components/DossierDriveClient'
+import { lireConnexionGoogle } from '@/lib/donnees-drive'
+import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, jourDe, joursEntre } from '@/lib/calculs'
@@ -23,8 +26,8 @@ const Ligne = ({ label, valeur }: { label: string; valeur: string }) => (
 
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
-export default async function FicheClient({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function FicheClient({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ drive?: string }> }) {
+  const [{ id }, { drive: etatDrive }, { id: moi }] = await Promise.all([params, searchParams, utilisateur()])
   if (!estIdentifiant(id)) notFound()
   // Le client et tout ce qui le concerne, lus en parallèle.
   const [client, brutes, devis, abonnements, profil, groupes, budgets, espace, acces] = await Promise.all([
@@ -39,6 +42,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
     listerAcces(id),
   ])
   if (!client) notFound()
+  const drive = moi ? await lireConnexionGoogle(moi) : null
   const groupe = groupes.find((g) => g.id === client.groupe_id)
   // Une agence partenaire : ses clients, rangés sous elle. Un client d'agence : son agence.
   const [clientsAgence, agence] = await Promise.all([
@@ -426,6 +430,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
       </section>
       {/* Une agence partenaire a son propre espace, avec ses clients dedans : ici, son invitation seulement. */}
       <EspaceClient client={client} espace={espace} acces={acces} invitationSeule={client.type === 'agence'} />
+      <DossierDriveClient client={client} connecte={Boolean(drive)} etat={etatDrive} />
 
       {client.type !== 'agence' && sectionBudgets}
 

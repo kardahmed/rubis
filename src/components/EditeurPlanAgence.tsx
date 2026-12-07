@@ -9,7 +9,7 @@ import { da, lireMontant } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
 import { budgetCampagne, nomPlan, nouvelAd, nouvelAdSet, nouvelleCampagne, sansUtm, typeDeLien, zoneDesAdsets, type AdPlan, type AdSetPlan, type CampagnePlan, type EtatPlan, type NiveauPlan } from '@/lib/plan-agence'
 import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
-import { ApercuCreatif } from './ApercuCreatif'
+import { Televerser } from './Televerser'
 import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
 import { Pastille } from './pastilles'
@@ -282,10 +282,7 @@ export function EditeurPlanAgence(p: PropsEditeur) {
                     ) : (
                       <p className="sous">{typeDeLien(c.lien_url) === 'site' ? 'Les UTM se remplissent quand la plateforme et l’objectif sont choisis.' : sansUtm(c.lien_url)}</p>
                     )}
-                    <div className="rangee">
-                      <Champ id={`${pc}drive`} label="Lien du créatif dans Drive" type="url" placeholder="https://drive.google.com/…" maxLength={490} value={c.drive_url} onChange={(e) => majC(c.cle, (x) => ({ ...x, drive_url: e.target.value.trim() }))} />
-                    </div>
-                    <ApercuCreatif url={c.drive_url} vous />
+                    <Televerser id={`${pc}drive`} valeur={c.drive_url} surChange={(u) => majC(c.cle, (x) => ({ ...x, drive_url: u }))} client={p.client.id} libelle={nom || 'Créatif'} vous />
                   </>
                 )}
 
@@ -364,9 +361,8 @@ export function EditeurPlanAgence(p: PropsEditeur) {
                                 </div>
                                 <div className="rangee">
                                   <Champ id={`${px}destination`} label="Lien de destination" type="url" placeholder="https://" maxLength={490} value={x.lien_url} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, lien_url: e.target.value.trim() }))} />
-                                  <Champ id={`${px}drive`} label="Lien du créatif dans Drive" type="url" placeholder="https://drive.google.com/…" maxLength={490} value={x.drive_url} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, drive_url: e.target.value.trim() }))} />
                                 </div>
-                                <ApercuCreatif url={x.drive_url} vous />
+                                <Televerser id={`${px}drive`} valeur={x.drive_url} surChange={(u) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, drive_url: u }))} client={p.client.id} libelle={nom ? nomAd(nom, j + 1, k + 1) : `Ad ${k + 1}`} vous />
                                 <div className="champ">
                                   <label htmlFor={`${px}texte`}>Texte de la pub</label>
                                   <textarea id={`${px}texte`} className="saisie" rows={4} maxLength={2000} placeholder="Le texte au-dessus du visuel" value={x.texte} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, texte: e.target.value }))} />

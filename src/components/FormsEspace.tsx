@@ -5,6 +5,7 @@ import { useActionState } from 'react'
 import { creerBonDeCommande, demanderCampagne } from '@/app/(espace)/espace/actions'
 import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
+import { Televerser } from './Televerser'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
 // Fenêtre « Nouveau bon de commande » d'une entreprise : le budget seulement. Son agence l'accepte, puis il s'ouvre.
@@ -90,8 +91,8 @@ export function FormDemande({ plateformes, budgets, client }: { plateformes: str
         </div>
         <div className="rangee">
           <Champ id="lien" label="Lien de destination" placeholder="Site, ou numéro WhatsApp" maxLength={300} defaultValue={v.lien ?? ''} />
-          <Champ id="drive" label="Vos visuels (lien Drive)" placeholder="https://drive.google.com/…" maxLength={300} defaultValue={v.drive ?? ''} />
         </div>
+        <Televerser id="drive-lien" nom="drive" valeur={v.drive ?? ''} client={client?.id ?? null} libelle={`Demande de campagne du ${new Date().toLocaleDateString('fr-FR')}`} label="Vos visuels" vous libre />
         <div className="champ">
           <label htmlFor="texte">Précisions</label>
           <textarea id="texte" name="texte" className="saisie" rows={3} maxLength={600} placeholder="Le produit ou l’offre, la cible, ce qui compte pour vous." defaultValue={v.texte ?? ''} />

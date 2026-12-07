@@ -14,6 +14,10 @@ export type Client = {
   adresse: string
   telephone: string
   email: string
+  // Son dossier dans mon Drive, l'email avec lequel il est partagé, et le dernier problème de partage.
+  drive_dossier_id?: string | null
+  drive_partage?: string
+  drive_erreur?: string
   // Groupe de sociétés auquel appartient ce client (vide s'il est seul).
   groupe_id: string | null
   // Mode de paiement attendu : seul celui-ci figure sur ses factures (vide : tous les modes).

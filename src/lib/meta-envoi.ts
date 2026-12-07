@@ -2,7 +2,8 @@ import { PAYS, WILAYAS, lireZone, partiesObjectif } from './ads'
 import { aujourdhui } from './calculs'
 import { appelerMeta, ErreurMeta } from './meta-api'
 import { lireAudience, lirePlacements, placementsLibres, type AudienceMeta, type PlacementsMeta } from './meta'
-import { adresseFichier, lireDrive, telechargerImage, visuelDe } from './drive'
+import { adresseFichier, lireDrive, telechargerImage, visuelDe, type FichierDrive } from './drive'
+import { contenuDrive } from './google-api'
 
 // L'envoi d'une campagne du plan à Meta : la campagne et ses ad sets y sont créés EN BROUILLON (en pause).
 // Rien n'est jamais envoyé avec une date de fin, une limite de diffusion ou un paiement.
@@ -410,24 +411,63 @@ function actionDe(ad: AdAEnvoyer, destination: string | undefined, page: string)
   return null
 }
 
-async function envoyerImage(jeton: string, compte: string, id: string, nom: string): Promise<string> {
-  const octets = await telechargerImage(id)
-  const r = await appelerMeta<{ images?: Record<string, { hash?: string }> }>(`act_${compte}/adimages`, { bytes: octets.toString('base64'), name: nom }, { jeton, methode: 'POST', corps: true, attente: 120000 })
+async function envoyerImage(jeton: string, compte: string, f: FichierDrive, proprio: string | null): Promise<string> {
+  const octets = await telechargerImage(f, proprio)
+  const r = await appelerMeta<{ images?: Record<string, { hash?: string }> }>(`act_${compte}/adimages`, { bytes: octets.toString('base64'), name: f.nom }, { jeton, methode: 'POST', corps: true, attente: 120000 })
   const hash = Object.values(r.images ?? {})[0]?.hash
   if (!hash) throw new ErreurMeta('Meta n’a pas gardé l’image.', 0, 0, 'autre')
   return hash
 }
 
-// Meta va chercher la vidéo dans Drive lui-même, puis la prépare : on attend qu'elle soit prête (une minute au plus).
-async function envoyerVideo(jeton: string, compte: string, id: string, nom: string): Promise<{ video: string; pret: boolean }> {
-  const r = await appelerMeta<{ id: string }>(`act_${compte}/advideos`, { file_url: adresseFichier(id), name: nom }, { jeton, methode: 'POST', corps: true, attente: 120000 })
+// Les vidéos déjà envoyées à Meta (fichier Drive → vidéo Meta) : un nouvel essai attend la même vidéo au lieu de la renvoyer.
+const videosEnvoyees = new Map<string, string>()
+
+// Une vidéo privée de mon Drive part chez Meta par morceaux, lus un à un dans Drive : rien n'est rendu public.
+async function envoyerVideoParMorceaux(jeton: string, compte: string, f: FichierDrive, proprio: string): Promise<string> {
+  const taille = f.taille ?? 0
+  if (!taille) throw new Error('La taille de la vidéo est inconnue : retéléverse-la.')
+  const debut = await appelerMeta<{ upload_session_id: string; video_id: string; start_offset: string; end_offset: string }>(
+    `act_${compte}/advideos`,
+    { upload_phase: 'start', file_size: taille },
+    { jeton, methode: 'POST', corps: true, video: true, attente: 60000 },
+  )
+  let de = Number(debut.start_offset)
+  let a = Number(debut.end_offset)
+  for (let tour = 0; de < taille && tour < 2000; tour++) {
+    const r = await contenuDrive(proprio, f.id, `bytes=${de}-${a - 1}`, 300000)
+    if (!r.ok) throw new Error('La vidéo ne se lit pas dans Drive.')
+    const morceau = new Blob([await r.arrayBuffer()])
+    const formulaire = new FormData()
+    formulaire.set('upload_phase', 'transfer')
+    formulaire.set('upload_session_id', debut.upload_session_id)
+    formulaire.set('start_offset', String(de))
+    formulaire.set('video_file_chunk', morceau, f.nom)
+    const suite = await appelerMeta<{ start_offset: string; end_offset: string }>(`act_${compte}/advideos`, {}, { jeton, methode: 'POST', formulaire, video: true, attente: 300000 })
+    de = Number(suite.start_offset)
+    a = Number(suite.end_offset)
+  }
+  await appelerMeta(`act_${compte}/advideos`, { upload_phase: 'finish', upload_session_id: debut.upload_session_id, title: f.nom }, { jeton, methode: 'POST', corps: true, video: true, attente: 120000 })
+  return debut.video_id
+}
+
+// Meta prépare la vidéo reçue : on attend qu'elle soit prête (une minute au plus).
+async function envoyerVideo(jeton: string, compte: string, f: FichierDrive, proprio: string | null): Promise<{ video: string; pret: boolean }> {
+  const cle = `${compte}:${f.id}`
+  let id = videosEnvoyees.get(cle)
+  if (!id) {
+    id = f.prive && proprio ? await envoyerVideoParMorceaux(jeton, compte, f, proprio) : (await appelerMeta<{ id: string }>(`act_${compte}/advideos`, { file_url: adresseFichier(f.id), name: f.nom }, { jeton, methode: 'POST', corps: true, attente: 120000 })).id
+    videosEnvoyees.set(cle, id)
+  }
   for (let i = 0; i < 12; i++) {
-    const v = await appelerMeta<{ status?: { video_status?: string } }>(r.id, { fields: 'status' }, { jeton })
-    if (v.status?.video_status === 'ready') return { video: r.id, pret: true }
-    if (v.status?.video_status === 'error') throw new ErreurMeta('Meta n’a pas pu lire la vidéo : vérifie qu’elle est partagée avec « Tout le monde avec le lien ».', 0, 0, 'autre')
+    const v = await appelerMeta<{ status?: { video_status?: string } }>(id, { fields: 'status' }, { jeton })
+    if (v.status?.video_status === 'ready') return { video: id, pret: true }
+    if (v.status?.video_status === 'error') {
+      videosEnvoyees.delete(cle)
+      throw new ErreurMeta(f.prive ? 'Meta n’a pas pu lire la vidéo : vérifie qu’elle se lit bien, puis réessaie.' : 'Meta n’a pas pu lire la vidéo : vérifie qu’elle est partagée avec « Tout le monde avec le lien ».', 0, 0, 'autre')
+    }
     await new Promise((ok) => setTimeout(ok, 5000))
   }
-  return { video: r.id, pret: false }
+  return { video: id, pret: false }
 }
 
 async function apercuVideo(jeton: string, video: string): Promise<string | null> {
@@ -440,7 +480,8 @@ export type PubCreee = { ad: string; meta: string }
 export type PubRatee = { ad: string; nom: string; raison: string }
 
 // Crée les pubs en pause, une par ad du plan : le visuel, puis le créatif, puis la pub. Un ad qui échoue n'arrête pas les autres.
-export async function creerPubs(jeton: string, compte: string, page: string, destination: string | undefined, ads: AdAEnvoyer[]) {
+// « proprio » : le compte dont le Drive connecté sert à lire les créatifs (moi).
+export async function creerPubs(jeton: string, compte: string, page: string, destination: string | undefined, ads: AdAEnvoyer[], proprio: string | null = null) {
   const creees: PubCreee[] = []
   const ratees: PubRatee[] = []
   for (const ad of ads) {
@@ -450,7 +491,7 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       continue
     }
     try {
-      const drive = await lireDrive(ad.drive_url)
+      const drive = await lireDrive(ad.drive_url, proprio)
       if (drive.probleme) throw new Error(drive.probleme)
       const choix = visuelDe(drive.fichiers)
       if (typeof choix === 'string') throw new Error(choix)
@@ -458,14 +499,14 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       const titre = ad.titre || undefined
       let spec: Record<string, unknown>
       if (choix.visuel.genre === 'image') {
-        const hash = await envoyerImage(jeton, compte, choix.visuel.id, choix.visuel.nom)
+        const hash = await envoyerImage(jeton, compte, choix.visuel, proprio)
         spec = action
           ? { page_id: page, link_data: { image_hash: hash, link: action.lien, message: ad.texte, ...(titre ? { name: titre } : {}), call_to_action: action.cta } }
           : { page_id: page, photo_data: { image_hash: hash, caption: ad.texte } }
       } else {
-        const { video, pret } = await envoyerVideo(jeton, compte, choix.visuel.id, choix.visuel.nom)
+        const { video, pret } = await envoyerVideo(jeton, compte, choix.visuel, proprio)
         if (!pret) throw new Error('Meta prépare encore la vidéo : reclique « Créer les pubs sur Meta » dans une ou deux minutes.')
-        const apercu = choix.apercu ? { image_hash: await envoyerImage(jeton, compte, choix.apercu.id, choix.apercu.nom) } : { image_url: await apercuVideo(jeton, video) }
+        const apercu = choix.apercu ? { image_hash: await envoyerImage(jeton, compte, choix.apercu, proprio) } : { image_url: await apercuVideo(jeton, video) }
         if (!('image_hash' in apercu) && !apercu.image_url) throw new Error('Meta n’a pas encore d’image d’aperçu pour la vidéo : réessaie dans une minute.')
         spec = {
           page_id: page,

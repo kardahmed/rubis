@@ -6,12 +6,12 @@ import { enregistrerAd, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { CREATIFS, LIENS, nomAd, utmAd } from '@/lib/ads'
 import type { Ad, Campagne } from '@/lib/types'
 import { ANeuf } from './ANeuf'
-import { ApercuCreatif } from './ApercuCreatif'
+import { Televerser } from './Televerser'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
-type Props = { campagne: Campagne; ad?: Ad; adsetInitial?: string; retour: string }
+type Props = { campagne: Campagne; clientId: string; ad?: Ad; adsetInitial?: string; retour: string }
 
-function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
+function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAd, {})
   const [adsetId, setAdsetId] = useState(ad?.adset_id ?? adsetInitial ?? campagne.adsets[0]?.id ?? '')
   const [type, setType] = useState<string>(ad?.lien_type ?? 'site')
@@ -44,18 +44,7 @@ function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
             </select>
           </div>
         </div>
-        <div className="rangee">
-          <Champ
-            id="drive_url"
-            label="Créatif : son dossier dans Drive"
-            type="url"
-            maxLength={500}
-            placeholder="https://drive.google.com/drive/folders/…"
-            value={drive}
-            onChange={(e) => setDrive(e.target.value.trim())}
-          />
-        </div>
-        <ApercuCreatif url={drive} />
+        <Televerser id="drive_url" nom="drive_url" valeur={drive} surChange={setDrive} client={clientId} libelle={adset ? nomAd(campagne.nom, adset.ordre, ordre) : campagne.nom} />
         <div className="champ">
           <label htmlFor="texte">Texte de la pub</label>
           <textarea id="texte" name="texte" className="saisie" rows={5} maxLength={2000} placeholder="Le texte au-dessus du visuel" defaultValue={etat.valeurs?.texte ?? ad?.texte ?? ''} />

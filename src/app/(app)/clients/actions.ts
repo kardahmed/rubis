@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { dossierAuDepart, partagerDossierClient } from '@/lib/donnees-drive'
 import { calculerBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, listerCombinaisons, listerFacturesAvance } from '@/lib/donnees'
@@ -75,6 +77,13 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
   // Le groupe se désigne par son nom : il est créé s'il n'existe pas, et un nom vide sort le client de son groupe.
   const { error: rangement } = await supabase.rpc('ranger_client', { p_client: cible, p_groupe: texte(formData.get('groupe'), 120) })
   if (rangement) return { erreur: 'Le client est enregistré, mais son groupe n’a pas pu l’être. Réessaie.', valeurs }
+
+  // Son dossier Drive : créé pour un nouveau client, partagé de nouveau si son email a changé. Après la réponse, sans l'attendre.
+  const nouveau = !id
+  after(async () => {
+    if (nouveau) await dossierAuDepart(moi, cible)
+    else await partagerDossierClient(moi, cible).catch(() => {})
+  })
 
   // Toutes les pages sous /clients (liste, fiches, groupes) se mettent à jour.
   revalidatePath('/clients', 'layout')

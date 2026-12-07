@@ -15,5 +15,5 @@ export default async function FicheAd({ searchParams }: { searchParams: Promise<
   if (typeof id === 'string' && !ad) notFound()
   const budget = await lireBudget(campagne.budget_id)
   if (!budget) notFound()
-  return <FormAd campagne={campagne} ad={ad} adsetInitial={typeof adset === 'string' ? adset : undefined} retour={`/clients/${budget.client_id}/budgets/${budget.id}/detail`} />
+  return <FormAd campagne={campagne} clientId={budget.client_id} ad={ad} adsetInitial={typeof adset === 'string' ? adset : undefined} retour={`/clients/${budget.client_id}/budgets/${budget.id}/detail`} />
 }

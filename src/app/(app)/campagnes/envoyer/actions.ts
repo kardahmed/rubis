@@ -94,7 +94,7 @@ export async function envoyerAMeta(formData: FormData) {
 async function pubsVersMeta(moi: string, jeton: string, compte: string, page: string, destination: string | undefined, ads: ReturnType<typeof adsAEnvoyer>) {
   if (ads.length === 0) return null
   const { supabase } = await utilisateur()
-  const r = await creerPubs(jeton, compte, page, destination, ads)
+  const r = await creerPubs(jeton, compte, page, destination, ads, moi)
   for (const x of r.creees) await supabase.from('ads').update({ meta_ad_id: x.meta }).eq('id', x.ad).is('meta_ad_id', null)
   await adminClient()
     .from('meta_lectures')

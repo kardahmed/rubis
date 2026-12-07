@@ -6,6 +6,7 @@ import { demanderModification } from '@/app/(espace)/espace/actions'
 import { CHANGEMENTS, type QuoiChangement } from '@/lib/demandes-plan'
 import { da, lireMontant } from '@/lib/format'
 import { ChoixZones } from './ChoixZones'
+import { Televerser } from './Televerser'
 import { Pastille } from './pastilles'
 import { Champ, ChampLu, Icone, Message, classeBouton } from './ui'
 
@@ -88,7 +89,15 @@ export function FormDemandeModification({ client, bc, campagnes }: { client: { i
                   <ChoixZones key={`${l.cle}-${l.campagne_id}`} id={`${p}zone`} label="Nouvelle zone" defaultValue="" onChange={(z) => maj(l.cle, (x) => ({ ...x, apres: z }))} />
                 </>
               )}
-              {c && (l.quoi === 'lien' || l.quoi === 'creatif') && (
+              {c && l.quoi === 'creatif' && (
+                <>
+                  <div className="rangee">
+                    <ChampLu label="Créatif actuel">{c.drive_url || '—'}</ChampLu>
+                  </div>
+                  <Televerser key={`${l.cle}-${l.campagne_id}`} id={`${p}apres`} valeur={l.apres} surChange={(u) => maj(l.cle, (x) => ({ ...x, apres: u }))} client={client.id} libelle={`${c.nom} - nouveau créatif`} label="Nouveau créatif" vous />
+                </>
+              )}
+              {c && l.quoi === 'lien' && (
                 <div className="rangee">
                   <ChampLu label="Valeur actuelle">{(l.quoi === 'lien' ? c.lien_url : c.drive_url) || '—'}</ChampLu>
                   <Champ id={`${p}apres`} label={l.quoi === 'lien' ? 'Nouveau lien de destination' : 'Nouveau lien du créatif dans Drive'} type="url" placeholder="https://" maxLength={490} required value={l.apres} onChange={(e) => {

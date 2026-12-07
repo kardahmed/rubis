@@ -3179,7 +3179,8 @@ textarea.saisie.basse {
   outline: 2px solid var(--rubis, #c62f3a);
   outline-offset: 2px;
 }
-.apercu-creatif .lecteur-video iframe {
+.apercu-creatif .lecteur-video iframe,
+.apercu-creatif .lecteur-video video {
   width: min(100%, 360px);
   aspect-ratio: 9 / 16;
   border: 0;
@@ -3247,4 +3248,24 @@ textarea.saisie.basse {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
+}
+
+/* Téléverser un créatif : la progression de l'envoi vers Drive. */
+.televerser .progression {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+.televerser .progression .barre {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--remplissage);
+  overflow: hidden;
+}
+.televerser .progression .barre > span {
+  display: block;
+  height: 100%;
+  background: var(--rouge-profond);
+  transition: width 0.2s ease;
 }
