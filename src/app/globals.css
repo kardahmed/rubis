@@ -3040,3 +3040,75 @@ textarea.saisie.basse {
   font-weight: 600;
   color: var(--rouge-profond);
 }
+
+/* ---------- Meta : un commutateur seul dans une ligne de tableau, et un bloc replié ---------- */
+
+.commutateur {
+  appearance: none;
+  position: relative;
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: var(--bord);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+/* La zone de clic fait 44 px de haut, même si le dessin en fait 26. */
+.commutateur::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+.commutateur::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.commutateur[aria-checked='true'] {
+  background: var(--rouge);
+}
+.commutateur[aria-checked='true']::after {
+  transform: translateX(18px);
+}
+.commutateur:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.repli > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  list-style: none;
+  cursor: pointer;
+}
+.repli > summary::-webkit-details-marker {
+  display: none;
+}
+.repli[open] > summary {
+  margin-bottom: 16px;
+}
+.repli:not([open]) .si-ouvert,
+.repli[open] .si-ferme {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .commutateur,
+  .commutateur::after {
+    transition: none;
+  }
+}

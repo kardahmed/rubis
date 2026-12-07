@@ -1,0 +1,490 @@
+import type { Metadata } from 'next'
+import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
+import { Copier } from '@/components/Copier'
+import { Pastille } from '@/components/pastilles'
+import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
+import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
+import { listerComptesPub } from '@/lib/donnees'
+import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type PageMeta } from '@/lib/donnees-meta'
+import { taux } from '@/lib/format'
+import { PERMISSIONS, metaPret } from '@/lib/meta-cle'
+import { adminPret } from '@/lib/supabase/admin'
+import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta } from './actions'
+
+export const metadata: Metadata = { title: 'Meta' }
+
+const NB = ' '
+const HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit' })
+// Un instant de la base, à l'heure d'Algérie : « 06/12/2026 à 14 h 00 ».
+const quand = (instant: string) => `${dateFr(jourDe(instant))} à ${HEURE.format(new Date(instant)).replace(':', `${NB}h${NB}`)}`
+const pluriel = (n: number, un: string, plusieurs: string) => `${n}${NB}${n > 1 ? plusieurs : un}`
+
+// Ce qui vient de se passer, dit en une phrase en haut de la page.
+const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
+  ok: { genre: 'ok', texte: 'Meta est connecté. Coche les comptes pub que Rubis doit lire.' },
+  liste: { genre: 'erreur', texte: 'Meta est connecté, mais la liste de tes comptes n’a pas pu être lue. Clique « Lire maintenant ».' },
+  lu: { genre: 'ok', texte: 'La liste de tes comptes pub et de tes pages est à jour.' },
+  deconnecte: { genre: 'ok', texte: 'Meta est déconnecté. Rubis ne lit plus rien.' },
+  refus: { genre: 'erreur', texte: 'La fenêtre de Meta a été fermée sans accepter. Rien n’a changé.' },
+  expire: { genre: 'erreur', texte: 'La demande a expiré avant le retour de Meta. Recommence.' },
+  reconnecter: { genre: 'erreur', texte: 'Meta a fermé la connexion. Clique « Reconnecter ».' },
+  attendre: { genre: 'erreur', texte: 'Meta demande d’attendre un peu avant la prochaine lecture. Réessaie dans quelques minutes.' },
+  deja: { genre: 'erreur', texte: 'Ce compte pub de Rubis est déjà relié à un autre compte de Meta.' },
+  cle: { genre: 'erreur', texte: 'Il manque la clé de Rubis chez Meta. Les étapes sont juste en dessous.' },
+  erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
+}
+
+const ICONE_ETAT: Record<string, NomIcone> = { ok: 'coche', attention: 'horloge', alerte: 'alerte', discret: 'croix' }
+
+// Les comptes rangés par BM : celui où Rubis lit déjà un compte d'abord, sinon le plus gros ; les comptes sans BM à la fin.
+type Groupe = { id: string; nom: string; comptes: CompteMeta[] }
+function rangerParBm(comptes: CompteMeta[]): Groupe[] {
+  const groupes = new Map<string, Groupe>()
+  for (const c of comptes) {
+    const g = groupes.get(c.bm_id) ?? { id: c.bm_id, nom: c.bm_nom, comptes: [] }
+    g.comptes.push(c)
+    groupes.set(c.bm_id, g)
+  }
+  const lus = (g: Groupe) => g.comptes.filter((c) => c.lu).length
+  return [...groupes.values()].sort((a, b) => Number(a.id === '') - Number(b.id === '') || lus(b) - lus(a) || b.comptes.length - a.comptes.length || a.nom.localeCompare(b.nom))
+}
+
+function TableComptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: string; label: string }[] }) {
+  return (
+    <div className="tableau bloc">
+      <table style={{ minWidth: 900 }}>
+        <thead>
+          <tr>
+            <th scope="col" className="case">
+              <span className="hors-ecran">Lu par Rubis</span>
+            </th>
+            <th scope="col">Compte pub sur Meta</th>
+            <th scope="col">Devise</th>
+            <th scope="col">État sur Meta</th>
+            <th scope="col">Compte pub dans Rubis</th>
+            <th scope="col" className="droite">
+              Dernière lecture
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {comptes.map((c) => {
+            const etat = etatCompteMeta(c.etat)
+            const cochable = c.donne && etat.lisible
+            return (
+              <tr key={c.id}>
+                <td className="case">
+                  <form action={basculerCompteMeta}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <input type="hidden" name="lu" value={c.lu ? '0' : '1'} />
+                    <button type="submit" role="switch" aria-checked={c.lu} aria-label={`Rubis lit ${c.nom || c.id}`} className="commutateur" disabled={!cochable && !c.lu} />
+                  </form>
+                </td>
+                <td>
+                  <div className="deux-lignes">
+                    <span className="fort">{c.nom || 'Sans nom'}</span>
+                    <span className="sous petit">{c.id}</span>
+                  </div>
+                </td>
+                <td>{c.devise || <span className="sous">—</span>}</td>
+                <td>
+                  {c.donne ? (
+                    <Pastille genre={etat.ton} icone={ICONE_ETAT[etat.ton]}>
+                      {etat.label}
+                    </Pastille>
+                  ) : (
+                    <Pastille genre="discret" icone="croix">
+                      Plus donné par Meta
+                    </Pastille>
+                  )}
+                </td>
+                <td style={{ minWidth: 240 }}>
+                  {c.lu || c.compte_pub_id ? <ChoixCompteRubis id={c.id} valeur={c.compte_pub_id ?? ''} comptes={rubis} action={relierCompteMeta} /> : <span className="sous">—</span>}
+                </td>
+                <td className="droite">{c.lu_le ? quand(c.lu_le) : <span className="sous">{c.lu ? 'Pas encore lu' : '—'}</span>}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function TitreBm({ groupe }: { groupe: Groupe }) {
+  const lus = groupe.comptes.filter((c) => c.lu).length
+  return (
+    <div className="ligne entre" style={{ alignItems: 'baseline' }}>
+      <div className="ligne" style={{ alignItems: 'baseline', gap: 10 }}>
+        <h3>{groupe.id ? groupe.nom || 'BM sans nom' : 'Comptes sans BM'}</h3>
+        <span className="sous petit">
+          {groupe.id ? `BM ${groupe.id}, ` : ''}
+          {pluriel(groupe.comptes.length, 'compte pub', 'comptes pub')}
+        </span>
+      </div>
+      <span className="sous petit">{lus ? pluriel(lus, 'compte lu', 'comptes lus') : 'Aucun compte lu'}</span>
+    </div>
+  )
+}
+
+function Comptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: string; label: string }[] }) {
+  const groupes = rangerParBm(comptes)
+  const [premier, ...autres] = groupes
+  const lus = comptes.filter((c) => c.lu).length
+  const autresBm = autres.filter((g) => g.id).length
+  const sansBm = autres.find((g) => !g.id)?.comptes.length ?? 0
+  const autresComptes = autres.reduce((n, g) => n + g.comptes.length, 0)
+  const autresLus = autres.reduce((n, g) => n + g.comptes.filter((c) => c.lu).length, 0)
+  const titreAutres = [autresBm ? pluriel(autresBm, 'autre BM', 'autres BM') : '', sansBm ? pluriel(sansBm, 'compte sans BM', 'comptes sans BM') : ''].filter(Boolean).join(' et ')
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <h2>Comptes pub lus par Rubis</h2>
+        <span className="sous">
+          {pluriel(lus, 'compte lu', 'comptes lus')} sur {comptes.length}
+        </span>
+      </div>
+      <p className="sous">Coche les comptes que Rubis doit lire. Chaque compte coché se relie à un de tes comptes pub de Rubis, avec sa devise et son taux.</p>
+      {!premier ? (
+        <p className="sous">Meta n’a donné aucun compte pub à cette connexion. Clique « Modifier les comptes donnés ».</p>
+      ) : (
+        <>
+          <TitreBm groupe={premier} />
+          <TableComptes comptes={premier.comptes} rubis={rubis} />
+          {autres.length > 0 && (
+            <details className="repli" open={autresLus > 0}>
+              <summary>
+                <span className="deux-lignes">
+                  <span className="fort">{titreAutres}</span>
+                  <span className="sous petit">
+                    {pluriel(autresComptes, 'compte pub', 'comptes pub')}, {autresLus ? `${pluriel(autresLus, 'lu', 'lus')} par Rubis` : 'aucun lu par Rubis'}
+                  </span>
+                </span>
+                <span className={classeBouton('secondaire')} aria-hidden="true">
+                  <span className="si-ferme">Afficher</span>
+                  <span className="si-ouvert">Masquer</span>
+                </span>
+              </summary>
+              <div className="pile">
+                {autres.map((g) => (
+                  <div className="pile" key={g.id || 'sans'}>
+                    <TitreBm groupe={g} />
+                    <TableComptes comptes={g.comptes} rubis={rubis} />
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Pages({ pages }: { pages: PageMeta[] }) {
+  const lues = pages.filter((p) => p.lue).length
+  // Les pages lues d'abord, puis les autres par nom.
+  const triees = [...pages].sort((a, b) => Number(b.lue) - Number(a.lue) || a.nom.localeCompare(b.nom))
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <h2>Pages lues par Rubis</h2>
+        <span className="sous">
+          {pluriel(lues, 'page lue', 'pages lues')} sur {pages.length}
+        </span>
+      </div>
+      <p className="sous">Une pub est un post de ta page. Rubis lit son texte, son image ou sa vidéo, pour te montrer chaque créatif à côté de ses chiffres.</p>
+      {pages.length === 0 ? (
+        <p className="sous">Meta n’a donné aucune page à cette connexion.</p>
+      ) : (
+        <div className="tableau bloc">
+          <table style={{ minWidth: 560 }}>
+            <thead>
+              <tr>
+                <th scope="col" className="case">
+                  <span className="hors-ecran">Lue par Rubis</span>
+                </th>
+                <th scope="col">Page</th>
+                <th scope="col">Catégorie</th>
+              </tr>
+            </thead>
+            <tbody>
+              {triees.map((p) => (
+                <tr key={p.id}>
+                  <td className="case">
+                    <form action={basculerPageMeta}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <input type="hidden" name="lue" value={p.lue ? '0' : '1'} />
+                      <button type="submit" role="switch" aria-checked={p.lue} aria-label={`Rubis lit la page ${p.nom || p.id}`} className="commutateur" disabled={!p.donnee && !p.lue} />
+                    </form>
+                  </td>
+                  <td>
+                    <div className="deux-lignes">
+                      <span className="fort">{p.nom || 'Sans nom'}</span>
+                      <span className="sous petit">{p.id}</span>
+                    </div>
+                  </td>
+                  <td>
+                    {p.donnee ? (
+                      p.categorie || <span className="sous">—</span>
+                    ) : (
+                      <Pastille genre="discret" icone="croix">
+                        Plus donnée par Meta
+                      </Pastille>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Connexion({ connexion, comptes, pages, jour }: { connexion: ConnexionMeta; comptes: CompteMeta[]; pages: PageMeta[]; jour: string }) {
+  const fin = connexion.expire_le ? jourDe(connexion.expire_le) : null
+  const expiree = fin !== null && fin < jour
+  const donnes = comptes.filter((c) => c.donne)
+  const bms = new Set(donnes.filter((c) => c.bm_id).map((c) => c.bm_id)).size
+  const manque = PERMISSIONS.some((p) => !connexion.accordees.includes(p.nom))
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <h2>Connexion</h2>
+        <div className="ligne">
+          {/* Des formulaires, pas des liens : le départ vers Meta est une vraie navigation du navigateur, jamais un préchargement. */}
+          <form method="get" action="/api/meta/connexion">
+            <input type="hidden" name="redemander" value="1" />
+            <button type="submit" className={classeBouton('secondaire')}>
+              <Icone nom="crayon" />
+              Modifier les comptes donnés
+            </button>
+          </form>
+          <form method="get" action="/api/meta/connexion">
+            <button type="submit" className={classeBouton('secondaire')}>
+              <Icone nom="cycle" />
+              Reconnecter
+            </button>
+          </form>
+          <form action={deconnecterMeta}>
+            <button type="submit" className={classeBouton('nu')}>
+              Déconnecter
+            </button>
+          </form>
+        </div>
+      </div>
+      <div className="bloc" style={{ padding: 20 }}>
+        <dl className="coordonnees">
+          <div>
+            <dt>État</dt>
+            <dd className="ligne" style={{ gap: 10 }}>
+              {expiree ? (
+                <Pastille genre="alerte" icone="alerte">
+                  Connexion expirée
+                </Pastille>
+              ) : (
+                <Pastille genre="ok" icone="coche">
+                  Connecté
+                </Pastille>
+              )}
+              <span>
+                avec le profil {connexion.nom || connexion.meta_id}, le {dateFr(jourDe(connexion.connecte_le))}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Valable jusqu’au</dt>
+            <dd>
+              <span className="fort">{fin ? dateFr(fin) : 'Pas de date de fin donnée par Meta'}</span>
+              <span className="sous petit" style={{ display: 'block' }}>
+                Meta redemande ta connexion tous les 60 jours environ.
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Demandé à Meta</dt>
+            <dd>
+              <ul className="pile" style={{ gap: 4, listStyle: 'none', margin: 0, padding: 0 }}>
+                {PERMISSIONS.map((p) => {
+                  const accordee = connexion.accordees.includes(p.nom)
+                  return (
+                    <li key={p.nom} className="ligne" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                      <span style={{ display: 'inline-flex', color: accordee ? 'var(--vert)' : 'var(--gris)' }}>
+                        <Icone nom={accordee ? 'coche' : 'croix'} taille={16} />
+                      </span>
+                      <span>
+                        {p.label}
+                        {!accordee && <span className="sous"> (pas accordé)</span>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+              {manque && (
+                <span className="sous petit" style={{ display: 'block', marginTop: 6 }}>
+                  Pour accorder ce qui manque, clique « Modifier les comptes donnés ».
+                </span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Donné à Rubis</dt>
+            <dd>
+              <span className="fort">
+                {pluriel(donnes.length, 'compte pub', 'comptes pub')}
+                {bms > 0 ? ` dans ${bms}${NB}BM` : ''}, et {pluriel(pages.filter((p) => p.donnee).length, 'page', 'pages')}
+              </span>
+              <span className="sous petit" style={{ display: 'block' }}>
+                Tout ce à quoi ton profil a accès : une seule connexion pour tous tes BM.
+              </span>
+              {connexion.liste_lue_le && (
+                <span className="sous petit" style={{ display: 'block' }}>
+                  Liste relue le {quand(connexion.liste_lue_le)}.
+                </span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </div>
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>Rubis ne fait rien sur Meta sans ton ordre.</span>
+      </p>
+    </section>
+  )
+}
+
+// Tant que Rubis n'a pas sa clé chez Meta : ce qu'il faut faire, une seule fois.
+function CleAbsente({ adresse }: { adresse: string }) {
+  return (
+    <section className="pile">
+      <h2>Rubis n’a pas encore sa clé chez Meta</h2>
+      <p className="sous">Rubis a besoin de sa propre application chez Meta. Elle se crée une seule fois, avec ton compte Meta.</p>
+      <ol className="pile" style={{ gap: 14, margin: 0, paddingLeft: 22 }}>
+        <li>
+          <span className="fort">Chez Meta, crée l’application « Rubis ».</span>
+          <span className="sous" style={{ display: 'block' }}>
+            Elle demande une adresse de retour. Donne-lui celle-ci, à l’identique :
+          </span>
+          <span className="ligne" style={{ gap: 10, marginTop: 4 }}>
+            <span className="fort" style={{ overflowWrap: 'anywhere' }}>
+              {adresse}
+            </span>
+            <Copier texte={adresse} label="Copier" />
+          </span>
+        </li>
+        <li>
+          <span className="fort">Sur Hostinger, ajoute deux variables d’environnement au site, puis redéploie.</span>
+          <span className="sous" style={{ display: 'block' }}>
+            META_APP_ID : l’identifiant de l’application. META_APP_SECRET : sa clé secrète. Elles ne s’écrivent nulle part ailleurs.
+          </span>
+        </li>
+        <li>
+          <span className="fort">Reviens ici.</span>
+          <span className="sous" style={{ display: 'block' }}>
+            Le bouton « Connecter Meta » remplace ces étapes.
+          </span>
+        </li>
+      </ol>
+    </section>
+  )
+}
+
+function PasConnecte() {
+  return (
+    <section className="pile">
+      <h2>Connexion</h2>
+      <p className="sous">Une seule connexion, avec ton profil Facebook : elle donne à Rubis les comptes pub et les pages auxquels tu as accès. Tu choisis ensuite ce que Rubis lit.</p>
+      <div className="bloc pile" style={{ padding: 20 }}>
+        <span className="fort">Rubis demandera à Meta</span>
+        <ul className="pile" style={{ gap: 4, listStyle: 'none', margin: 0, padding: 0 }}>
+          {PERMISSIONS.map((p) => (
+            <li key={p.nom} className="ligne" style={{ gap: 8, flexWrap: 'nowrap' }}>
+              <span style={{ display: 'inline-flex', color: 'var(--gris)' }}>
+                <Icone nom="coche" taille={16} />
+              </span>
+              {p.label}
+            </li>
+          ))}
+        </ul>
+        <form method="get" action="/api/meta/connexion">
+          <button type="submit" className={classeBouton('principal')}>
+            Connecter Meta
+          </button>
+        </form>
+      </div>
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>Rubis ne fait rien sur Meta sans ton ordre.</span>
+      </p>
+    </section>
+  )
+}
+
+// La connexion de Rubis à mes comptes pub Meta : la clé, la connexion, les comptes et les pages que Rubis lit.
+export default async function Meta({ searchParams }: { searchParams: Promise<{ etat?: string }> }) {
+  const [{ etat }, connexion, comptes, pages, comptesPub, adresse] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta()])
+  const pret = metaPret() && adminPret()
+  // La date du jour se lit après les données : la page dépend de la personne connectée.
+  const jour = aujourdhui()
+  const message = etat ? MESSAGES[etat] : undefined
+  // Mes comptes pub de Rubis sur Meta, encore ouverts : ceux qu'on peut relier.
+  const rubis = comptesPub
+    .filter((c) => c.plateforme === 'Meta' && !c.ferme_le)
+    .map((c) => ({ id: c.id, label: `${c.nom} (${c.devise}${c.taux_dollar ? `, ${taux(c.taux_dollar)} pour 1 $` : ''})` }))
+  return (
+    <>
+      <Entete
+        retour={{ href: '/mes-informations', label: 'Mes informations' }}
+        titre="Meta"
+        sous="La connexion de Rubis à tes comptes pub Meta : ce qu’il lit, et pour quels comptes."
+        actions={
+          pret && connexion ? (
+            <form action={lireMaintenantMeta}>
+              <button type="submit" className={classeBouton('secondaire')}>
+                <Icone nom="cycle" />
+                Lire maintenant
+              </button>
+            </form>
+          ) : undefined
+        }
+      />
+      {message && <Message genre={message.genre}>{message.texte}</Message>}
+      {!pret ? (
+        <CleAbsente adresse={adresse} />
+      ) : !connexion ? (
+        <PasConnecte />
+      ) : (
+        <>
+          <Connexion connexion={connexion} comptes={comptes} pages={pages} jour={jour} />
+          <Comptes comptes={comptes} rubis={rubis} />
+          <Pages pages={pages} />
+          <section className="pile">
+            <h2>Application Meta</h2>
+            <div className="bloc" style={{ padding: 20 }}>
+              <dl className="coordonnees">
+                <div>
+                  <dt>Identifiant et clé secrète</dt>
+                  <dd>
+                    <Pastille genre="ok" icone="coche">
+                      Dans les variables d’environnement
+                    </Pastille>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Adresse de retour</dt>
+                  <dd className="ligne" style={{ gap: 10 }}>
+                    <span style={{ overflowWrap: 'anywhere' }}>{adresse}</span>
+                    <Copier texte={adresse} label="Copier" />
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  )
+}
