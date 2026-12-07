@@ -2,115 +2,61 @@
 
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
-import { arreterEtRelancer } from '@/app/(app)/ads/actions'
-import { nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
-import { dateFr } from '@/lib/calculs'
-import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
-import type { Campagne, ComptePub, CoutPeriode } from '@/lib/types'
+import { relancerTerminee } from '@/app/(app)/ads/actions'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
-type Props = {
-  campagne: Campagne
-  sous: string
-  retour: string
-  // Ce qu'elle a dépensé et son résultat, d'après le dernier import.
-  depense: number
-  resultat: number
-  // Le budget : son nom, et le numéro d'ordre de la nouvelle campagne.
-  budget: { nom: string; ordre: number }
-  jour: string
-  comptes: ComptePub[]
-  couts: CoutPeriode[]
-}
-
-const Ligne = ({ label, valeur }: { label: string; valeur: string }) => (
-  <div className="ligne entre">
-    <span>{label}</span>
-    <span className="fort" style={{ textAlign: 'right', overflowWrap: 'anywhere' }}>
-      {valeur}
-    </span>
-  </div>
-)
-
-export function FormRelancer({ campagne, sous, retour, depense, resultat, budget, jour, comptes, couts }: Props) {
-  const [etat, action, enCours] = useActionState(arreterEtRelancer, {})
-  const o = trouverObjectif(campagne.objectif)
-  const abo = campagne.mode === 'abo'
-  const reste = Math.round((campagne.budget_usd - depense) * 100) / 100
-  const [compteId, setCompteId] = useState(campagne.compte_id)
-  const [montant, setMontant] = useState(saisieCentimes(Math.max(reste, 0)))
-  const proposes = comptes.filter((c) => c.plateforme === campagne.plateforme && !c.ferme_le)
-  const cout = couts.find((x) => x.compte_id === compteId && x.objectif === campagne.objectif)?.cout ?? (compteId === campagne.compte_id ? campagne.cout : undefined)
-  const nouveau = abo ? Math.max(reste, 0) : lireCentimes(montant)
-  const avant = objectifCalcule(depense, campagne.cout, campagne.cpm)
-  const apres = cout ? objectifCalcule(nouveau, cout, campagne.cpm) : null
-  const unite = o?.resultats ?? 'résultats'
+// Relancer une campagne terminée depuis Media planning : même bon de commande, ad sets et ads repris, budget pris dans le reste.
+export function FormRelancer({ id, ancienne, nouvelle, resume, reste, adsets, aujourdhui }: { id: string; ancienne: string; nouvelle: string; resume: string; reste: number; adsets: string[]; aujourdhui: string }) {
+  const [etat, action, enCours] = useActionState(relancerTerminee, {})
+  const [budget, setBudget] = useState(etat.valeurs?.budget_usd ?? String(reste).replace('.', ','))
+  const n = Number(budget.replace(/\s/g, '').replace(',', '.'))
+  const depasse = Number.isFinite(n) && n > reste + 0.001
+  const fmt = (x: number) => `${x.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`
   return (
     <>
       <div>
-        <h1>Arrêter et relancer</h1>
-        <p className="sous">{sous}</p>
+        <h1>Relancer la campagne</h1>
+        <p className="sous">Une nouvelle campagne, liée au même bon de commande.</p>
       </div>
       <form action={action}>
-        <input type="hidden" name="id" value={campagne.id} />
-        <h2>La campagne arrêtée</h2>
-        <p className="petit">
-          Avant : {campagne.debut && campagne.fin ? `du ${dateFr(campagne.debut)} au ${dateFr(campagne.fin)}, ` : ''}budget pub {usd(campagne.budget_usd)}, objectif calculé{' '}
-          {nombre(campagne.objectif_calcule)} {unite}.
-        </p>
-        <Ligne label="Nom" valeur={campagne.nom} />
-        <Ligne label="Dates" valeur={campagne.debut ? `du ${dateFr(campagne.debut)} au ${dateFr(jour)}` : `jusqu’au ${dateFr(jour)}`} />
-        <Ligne label="Budget pub" valeur={`${usd(depense)}, ce qu’elle a dépensé`} />
-        <Ligne label="Objectif calculé" valeur={`${nombre(avant)} ${unite}`} />
-        <Ligne label="Résultat" valeur={`${nombre(resultat)} ${unite}`} />
-
-        <div className="trait" />
-        <h2>La nouvelle campagne</h2>
-        <Ligne label="Nom" valeur={nomCampagne(budget.nom, jour, campagne.plateforme, campagne.objectif, budget.ordre)} />
-        <div className="rangee">
-          <Champ id="debut" label="Date de début" type="date" defaultValue={etat.valeurs?.debut ?? ''} required />
-          <Champ id="fin" label="Date de fin" type="date" defaultValue={etat.valeurs?.fin ?? ''} required />
-        </div>
-        <div className="rangee">
-          <div className="champ">
-            <label htmlFor="compte_id">Compte pub</label>
-            <select id="compte_id" name="compte_id" className="choix" value={compteId} onChange={(e) => setCompteId(e.target.value)} required>
-              {proposes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nom}, {c.devise.toLowerCase()}
-                </option>
-              ))}
-            </select>
+        <input type="hidden" name="id" value={id} />
+        <div className="bloc pile" style={{ gap: 6, padding: 14, background: 'var(--surface-2)' }}>
+          <div className="ligne entre" style={{ gap: 12 }}>
+            <span className="sous">Terminée</span>
+            <span className="fort" style={{ overflowWrap: 'anywhere', textAlign: 'right' }}>{ancienne}</span>
           </div>
-          {!abo && <Champ id="budget_usd" montant label="Budget pub" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />}
+          <span className="petit" style={{ textAlign: 'right' }}>{resume}</span>
+          <div className="ligne entre" style={{ gap: 12 }}>
+            <span className="sous">Nouvelle</span>
+            <span className="fort" style={{ overflowWrap: 'anywhere', textAlign: 'right' }}>{nouvelle}</span>
+          </div>
         </div>
-        <Ligne label="Coût de la période" valeur={cout ? nomCout(cout, o) : 'À régler pour ce compte'} />
-        <div className="encart">
-          <span className="fort">Objectif calculé</span>
-          <span className="montant">{apres !== null ? `${nombre(apres)} ${unite}` : '—'}</span>
+        <div className="rangee">
+          <Champ id="budget_usd" label="Budget ($)" taille="court" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} required aria-invalid={depasse || etat.champ === 'budget_usd' || undefined} />
+          <Champ id="debut" label="Début" type="date" defaultValue={etat.valeurs?.debut ?? aujourdhui} required aria-invalid={etat.champ === 'debut' || undefined} />
         </div>
-        <p className="remarque" style={{ fontWeight: 600, color: nouveau > 0 && nouveau <= reste ? 'var(--vert)' : 'var(--sombre)' }}>
-          <Icone nom={nouveau > 0 && nouveau <= reste ? 'coche' : 'alerte'} taille={16} />
-          <span>
-            Budget : {usd(nouveau)} sur {usd(Math.max(reste, 0))} restants.
-            {apres !== null ? ` Objectifs : ${nombre(avant)} + ${nombre(apres)} = ${nombre(avant + apres)}.` : ''}
-          </span>
-        </p>
+        {depasse ? <p className="erreur-champ">Il reste {fmt(reste)} à répartir sur ce bon de commande.</p> : <p className="petit">Reste à répartir : {fmt(reste)} · sans date de fin</p>}
+        <div className="pile" style={{ gap: 6 }}>
+          <span className="petit fort">Reprend de la campagne terminée</span>
+          {adsets.map((a) => (
+            <span key={a} className="ligne" style={{ gap: 8 }}>
+              <Icone nom="coche" taille={16} />
+              {a}
+            </span>
+          ))}
+        </div>
         <p className="remarque">
           <Icone nom="info" taille={16} />
-          <span>
-            La campagne arrêtée garde son résultat. La nouvelle reprend ses ad sets et ses ads, et part « À lancer » : c’est toi qui la lances.
-            {abo ? ' En ABO, chaque ad set reprend ce qui lui reste.' : ''}
-          </span>
+          <span>Ensuite, le même parcours : tu la vérifies dans Media planning, tu crées le brouillon sur Meta, puis tu la publies dans Media buying.</span>
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href={retour} className={classeBouton()}>
+          <Link href="/media-planning" className={classeBouton()}>
             Annuler
           </Link>
-          <button type="submit" className={classeBouton('principal')} disabled={enCours || reste <= 0}>
-            <Icone nom="coche" />
-            Arrêter et créer la nouvelle campagne
+          <button type="submit" className={classeBouton('principal')} disabled={enCours || depasse}>
+            <Icone nom="plus" />
+            Créer la campagne
           </button>
         </div>
       </form>

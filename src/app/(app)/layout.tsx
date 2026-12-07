@@ -3,7 +3,7 @@ import { BarreBas } from '@/components/BarreBas'
 import { RouvrirFenetre } from '@/components/FenetreDirecte'
 import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
-import { compterAValider, lireProfil } from '@/lib/donnees'
+import { compterAds, compterAValider, lireProfil } from '@/lib/donnees'
 import { lireLlc } from '@/lib/donnees-llc'
 import { basePrete } from '@/lib/supabase/config'
 
@@ -15,7 +15,8 @@ async function CompteConnecte() {
 
 // Le menu, avec le nombre d'envois de mes clients qui attendent ma réponse.
 async function MenuConnecte() {
-  return <MenuActif attente={await compterAValider()} />
+  const [attente, ads] = await Promise.all([compterAValider(), compterAds()])
+  return <MenuActif attente={attente} {...ads} />
 }
 
 // Trois niveaux : le menu sur le fond, la barre du haut en verre, puis les cartes blanches de la page.

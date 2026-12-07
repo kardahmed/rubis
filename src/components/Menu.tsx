@@ -24,8 +24,8 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
   {
     titre: 'Ads',
     entrees: [
-      { href: '/campagnes', label: 'Toutes les campagnes', icone: 'megaphone' },
-      { href: '/demandes', label: 'Demandes de campagne', icone: 'envoi' },
+      { href: '/media-planning', label: 'Media planning', icone: 'calendrier' },
+      { href: '/media-buying', label: 'Media buying', icone: 'megaphone' },
       { href: '/a-valider', label: 'À valider', icone: 'coche' },
     ],
   },
@@ -92,7 +92,11 @@ function Lien({ href, label, icone, chemin, nombre }: Entree & { chemin: string;
 
 // Lignes de 42 px, icônes Rouge Rubis. La ligne active est une carte blanche, en graisse 650.
 // « À valider » porte le nombre d'envois qui attendent ma réponse.
-export function MenuLiens({ chemin, attente = 0 }: { chemin: string; attente?: number }) {
+// « Media planning » porte les demandes reçues, « Media buying » les brouillons à publier.
+export type Compteurs = { attente?: number; demandes?: number; brouillons?: number }
+const compteurDe = (href: string, c: Compteurs) => (href === '/a-valider' ? c.attente : href === '/media-planning' ? c.demandes : href === '/media-buying' ? c.brouillons : undefined)
+
+export function MenuLiens({ chemin, attente = 0, demandes = 0, brouillons = 0 }: { chemin: string } & Compteurs) {
   return (
     <>
     <ChoixEntreprise chemin={chemin} />
@@ -105,7 +109,7 @@ export function MenuLiens({ chemin, attente = 0 }: { chemin: string; attente?: n
             </div>
           )}
           {g.entrees.map((e) => (
-            <Lien key={e.href} {...e} chemin={chemin} nombre={e.href === '/a-valider' ? attente : undefined} />
+            <Lien key={e.href} {...e} chemin={chemin} nombre={compteurDe(e.href, { attente, demandes, brouillons })} />
           ))}
         </div>
       ))}
@@ -115,7 +119,7 @@ export function MenuLiens({ chemin, attente = 0 }: { chemin: string; attente?: n
 }
 
 // Lit l'adresse de la page pour marquer la ligne active.
-export function MenuActif({ attente = 0 }: { attente?: number }) {
+export function MenuActif(compteurs: Compteurs) {
   const chemin = usePathname()
   // Sur téléphone, le menu est un bandeau qui défile : la ligne active est ramenée au milieu.
   useEffect(() => {
@@ -125,7 +129,7 @@ export function MenuActif({ attente = 0 }: { attente?: number }) {
       menu.scrollTo({ left: lien.offsetLeft - (menu.clientWidth - lien.offsetWidth) / 2 })
     }
   }, [chemin])
-  return <MenuLiens chemin={chemin} attente={attente} />
+  return <MenuLiens chemin={chemin} {...compteurs} />
 }
 
 const initiales = (nom: string) =>
@@ -203,6 +207,8 @@ const RUBRIQUES: Record<string, string> = {
   campagnes: 'Toutes les campagnes',
   'a-valider': 'À valider',
   demandes: 'Demandes de campagne',
+  'media-planning': 'Media planning',
+  'media-buying': 'Media buying',
 }
 
 const RUBRIQUES_LLC: Record<string, string> = {

@@ -1,32 +1,35 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormRelancer } from '@/components/FormRelancer'
-import { clientEtBudget, depenseDe, resultatDe, trimestreDe } from '@/lib/ads'
-import { nomBudget } from '@/lib/budgets'
+import { clientEtBudget, depenseDe, nomCampagne, resultatDe } from '@/lib/ads'
+import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
-import { lireBudget, lireCampagne, lireClient, listerCampagnes, listerComptesPub, listerCouts } from '@/lib/donnees'
+import { lireBudget, lireCampagne, lireClient, listerCampagnes } from '@/lib/donnees'
+import { nombre, usd } from '@/lib/format'
 
-export const metadata: Metadata = { title: 'Arrêter et relancer' }
+export const metadata: Metadata = { title: 'Relancer la campagne' }
 
+// Relancer une campagne terminée (?id=…), depuis Media planning.
 export default async function Relancer({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
   const { id } = await searchParams
   const campagne = typeof id === 'string' ? await lireCampagne(id) : null
-  if (!campagne || (campagne.etat !== 'encours' && campagne.etat !== 'pause')) notFound()
-  const budget = await lireBudget(campagne.budget_id)
+  if (!campagne || campagne.etat !== 'terminee') notFound()
+  const [budget, campagnes] = await Promise.all([lireBudget(campagne.budget_id), listerCampagnes(campagne.budget_id)])
   if (!budget) notFound()
+  const client = await lireClient(budget.client_id)
+  const { dollars } = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
+  const reste = Math.max(0, Math.round((dollars - campagnes.reduce((s, c) => s + c.budget_usd, 0)) * 100) / 100)
   const jour = aujourdhui()
-  const [client, campagnes, comptes, couts] = await Promise.all([lireClient(budget.client_id), listerCampagnes(budget.id), listerComptesPub(), listerCouts(trimestreDe(jour))])
+  const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
   return (
     <FormRelancer
-      campagne={campagne}
-      sous={`${campagne.objectif}, ${client?.nom ?? ''}, ${nomBudget(budget)}.`}
-      retour={`/clients/${budget.client_id}/budgets/${budget.id}`}
-      depense={depenseDe(campagne)}
-      resultat={resultatDe(campagne)}
-      budget={{ nom: clientEtBudget(client?.nom ?? '', nomBudget(budget)), ordre: Math.max(0, ...campagnes.map((c) => c.ordre)) + 1 }}
-      jour={jour}
-      comptes={comptes.filter((c) => !c.client_id)}
-      couts={couts}
+      id={campagne.id}
+      ancienne={campagne.nom}
+      resume={`${usd(depenseDe(campagne))} dépensés · ${nombre(resultatDe(campagne))} résultats`}
+      nouvelle={nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(budget)), jour, campagne.plateforme, campagne.objectif, ordre)}
+      reste={reste}
+      adsets={[...campagne.adsets.map((a) => `Ad set ${a.ordre}${a.ciblage ? ` · ${a.ciblage}` : ''} · ${a.ads.length} ad${a.ads.length > 1 ? 's' : ''}`), `${campagne.plateforme}, ${campagne.objectif}, même compte pub`]}
+      aujourdhui={jour}
     />
   )
 }

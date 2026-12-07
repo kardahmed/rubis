@@ -1152,3 +1152,76 @@ export async function dupliquerDansPlan(_: Etat, formData: FormData): Promise<Et
   revalidatePath('/clients', 'layout')
   redirect(suite(formData, pageDetail(budget)))
 }
+
+// Relancer une campagne terminée (Media planning) : une nouvelle campagne, liée au même bon de commande et à l'ancienne,
+// reprend ses ad sets et ses ads, avec un budget pris dans le reste à répartir. Sans date de fin : c'est moi qui arrête.
+// Elle part « À lancer » et refait le parcours : planning → brouillon sur Meta → Media buying → publier.
+export async function relancerTerminee(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const ancienne = await lireCampagne(String(formData.get('id') ?? ''))
+  if (!ancienne || ancienne.etat !== 'terminee') return { erreur: 'Seule une campagne terminée se relance d’ici.', valeurs }
+  const budget = await lireBudget(ancienne.budget_id)
+  if (!budget) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  if (budget.etat !== 'ouvert') return { erreur: 'Ce bon de commande est fermé : rouvre-le avant de relancer.', valeurs }
+  const campagnes = await listerCampagnes(budget.id)
+  const reste = resteARepartir(budget, campagnes)
+  if (reste <= 0) return { erreur: 'Il ne reste rien à répartir sur ce bon de commande.', valeurs }
+  const montant = lireCentimes(formData.get('budget_usd'))
+  if (montant <= 0) return { erreur: 'Saisis le budget de la nouvelle campagne.', valeurs, champ: 'budget_usd' }
+  if (montant > reste) return { erreur: `Il reste ${usd(reste)} à répartir sur ce bon de commande.`, valeurs, champ: 'budget_usd' }
+  const debut = date(formData.get('debut'))
+  if (!debut) return { erreur: 'Choisis la date de début.', valeurs, champ: 'debut' }
+  const abo = ancienne.mode === 'abo'
+  // En ABO, le budget se partage entre les ad sets comme dans l'ancienne.
+  const total = ancienne.adsets.reduce((s, a) => s + (a.budget_usd ?? 0), 0)
+  const parts = ancienne.adsets.map((a) => (abo ? (total > 0 ? cents((montant * (a.budget_usd ?? 0)) / total) : cents(montant / Math.max(1, ancienne.adsets.length))) : null))
+  const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
+  const client = await lireClient(budget.client_id)
+  const { data: creee, error } = await supabase
+    .from('campagnes')
+    .insert({
+      budget_id: budget.id,
+      ordre,
+      nom: nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(budget)), debut, ancienne.plateforme, ancienne.objectif, ordre),
+      plateforme: ancienne.plateforme,
+      objectif: ancienne.objectif,
+      zone: ancienne.zone,
+      ...(ancienne.lieu !== undefined ? { lieu: ancienne.lieu } : {}),
+      compte_id: ancienne.compte_id,
+      mode: ancienne.mode,
+      budget_usd: montant,
+      cout: ancienne.cout,
+      cpm: ancienne.cpm,
+      objectif_calcule: objectifCalcule(montant, ancienne.cout, ancienne.cpm),
+      debut,
+      fin: null,
+      relance_de: ancienne.id,
+    })
+    .select('id')
+    .single()
+  if (error || !creee) return { erreur: 'La nouvelle campagne n’a pas pu être créée. Réessaie.', valeurs }
+  for (const [i, a] of ancienne.adsets.entries()) {
+    const { data: adset } = await supabase
+      .from('adsets')
+      .insert({
+        campagne_id: creee.id,
+        ordre: a.ordre,
+        ciblage: a.ciblage,
+        budget_usd: parts[i],
+        objectif_calcule: parts[i] === null ? null : objectifCalcule(parts[i] ?? 0, ancienne.cout, ancienne.cpm),
+        ...(a.audience ? { audience: a.audience } : {}),
+        ...(a.placements ? { placements: a.placements } : {}),
+      })
+      .select('id')
+      .single()
+    if (adset && a.ads.length)
+      await supabase.from('ads').insert(
+        a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: x.creatif, texte: x.texte ?? '', titre: x.titre ?? '', ...(x.meta_media ? { meta_media: x.meta_media } : {}) })),
+      )
+  }
+  await noter(supabase, budget, [{ quoi: `Campagne relancée : ${etiquette(ancienne, campagnes)} → campagne ${ordre}`, apres: usd(montant) }])
+  revalidatePath('/', 'layout')
+  redirect('/media-planning')
+}

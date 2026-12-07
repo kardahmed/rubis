@@ -932,3 +932,14 @@ export const listerComptesPub = cache(listerComptesPubLu)
 
 // Lu une seule fois par affichage de page, même appelé à plusieurs endroits.
 export const compterAValider = cache(compterAValiderLu)
+
+// Les compteurs du menu Ads : demandes de campagne à traiter (Media planning), brouillons sur Meta à publier (Media buying).
+async function compterAdsLu(): Promise<{ demandes: number; brouillons: number }> {
+  const supabase = await createClient()
+  const [d, b] = await Promise.all([
+    supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee'),
+    supabase.from('campagnes').select('id', { count: 'exact', head: true }).not('meta_campagne_id', 'is', null).is('meta_publiee_le', null).neq('etat', 'terminee'),
+  ])
+  return { demandes: d.count ?? 0, brouillons: b.count ?? 0 }
+}
+export const compterAds = cache(compterAdsLu)

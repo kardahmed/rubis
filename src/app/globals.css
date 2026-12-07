@@ -3929,3 +3929,145 @@ textarea.saisie.basse {
   justify-content: flex-end;
   padding-top: 4px;
 }
+
+/* Media planning et Media buying (07/12/2026). */
+.ligne-suivie td {
+  background: var(--surface-2);
+  color: var(--gris);
+}
+.ligne-brouillon td {
+  background: #fff8ec;
+}
+.ligne-libre td:first-child {
+  box-shadow: inset 3px 0 0 var(--ambre);
+}
+.pastille-icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 99px;
+  background: var(--rouge-clair);
+  color: var(--rouge-profond);
+}
+.buying-barre,
+.buying-filtres {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.buying-etiquette,
+.buying-filtre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+  white-space: nowrap;
+}
+.buying-filtre.actif {
+  background: var(--rouge-clair);
+  border-color: #f3c9ca;
+  color: var(--rouge-profond);
+}
+.buying-nombre {
+  color: var(--ambre);
+  font-weight: 700;
+}
+.buying-recherche {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  color: var(--gris);
+}
+.buying-recherche input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  color: var(--encre);
+  outline-offset: -2px;
+}
+.buying-alerte {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--ambre-fond);
+  color: var(--ambre);
+}
+.buying-alerte b {
+  color: var(--encre);
+}
+.bloc.buying {
+  padding: 0;
+  overflow: hidden;
+}
+.buying-onglets {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--filet);
+}
+.buying-onglet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.buying-onglet.actif {
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  color: var(--rouge-profond);
+}
+.buying-outils {
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--filet);
+}
+.buying-table {
+  border-radius: 0;
+  margin: 0;
+}
+.buying-table thead th {
+  white-space: nowrap;
+}
+.buying-table td,
+.buying-table th {
+  border-right: 1px solid var(--filet);
+}
+.buying-table tr.total td {
+  background: rgba(22, 22, 30, 0.03);
+}
+.buying-libre {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  margin-right: 6px;
+  border-radius: 99px;
+  background: var(--ambre-fond);
+  color: var(--ambre);
+  font-weight: 700;
+}
