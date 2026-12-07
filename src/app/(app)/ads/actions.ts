@@ -271,7 +271,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     }
   }
   revalidatePath('/clients', 'layout')
-  redirect(pagePlan(budget))
+  redirect(suite(formData, pagePlan(budget)))
 }
 
 // Supprime une campagne qui n'est pas encore lancée, avec ses ad sets et ses ads.
@@ -289,6 +289,11 @@ export async function supprimerCampagne(formData: FormData) {
 // ---------- Ad sets et ads ----------
 
 const pageDetail = (b: Pick<Budget, 'id' | 'client_id'>) => `${pagePlan(b)}/detail`
+// Après l'enregistrement : l'éditeur du plan quand on y était (« apres »), sinon la page habituelle.
+const suite = (formData: FormData, defaut: string) => {
+  const a = String(formData.get('apres') ?? '')
+  return /^\/clients\/[0-9a-f-]{36}\/budgets\/[0-9a-f-]{36}\/editeur(\?[\w=&-]*)?$/.test(a) ? a : defaut
+}
 
 // Recalcule le budget et l'objectif d'une campagne en ABO : le total de ses ad sets.
 async function totaliserAbo(supabase: Awaited<ReturnType<typeof utilisateur>>['supabase'], campagneId: string) {
@@ -381,7 +386,7 @@ export async function enregistrerAdSet(_: Etat, formData: FormData): Promise<Eta
     if (zone) await supabase.from('campagnes').update({ zone: zone.slice(0, 600) }).eq('id', campagne.id)
   }
   revalidatePath('/clients', 'layout')
-  redirect(pageDetail(budget))
+  redirect(suite(formData, pageDetail(budget)))
 }
 
 export async function enregistrerAd(_: Etat, formData: FormData): Promise<Etat> {
@@ -440,7 +445,7 @@ export async function enregistrerAd(_: Etat, formData: FormData): Promise<Etat> 
     await notifier(supabase, budget.client_id, { titre: 'Créatif validé', detail: `${etq}, ${nomBudget(budget)}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
   }
   revalidatePath('/clients', 'layout')
-  redirect(pageDetail(budget))
+  redirect(suite(formData, pageDetail(budget)))
 }
 
 // Supprime un ad set (avec ses ads) ou un ad, tant que la campagne n'est pas lancée.
@@ -455,7 +460,7 @@ export async function supprimerDuPlan(formData: FormData) {
   else if (estIdentifiant(adset) && campagne.adsets.some((a) => a.id === adset)) await supabase.from('adsets').delete().eq('id', adset)
   await totaliserAbo(supabase, campagne.id)
   revalidatePath('/clients', 'layout')
-  redirect(budget ? pageDetail(budget) : '/clients')
+  redirect(budget ? suite(formData, pageDetail(budget)) : '/clients')
 }
 
 // ---------- Vie d'une campagne : lancer, mettre en pause, reprendre, arrêter ----------
@@ -1145,5 +1150,5 @@ export async function dupliquerDansPlan(_: Etat, formData: FormData): Promise<Et
   const etq = etiquette(campagne, await listerCampagnes(budget.id))
   await noter(supabase, budget, [{ quoi: `${quoi === 'adset' ? 'Ad set dupliqué' : 'Ad dupliqué'} (${copies} ${copies > 1 ? 'copies' : 'copie'}) : ${etq}`, apres: `${copies}` }])
   revalidatePath('/clients', 'layout')
-  redirect(pageDetail(budget))
+  redirect(suite(formData, pageDetail(budget)))
 }

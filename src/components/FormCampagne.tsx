@@ -24,9 +24,11 @@ type Props = {
   demande?: Demande
   // Numéro d'ordre que prendra une nouvelle campagne.
   ordre: number
+  // Dans l'éditeur du plan : où revenir après l'enregistrement.
+  apres?: string
 }
 
-function Formulaire({ budget, comptes, couts, historique, campagne, demande, ordre }: Props) {
+function Formulaire({ budget, comptes, couts, historique, campagne, demande, ordre, apres }: Props) {
   const voulu = demande ? champsDemande(demande.texte) : {}
   const [etat, action, enCours] = useActionState(enregistrerCampagne, {})
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
@@ -91,6 +93,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         </div>
       )}
       <form action={action}>
+        {apres && <input type="hidden" name="apres" value={apres} />}
         {demande && <input type="hidden" name="demande_id" value={demande.id} />}
         {campagne ? <input type="hidden" name="id" value={campagne.id} /> : <input type="hidden" name="budget_id" value={budget.id} />}
         <div className="rangee">
@@ -216,7 +219,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
 
         {etat.erreur && !etat.champ && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href={budget.retour} className={classeBouton()}>
+          <Link href={apres ?? budget.retour} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours || terminee || depasse}>

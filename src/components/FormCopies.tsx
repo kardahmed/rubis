@@ -6,7 +6,7 @@ import { dupliquerDansPlan } from '@/app/(app)/ads/actions'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
 // « Dupliquer » comme dans Meta : un ad set (avec ses ads) ou un ad, en une ou plusieurs copies.
-export function FormCopies({ quoi, id, campagneId, nom, sous, retour, note }: { quoi: 'adset' | 'ad'; id: string; campagneId: string; nom: string; sous: string; retour: string; note: string }) {
+export function FormCopies({ quoi, id, campagneId, nom, sous, retour, note, apres }: { apres?: string; quoi: 'adset' | 'ad'; id: string; campagneId: string; nom: string; sous: string; retour: string; note: string }) {
   const [etat, action, enCours] = useActionState(dupliquerDansPlan, {})
   const [copies, setCopies] = useState(etat.valeurs?.copies ?? '1')
   const n = Math.floor(Number(copies))
@@ -18,6 +18,7 @@ export function FormCopies({ quoi, id, campagneId, nom, sous, retour, note }: { 
         <p className="sous">{sous}</p>
       </div>
       <form action={action}>
+        {apres && <input type="hidden" name="apres" value={apres} />}
         <input type="hidden" name="quoi" value={quoi} />
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="campagne_id" value={campagneId} />
@@ -32,7 +33,7 @@ export function FormCopies({ quoi, id, campagneId, nom, sous, retour, note }: { 
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href={retour} className={classeBouton()}>
+          <Link href={apres ?? retour} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours || !juste}>

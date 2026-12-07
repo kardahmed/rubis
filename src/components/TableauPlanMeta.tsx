@@ -42,7 +42,7 @@ const Deux = ({ c, fort = true }: { c: Cellule; fort?: boolean }) => (
 function Interrupteur({ ligne }: { ligne: LignePlan }) {
   const on = !!ligne.allume
   const rond = (
-    <span className={`interrupteur${on ? ' on' : ''}${ligne.basculer ? '' : ' inactif'}`} role="switch" aria-checked={on} aria-label={on ? 'Allumée : mettre en pause' : 'En pause : allumer'}>
+    <span className={`bascule${on ? ' on' : ''}${ligne.basculer ? '' : ' inactif'}`} role="switch" aria-checked={on} aria-label={on ? 'Allumée : mettre en pause' : 'En pause : allumer'}>
       <span />
     </span>
   )

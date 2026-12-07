@@ -10,9 +10,9 @@ import { BibliothequeMeta } from './BibliothequeMeta'
 import { Televerser } from './Televerser'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
-type Props = { campagne: Campagne; clientId: string; ad?: Ad; adsetInitial?: string; retour: string }
+type Props = { campagne: Campagne; clientId: string; ad?: Ad; adsetInitial?: string; retour: string; apres?: string }
 
-function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
+function Formulaire({ campagne, clientId, ad, adsetInitial, retour, apres }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAd, {})
   const [adsetId, setAdsetId] = useState(ad?.adset_id ?? adsetInitial ?? campagne.adsets[0]?.id ?? '')
   const [type, setType] = useState<string>(ad?.lien_type ?? 'site')
@@ -31,6 +31,7 @@ function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
         </p>
       </div>
       <form action={action}>
+        {apres && <input type="hidden" name="apres" value={apres} />}
         <input type="hidden" name="campagne_id" value={campagne.id} />
         {ad && <input type="hidden" name="id" value={ad.id} />}
         <div className="rangee">
@@ -95,7 +96,7 @@ function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href={retour} className={classeBouton()}>
+          <Link href={apres ?? retour} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>
@@ -106,6 +107,7 @@ function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
       </form>
       {ad && campagne.etat === 'alancer' && (
         <form action={supprimerDuPlan}>
+          {apres && <input type="hidden" name="apres" value={apres.replace(/&(adset|ad)=[^&]*/g, '')} />}
           <input type="hidden" name="campagne_id" value={campagne.id} />
           <input type="hidden" name="ad_id" value={ad.id} />
           <button type="submit" className="lien-action">

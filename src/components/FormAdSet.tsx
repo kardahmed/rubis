@@ -16,6 +16,8 @@ type Props = {
   campagne: Campagne
   adset?: AdSet
   retour: string
+  // Dans l'éditeur du plan : où revenir après l'enregistrement.
+  apres?: string
   // ABO : ce que cet ad set peut encore prendre sur le bon de commande.
   reste?: number
   // Meta : le client de la campagne, ses audiences et ses ciblages enregistrés.
@@ -24,7 +26,7 @@ type Props = {
   ciblages?: CiblageDuClient[]
 }
 
-function Formulaire({ campagne, adset, retour, reste, clientId, audiences, ciblages }: Props) {
+function Formulaire({ campagne, adset, retour, reste, clientId, audiences, ciblages, apres }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAdSet, {})
   const [montant, setMontant] = useState(adset?.budget_usd ? saisieCentimes(adset.budget_usd) : '')
   const abo = campagne.mode === 'abo'
@@ -55,6 +57,7 @@ function Formulaire({ campagne, adset, retour, reste, clientId, audiences, cibla
         </p>
       </div>
       <form action={action}>
+        {apres && <input type="hidden" name="apres" value={apres} />}
         <input type="hidden" name="campagne_id" value={campagne.id} />
         {adset && <input type="hidden" name="id" value={adset.id} />}
         {meta ? (
@@ -95,7 +98,7 @@ function Formulaire({ campagne, adset, retour, reste, clientId, audiences, cibla
         )}
         {etat.erreur && etat.champ !== 'budget_usd' && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href={retour} className={classeBouton()}>
+          <Link href={apres ?? retour} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours || depasse}>
@@ -106,6 +109,7 @@ function Formulaire({ campagne, adset, retour, reste, clientId, audiences, cibla
       </form>
       {adset && campagne.etat === 'alancer' && (
         <form action={supprimerDuPlan}>
+          {apres && <input type="hidden" name="apres" value={apres.replace(/&(adset|ad)=[^&]*/g, '')} />}
           <input type="hidden" name="campagne_id" value={campagne.id} />
           <input type="hidden" name="adset_id" value={adset.id} />
           <button type="submit" className="lien-action">
