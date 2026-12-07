@@ -3732,7 +3732,7 @@ textarea.saisie.basse {
   border-radius: 9px;
   flex: none;
 }
-.bascule {
+.allume-meta {
   display: inline-block;
   width: 36px;
   height: 22px;
@@ -3742,7 +3742,7 @@ textarea.saisie.basse {
   box-shadow: inset 0 0 0 1px rgba(22, 22, 30, 0.12);
   vertical-align: middle;
 }
-.bascule span {
+.allume-meta span {
   position: absolute;
   top: 3px;
   left: 3px;
@@ -3753,14 +3753,14 @@ textarea.saisie.basse {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: left 0.15s;
 }
-.bascule.on {
+.allume-meta.on {
   background: var(--rouge-profond);
   box-shadow: inset 0 0 0 1px var(--rouge-profond);
 }
-.bascule.on span {
+.allume-meta.on span {
   left: 17px;
 }
-.bascule.inactif {
+.allume-meta.inactif {
   opacity: 0.45;
 }
 
