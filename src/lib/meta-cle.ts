@@ -28,6 +28,8 @@ export const PERMISSIONS: { nom: string; label: string }[] = [
   { nom: 'pages_read_engagement', label: 'Lire le contenu de tes pages' },
   { nom: 'pages_show_list', label: 'Voir la liste de tes pages' },
   { nom: 'ads_management', label: 'Gérer tes pubs' },
+  // Sans elle, Meta ne donne ni le BM d'un compte pub, ni les pages tenues à travers un BM.
+  { nom: 'business_management', label: 'Accéder à tes BM' },
 ]
 
 // L'adresse de la fenêtre de Meta. « redemander » : Meta repropose ce qui a été refusé la fois d'avant.

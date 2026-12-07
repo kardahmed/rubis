@@ -16,7 +16,8 @@ export async function GET() {
   const depuis = new Date(Date.now() - 5 * 60_000).toISOString()
   const aLire: string[] = []
   for (const c of (connexions ?? []) as { user_id: string }[]) {
-    const { data: recente } = await admin.from('meta_lectures').select('id').eq('user_id', c.user_id).gte('debut', depuis).limit(1)
+    // Seule une étape réussie compte : un échec tout récent (une connexion ratée, une liste refusée) ne retarde pas la lecture suivante.
+    const { data: recente } = await admin.from('meta_lectures').select('id').eq('user_id', c.user_id).eq('etat', 'ok').gte('debut', depuis).limit(1)
     if (!recente?.length) aLire.push(c.user_id)
   }
   // La réponse part tout de suite ; la lecture continue ensuite, jusqu'à quatre minutes.
