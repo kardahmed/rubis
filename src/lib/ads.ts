@@ -185,6 +185,13 @@ const colle = (t: string) => t.trim().replace(/\s+/g, '-')
 // La zone n'y est pas : elle peut changer en cours de route.
 export const nomCampagne = (budget: string, date: string, plateforme: string, objectif: string, ordre: number) =>
   `${budget.replace(/\s+/g, '')}_${date}_${colle(plateforme)}_${colle(partiesObjectif(objectif).campagne)}_${ordre}`
+// Le début du nom : le client, puis le bon de commande (« Client-Essai_BC 2026-001 »).
+export const clientEtBudget = (client: string, budget: string) => {
+  const c = colle(sansAccents(client).replace(/[_/\\]+/g, ' '))
+  return c ? `${c}_${budget}` : budget
+}
+// La date gravée dans le nom d'une campagne (jour où elle a été ajoutée au plan).
+export const dateDuNom = (nom: string) => nom.match(/_(\d{4}-\d{2}-\d{2})_/)?.[1]
 // Ad set et ad : le nom de la campagne, puis _AS1, puis _AS1_AD1.
 export const nomAdSet = (campagne: string, ordre: number) => `${campagne}_AS${ordre}`
 export const nomAd = (campagne: string, adset: number, ad: number) => `${campagne}_AS${adset}_AD${ad}`

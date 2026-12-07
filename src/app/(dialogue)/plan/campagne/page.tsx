@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormCampagne } from '@/components/FormCampagne'
-import { coutReel, depenseDe, resultatDe, trimestreDe, trouverObjectif } from '@/lib/ads'
+import { clientEtBudget, coutReel, dateDuNom, depenseDe, resultatDe, trimestreDe, trouverObjectif } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
-import { listerToutesCampagnes, lireBudget, lireCampagne, lireDemande, listerCampagnes, listerComptesPub, listerCouts } from '@/lib/donnees'
+import { listerToutesCampagnes, lireBudget, lireClient, lireCampagne, lireDemande, listerCampagnes, listerComptesPub, listerCouts } from '@/lib/donnees'
 
 export const metadata: Metadata = { title: 'Campagne' }
 
@@ -16,7 +16,7 @@ export default async function FicheCampagne({ searchParams }: { searchParams: Pr
   const budget = await lireBudget(campagne?.budget_id ?? (typeof budgetId === 'string' ? budgetId : ''))
   if (!budget || budget.etat !== 'ouvert') notFound()
   const demande = !campagne && typeof demandeId === 'string' ? await lireDemande(demandeId) : null
-  const [campagnes, comptes, couts, toutes] = await Promise.all([listerCampagnes(budget.id), listerComptesPub(), listerCouts(trimestreDe(aujourdhui())), listerToutesCampagnes()])
+  const [client, campagnes, comptes, couts, toutes] = await Promise.all([lireClient(budget.client_id), listerCampagnes(budget.id), listerComptesPub(), listerCouts(trimestreDe(aujourdhui())), listerToutesCampagnes()])
   // Le coût déjà connu pour ce client, par objectif de performance : le dernier coût réel constaté, sinon le dernier coût saisi.
   const historique: Record<string, { cout: number; reel: boolean; campagne: string }> = {}
   for (const c of toutes.filter((x) => x.budget.client_id === budget.client_id && x.id !== campagne?.id)) {
@@ -29,7 +29,7 @@ export default async function FicheCampagne({ searchParams }: { searchParams: Pr
   const reste = Math.round((dollars - campagnes.filter((c) => c.id !== campagne?.id).reduce((s, c) => s + c.budget_usd, 0)) * 100) / 100
   return (
     <FormCampagne
-      budget={{ id: budget.id, nom: nomBudget(budget), date: campagne?.nom.split('_')[1] ?? aujourdhui(), reste, retour: `/clients/${budget.client_id}/budgets/${budget.id}` }}
+      budget={{ id: budget.id, nom: clientEtBudget(client?.nom ?? '', nomBudget(budget)), date: (campagne && dateDuNom(campagne.nom)) ?? aujourdhui(), reste, retour: `/clients/${budget.client_id}/budgets/${budget.id}` }}
       comptes={comptes.filter((c) => !c.client_id)}
       couts={couts}
       historique={historique}

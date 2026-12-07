@@ -2,7 +2,7 @@
 
 import { useActionState, useState, type ReactNode } from 'react'
 import { accepterPlanAgence, refuserPlanAgence } from '@/app/(app)/ads/actions'
-import { lienFinal, nomAd, nomAdSet, nomCout, trouverObjectif, utmAd } from '@/lib/ads'
+import { clientEtBudget, lienFinal, nomAd, nomAdSet, nomCout, trouverObjectif, utmAd } from '@/lib/ads'
 import { dateFr } from '@/lib/calculs'
 import { da, lireMontant, nombre, taux as ecrireTaux, usd } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
@@ -246,7 +246,7 @@ export function VerifierPlanAgence(p: PropsVerifier) {
         <input type="hidden" name="plan_corrige" value={JSON.stringify(plan.map(versPlan))} />
         {plan.map((c, i) => {
           const o = trouverObjectif(c.objectif)
-          const nom = nomPlan(p.bcNom, p.jour, c, i + 1) || `Campagne ${i + 1}`
+          const nom = nomPlan(clientEtBudget(p.client, p.bcNom), p.jour, c, i + 1) || `Campagne ${i + 1}`
           const pc = `v${i}-`
           const meta = c.plateforme === 'Meta'
           const k = p.controles[i]

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
+import { PLATEFORMES, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
@@ -213,7 +213,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     debut,
     fin,
     // La date du nom est celle où la campagne a été ajoutée au plan : elle ne change plus ensuite.
-    nom: lancee ? ancienne!.nom : nomCampagne(nomBudget(budget), ancienne?.nom.split('_')[1] ?? aujourdhui(), plateforme, objectif.nom, ordre),
+    nom: lancee ? ancienne!.nom : nomCampagne(clientEtBudget((await lireClient(budget.client_id))?.nom ?? '', nomBudget(budget)), (ancienne && dateDuNom(ancienne.nom)) ?? aujourdhui(), plateforme, objectif.nom, ordre),
   }
   // Le lieu de conversion s'écrit s'il est choisi. Tant que la base n'a pas sa colonne « lieu », la campagne s'enregistre sans.
   const lieu = lancee ? (ancienne!.lieu ?? '') : texte(formData.get('lieu'), 80)
@@ -562,7 +562,7 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
     .insert({
       budget_id: budget.id,
       ordre,
-      nom: nomCampagne(nomBudget(budget), jour, ancienne.plateforme, ancienne.objectif, ordre),
+      nom: nomCampagne(clientEtBudget((await lireClient(budget.client_id))?.nom ?? '', nomBudget(budget)), jour, ancienne.plateforme, ancienne.objectif, ordre),
       plateforme: ancienne.plateforme,
       objectif: ancienne.objectif,
       zone: ancienne.zone,
@@ -716,6 +716,7 @@ export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> 
   const regle = (compte: string, objectif: string) => (reglages as { compte_id: string; objectif: string; cout: number }[] | null)?.find((r) => r.compte_id === compte && r.objectif === objectif)?.cout
   // Chez un autre client, les créatifs sont à revalider.
   const memeClient = source.client_id === arrivee.client_id
+  const clientArrivee = (await lireClient(arrivee.client_id))?.nom ?? ''
   let ordre = Math.max(0, ...deja.map((c) => c.ordre))
   let copiees = 0
   for (const m of modeles) {
@@ -730,7 +731,7 @@ export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> 
       .insert({
         budget_id: arrivee.id,
         ordre,
-        nom: nomCampagne(nomBudget(arrivee), jour, m.plateforme, m.objectif, ordre),
+        nom: nomCampagne(clientEtBudget(clientArrivee, nomBudget(arrivee)), jour, m.plateforme, m.objectif, ordre),
         plateforme: m.plateforme,
         objectif: m.objectif,
         zone: m.zone,
@@ -872,7 +873,7 @@ export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<E
         : [{ ordre: 1, ciblage: '', budget_usd: null, objectif_calcule: null, audience: null, placements: null, ads: [{ ordre: 1, lien_type: typeDeLien(c.lien_url), lien_url: c.lien_url, drive_url: c.drive_url, creatif: statut(c.drive_url, `valide_${i}`) }] }]
     lignes.push({
       ordre: i + 1,
-      nom: nomCampagne(nomBc, plan.cree_le, c.plateforme, c.objectif, i + 1),
+      nom: nomCampagne(clientEtBudget(client.nom, nomBc), plan.cree_le, c.plateforme, c.objectif, i + 1),
       plateforme: c.plateforme,
       objectif: objectif.nom,
       lieu: c.lieu,

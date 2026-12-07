@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useRef, useState, type ReactNode } from 'react'
 import { enregistrerPlanAgence } from '@/app/(espace)/espace/actions'
-import { lienFinal, limiteDe, nomAd, nomAdSet, utmAd, type Limites } from '@/lib/ads'
+import { clientEtBudget, lienFinal, limiteDe, nomAd, nomAdSet, utmAd, type Limites } from '@/lib/ads'
 import { dateFr } from '@/lib/calculs'
 import { da, lireMontant } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
@@ -192,7 +192,7 @@ export function EditeurPlanAgence(p: PropsEditeur) {
         <input type="hidden" name="budget_id" value={p.bc.id} />
         <input type="hidden" name="campagnes" value={JSON.stringify(campagnes.map(versPlan))} />
         {campagnes.map((c, i) => {
-          const nom = nomPlan(p.bc.nom, p.jour, c, i + 1)
+          const nom = nomPlan(clientEtBudget(p.client.nom, p.bc.nom), p.jour, c, i + 1)
           const abo = c.mode === 'abo'
           const meta = c.plateforme === 'Meta'
           const [maxAdsets, maxAds] = limiteDe(p.limites, c.plateforme)

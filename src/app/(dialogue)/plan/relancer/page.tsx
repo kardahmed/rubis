@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormRelancer } from '@/components/FormRelancer'
-import { depenseDe, resultatDe, trimestreDe } from '@/lib/ads'
+import { clientEtBudget, depenseDe, resultatDe, trimestreDe } from '@/lib/ads'
 import { nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { lireBudget, lireCampagne, lireClient, listerCampagnes, listerComptesPub, listerCouts } from '@/lib/donnees'
@@ -23,7 +23,7 @@ export default async function Relancer({ searchParams }: { searchParams: Promise
       retour={`/clients/${budget.client_id}/budgets/${budget.id}`}
       depense={depenseDe(campagne)}
       resultat={resultatDe(campagne)}
-      budget={{ nom: nomBudget(budget), ordre: Math.max(0, ...campagnes.map((c) => c.ordre)) + 1 }}
+      budget={{ nom: clientEtBudget(client?.nom ?? '', nomBudget(budget)), ordre: Math.max(0, ...campagnes.map((c) => c.ordre)) + 1 }}
       jour={jour}
       comptes={comptes.filter((c) => !c.client_id)}
       couts={couts}
