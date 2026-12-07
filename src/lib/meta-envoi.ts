@@ -276,6 +276,11 @@ export async function envoyerCampagne(jeton: string, nom: string, p: Preparation
     { jeton, methode: 'POST' },
   )
   const r = await creerAdSets(jeton, campagne.id, p.adsets, choix)
+  // Aucun ad set accepté : la campagne vide est retirée de Meta tout de suite, pour ne jamais laisser une coquille.
+  if (r.erreur && r.adsets.length === 0) {
+    await appelerMeta(campagne.id, { status: 'DELETED' }, { jeton, methode: 'POST' }).catch(() => null)
+    throw r.erreur
+  }
   return { campagne: campagne.id, ...r }
 }
 

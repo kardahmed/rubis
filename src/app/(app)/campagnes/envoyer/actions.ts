@@ -64,7 +64,7 @@ export async function envoyerAMeta(formData: FormData) {
   try {
     r = await envoyerCampagne(jeton, c.nom, prep, { compte: compte.id, devise: compte.devise, page: pageFb, categorie, mode: c.mode, budgetCampagne, budgetsAdSets, debut: c.debut })
   } catch (e) {
-    // Rien n'a été créé chez Meta : la campagne peut être renvoyée.
+    // Rien n'est resté chez Meta (une campagne sans ad set est retirée aussitôt) : la campagne peut être renvoyée.
     await supabase.from('campagnes').update({ meta_envoyee_le: null }).eq('id', id)
     await noterEchecMeta(moi, 'envoi', e)
     retour(id, 'refus', e instanceof Error ? e.message : '')
