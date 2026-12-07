@@ -447,7 +447,7 @@ function Lecture({ etat, comptes }: { etat: EtatLecture; comptes: CompteMeta[] }
       )}
       <p className="remarque">
         <Icone nom="info" taille={16} />
-        <span>La lecture part quand tu cliques « Lire maintenant » ou quand tu coches un compte.</span>
+        <span>La lecture part toute seule, toutes les heures. Elle part aussi quand tu cliques « Lire maintenant » ou quand tu coches un compte.</span>
       </p>
     </section>
   )
