@@ -169,3 +169,10 @@ export async function oublierConnexionMeta(moi: string) {
   const { error: e2 } = await admin.from('meta_connexions').delete().eq('user_id', moi)
   if (e1 || e2) throw new Error(`Déconnexion de Meta : ${(e1 ?? e2)?.message}`)
 }
+
+// Les comptes Meta lus par Rubis, avec le compte pub de Rubis auquel chacun est relié.
+export async function listerComptesMetaRelies(): Promise<{ id: string; nom: string; devise: string; compte_pub_id: string }[]> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').eq('lu', true).not('compte_pub_id', 'is', null)
+  return (data ?? []) as { id: string; nom: string; devise: string; compte_pub_id: string }[]
+}

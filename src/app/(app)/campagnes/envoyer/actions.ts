@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
 import { adsAEnvoyer, lireContexteEnvoi } from '@/lib/donnees-envoi'
 import { jetonMeta, noterEchecMeta } from '@/lib/donnees-meta'
+import { appelerMeta, ErreurMeta } from '@/lib/meta-api'
 import { creerAdSets, creerPubs, envoyerCampagne, lireEtatSurMeta, preparerEnvoi, publierSurMeta, verifierPublication } from '@/lib/meta-envoi'
 import { aujourdhui } from '@/lib/calculs'
 import { nomBudget } from '@/lib/budgets'
@@ -200,4 +201,31 @@ export async function publierAMeta(formData: FormData) {
   await notifier(supabase, ctx.client.id, { titre: 'Campagne lancée', detail: `${ctx.campagne.nom}, ${nomBudget(ctx.budget as Parameters<typeof nomBudget>[0])}.`, lien: `/espace/clients/${ctx.client.id}/plan/${ctx.budget.id}` })
   revalidatePath('/', 'layout')
   retour(id, 'publiee')
+}
+
+// « Supprimer ce brouillon sur Meta » : seulement s'il n'a jamais été publié. La campagne passe « supprimée » chez Meta
+// (avec ses ad sets et ses pubs), puis le plan redevient « à envoyer » : il repart tel qu'il est aujourd'hui.
+export async function supprimerBrouillonMeta(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) redirect('/campagnes')
+  const ctx = await lireContexteEnvoi(id)
+  if (!ctx) redirect('/campagnes')
+  const c = ctx.campagne
+  if (!c.meta_campagne_id || c.meta_publiee_le) retour(id, 'erreur')
+  const jeton = await jetonMeta(moi)
+  if (!jeton) retour(id, 'reconnecter')
+  try {
+    await appelerMeta(c.meta_campagne_id, { status: 'DELETED' }, { jeton, methode: 'POST' })
+  } catch (e) {
+    // Déjà supprimée chez Meta : on continue ; sinon, rien ne change dans Rubis.
+    if (!(e instanceof ErreurMeta && /does not exist|deleted/i.test(e.message))) retour(id, 'refus', e instanceof Error ? e.message : '')
+  }
+  const adsets = c.adsets.map((s) => s.id)
+  await supabase.from('ads').update({ meta_ad_id: null }).in('adset_id', adsets)
+  await supabase.from('adsets').update({ meta_adset_id: null }).in('id', adsets)
+  await supabase.from('campagnes').update({ meta_campagne_id: null, meta_envoyee_le: null, meta_page_id: null }).eq('id', id)
+  revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
+  retour(id, 'brouillon_supprime')
 }

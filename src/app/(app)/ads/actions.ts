@@ -465,6 +465,9 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
   const action = String(formData.get('action') ?? '')
   const jour = aujourdhui()
   let maj: Record<string, string> | null = null
+  // Une campagne reliée à Meta se lance et se reprend chez Meta (« Publier sur Meta ») : Rubis suit ce que Meta fait.
+  if (campagne.meta_campagne_id && (action === 'lancer' || action === 'reprendre'))
+    return { erreur: campagne.meta_publiee_le ? 'Cette campagne est sur Meta : reprends-la dans Meta, Rubis suivra.' : 'Cette campagne est en brouillon sur Meta : publie-la depuis « Publier sur Meta ».' }
   if (action === 'lancer' && campagne.etat === 'alancer') {
     const ads = campagne.adsets.flatMap((a) => a.ads)
     if (ads.length === 0) return { erreur: 'Ajoute au moins un ad set et un ad avant de lancer la campagne.' }

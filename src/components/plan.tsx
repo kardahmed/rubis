@@ -57,10 +57,18 @@ export const Remarque = ({ children }: { children: ReactNode }) => (
 
 // État d'une campagne avec « Actions » dessous : lancer, mettre en pause, reprendre, arrêter, arrêter et relancer.
 // Une campagne terminée n'a plus d'action.
-export function EtatEtActions({ campagne }: { campagne: Pick<Campagne, 'id' | 'etat'> }) {
+// Une campagne envoyée à Meta mais pas publiée n'est pas « En cours » : elle attend en brouillon chez Meta.
+export function EtatEtActions({ campagne }: { campagne: Pick<Campagne, 'id' | 'etat'> & Partial<Pick<Campagne, 'meta_campagne_id' | 'meta_publiee_le'>> }) {
+  const brouillon = Boolean(campagne.meta_campagne_id) && !campagne.meta_publiee_le
   return (
     <div className="deux-lignes" style={{ alignItems: 'flex-start', gap: 5 }}>
-      <PastilleCampagne etat={campagne.etat} />
+      {brouillon ? (
+        <Pastille genre="discret" icone="horloge">
+          Brouillon sur Meta
+        </Pastille>
+      ) : (
+        <PastilleCampagne etat={campagne.etat} />
+      )}
       {campagne.etat !== 'terminee' && (
         <Link href={`/plan/actions?id=${campagne.id}`} className="lien petit" style={{ fontWeight: 600 }}>
           Actions

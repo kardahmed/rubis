@@ -17,11 +17,12 @@ import { minimumJourMeta } from '@/lib/meta-api'
 import { lireEtatSurMeta, manqueAd, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
 import { uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
-import { creerAdSetsAMeta, creerPubsAMeta, envoyerAMeta, publierAMeta } from '../actions'
+import { creerAdSetsAMeta, creerPubsAMeta, supprimerBrouillonMeta, envoyerAMeta, publierAMeta } from '../actions'
 
 export const metadata: Metadata = { title: 'Envoyer à Meta' }
 
 const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
+  brouillon_supprime: { genre: 'ok', texte: 'Le brouillon est supprimé sur Meta. La campagne repart du plan tel qu’il est : vérifie-la, puis renvoie-la.' },
   envoye: { genre: 'ok', texte: 'La campagne, ses ad sets et ses pubs sont créés sur Meta, en brouillon. Rien ne diffuse : vérifie-les dans Meta, puis publie.' },
   pubs_ok: { genre: 'ok', texte: 'Les pubs sont créées sur Meta, en brouillon. Rien ne diffuse tant que tu ne publies pas.' },
   pubs: { genre: 'erreur', texte: 'Une partie des pubs n’a pas été créée sur Meta. Corrige l’ad, puis reclique « Créer les pubs sur Meta ».' },
@@ -209,6 +210,22 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             </div>
           )}
         </section>
+        {etatMeta && !c.meta_publiee_le && (
+          <form action={supprimerBrouillonMeta} className="pile">
+            <input type="hidden" name="id" value={c.id} />
+            {etatMeta.campagne.name !== c.nom && (
+              <Message genre="erreur">
+                Le plan a changé depuis l’envoi : sur Meta, le brouillon s’appelle encore « {etatMeta.campagne.name} », le plan dit « {c.nom} ». Supprime ce brouillon pour renvoyer le plan tel qu’il est.
+              </Message>
+            )}
+            <div className="ligne">
+              <BoutonEnvoiMeta attente="Suppression sur Meta…">Supprimer ce brouillon sur Meta et repartir du plan</BoutonEnvoiMeta>
+            </div>
+            <p className="sous" style={{ margin: 0 }}>
+              Seulement tant qu’il n’est pas publié. La campagne, ses ad sets et ses pubs passent « supprimés » chez Meta ; rien n’a été dépensé.
+            </p>
+          </form>
+        )}
         {manquants.length > 0 && (
           <form action={creerAdSetsAMeta} className="pile">
             <input type="hidden" name="id" value={c.id} />

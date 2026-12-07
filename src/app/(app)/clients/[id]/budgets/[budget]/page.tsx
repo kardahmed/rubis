@@ -8,6 +8,7 @@ import { Entete, Icone, LienBouton, Tuiles, classeBouton, type Chiffre } from '@
 import { avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
+import { listerComptesMetaRelies } from '@/lib/donnees-meta'
 import { lireBudget, lireClient, lirePlanDuBudget, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 import { da, nombre, taux, usd } from '@/lib/format'
 
@@ -17,7 +18,9 @@ export const metadata: Metadata = { title: 'Plan média' }
 // Elles s'ajoutent après sa création, une par une. Rien de cette page n'est montré au client.
 export default async function PlanMedia({ params }: { params: Promise<{ id: string; budget: string }> }) {
   const { id, budget: budgetId } = await params
-  const [client, budget, campagnes, comptes, planAgence] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub(), lirePlanDuBudget(budgetId)])
+  const [client, budget, campagnes, comptes, planAgence, comptesMeta] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub(), lirePlanDuBudget(budgetId), listerComptesMetaRelies()])
+  // Le vrai compte chez Meta de chaque compte pub de Rubis, quand il est relié et lu.
+  const metaDe = (compteId: string) => comptesMeta.find((m) => m.compte_pub_id === compteId)
   if (!client || !budget || budget.client_id !== client.id) notFound()
   // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
   if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
@@ -167,9 +170,9 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                       <td>
                         <div className="deux-lignes">
                           <Link href={`/plan/compte?id=${c.id}`} className="fort" style={{ color: 'inherit' }}>
-                            {compte?.nom ?? '—'}
+                            {metaDe(c.compte_id)?.nom ?? compte?.nom ?? '—'}
                           </Link>
-                          <span className="petit">{compte?.devise}</span>
+                          <span className="petit">{metaDe(c.compte_id) ? `act_${metaDe(c.compte_id)?.id} · ${metaDe(c.compte_id)?.devise}` : compte?.devise}</span>
                         </div>
                       </td>
                       <td className="num" style={{ fontWeight: 700 }}>
