@@ -13,6 +13,7 @@ import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { etiquette, libelleChangement, valeurLue } from '@/lib/demandes-plan'
 import { lireAdsClientAgence, lireClientAgence, lireHistoriqueAgence, lireMonEspace, lirePlanBC, lirePlansAgence, nomBudgetClient } from '@/lib/espace-client'
 import { da } from '@/lib/format'
+import { audiencesClientAgence } from '@/lib/donnees-audiences'
 import { lienSur, sansUtm } from '@/lib/plan-agence'
 
 export const metadata: Metadata = { title: 'Plan média' }
@@ -224,6 +225,8 @@ export default async function PlanDuBonDeCommande({ params, searchParams }: { pa
     }
   }
   depart = depart.map((c) => ({ ...c, plateforme: ctx.client.plateformes.includes(c.plateforme) ? c.plateforme : '' }))
+  // Les audiences et les ciblages que j'ai rattachés à ce client : rien d'autre du compte pub n'est montré à l'agence.
+  const duClient = niveau === 'tout' && ctx.client.plateformes.includes('Meta') ? await audiencesClientAgence(id) : { audiences: [], ciblages: [] }
 
   return (
     <EditeurPlanAgence
@@ -239,6 +242,8 @@ export default async function PlanDuBonDeCommande({ params, searchParams }: { pa
       depart={depart}
       copie={copie}
       agence={agence}
+      audiences={duClient.audiences}
+      ciblages={duClient.ciblages}
     />
   )
 }

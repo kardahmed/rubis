@@ -1,4 +1,4 @@
-import { LANGUES, GENRES, PLACEMENTS_META, compatible, lireAudience, lirePlacements, resumeAudience, type AudienceMeta, type PlacementsMeta } from './meta'
+import { LANGUES, GENRES, PLACEMENTS_META, compatible, placementsLibres, lireAudience, lirePlacements, resumeAudience, type AudienceMeta, type PlacementsMeta } from './meta'
 import { OBJECTIFS, PAYS, WILAYAS, ecrireZone, limiteDe, lireZone, nomCampagne, objectifCalcule, partiesObjectif, performancesDe, type Limites } from './ads'
 
 // Le plan média qu'une agence partenaire crée pour un de ses clients, tel qu'elle le saisit : budgets en dinars, à son prix.
@@ -153,10 +153,10 @@ export function lireAudiencePlan(a: unknown): AudienceMeta {
     audiences: liste(x.audiences),
   }
 }
-export function lirePlacementsPlan(p: unknown, lieu: string): PlacementsMeta {
+export function lirePlacementsPlan(p: unknown, lieu: string, objectif = ''): PlacementsMeta {
   const x = lirePlacements(p)
   const tous = PLACEMENTS_META.flatMap(([, l]) => l)
-  if (x.mode !== 'manuels') return { mode: 'advantage', choisis: [] }
+  if (x.mode !== 'manuels' || (objectif && !placementsLibres(objectif))) return { mode: 'advantage', choisis: [] }
   const choisis = Array.isArray(x.choisis) ? x.choisis : []
   return { mode: 'manuels', choisis: [...new Set(choisis)].filter((c): c is string => typeof c === 'string' && tous.includes(c) && compatible(lieu, c)) }
 }
@@ -202,8 +202,8 @@ export function lirePlan(brut: unknown, ctx: ContextePlan, strict: boolean): Lu 
       const na = `${n}, ad set ${j + 1}`
       const meta = plateforme === 'Meta'
       const audience = meta ? lireAudiencePlan(a.audience) : null
-      const placements = meta ? lirePlacementsPlan(a.placements, lieu) : null
-      if (meta && lirePlacements(a.placements).mode === 'manuels' && placements?.choisis.length === 0)
+      const placements = meta ? lirePlacementsPlan(a.placements, lieu, objectif) : null
+      if (meta && placementsLibres(objectif) && lirePlacements(a.placements).mode === 'manuels' && placements?.choisis.length === 0)
         return { erreur: `${na} : cochez au moins un placement, ou choisissez « Placements Advantage+ ».` }
       const brutsAds = Array.isArray(a.ads) ? a.ads : []
       if (maxAds !== null && brutsAds.length > maxAds) return { erreur: `${na} : ${brutsAds.length} ads, la limite pour ${plateforme} est de ${maxAds}.` }

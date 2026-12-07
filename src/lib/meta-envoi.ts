@@ -1,7 +1,7 @@
 import { PAYS, WILAYAS, lireZone, partiesObjectif } from './ads'
 import { aujourdhui } from './calculs'
 import { appelerMeta, ErreurMeta } from './meta-api'
-import { lireAudience, lirePlacements, type AudienceMeta, type PlacementsMeta } from './meta'
+import { lireAudience, lirePlacements, placementsLibres, type AudienceMeta, type PlacementsMeta } from './meta'
 import { adresseFichier, lireDrive, telechargerImage, visuelDe } from './drive'
 
 // L'envoi d'une campagne du plan à Meta : la campagne et ses ad sets y sont créés EN BROUILLON (en pause).
@@ -54,7 +54,7 @@ function reglageDe(lieu: string, performance: string): Reglage | null {
 const SANS_CENTIMES = ['VND', 'JPY', 'KRW', 'CLP', 'COP', 'CRC', 'HUF', 'ISK', 'IDR', 'PYG', 'TWD']
 export const versUnitesMeta = (montant: number, devise: string) => Math.round(montant * (SANS_CENTIMES.includes(devise) ? 1 : 100))
 
-const CODES_PAYS: Record<string, string> = {
+export const CODES_PAYS: Record<string, string> = {
   Algérie: 'DZ', France: 'FR', Tunisie: 'TN', Maroc: 'MA', Libye: 'LY', Mauritanie: 'MR', Égypte: 'EG', Belgique: 'BE', Suisse: 'CH', Espagne: 'ES',
   Italie: 'IT', Allemagne: 'DE', 'Royaume-Uni': 'GB', Canada: 'CA', 'États-Unis': 'US', 'Émirats arabes unis': 'AE', 'Arabie saoudite': 'SA', Qatar: 'QA', Turquie: 'TR',
 }
@@ -130,7 +130,7 @@ async function lieux(jeton: string, zone: string, resume: string[], aCompleter: 
   return { geo, sauf }
 }
 
-async function ciblageDe(jeton: string, a: AudienceMeta, zone: string, resume: string[], aCompleter: string[]) {
+async function ciblageDe(jeton: string, a: AudienceMeta, zone: string, resume: string[], aCompleter: string[], audiences: Map<string, string>) {
   const { geo, sauf } = await lieux(jeton, zone, resume, aCompleter)
   const c: Record<string, unknown> = { geo_locations: geo }
   if (Object.keys(sauf).length) c.excluded_geo_locations = sauf
@@ -160,8 +160,22 @@ async function ciblageDe(jeton: string, a: AudienceMeta, zone: string, resume: s
     if (interets.length) c.flexible_spec = [{ interests: interets }]
     resume.push(`Intérêts : ${a.interets.join(', ')}`)
   }
-  if (a.audiences.length) aCompleter.push(`Audiences (${a.audiences.join(', ')}) : à choisir dans Meta`)
-  if (a.exclues.length) aCompleter.push(`Audiences exclues (${a.exclues.join(', ')}) : à choisir dans Meta`)
+  // Les audiences personnalisées et similaires, par leur identifiant sur ce compte, et seulement celles de ce client.
+  const ids = (noms: string[], quoi: string) => {
+    const trouves: { id: string }[] = []
+    for (const nom of noms) {
+      const id = audiences.get(nom)
+      if (id) trouves.push({ id })
+      else aCompleter.push(`${quoi} « ${nom} » : pas sur ce compte pub ou pas rattachée à ce client, à choisir dans Meta`)
+    }
+    return trouves
+  }
+  const incluses = ids(a.audiences, 'Audience')
+  const exclues = ids(a.exclues, 'Audience exclue')
+  if (incluses.length) c.custom_audiences = incluses
+  if (exclues.length) c.excluded_custom_audiences = exclues
+  if (a.audiences.length) resume.push(`Audiences : ${a.audiences.join(', ')}`)
+  if (a.exclues.length) resume.push(`Sans : ${a.exclues.join(', ')}`)
   // Audience Advantage+ : Meta peut aller au-delà des suggestions, jamais au-delà des contrôles (lieux, âge minimum, langues).
   c.targeting_automation = { advantage_audience: a.advantage ? 1 : 0 }
   resume.push(a.advantage ? 'Audience Advantage+' : 'Audience stricte')
@@ -169,9 +183,14 @@ async function ciblageDe(jeton: string, a: AudienceMeta, zone: string, resume: s
 }
 
 // Les placements manuels que Rubis sait écrire pour Meta ; les autres restent à cocher dans Meta.
-function placementsDe(p: PlacementsMeta, resume: string[], aCompleter: string[]) {
+function placementsDe(p: PlacementsMeta, objectif: string, resume: string[], aCompleter: string[]) {
   if (p.mode !== 'manuels') {
     resume.push('Placements Advantage+')
+    return {}
+  }
+  // Meta n'accepte plus de placements manuels sur l'ad set pour cet objectif : Advantage+, sans rien envoyer d'autre.
+  if (!placementsLibres(objectif)) {
+    resume.push('Placements Advantage+ (Meta les impose pour cet objectif)')
     return {}
   }
   const plateformes = new Set<string>()
@@ -220,7 +239,7 @@ type CampagneAEnvoyer = {
 }
 
 // Tout ce qui sera envoyé, sans rien créer : la page de confirmation le montre avant l'envoi.
-export async function preparerEnvoi(jeton: string, c: CampagneAEnvoyer): Promise<Preparation> {
+export async function preparerEnvoi(jeton: string, c: CampagneAEnvoyer, audiences: Map<string, string> = new Map()): Promise<Preparation> {
   const { campagne: objectifCampagne, performance } = partiesObjectif(c.objectif)
   const objectif = OBJECTIFS[objectifCampagne] ?? ''
   const reglage = reglageDe(c.lieu ?? '', performance)
@@ -234,8 +253,8 @@ export async function preparerEnvoi(jeton: string, c: CampagneAEnvoyer): Promise
       const resume: string[] = []
       const aCompleter: string[] = []
       const audience = lireAudience(s.audience, c.zone)
-      const ciblage = await ciblageDe(jeton, audience, audience.lieux || c.zone, resume, aCompleter)
-      const placements = placementsDe(lirePlacements(s.placements), resume, aCompleter)
+      const ciblage = await ciblageDe(jeton, audience, audience.lieux || c.zone, resume, aCompleter, audiences)
+      const placements = placementsDe(lirePlacements(s.placements), c.objectif, resume, aCompleter)
       adsets.push({ id: s.id, nom: `${c.nom}_AS${s.ordre}`, reglage, ciblage, placements, resume, aCompleter })
     }
   }

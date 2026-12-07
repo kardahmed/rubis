@@ -42,6 +42,10 @@ export const PAR_DEFAUT = ['Facebook', 'Instagram', 'WhatsApp', 'Fil Facebook', 
 // Les publicités vers une messagerie ne passent pas partout : les autres placements sont grisés.
 export const MESSAGERIES = ['WhatsApp', 'Messenger', 'Instagram Direct', 'Applications de messagerie']
 const HORS_MESSAGERIE = ['Audience Network', 'Threads', 'Résultats de recherche', 'Vidéos in-stream']
+// Depuis octobre 2026, Meta ne laisse choisir les placements de l'ad set que pour Notoriété et Trafic :
+// pour les autres objectifs, ils sont toujours Advantage+ (une exclusion se règle sur le compte pub).
+export const OBJECTIFS_PLACEMENTS_LIBRES = ['Notoriété', 'Trafic']
+export const placementsLibres = (objectif: string) => OBJECTIFS_PLACEMENTS_LIBRES.includes(objectif.split(' · ')[0])
 export const compatible = (lieu: string, placement: string) => !(MESSAGERIES.includes(lieu) && HORS_MESSAGERIE.includes(placement))
 
 // Le ciblage écrit en une ligne, pour les listes : « Femmes, 25 à 45 ans, Alger, Blida, Pâtisserie ».

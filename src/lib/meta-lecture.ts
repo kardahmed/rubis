@@ -1,5 +1,6 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
 import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type LigneBase } from './meta-api'
+import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
 
@@ -10,7 +11,7 @@ import { adminClient } from './supabase/admin'
 const MINUTE = 60_000
 const HEURE = 60 * MINUTE
 // À quel âge chaque chose se relit.
-const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, heures: 55 * MINUTE, journal: 55 * MINUTE, semaine: 20 * HEURE, repartitions: 20 * HEURE, totaux: 20 * HEURE }
+const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, heures: 55 * MINUTE, journal: 55 * MINUTE, semaine: 20 * HEURE, repartitions: 20 * HEURE, totaux: 20 * HEURE, audiences: 5 * HEURE }
 // Au-delà de cette part du plafond de Meta, la lecture s'arrête et reprend plus tard.
 const PLAFOND = 80
 
@@ -76,9 +77,10 @@ type Compte = Avancement & {
   semaine_lue_le: string | null
   repartitions_lues_le: string | null
   totaux_lus_le: string | null
+  audiences_lues_le: string | null
 }
 const COLONNES =
-  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini'
+  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,audiences_lues_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini'
 type Issue = 'ok' | 'erreur' | 'limite' | 'jeton'
 export type Bilan = { etat: 'ok' | 'reconnecter' | 'limite' | 'occupe'; etapes: number; erreurs: number }
 
@@ -227,6 +229,21 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     return lignes
   }
 
+  // Les audiences du compte et ses audiences enregistrées. Le rattachement à un client (fait par moi) n'est jamais écrasé ;
+  // une audience supprimée chez Meta disparaît de Rubis.
+  const lireAudiences = async (compte: string) => {
+    const vu_le = maintenant()
+    const audiences = await lireAudiencesMeta(jeton, compte)
+    await ranger('meta_audiences', audiences.map((a) => ({ user_id: moi, ...a, vu_le })), 'user_id,id')
+    const enregistrees = await lireEnregistreesMeta(jeton, compte)
+    await ranger('meta_audiences_enregistrees', enregistrees.map((a) => ({ user_id: moi, ...a, vu_le })), 'user_id,id')
+    for (const table of ['meta_audiences', 'meta_audiences_enregistrees']) {
+      const { error } = await admin.from(table).delete().eq('user_id', moi).eq('compte_id', compte).lt('vu_le', vu_le)
+      if (error) throw new Error(`${table} : ${error.message}`)
+    }
+    return audiences.length + enregistrees.length
+  }
+
   const LIRE: Record<Passe, (compte: string, depuis: string, jusqua: string) => Promise<number>> = { historique: lireJours, heures: lireHeures, repartitions: lireRepartitions, journal: lireJournal }
 
   try {
@@ -255,6 +272,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
         { quoi: 'semaine', du: c.semaine_lue_le, age: AGE.semaine, faire: () => lireJours(c.id, decaler(jour, -9), decaler(jour, -3)), champs: () => ({ semaine_lue_le: maintenant() }) },
         { quoi: 'repartitions', du: c.repartitions_lues_le, age: AGE.repartitions, faire: () => lireRepartitions(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_lues_le: maintenant() }) },
         { quoi: 'totaux', du: c.totaux_lus_le, age: AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
+        { quoi: 'audiences', du: c.audiences_lues_le, age: AGE.audiences, faire: () => lireAudiences(c.id), champs: () => ({ audiences_lues_le: maintenant() }) },
       ]
       for (const e of etapes) {
         if (assez()) return bilan

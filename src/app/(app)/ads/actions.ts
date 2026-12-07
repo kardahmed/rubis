@@ -9,7 +9,7 @@ import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lir
 import { dateFr } from '@/lib/calculs'
 import { etiquette, libelleChangement, typerDemande } from '@/lib/demandes-plan'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
-import { GENRES, lireAudience, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { GENRES, lireAudience, placementsLibres, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { MOTIFS_REFUS, calculCampagne, changementsCorrection, lirePlan, poserCorrection, typeDeLien } from '@/lib/plan-agence'
 import { notifier } from '@/lib/notifier'
 import { utilisateur } from '@/lib/supabase/server'
@@ -353,7 +353,8 @@ export async function enregistrerAdSet(_: Etat, formData: FormData): Promise<Eta
     }
     if (!lireZone(audience.lieux).inclus.length) return { erreur: 'Choisis au moins un lieu à inclure.', valeurs }
     if (audience.age_a < audience.age_de) return { erreur: 'L’âge « à » doit venir après l’âge « de ».', valeurs }
-    const manuels = formData.get('placements_mode') === 'manuels'
+    // Meta n'accepte des placements manuels que pour Notoriété et Trafic : sinon, ils restent Advantage+.
+    const manuels = formData.get('placements_mode') === 'manuels' && placementsLibres(campagne.objectif)
     const choisis = formData.getAll('placement').map((x) => texte(String(x), 80)).filter(Boolean)
     if (manuels && !choisis.length) return { erreur: 'Coche au moins un placement, ou choisis « Placements Advantage+ ».', valeurs }
     meta = { audience, placements: { mode: manuels ? 'manuels' : 'advantage', choisis: manuels ? choisis : [] } }

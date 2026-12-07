@@ -7,6 +7,7 @@ import { aujourdhui, jourDe } from '@/lib/calculs'
 import { controlerLiens } from '@/lib/controle-liens'
 import { lirePlanRecu, lireProfil, listerAcces, listerCampagnes, listerComptesPub, listerCouts, listerToutesCampagnes } from '@/lib/donnees'
 import { lirePlan } from '@/lib/plan-agence'
+import { audiencesDuClient } from '@/lib/donnees-audiences'
 
 export const metadata: Metadata = { title: 'Plan média à vérifier' }
 
@@ -30,6 +31,7 @@ export default async function VerifierPlan({ params }: { params: Promise<{ id: s
     const avant = historique[c.objectif]
     if (!avant || (!avant.reel && reel !== null)) historique[c.objectif] = { cout: reel !== null ? Math.round(reel * 10000) / 10000 : c.cout, reel: reel !== null, campagne: c.nom }
   }
+  const duClient = await audiencesDuClient(client.id)
   const { dollars } = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
 
   // Chaque lien et chaque dossier, appelés une seule fois.
@@ -65,6 +67,9 @@ export default async function VerifierPlan({ params }: { params: Promise<{ id: s
       controles={controles}
       maxAds={campagnes.map((c) => limiteDe(profil.limites_ads, c.plateforme)[1])}
       bloque={bloque}
+      clientId={client.id}
+      audiences={duClient.audiences}
+      ciblages={duClient.ciblages}
     />
   )
 }

@@ -3150,7 +3150,7 @@ textarea.saisie.basse {
   border: 1px solid var(--filet);
   border-radius: 10px;
   overflow: hidden;
-  background: var(--surface2, #f1f1f4);
+  background: var(--surface-2);
   cursor: pointer;
 }
 .apercu-creatif .vignette.video {
@@ -3185,4 +3185,66 @@ textarea.saisie.basse {
   border: 0;
   border-radius: 12px;
   background: #000;
+}
+
+/* Le choix des audiences d'un ad set Meta. */
+.zone-audiences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+  background: #fff;
+}
+.zone-audiences.ouverte {
+  border-color: var(--rubis);
+}
+.ouvrir-audiences {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: var(--gris);
+  cursor: pointer;
+  padding: 4px 2px;
+}
+.panneau-audiences {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(20, 20, 26, 0.1);
+}
+.panneau-audiences ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow: auto;
+}
+.panneau-audiences li {
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--filet);
+}
+.panneau-audiences li label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.panneau-audiences li input {
+  margin-top: 3px;
+  accent-color: var(--rubis);
+}
+.ciblage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
 }

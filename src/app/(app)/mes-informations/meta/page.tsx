@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
@@ -160,8 +161,13 @@ function Comptes({ comptes, rubis, tauxDuJour }: { comptes: CompteMeta[]; rubis:
     <section className="pile">
       <div className="ligne entre">
         <h2>Comptes pub lus par Rubis</h2>
-        <span className="sous">
-          {pluriel(lus, 'compte lu', 'comptes lus')} sur {comptes.length}
+        <span className="ligne" style={{ gap: 16 }}>
+          <span className="sous">
+            {pluriel(lus, 'compte lu', 'comptes lus')} sur {comptes.length}
+          </span>
+          <Link href="/mes-informations/meta/audiences" className="lien">
+            Leurs audiences
+          </Link>
         </span>
       </div>
       <p className="sous">

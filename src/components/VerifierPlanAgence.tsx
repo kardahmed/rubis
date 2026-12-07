@@ -8,6 +8,7 @@ import { da, lireMontant, nombre, taux as ecrireTaux, usd } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
 import type { Controle } from '@/lib/controle-liens'
 import { MOTIFS_REFUS, budgetCampagne, calculCampagne, lienSur, nomPlan, sansUtm, typeDeLien, zoneDesAdsets, type CampagnePlan, type NiveauPlan } from '@/lib/plan-agence'
+import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
 import { ApercuCreatif } from './ApercuCreatif'
 import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
@@ -40,6 +41,10 @@ export type PropsVerifier = {
   // Par campagne : accès reçu, tracking, et pour « Les campagnes » son lien et son créatif ; pour « Tout », ad par ad.
   controles: { acces: boolean; tracking: boolean; lien: Controle; drive: Controle; ads: ControleAd[][] }[]
   maxAds: (number | null)[]
+  // Les audiences et les ciblages enregistrés du client, et son identifiant pour « Enregistrer ce ciblage ».
+  clientId: string
+  audiences: AudienceDuClient[]
+  ciblages: CiblageDuClient[]
   // Le plan ne passe pas le contrôle de Rubis : il ne peut que se refuser.
   bloque: string | null
 }
@@ -429,6 +434,11 @@ export function VerifierPlanAgence(p: PropsVerifier) {
                         <ReglagesMeta
                           prefixe={`${pc}a${j}-`}
                           lieu={c.lieu}
+                          objectif={c.objectif}
+                          audiencesDispo={p.audiences}
+                          ciblages={p.ciblages}
+                          clientCiblage={p.clientId}
+                          lienCreer={`/mes-informations/meta/audiences/nouvelle?client=${p.clientId}`}
                           audience={lireAudience(a.audience)}
                           placements={lirePlacements(a.placements)}
                           onChange={(au, pl) => majA(i, j, (x) => ({ ...x, audience: au, placements: pl }))}

@@ -1,10 +1,14 @@
 'use client'
 
-import { useState } from 'react'
-import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { useState, useTransition } from 'react'
+import { enregistrerCiblage } from '@/app/(app)/mes-informations/meta/audiences/actions'
+import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
+import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, placementsLibres, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { ChoixAudiences } from './ChoixAudiences'
 import { ChoixMultiple } from './ChoixMultiple'
 import { ChoixZones } from './ChoixZones'
 import { Etiquettes } from './Etiquettes'
+import { classeBouton } from './ui'
 
 // L'audience et les placements d'un ad set Meta, comme dans le Gestionnaire de publicités.
 // Le formulaire reçoit les champs habituels (advantage, lieux, age_min, langues…), précédés de `prefixe` quand
@@ -12,19 +16,40 @@ import { Etiquettes } from './Etiquettes'
 export function ReglagesMeta({
   prefixe = '',
   lieu,
+  objectif = '',
   audience,
   placements,
   onChange,
+  audiencesDispo,
+  lienCreer,
+  ciblages,
+  clientCiblage,
 }: {
   prefixe?: string
+  // L'objectif de la campagne : Meta n'accepte des placements manuels que pour Notoriété et Trafic.
+  objectif?: string
   // Le lieu de conversion de la campagne : il décide des placements compatibles.
   lieu: string
   audience: AudienceMeta
   placements: PlacementsMeta
   onChange?: (audience: AudienceMeta, placements: PlacementsMeta) => void
+  // Les audiences rattachées au client : elles se choisissent dans une liste. Sans elles, on écrit leur nom.
+  audiencesDispo?: AudienceDuClient[]
+  // « Créer une audience », pour moi seulement.
+  lienCreer?: string
+  // Les ciblages enregistrés du client, à reprendre ; et le client pour « Enregistrer ce ciblage » (moi seulement).
+  ciblages?: CiblageDuClient[]
+  clientCiblage?: string
 }) {
   const [a, setA] = useState(audience)
-  const [manuels, setManuels] = useState(placements.mode === 'manuels')
+  // Un ciblage repris remplace tous les réglages : les champs se redessinent avec lui.
+  const [version, setVersion] = useState(0)
+  const [nomCiblage, setNomCiblage] = useState('')
+  const [enregistre, setEnregistre] = useState<{ ok?: string; erreur?: string } | null>(null)
+  const [enCours, demarrer] = useTransition()
+  const libres = !objectif || placementsLibres(objectif)
+  const [manuelsChoisis, setManuels] = useState(placements.mode === 'manuels')
+  const manuels = libres && manuelsChoisis
   const [coches, setCoches] = useState<string[]>(placements.mode === 'manuels' ? placements.choisis : PAR_DEFAUT.filter((x) => compatible(lieu, x)))
   const ages = Array.from({ length: 48 }, (_, i) => i + 18)
   const n = (nom: string) => `${prefixe}${nom}`
@@ -35,9 +60,56 @@ export function ReglagesMeta({
   }
   const maj = <K extends keyof AudienceMeta>(cle: K, valeur: AudienceMeta[K]) => changer({ ...a, [cle]: valeur })
 
+  const reprendre = (id: string) => {
+    const g = ciblages?.find((x) => x.id === id)
+    if (!g) return
+    changer({ ...g.audience })
+    setVersion((v) => v + 1)
+  }
   return (
     <>
       <h2 className="titre-section">Audience</h2>
+      {(ciblages?.length || clientCiblage !== undefined) && (
+        <div className="ciblage-actions">
+          {ciblages && ciblages.length > 0 && (
+            <div className="champ">
+              <label htmlFor={n('reprendre')}>Reprendre un ciblage</label>
+              <select id={n('reprendre')} className="choix" value="" onChange={(e) => reprendre(e.target.value)}>
+                <option value="">Choisir un ciblage enregistré</option>
+                {ciblages.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.nom}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {clientCiblage !== undefined && (
+            <>
+              <div className="champ">
+                <label htmlFor={n('nom_ciblage')}>Enregistrer ce ciblage sous le nom</label>
+                <input id={n('nom_ciblage')} className="saisie" maxLength={120} placeholder="Femmes Alger 25 à 45 ans" value={nomCiblage} onChange={(e) => setNomCiblage(e.target.value)} />
+              </div>
+              <button
+                type="button"
+                className={classeBouton()}
+                disabled={enCours || !nomCiblage.trim()}
+                onClick={() =>
+                  demarrer(async () => {
+                    const r = await enregistrerCiblage(clientCiblage, nomCiblage, a)
+                    setEnregistre(r)
+                    if (r.ok) setNomCiblage('')
+                  })
+                }
+              >
+                Enregistrer ce ciblage
+              </button>
+            </>
+          )}
+          {enregistre && <span className="sous" style={enregistre.ok ? undefined : { color: 'var(--sombre)' }}>{enregistre.ok ?? enregistre.erreur}</span>}
+        </div>
+      )}
+      <div key={version} className="pile" style={{ gap: 'inherit' }}>
       <label className="interrupteur">
         <span>
           <span className="fort">Audience Advantage+</span>
@@ -49,7 +121,7 @@ export function ReglagesMeta({
       </label>
       <div className="groupe-reglages">
         <div>
-          <h3>Contrôles</h3>
+          <h3>Contrôles d’audience</h3>
           <p className="sous">Meta ne sort jamais de ces réglages, même avec Advantage+.</p>
         </div>
         <ChoixZones id={n('lieux')} label="Lieux" defaultValue={a.lieux} onChange={(z) => maj('lieux', z)} />
@@ -64,7 +136,11 @@ export function ReglagesMeta({
           </div>
           <ChoixMultiple id={n('langues')} name={n('langues')} label="Langues" options={LANGUES} defaut={a.langues} vide="Toutes les langues" onChange={(l) => maj('langues', l)} />
         </div>
-        <Etiquettes name={n('exclues')} label="Audiences personnalisées à exclure" defaut={a.exclues} placeholder="Nom de l’audience dans Meta" exclu onChange={(l) => maj('exclues', l)} />
+        {audiencesDispo ? (
+          <ChoixAudiences name={n('exclues')} label="Audiences personnalisées à exclure" defaut={a.exclues} options={audiencesDispo} exclu lienCreer={lienCreer} onChange={(l) => maj('exclues', l)} />
+        ) : (
+          <Etiquettes name={n('exclues')} label="Audiences personnalisées à exclure" defaut={a.exclues} placeholder="Nom de l’audience dans Meta" exclu onChange={(l) => maj('exclues', l)} />
+        )}
       </div>
       <div className="groupe-reglages">
         <div>
@@ -104,7 +180,12 @@ export function ReglagesMeta({
           </div>
         </div>
         <Etiquettes name={n('interets')} label="Ciblage avancé : intérêts, comportements, données démographiques" defaut={a.interets} suggestions={INTERETS} placeholder="Ajouter un intérêt ou un comportement" onChange={(l) => maj('interets', l)} />
-        <Etiquettes name={n('audiences')} label="Audiences personnalisées et similaires" defaut={a.audiences} placeholder="Nom de l’audience dans Meta" onChange={(l) => maj('audiences', l)} />
+        {audiencesDispo ? (
+          <ChoixAudiences name={n('audiences')} label="Audiences personnalisées et similaires" defaut={a.audiences} options={audiencesDispo} lienCreer={lienCreer} onChange={(l) => maj('audiences', l)} />
+        ) : (
+          <Etiquettes name={n('audiences')} label="Audiences personnalisées et similaires" defaut={a.audiences} placeholder="Nom de l’audience dans Meta" onChange={(l) => maj('audiences', l)} />
+        )}
+      </div>
       </div>
       <h2 className="titre-section">Placements</h2>
       <div className="segment controle">
@@ -116,14 +197,19 @@ export function ReglagesMeta({
           Placements Advantage+
         </label>
         <label>
-          <input type="radio" name={n('placements_mode')} value="manuels" checked={manuels} onChange={() => {
+          <input type="radio" name={n('placements_mode')} value="manuels" checked={manuels} disabled={!libres} onChange={() => {
             setManuels(true)
             changer(a, true)
           }} />
           Placements manuels
         </label>
       </div>
-      <fieldset className="groupe-reglages" disabled={!manuels} style={manuels ? undefined : { opacity: 0.55 }}>
+      {!libres && (
+        <p className="note-placements">
+          Pour l’objectif {objectif.split(' · ')[0]}, Meta ne permet plus de choisir les placements de l’ad set : ils sont toujours Advantage+. Un placement à exclure se règle sur le compte pub, pour tout l’objectif.
+        </p>
+      )}
+      {libres && <fieldset className="groupe-reglages" disabled={!manuels} style={manuels ? undefined : { opacity: 0.55 }}>
         <div>
           <h3>Placements manuels</h3>
           <p className="sous">Seulement si tu choisis « Placements manuels ».</p>
@@ -155,8 +241,8 @@ export function ReglagesMeta({
             </div>
           </div>
         ))}
-      </fieldset>
-      {MESSAGERIES.includes(lieu) && <p className="note-placements">Les choix suivent le lieu de conversion : pour {lieu}, Rubis ne propose que les placements compatibles.</p>}
+      </fieldset>}
+      {libres && MESSAGERIES.includes(lieu) && <p className="note-placements">Les choix suivent le lieu de conversion : pour {lieu}, Rubis ne propose que les placements compatibles.</p>}
     </>
   )
 }

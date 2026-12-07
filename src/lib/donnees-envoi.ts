@@ -3,6 +3,7 @@ import { aujourdhui, joursEntre } from './calculs'
 import type { AdAEnvoyer } from './meta-envoi'
 import { lireConnexionMeta } from './donnees-meta'
 import { derniersTaux, listerPeriodesTaux } from './meta-taux'
+import { audiencesDuCompte } from './donnees-audiences'
 import { createClient } from './supabase/server'
 
 // Ce qu'il faut pour envoyer une campagne du plan à Meta : la campagne et ses ad sets, son bon de commande,
@@ -41,6 +42,8 @@ export type ContexteEnvoi = {
   // Les jours prévus (du début à la fin, les deux compris), s'il y a une fin prévue.
   jours: number | null
   connecte: boolean
+  // Les audiences de ce client sur le compte Meta de la campagne : nom → identifiant.
+  audiences: Map<string, string>
 }
 
 export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | null> {
@@ -86,6 +89,7 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
     valeur,
     jours: campagne.debut && campagne.fin ? joursEntre(campagne.debut, campagne.fin) + 1 : null,
     connecte: !!connexion,
+    audiences: duCompte ? await audiencesDuCompte(duCompte.id, client.id) : new Map(),
   }
 }
 

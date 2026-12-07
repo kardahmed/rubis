@@ -115,7 +115,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
     }
     const verif = etatMeta ? verifierPublication(etatMeta) : null
     const aCreer = adsAEnvoyer(c)
-    const destination = jeton && aCreer.length ? (await preparerEnvoi(jeton, c)).reglage?.destination : undefined
+    const destination = jeton && aCreer.length ? (await preparerEnvoi(jeton, c, ctx.audiences)).reglage?.destination : undefined
     const diffuse = etatMeta?.campagne.status === 'ACTIVE'
     return (
       <>
@@ -223,7 +223,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
 
   const { id: moi } = await utilisateur()
   const jeton = moi ? await jetonMeta(moi) : null
-  const prep = jeton ? await preparerEnvoi(jeton, c) : null
+  const prep = jeton ? await preparerEnvoi(jeton, c, ctx.audiences) : null
   const unite = compte.devise === 'USD' ? 'dollars' : `${uniteDevise(compte.devise)}s`
   const proposeCampagne = budgetParJour(c.budget_usd, ctx.jours, ctx.valeur)
 

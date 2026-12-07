@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormAdSet } from '@/components/FormAdSet'
 import { lireBudget, lireCampagne } from '@/lib/donnees'
+import { audiencesDuClient } from '@/lib/donnees-audiences'
 
 export const metadata: Metadata = { title: 'Ad set' }
 
@@ -14,5 +15,15 @@ export default async function FicheAdSet({ searchParams }: { searchParams: Promi
   if (typeof id === 'string' && !adset) notFound()
   const budget = await lireBudget(campagne.budget_id)
   if (!budget) notFound()
-  return <FormAdSet campagne={campagne} adset={adset} retour={`/clients/${budget.client_id}/budgets/${budget.id}/detail`} />
+  const { audiences, ciblages } = campagne.plateforme === 'Meta' ? await audiencesDuClient(budget.client_id) : { audiences: [], ciblages: [] }
+  return (
+    <FormAdSet
+      campagne={campagne}
+      adset={adset}
+      retour={`/clients/${budget.client_id}/budgets/${budget.id}/detail`}
+      clientId={budget.client_id}
+      audiences={audiences}
+      ciblages={ciblages}
+    />
+  )
 }

@@ -6,14 +6,23 @@ import { enregistrerAdSet, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { nomAdSet, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
+import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
 import type { AdSet, Campagne } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { ReglagesMeta } from './ReglagesMeta'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
-type Props = { campagne: Campagne; adset?: AdSet; retour: string }
+type Props = {
+  campagne: Campagne
+  adset?: AdSet
+  retour: string
+  // Meta : le client de la campagne, ses audiences et ses ciblages enregistrés.
+  clientId?: string
+  audiences?: AudienceDuClient[]
+  ciblages?: CiblageDuClient[]
+}
 
-function Formulaire({ campagne, adset, retour }: Props) {
+function Formulaire({ campagne, adset, retour, clientId, audiences, ciblages }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAdSet, {})
   const [montant, setMontant] = useState(adset?.budget_usd ? saisieCentimes(adset.budget_usd) : '')
   const abo = campagne.mode === 'abo'
@@ -36,7 +45,16 @@ function Formulaire({ campagne, adset, retour }: Props) {
         <input type="hidden" name="campagne_id" value={campagne.id} />
         {adset && <input type="hidden" name="id" value={adset.id} />}
         {meta ? (
-          <ReglagesMeta lieu={campagne.lieu ?? ''} audience={{ ...a, lieux: etat.valeurs?.lieux ?? a.lieux }} placements={pl} />
+          <ReglagesMeta
+            lieu={campagne.lieu ?? ''}
+            objectif={campagne.objectif}
+            audience={{ ...a, lieux: etat.valeurs?.lieux ?? a.lieux }}
+            placements={pl}
+            audiencesDispo={audiences}
+            ciblages={ciblages}
+            clientCiblage={clientId}
+            lienCreer={clientId ? `/mes-informations/meta/audiences/nouvelle?client=${clientId}` : undefined}
+          />
         ) : (
           <div className="rangee">
             <Champ id="ciblage" label="Ciblage" maxLength={200} placeholder="Familles, 28 à 45 ans" defaultValue={etat.valeurs?.ciblage ?? adset?.ciblage ?? ''} required />

@@ -8,6 +8,7 @@ import { dateFr } from '@/lib/calculs'
 import { da, lireMontant } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
 import { budgetCampagne, nomPlan, nouvelAd, nouvelAdSet, nouvelleCampagne, sansUtm, typeDeLien, zoneDesAdsets, type AdPlan, type AdSetPlan, type CampagnePlan, type EtatPlan, type NiveauPlan } from '@/lib/plan-agence'
+import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
 import { ApercuCreatif } from './ApercuCreatif'
 import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
@@ -97,6 +98,9 @@ export type PropsEditeur = {
   copie: string | null
   // Le nom de mon agence, tel que l'agence le lit.
   agence: string
+  // Les audiences et les ciblages enregistrés que j'ai rattachés à ce client.
+  audiences: AudienceDuClient[]
+  ciblages: CiblageDuClient[]
 }
 
 export function EditeurPlanAgence(p: PropsEditeur) {
@@ -317,6 +321,9 @@ export function EditeurPlanAgence(p: PropsEditeur) {
                             <ReglagesMeta
                               prefixe={pa}
                               lieu={c.lieu}
+                              objectif={c.objectif}
+                              audiencesDispo={p.audiences}
+                              ciblages={p.ciblages}
                               audience={lireAudience(a.audience)}
                               placements={lirePlacements(a.placements)}
                               onChange={(au, pl) => majA(c.cle, a.cle, (x) => ({ ...x, audience: au, placements: pl }))}

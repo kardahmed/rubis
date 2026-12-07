@@ -40,7 +40,7 @@ export async function envoyerAMeta(formData: FormData) {
   if (!compte) retour(id, 'compte')
   const jeton = await jetonMeta(moi)
   if (!jeton) retour(id, 'reconnecter')
-  const prep = await preparerEnvoi(jeton, c)
+  const prep = await preparerEnvoi(jeton, c, ctx.audiences)
   if (prep.bloquants.length) retour(id, 'bloque')
 
   // La page parle au nom des pubs : elle est toujours demandée.
@@ -117,7 +117,7 @@ export async function creerPubsAMeta(formData: FormData) {
   if (!ctx.pages.some((p) => p.id === page) && page !== c.meta_page_id) retour(id, 'page')
   const jeton = await jetonMeta(moi)
   if (!jeton) retour(id, 'reconnecter')
-  const prep = await preparerEnvoi(jeton, c)
+  const prep = await preparerEnvoi(jeton, c, ctx.audiences)
   const { supabase } = await utilisateur()
   if (!c.meta_page_id) await supabase.from('campagnes').update({ meta_page_id: page }).eq('id', id)
   const raison = await pubsVersMeta(moi, jeton, ctx.compte.id, page, prep.reglage?.destination, adsAEnvoyer(c))
