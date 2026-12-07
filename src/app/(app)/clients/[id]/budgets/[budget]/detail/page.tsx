@@ -137,7 +137,7 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                       <tr key={a.id}>
                         <td>
                           <div className="deux-lignes">
-                            <Link href={`/plan/adset?campagne=${c.id}&id=${a.id}`} className="fort" style={{ color: 'inherit' }}>
+                            <Link href={`/plan/adset?campagne=${c.id}&id=${a.id}`} className="lien fort">
                               Ad set {a.ordre}
                             </Link>
                             <span className="petit">…_AS{a.ordre}</span>
@@ -145,6 +145,11 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                               {pluriel(a.ads.length, 'ad')}
                               {maxAds !== null ? ` sur ${nombre(maxAds)} possibles` : ''}
                             </span>
+                            {c.etat !== 'terminee' && (
+                              <Link href={`/plan/copies?campagne=${c.id}&adset=${a.id}`} className="lien petit">
+                                Dupliquer
+                              </Link>
+                            )}
                           </div>
                         </td>
                         <td>{a.ciblage || <span className="sous">—</span>}</td>
@@ -176,12 +181,17 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                           <tr key={ad.id}>
                             <td style={{ paddingLeft: 44 }}>
                               <div className="deux-lignes">
-                                <Link href={`/plan/ad?campagne=${c.id}&id=${ad.id}`} className="fort" style={{ color: 'inherit' }}>
+                                <Link href={`/plan/ad?campagne=${c.id}&id=${ad.id}`} className="lien fort">
                                   Ad {ad.ordre}
                                 </Link>
                                 <span className="petit">
                                   …_AS{a.ordre}_AD{ad.ordre}
                                 </span>
+                                {c.etat !== 'terminee' && (
+                                  <Link href={`/plan/copies?campagne=${c.id}&ad=${ad.id}`} className="lien petit">
+                                    Dupliquer
+                                  </Link>
+                                )}
                               </div>
                             </td>
                             <td>

@@ -255,6 +255,12 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   } else {
     const { error } = await enregistrer((f) => supabase.from('campagnes').insert({ ...f, budget_id: budget.id, ordre }))
     if (error) return { erreur: 'La campagne n’a pas pu être créée. Réessaie.', valeurs }
+    // Comme dans Meta : une campagne naît avec son Ad set 1 et son Ad 1, prêts à compléter.
+    const { data: nee } = await supabase.from('campagnes').select('id').eq('budget_id', budget.id).eq('ordre', ordre).maybeSingle()
+    if (nee) {
+      const { data: as1 } = await supabase.from('adsets').insert({ campagne_id: nee.id, ordre: 1, ciblage: '', budget_usd: null, objectif_calcule: null }).select('id').single()
+      if (as1) await supabase.from('ads').insert({ adset_id: as1.id, ordre: 1, lien_type: 'site', lien_url: '', drive_url: '', creatif: 'afournir' })
+    }
     const ajoutee = etiquette({ objectif: fiche.objectif, ordre }, [...campagnes, { objectif: fiche.objectif }])
     await noter(supabase, budget, [{ quoi: `Campagne ajoutée : ${ajoutee}`, apres: enDinars(budget, fiche.budget_usd) }])
     await notifier(supabase, budget.client_id, { titre: 'Campagne ajoutée', detail: `${ajoutee}, ${da(enDinars(budget, fiche.budget_usd))}, sur ${nomBudget(budget)}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
@@ -604,11 +610,14 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
         ciblage: a.ciblage,
         budget_usd: abo ? restes[i] : null,
         objectif_calcule: abo ? objectifCalcule(restes[i], cout, ancienne.cpm) : null,
+        // L'audience et les placements Meta suivent : la campagne relancée cible pareil.
+        ...(a.audience ? { audience: a.audience } : {}),
+        ...(a.placements ? { placements: a.placements } : {}),
       })
       .select('id')
       .single()
     if (adset && a.ads.length)
-      await supabase.from('ads').insert(a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: x.creatif })))
+      await supabase.from('ads').insert(a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: x.creatif, texte: x.texte ?? '', titre: x.titre ?? '' })))
   }
   revalidatePath('/', 'layout')
   redirect(pagePlan(budget))
@@ -762,13 +771,13 @@ export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> 
     for (const [i, a] of m.adsets.entries()) {
       const { data: adset } = await supabase
         .from('adsets')
-        .insert({ campagne_id: creee.id, ordre: a.ordre, ciblage: a.ciblage, budget_usd: abo ? parts[i] : null, objectif_calcule: abo ? objectifCalcule(parts[i], cout, m.cpm) : null })
+        .insert({ campagne_id: creee.id, ordre: a.ordre, ciblage: a.ciblage, budget_usd: abo ? parts[i] : null, objectif_calcule: abo ? objectifCalcule(parts[i], cout, m.cpm) : null, ...(a.audience ? { audience: a.audience } : {}), ...(a.placements ? { placements: a.placements } : {}) })
         .select('id')
         .single()
       if (adset && a.ads.length)
         await supabase
           .from('ads')
-          .insert(a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: memeClient ? x.creatif : 'afournir' })))
+          .insert(a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: memeClient ? x.creatif : 'afournir', texte: x.texte ?? '', titre: x.titre ?? '' })))
     }
     copiees += 1
   }
@@ -1061,3 +1070,71 @@ export async function refuserDemandePlan(_: Etat, formData: FormData): Promise<E
   redirect('/a-valider')
 }
 
+
+// ---------- Dupliquer un ad set ou un ad, en plusieurs copies (comme « Dupliquer » de Meta) ----------
+
+export async function dupliquerDansPlan(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const campagne = await lireCampagne(String(formData.get('campagne_id') ?? ''))
+  if (!campagne) return { erreur: 'Cette campagne est introuvable.', valeurs }
+  if (campagne.etat === 'terminee') return { erreur: 'Cette campagne est terminée : elle ne se modifie plus.', valeurs }
+  const budget = await lireBudget(campagne.budget_id)
+  if (!budget) return { erreur: 'Ce budget est introuvable.', valeurs }
+  const quoi = String(formData.get('quoi') ?? '')
+  const id = String(formData.get('id') ?? '')
+  const copies = Math.floor(Number(formData.get('copies') ?? 0))
+  if (!Number.isFinite(copies) || copies < 1 || copies > 20) return { erreur: 'Choisis entre 1 et 20 copies.', valeurs, champ: 'copies' }
+  const [maxAdsets, maxAds] = limiteDe((await lireProfil()).limites_ads, campagne.plateforme)
+
+  if (quoi === 'adset') {
+    const source = campagne.adsets.find((a) => a.id === id)
+    if (!source) return { erreur: 'Cet ad set est introuvable.', valeurs }
+    if (maxAdsets !== null && campagne.adsets.length + copies > maxAdsets)
+      return { erreur: `Ta limite est de ${maxAdsets} ad sets pour ${campagne.plateforme} : il en reste ${Math.max(0, maxAdsets - campagne.adsets.length)} à ajouter.`, valeurs, champ: 'copies' }
+    // En ABO, chaque copie reprend le budget de l'ad set : il faut qu'il reste assez sur le bon de commande.
+    if (campagne.mode === 'abo') {
+      const besoin = cents((source.budget_usd ?? 0) * copies)
+      const reste = resteARepartir(budget, await listerCampagnes(budget.id))
+      if (besoin > reste) return { erreur: `${copies} copies demandent ${usd(besoin)}, il reste ${usd(Math.max(reste, 0))} sur ce budget.`, valeurs, champ: 'copies' }
+    }
+    let ordre = Math.max(0, ...campagne.adsets.map((a) => a.ordre))
+    for (let n = 0; n < copies; n++) {
+      ordre += 1
+      const { data: copie, error } = await supabase
+        .from('adsets')
+        .insert({
+          campagne_id: campagne.id,
+          ordre,
+          ciblage: source.ciblage,
+          budget_usd: source.budget_usd,
+          objectif_calcule: source.objectif_calcule,
+          ...(source.audience ? { audience: source.audience } : {}),
+          ...(source.placements ? { placements: source.placements } : {}),
+        })
+        .select('id')
+        .single()
+      if (error || !copie) return { erreur: `La copie s’est arrêtée après ${n} ad set${n > 1 ? 's' : ''}. Réessaie.`, valeurs }
+      if (source.ads.length)
+        await supabase.from('ads').insert(source.ads.map((x) => ({ adset_id: copie.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: x.creatif, texte: x.texte ?? '', titre: x.titre ?? '' })))
+    }
+    await totaliserAbo(supabase, campagne.id)
+  } else if (quoi === 'ad') {
+    const adset = campagne.adsets.find((a) => a.ads.some((x) => x.id === id))
+    const source = adset?.ads.find((x) => x.id === id)
+    if (!adset || !source) return { erreur: 'Cet ad est introuvable.', valeurs }
+    if (maxAds !== null && adset.ads.length + copies > maxAds)
+      return { erreur: `Ta limite est de ${maxAds} ads par ad set pour ${campagne.plateforme} : il en reste ${Math.max(0, maxAds - adset.ads.length)} à ajouter.`, valeurs, champ: 'copies' }
+    const depart = Math.max(0, ...adset.ads.map((x) => x.ordre))
+    const { error } = await supabase.from('ads').insert(
+      Array.from({ length: copies }, (_, n) => ({ adset_id: adset.id, ordre: depart + n + 1, lien_type: source.lien_type, lien_url: source.lien_url, drive_url: source.drive_url, creatif: source.creatif, texte: source.texte ?? '', titre: source.titre ?? '' })),
+    )
+    if (error) return { erreur: 'Les copies n’ont pas pu être créées. Réessaie.', valeurs }
+  } else return { erreur: 'Rien à dupliquer.', valeurs }
+
+  const etq = etiquette(campagne, await listerCampagnes(budget.id))
+  await noter(supabase, budget, [{ quoi: `${quoi === 'adset' ? 'Ad set dupliqué' : 'Ad dupliqué'} (${copies} ${copies > 1 ? 'copies' : 'copie'}) : ${etq}`, apres: `${copies}` }])
+  revalidatePath('/clients', 'layout')
+  redirect(pageDetail(budget))
+}
