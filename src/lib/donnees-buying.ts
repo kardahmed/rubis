@@ -40,7 +40,7 @@ export function periodeDe(cle: string): Periode {
 }
 export const PERIODES = ['', 'hier', '7', '30', 'mois']
 
-type Jour = { campagne_id: string; compte_id: string; jour: string; depense: number; impressions: number; clics: number; clics_lien: number; resultats: number | null; resultat_type: string }
+type Jour = { campagne_id: string; adset_id: string; ad_id: string; compte_id: string; jour: string; depense: number; impressions: number; clics: number; clics_lien: number; resultats: number | null; resultat_type: string }
 
 async function toutes<T>(quoi: string, lire: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const lignes: T[] = []
@@ -55,15 +55,16 @@ async function toutes<T>(quoi: string, lire: (de: number, a: number) => PromiseL
 
 // Les chiffres de chaque campagne sur une période, jour par jour, convertis en dollars au taux de chaque jour
 // (mon taux de la période s'il existe, sinon celui du marché), comme partout dans Rubis.
-async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, jusqua: string): Promise<Map<string, ChiffresPeriode>> {
+async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, jusqua: string, cle: 'campagne_id' | 'adset_id' | 'ad_id' = 'campagne_id', campagnes?: string[]): Promise<Map<string, ChiffresPeriode>> {
   const supabase = await createClient()
   const ids = [...comptes.keys()]
   if (ids.length === 0) return new Map()
   const devises = [...new Set([...comptes.values()].filter((d) => d !== 'USD'))]
   const [jours, miens, marche] = await Promise.all([
-    toutes<Jour>('Lecture des chiffres par jour', (de, a) =>
-      supabase.from('meta_jours').select('campagne_id,compte_id,jour,depense,impressions,clics,clics_lien,resultats,resultat_type').in('compte_id', ids).gte('jour', depuis).lte('jour', jusqua).order('ad_id').order('jour').range(de, a),
-    ),
+    toutes<Jour>('Lecture des chiffres par jour', (de, a) => {
+      const q = supabase.from('meta_jours').select('campagne_id,adset_id,ad_id,compte_id,jour,depense,impressions,clics,clics_lien,resultats,resultat_type').in('compte_id', ids).gte('jour', depuis).lte('jour', jusqua)
+      return (campagnes ? q.in('campagne_id', campagnes) : q).order('ad_id').order('jour').range(de, a)
+    }),
     devises.length ? toutes<{ devise: string; depuis: string; valeur_dollar: number }>('Lecture de mes taux', (de, a) => supabase.from('meta_taux_periodes').select('devise,depuis,valeur_dollar').in('devise', devises).lte('depuis', jusqua).order('depuis').range(de, a)) : Promise.resolve([]),
     devises.length ? toutes<{ devise: string; jour: string; valeur_dollar: number }>('Lecture des taux du marché', (de, a) => supabase.from('meta_taux').select('devise,jour,valeur_dollar').in('devise', devises).gte('jour', decaler(depuis, -15)).lte('jour', jusqua).order('jour').range(de, a)) : Promise.resolve([]),
   ])
@@ -76,7 +77,7 @@ async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, 
   }
   const parCampagne = new Map<string, ChiffresPeriode>()
   for (const j of jours) {
-    const c = parCampagne.get(j.campagne_id) ?? { depense: 0, dollars: 0, impressions: 0, couverture: null, clics: 0, clics_lien: 0, resultats: null, resultat_type: j.resultat_type }
+    const c = parCampagne.get(j[cle]) ?? { depense: 0, dollars: 0, impressions: 0, couverture: null, clics: 0, clics_lien: 0, resultats: null, resultat_type: j.resultat_type }
     const devise = comptes.get(j.compte_id) ?? 'USD'
     const depense = Number(j.depense)
     c.depense += depense
@@ -92,7 +93,7 @@ async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, 
     c.clics_lien += Number(j.clics_lien)
     if (j.resultats !== null) c.resultats = (c.resultats ?? 0) + Number(j.resultats)
     if (!c.resultat_type) c.resultat_type = j.resultat_type
-    parCampagne.set(j.campagne_id, c)
+    parCampagne.set(j[cle], c)
   }
   return parCampagne
 }
@@ -138,3 +139,87 @@ export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
   const rang = { brouillon: 0, active: 1, pause: 2, terminee: 3 }
   return lignes.sort((a, b) => rang[a.statut] - rang[b.statut] || (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0))
 }
+
+// ---------- Onglets Ad sets et Ads ----------
+
+export type LigneNiveau = {
+  id: string
+  nom: string
+  campagne: { id: string; nom: string }
+  adset: { id: string; nom: string } | null
+  etat: string
+  budget: { jour: number | null; total: number | null } | null
+  fin: string | null
+  devise: string
+  compte: string
+  chiffres: ChiffresPeriode | null
+}
+
+// Les ad sets ou les pubs des campagnes données, avec leurs chiffres sur la période.
+export async function lireNiveau(niveau: 'adset' | 'ad', campagnes: { id: string; nom: string; compte: { id: string; devise: string } }[], periode: Periode, adsetsChoisis: string[] = []): Promise<LigneNiveau[]> {
+  const supabase = await createClient()
+  const ids = campagnes.map((c) => c.id)
+  if (ids.length === 0) return []
+  const parCampagne = new Map(campagnes.map((c) => [c.id, c]))
+  type Brut = { id: string; campagne_id: string; adset_id?: string; nom: string; etat: string; budget_jour?: number | null; budget_total?: number | null; fin?: string | null }
+  const bruts: Brut[] = []
+  const nomsAdsets = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const paquet = ids.slice(i, i + 100)
+    const adsets = await toutes<Brut>('Lecture des ad sets de Meta', (de, a) => supabase.from('meta_adsets').select('id,campagne_id,nom,etat,budget_jour,budget_total,fin').in('campagne_id', paquet).order('id').range(de, a))
+    for (const x of adsets) nomsAdsets.set(x.id, x.nom)
+    if (niveau === 'adset') bruts.push(...adsets)
+    else bruts.push(...(await toutes<Brut>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,campagne_id,adset_id,nom,etat').in('campagne_id', paquet).order('id').range(de, a))))
+  }
+  const gardes = niveau === 'ad' && adsetsChoisis.length ? bruts.filter((b) => b.adset_id && adsetsChoisis.includes(b.adset_id)) : bruts
+  const cle = niveau === 'adset' ? 'adset_id' : 'ad_id'
+  let chiffres: Map<string, ChiffresPeriode>
+  if (periode.depuis) {
+    chiffres = await chiffresSurPeriode(new Map(campagnes.map((c) => [c.compte.id, c.compte.devise])), periode.depuis, periode.jusqua, cle, ids)
+  } else {
+    chiffres = new Map()
+    const gIds = gardes.map((g) => g.id)
+    for (let i = 0; i < gIds.length; i += 200) {
+      const paquet = gIds.slice(i, i + 200)
+      const [{ data: totaux }, dollars] = await Promise.all([
+        supabase.from('meta_totaux').select('id,depense,impressions,couverture,clics,clics_lien,resultats,resultat_type').eq('niveau', niveau).in('id', paquet),
+        toutes<{ adset_id: string; ad_id: string; depense: number; dollars: number | null; jours_sans_taux: number }>('Lecture des dépenses en dollars', (de, a) => supabase.from('meta_dollars_ads').select('adset_id,ad_id,depense,dollars,jours_sans_taux').in(cle, paquet).order('ad_id').range(de, a)),
+      ])
+      const cumul = new Map<string, { depense: number; dollars: number; manque: boolean }>()
+      for (const d of dollars) {
+        const k = d[cle]
+        const c = cumul.get(k) ?? { depense: 0, dollars: 0, manque: false }
+        c.depense += Number(d.depense)
+        c.dollars += Number(d.dollars ?? 0)
+        c.manque ||= d.dollars === null || Number(d.jours_sans_taux) > 0
+        cumul.set(k, c)
+      }
+      for (const t of (totaux ?? []) as { id: string; depense: number; impressions: number; couverture: number; clics: number; clics_lien: number; resultats: number | null; resultat_type: string }[]) {
+        const c = cumul.get(t.id)
+        const depense = Number(t.depense)
+        const juste = !!c && !c.manque && Math.abs(c.depense - depense) <= Math.max(1, depense * 0.01)
+        chiffres.set(t.id, { depense, dollars: juste && c ? c.dollars : null, impressions: Number(t.impressions), couverture: Number(t.couverture), clics: Number(t.clics), clics_lien: Number(t.clics_lien), resultats: t.resultats === null ? null : Number(t.resultats), resultat_type: t.resultat_type })
+      }
+    }
+  }
+  return gardes
+    .map((b) => {
+      const c = parCampagne.get(b.campagne_id)!
+      const ch = chiffres.get(b.id) ?? null
+      return {
+        id: b.id,
+        nom: b.nom,
+        campagne: { id: c.id, nom: c.nom },
+        adset: b.adset_id ? { id: b.adset_id, nom: nomsAdsets.get(b.adset_id) ?? '' } : null,
+        etat: b.etat,
+        budget: niveau === 'adset' ? { jour: b.budget_jour ? Number(b.budget_jour) / 100 : null, total: b.budget_total ? Number(b.budget_total) / 100 : null } : null,
+        fin: b.fin ?? null,
+        devise: c.compte.devise,
+        compte: c.compte.id,
+        chiffres: ch && devise(c.compte.devise, ch),
+      }
+    })
+    .sort((a, b) => Number(b.etat === 'ACTIVE') - Number(a.etat === 'ACTIVE') || (b.chiffres?.depense ?? 0) - (a.chiffres?.depense ?? 0))
+}
+// Un compte en dollars n'a pas besoin de taux.
+const devise = (d: string, c: ChiffresPeriode): ChiffresPeriode => (d === 'USD' ? { ...c, dollars: c.depense } : c)

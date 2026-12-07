@@ -4093,3 +4093,35 @@ textarea.saisie.basse {
 .attribuer-choix h2 {
   font-size: 16px;
 }
+a.buying-onglet {
+  color: var(--gris);
+  text-decoration: none;
+}
+a.buying-onglet.actif {
+  color: var(--rouge-profond);
+}
+.buying-selection {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--rouge);
+  color: #fff;
+  font-size: 12px;
+}
+.buying-case {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--bord);
+  background: var(--surface);
+  color: #fff;
+}
+.buying-case.on {
+  background: var(--rouge);
+  border-color: var(--rouge);
+}

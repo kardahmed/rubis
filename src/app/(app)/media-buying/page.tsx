@@ -4,9 +4,9 @@ import { Remarque } from '@/components/plan'
 import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr, jourDe } from '@/lib/calculs'
-import { PERIODES, lireBuying, periodeDe, type LigneBuying } from '@/lib/donnees-buying'
+import { PERIODES, lireBuying, lireNiveau, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
 import { nombre, usd } from '@/lib/format'
-import { coutParResultat, decimal, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
+import { coutParResultat, decimal, diffusionMeta, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
 
 export const metadata: Metadata = { title: 'Media buying' }
 
@@ -42,13 +42,17 @@ const ATTRIBUEE: Record<string, string> = {
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
 }
 
-export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[] }> }) {
+export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const vue = VUES.some(([v]) => v === un(sp.vue)) ? un(sp.vue) : ''
   const periode = periodeDe(PERIODES.includes(un(sp.periode)) ? un(sp.periode) : '')
   const q = un(sp.q).trim()
   const compteChoisi = un(sp.compte)
+  const niveau = un(sp.niveau) === 'adsets' ? 'adsets' : un(sp.niveau) === 'ads' ? 'ads' : ''
+  const liste = (v: string) => v.split(',').filter((x) => /^\d{1,32}$/.test(x))
+  const sel = liste(un(sp.sel))
+  const selas = liste(un(sp.selas))
   const toutes = await lireBuying(periode)
   const comptes = [...new Map(toutes.flatMap((l) => (l.meta ? [[l.meta.compte.id, l.meta.compte] as const] : []))).values()]
   const duCompte = toutes.filter((l) => !compteChoisi || l.meta?.compte.id === compteChoisi)
@@ -66,17 +70,27 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   // À attribuer : créées directement chez Meta, et qui tournent ou ont dépensé ces 30 derniers jours.
   const aAttribuer = duCompte.filter((l) => nonAttribuee(l) && (l.statut === 'active' || (l.meta?.cree_le ?? '') >= periodeDe('30').depuis!))
   const brouillons = duCompte.filter((l) => l.statut === 'brouillon')
-  const adresse = (o: { vue?: string; periode?: string }) => {
+  const adresse = (o: { vue?: string; periode?: string; niveau?: string; sel?: string[]; selas?: string[] }) => {
     const p = new URLSearchParams()
     const v = o.vue ?? vue
     const pe = o.periode ?? periode.cle
+    const n = o.niveau ?? niveau
+    const s1 = o.sel ?? sel
+    const s2 = o.selas ?? selas
     if (v) p.set('vue', v)
     if (pe) p.set('periode', pe)
     if (q) p.set('q', q)
     if (compteChoisi) p.set('compte', compteChoisi)
+    if (n) p.set('niveau', n)
+    if (s1.length) p.set('sel', s1.join(','))
+    if (s2.length) p.set('selas', s2.join(','))
     const s = p.toString()
     return `/media-buying${s ? `?${s}` : ''}`
   }
+  // Onglets Ad sets et Ads : ceux des campagnes cochées, sinon de toutes les campagnes affichées.
+  const base = (sel.length ? cherchees.filter((l) => l.meta && sel.includes(l.meta.id)) : affichees).flatMap((l) => (l.meta ? [l.meta] : []))
+  const lignesNiveau = niveau ? await lireNiveau(niveau === 'adsets' ? 'adset' : 'ad', base, periode, niveau === 'ads' ? selas : []) : []
+  const basculer = (liste: string[], id: string) => (liste.includes(id) ? liste.filter((x) => x !== id) : [...liste, id])
   // Les totaux de la vue, en dollars quand toutes les lignes ont leur conversion.
   const avecChiffres = affichees.filter((l) => l.chiffres)
   const enDollarsPartout = avecChiffres.every((l) => l.chiffres!.dollars !== null || l.chiffres!.depense === 0)
@@ -163,10 +177,30 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
 
       <section className="bloc buying">
         <div className="ligne buying-onglets">
-          <span className="buying-onglet actif">
+          <Link href={adresse({ niveau: '' })} className={`buying-onglet${niveau === '' ? ' actif' : ''}`} scroll={false}>
             <Icone nom="megaphone" taille={16} />
-            Campagnes <span className="sous">{affichees.length}</span>
-          </span>
+            Campagnes
+            {sel.length > 0 ? (
+              <span className="buying-selection">
+                {sel.length} sélectionnée{sel.length > 1 ? 's' : ''}
+              </span>
+            ) : (
+              <span className="sous">{affichees.length}</span>
+            )}
+          </Link>
+          {sel.length > 0 && (
+            <Link href={adresse({ sel: [], selas: [] })} className="lien petit" aria-label="Tout décocher" scroll={false}>
+              ✕
+            </Link>
+          )}
+          <Link href={adresse({ niveau: 'adsets' })} className={`buying-onglet${niveau === 'adsets' ? ' actif' : ''}`} scroll={false}>
+            <Icone nom="tableau" taille={16} />
+            {sel.length ? `Ad sets pour ${sel.length} campagne${sel.length > 1 ? 's' : ''}` : 'Ad sets'}
+          </Link>
+          <Link href={adresse({ niveau: 'ads' })} className={`buying-onglet${niveau === 'ads' ? ' actif' : ''}`} scroll={false}>
+            <Icone nom="image" taille={16} />
+            {selas.length ? `Ads pour ${selas.length} ad set${selas.length > 1 ? 's' : ''}` : sel.length ? `Ads pour ${sel.length} campagne${sel.length > 1 ? 's' : ''}` : 'Ads'}
+          </Link>
           <span style={{ flex: 1 }} />
           <nav className="onglets controle" aria-label="Période">
             {PERIODES.map((p) => (
@@ -189,7 +223,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             {periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}
           </span>
         </div>
-        {affichees.length === 0 ? (
+        {niveau ? (
+          <TableNiveau lignes={lignesNiveau} niveau={niveau} lienAdset={(id) => adresse({ niveau: 'ads', selas: basculer(selas, id) })} selas={selas} />
+        ) : affichees.length === 0 ? (
           <p className="sous" style={{ padding: 20 }}>
             {toutes.length === 0 ? 'Aucune campagne chez Meta pour l’instant. Relie un compte pub dans Mes informations, Meta.' : 'Aucune campagne ne correspond.'}
           </p>
@@ -198,6 +234,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             <table style={{ minWidth: 2000 }}>
               <thead>
                 <tr>
+                  <th scope="col" style={{ width: 44 }}>
+                    <span className="hors-ecran">Cocher</span>
+                  </th>
                   <th scope="col" style={{ width: 60 }}>
                     <span className="hors-ecran">Allumée</span>
                   </th>
@@ -220,9 +259,10 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
               </thead>
               <tbody>
                 {affichees.map((l) => (
-                  <Ligne key={l.id + (l.plan?.id ?? '')} l={l} />
+                  <Ligne key={l.id + (l.plan?.id ?? '')} l={l} coche={l.meta ? { on: sel.includes(l.meta.id), href: adresse({ sel: basculer(sel, l.meta.id), selas: [] }) } : null} />
                 ))}
                 <tr className="total">
+                  <td />
                   <td />
                   <td className="fort">
                     Résultats de {affichees.length} campagne{affichees.length > 1 ? 's' : ''}
@@ -255,7 +295,15 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   )
 }
 
-function Ligne({ l }: { l: LigneBuying }) {
+function Case({ on, href }: { on: boolean; href: string }) {
+  return (
+    <Link href={href} scroll={false} className={`buying-case${on ? ' on' : ''}`} role="checkbox" aria-checked={on} aria-label={on ? 'Décocher' : 'Cocher'}>
+      {on && <Icone nom="coche" taille={12} />}
+    </Link>
+  )
+}
+
+function Ligne({ l, coche }: { l: LigneBuying; coche: { on: boolean; href: string } | null }) {
   const p = l.plan
   const m = l.meta
   const devise = m?.compte.devise ?? 'USD'
@@ -276,6 +324,7 @@ function Ligne({ l }: { l: LigneBuying }) {
   )
   return (
     <tr className={l.statut === 'brouillon' ? 'ligne-brouillon' : l.statut === 'terminee' ? 'ligne-suivie' : !p && m && !l.interne ? 'ligne-libre' : undefined}>
+      <td>{coche && <Case {...coche} />}</td>
       <td>{basculer ? <Link href={basculer} title={on ? 'Mettre en pause chez Meta' : 'Allumer chez Meta'}>{rond}</Link> : <span title={p ? 'Pas encore publiée' : 'Attribue-la pour la piloter d’ici'}>{rond}</span>}</td>
       <td>
         <div className="deux-lignes" style={{ gap: 4 }}>
@@ -407,5 +456,82 @@ function Ligne({ l }: { l: LigneBuying }) {
         )}
       </td>
     </tr>
+  )
+}
+
+// Les ad sets ou les pubs, avec les mêmes colonnes que les campagnes (sans objectif : il vit sur la campagne du plan).
+function TableNiveau({ lignes, niveau, lienAdset, selas }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; lienAdset: (id: string) => string; selas: string[] }) {
+  if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
+  return (
+    <div className="tableau buying-table">
+      <table style={{ minWidth: 1900 }}>
+        <thead>
+          <tr>
+            <th scope="col" style={{ width: 44 }}><span className="hors-ecran">Cocher</span></th>
+            <th scope="col" style={{ width: 60 }}><span className="hors-ecran">Allumé</span></th>
+            <th scope="col" style={{ minWidth: 320 }}>{niveau === 'adsets' ? 'Ad set' : 'Ad'}</th>
+            <th scope="col">Diffusion</th>
+            <th scope="col" className="num">Coût par résultat</th>
+            <th scope="col" className="num">Résultats</th>
+            <th scope="col" className="num">Budget</th>
+            <th scope="col" className="num">Montant dépensé</th>
+            <th scope="col" className="num">Impressions</th>
+            <th scope="col" className="num">CPM</th>
+            <th scope="col" className="num">Couverture</th>
+            <th scope="col" className="num">Répétition</th>
+            <th scope="col" className="num">CTR (tous)</th>
+            <th scope="col" className="num">Clics sur le lien</th>
+            <th scope="col">Fin</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lignes.map((l) => {
+            const c = l.chiffres
+            const d = diffusionMeta(l.etat, { masculin: niveau === 'adsets' })
+            const depense = c ? enDollarsSiPossible(c.depense, l.devise, c.dollars) : null
+            const cout = c ? coutParResultat(c.depense, c.dollars, c.resultats, c.resultat_type, l.devise) : null
+            const b = l.budget?.jour ? { n: l.budget.jour, sous: 'Quotidien' } : l.budget?.total ? { n: l.budget.total, sous: 'Au total' } : null
+            const on = l.etat === 'ACTIVE'
+            return (
+              <tr key={l.id}>
+                <td>{niveau === 'adsets' && <Case on={selas.includes(l.id)} href={lienAdset(l.id)} />}</td>
+                <td>
+                  <span className={`allume-meta${on ? ' on' : ''} inactif`} role="switch" aria-checked={on} aria-label={on ? 'Allumé' : 'En pause'} title="Se pilote depuis la campagne">
+                    <span />
+                  </span>
+                </td>
+                <td>
+                  <div className="deux-lignes" style={{ gap: 4 }}>
+                    <span className="fort" style={{ overflowWrap: 'anywhere' }}>{l.nom || 'Sans nom'}</span>
+                    <span className="petit" style={{ overflowWrap: 'anywhere' }}>
+                      {l.campagne.nom}
+                      {l.adset ? ` › ${l.adset.nom}` : ''}
+                    </span>
+                    <span className="ligne" style={{ gap: 12, marginTop: 2 }}>
+                      <Link href={`/campagnes/meta/${l.campagne.id}`} className="lien petit">Détail</Link>
+                      <a href={`https://adsmanager.facebook.com/adsmanager/manage/${niveau === 'adsets' ? 'adsets' : 'ads'}?act=${l.compte}&${niveau === 'adsets' ? 'selected_adset_ids' : 'selected_ad_ids'}=${l.id}`} target="_blank" rel="noreferrer" className="lien petit" style={{ color: 'var(--gris)' }}>
+                        Ouvrir dans Meta
+                      </a>
+                    </span>
+                  </div>
+                </td>
+                <td><span className="diffusion"><span className="point" style={{ background: d.ton === 'ok' ? 'var(--vert)' : d.ton === 'attention' ? '#c98a12' : d.ton === 'alerte' ? 'var(--sombre)' : '#c7c7cf' }} />{d.label}</span></td>
+                <td className="num">{cout ? <div className="deux-lignes"><span className="fort">{cout.dit}</span>{cout.dessous && <span className="petit">{cout.dessous}</span>}</div> : VIDE}</td>
+                <td className="num">{c && c.resultats !== null ? <div className="deux-lignes"><span className="fort">{nombre(c.resultats)}</span><span className="petit">{resultatMeta(c.resultat_type)}</span></div> : VIDE}</td>
+                <td className="num">{b ? <div className="deux-lignes"><span className="fort">{enDollarsSiPossible(b.n, l.devise, null).dit}</span><span className="petit">{b.sous}</span></div> : niveau === 'adsets' ? <span className="petit">Sur la campagne</span> : VIDE}</td>
+                <td className="num">{depense && c!.depense > 0 ? <div className="deux-lignes"><span className="fort">{depense.dit}</span>{depense.dessous && <span className="petit">{depense.dessous}</span>}</div> : VIDE}</td>
+                <td className="num">{c?.impressions ? nombre(c.impressions) : VIDE}</td>
+                <td className="num">{c && c.impressions ? enDollarsSiPossible((c.depense / c.impressions) * 1000, l.devise, c.dollars === null ? null : (c.dollars / c.impressions) * 1000).dit : VIDE}</td>
+                <td className="num">{c?.couverture ? nombre(c.couverture) : VIDE}</td>
+                <td className="num">{c?.couverture ? decimal(c.impressions / c.couverture) : VIDE}</td>
+                <td className="num">{c?.impressions ? `${decimal((c.clics / c.impressions) * 100)} %` : VIDE}</td>
+                <td className="num">{c?.clics_lien ? nombre(c.clics_lien) : VIDE}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{l.fin ? dateFr(jourDe(l.fin)) : 'Continue'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
