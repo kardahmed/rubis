@@ -4,7 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL, basePrete } from '@/lib/supabase/config'
 
 // Pages ouvertes sans être connecté.
 // « /api/meta/lecture » : la lecture de Meta lancée par une tâche planifiée (elle ne rend aucune donnée).
-const LIBRES = ['/connexion', '/mot-de-passe-oublie', '/auth', '/invitation', '/sante', '/api/meta/lecture', '/manifest.webmanifest']
+const LIBRES = ['/connexion', '/confidentialite', '/mot-de-passe-oublie', '/auth', '/invitation', '/sante', '/api/meta/lecture', '/manifest.webmanifest']
 // Pages d'un compte client : son espace, et le choix de son mot de passe.
 const DU_CLIENT = ['/espace', '/bienvenue', '/nouveau-mot-de-passe']
 
