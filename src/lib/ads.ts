@@ -219,10 +219,14 @@ export const limiteDe = (limites: Limites, plateforme: string): [number | null, 
 
 // ---------- Résultats et suivi ----------
 
-type AdsSuivis = { adsets: { ads: { resultat: number; depense_usd: number; resultats_au: string | null }[] }[] }
-// Le résultat et le dépensé d'une campagne : le total de ses ads.
-export const resultatDe = (c: AdsSuivis) => c.adsets.reduce((s, a) => s + a.ads.reduce((t, x) => t + x.resultat, 0), 0)
-export const depenseDe = (c: AdsSuivis) => Math.round(c.adsets.reduce((s, a) => s + a.ads.reduce((t, x) => t + x.depense_usd, 0), 0) * 100) / 100
+type AdsSuivis = {
+  adsets: { ads: { resultat: number; depense_usd: number; resultats_au: string | null }[] }[]
+  meta?: { resultat: number; depense_usd: number } | null
+}
+// Le résultat et le dépensé d'une campagne : ceux de Meta quand elle y est suivie, sinon le total de ses ads importées.
+export const resultatDe = (c: AdsSuivis) => (c.meta ? c.meta.resultat : c.adsets.reduce((s, a) => s + a.ads.reduce((t, x) => t + x.resultat, 0), 0))
+export const depenseDe = (c: AdsSuivis) =>
+  c.meta ? c.meta.depense_usd : Math.round(c.adsets.reduce((s, a) => s + a.ads.reduce((t, x) => t + x.depense_usd, 0), 0) * 100) / 100
 // Date du dernier import reçu par une de ses ads.
 export const importeAu = (c: AdsSuivis) => c.adsets.flatMap((a) => a.ads.map((x) => x.resultats_au ?? '')).sort().pop() || null
 

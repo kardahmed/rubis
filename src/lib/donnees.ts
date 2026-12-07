@@ -763,13 +763,24 @@ const versCampagne = (c: Campagne): Campagne => ({
     })),
 })
 
+// Les chiffres de Meta des campagnes qui y sont suivies (publiées depuis Rubis ou reliées à la main).
+async function avecMeta(campagnes: Campagne[]): Promise<Campagne[]> {
+  const ids = campagnes.filter((c) => c.meta_campagne_id).map((c) => c.id)
+  if (ids.length === 0) return campagnes
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('campagnes_chiffres_meta').select('campagne_id,resultat,depense_usd').in('campagne_id', ids)
+  if (error) throw new Error(`Lecture des chiffres de Meta : ${error.message}`)
+  const parId = new Map((data as { campagne_id: string; resultat: number; depense_usd: number }[]).map((l) => [l.campagne_id, { resultat: Number(l.resultat), depense_usd: Number(l.depense_usd) }]))
+  return campagnes.map((c) => ({ ...c, meta: parId.get(c.id) ?? null }))
+}
+
 // Les campagnes d'un budget, dans leur ordre, avec leurs ad sets et leurs ads.
 export async function listerCampagnes(budgetId: string): Promise<Campagne[]> {
   if (!estIdentifiant(budgetId)) return []
   const supabase = await createClient()
   const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('budget_id', budgetId).order('ordre')
   if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
-  return (data as unknown as Campagne[]).map(versCampagne)
+  return avecMeta((data as unknown as Campagne[]).map(versCampagne))
 }
 
 // Les campagnes qui tournent (ou ont tourné) sur un compte pub.
@@ -778,7 +789,7 @@ export async function listerCampagnesDuCompte(compteId: string): Promise<Campagn
   const supabase = await createClient()
   const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('compte_id', compteId)
   if (error) throw new Error(`Lecture des campagnes du compte : ${error.message}`)
-  return (data as unknown as Campagne[]).map(versCampagne)
+  return avecMeta((data as unknown as Campagne[]).map(versCampagne))
 }
 
 export async function lireCampagne(id: string): Promise<Campagne | null> {
@@ -786,7 +797,7 @@ export async function lireCampagne(id: string): Promise<Campagne | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture de la campagne : ${error.message}`)
-  return data ? versCampagne(data as unknown as Campagne) : null
+  return data ? (await avecMeta([versCampagne(data as unknown as Campagne)]))[0] : null
 }
 
 // Toutes mes campagnes, tous budgets réunis, avec le budget et le client de chacune.
@@ -803,8 +814,8 @@ export async function listerToutesCampagnes(): Promise<CampagneSuivie[]> {
   if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
   const parBudget = new Map((budgets.data as unknown as LigneBudget[]).map((b) => [b.id, versBudget(b)]))
   const parClient = new Map((clients.data as Pick<Client, 'id' | 'nom' | 'type'>[]).map((c) => [c.id, c]))
-  return (campagnes.data as unknown as Campagne[]).flatMap((brute) => {
-    const c = versCampagne(brute)
+  const toutes = await avecMeta((campagnes.data as unknown as Campagne[]).map(versCampagne))
+  return toutes.flatMap((c) => {
     const budget = parBudget.get(c.budget_id)
     const client = budget ? parClient.get(budget.client_id) : undefined
     return budget && client ? [{ ...c, budget, client_nom: client.nom, client_type: client.type }] : []

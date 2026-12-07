@@ -219,6 +219,8 @@ export type Campagne = {
   meta_campagne_id?: string | null
   // Le jour où Rubis l'a publiée sur Meta : son client la voit à partir de là.
   meta_publiee_le?: string | null
+  // Ses chiffres sur Meta (dépense en dollars au taux de chaque jour), une fois publiée ou reliée à la main.
+  meta?: { resultat: number; depense_usd: number } | null
   adsets: AdSet[]
 }
 
