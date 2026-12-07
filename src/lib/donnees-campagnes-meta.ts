@@ -15,8 +15,10 @@ export type TotauxMeta = {
   clics_lien: number
   resultats: number | null
   resultat_type: string
+  // Le dépensé en dollars, chaque jour au taux de son jour. Vide tant qu'un jour n'a pas de taux.
+  dollars: number | null
 }
-export type CompteDeMeta = { id: string; nom: string; devise: string; valeur_dollar: number | null }
+export type CompteDeMeta = { id: string; nom: string; devise: string }
 // La campagne du plan reliée à une campagne de Meta : de quoi la nommer et y aller.
 export type PlanRelie = { id: string; nom: string; budget_id: string; budget_nom: string; client_id: string; client_nom: string }
 export type CampagneMeta = {
@@ -37,9 +39,9 @@ export type CampagneMeta = {
 export type AdSetMeta = { id: string; campagne_id: string; nom: string; etat: string; but: string; destination: string; fin: string | null; totaux: TotauxMeta | null }
 export type AdMeta = { id: string; adset_id: string; nom: string; etat: string; totaux: TotauxMeta | null }
 
-type LigneTotaux = TotauxMeta & { id: string }
+type LigneTotaux = Omit<TotauxMeta, 'dollars'> & { id: string }
 const TOTAUX = 'id,depense,impressions,couverture,clics,clics_lien,resultats,resultat_type'
-const versTotaux = (t: LigneTotaux): TotauxMeta => ({
+const versTotaux = (t: Omit<LigneTotaux, 'dollars'>): TotauxMeta => ({
   depense: Number(t.depense),
   impressions: Number(t.impressions),
   couverture: Number(t.couverture),
@@ -47,6 +49,7 @@ const versTotaux = (t: LigneTotaux): TotauxMeta => ({
   clics_lien: Number(t.clics_lien),
   resultats: t.resultats === null ? null : Number(t.resultats),
   resultat_type: t.resultat_type,
+  dollars: null,
 })
 // Meta rend parfois une date de début au 31/12/1969 : elle ne veut rien dire.
 const dateUtile = (instant: string | null) => (instant && instant >= '2004-01-01' ? instant : null)
@@ -65,6 +68,36 @@ async function toutes<T>(quoi: string, page: (de: number, a: number) => PromiseL
 // Une liste d'identifiants trop longue ne tient pas dans une adresse : elle se demande par paquets.
 const paquets = <T,>(liste: T[], taille = 150) => Array.from({ length: Math.ceil(liste.length / taille) }, (_, i) => liste.slice(i * taille, (i + 1) * taille))
 
+// Le dépensé en dollars, par pub, puis additionné par ad set et par campagne (vue meta_dollars_ads).
+type LigneDollars = { campagne_id: string; adset_id: string; ad_id: string; depense: number; dollars: number | null; jours_sans_taux: number }
+type Cumul = { depense: number; dollars: number; manque: boolean }
+async function dollarsParNiveau(supabase: Awaited<ReturnType<typeof createClient>>, filtre: { comptes?: string[]; campagne?: string }) {
+  const lignes = await toutes<LigneDollars>('Lecture des dépenses en dollars', (de, a) => {
+    const q = supabase.from('meta_dollars_ads').select('campagne_id,adset_id,ad_id,depense,dollars,jours_sans_taux')
+    return (filtre.campagne ? q.eq('campagne_id', filtre.campagne) : q.in('compte_id', filtre.comptes ?? [])).order('ad_id').range(de, a)
+  })
+  const cumuls = new Map<string, Cumul>()
+  const ajouter = (cle: string, l: LigneDollars) => {
+    const c = cumuls.get(cle) ?? { depense: 0, dollars: 0, manque: false }
+    c.depense += Number(l.depense)
+    c.dollars += Number(l.dollars ?? 0)
+    c.manque ||= l.dollars === null || Number(l.jours_sans_taux) > 0
+    cumuls.set(cle, c)
+  }
+  for (const l of lignes) {
+    ajouter(`campagne:${l.campagne_id}`, l)
+    ajouter(`adset:${l.adset_id}`, l)
+    ajouter(`ad:${l.ad_id}`, l)
+  }
+  return cumuls
+}
+// Les dollars ne s'affichent que si tous les jours ont un taux et que les jours lus couvrent bien le total de Meta.
+const avecDollars = (t: TotauxMeta | null, c: Cumul | undefined): TotauxMeta | null => {
+  if (!t) return null
+  const juste = !!c && !c.manque && Math.abs(c.depense - t.depense) <= Math.max(1, t.depense * 0.01)
+  return { ...t, dollars: juste && c ? c.dollars : null }
+}
+
 // Les campagnes du plan déjà reliées, par campagne de Meta.
 async function plansRelies() {
   const campagnes = await listerToutesCampagnes()
@@ -79,18 +112,19 @@ async function plansRelies() {
 // Toutes les campagnes des comptes que Rubis lit, la plus dépensière d'abord.
 export async function listerCampagnesMeta(): Promise<CampagneMeta[]> {
   const supabase = await createClient()
-  const { data: comptes, error: e1 } = await supabase.from('meta_comptes').select('id,nom,devise,valeur_dollar').eq('lu', true)
+  const { data: comptes, error: e1 } = await supabase.from('meta_comptes').select('id,nom,devise').eq('lu', true)
   if (e1) throw new Error(`Lecture des comptes pub de Meta : ${e1.message}`)
-  const lus = new Map((comptes as CompteDeMeta[]).map((c) => [c.id, { ...c, valeur_dollar: c.valeur_dollar === null ? null : Number(c.valeur_dollar) }]))
+  const lus = new Map((comptes as CompteDeMeta[]).map((c) => [c.id, c]))
   if (lus.size === 0) return []
   const ids = [...lus.keys()]
-  const [campagnes, totaux, allumees, { relies }] = await Promise.all([
+  const [campagnes, totaux, allumees, { relies }, dollars] = await Promise.all([
     toutes<Omit<CampagneMeta, 'compte' | 'totaux' | 'plan' | 'diffuse'>>('Lecture des campagnes de Meta', (de, a) =>
       supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,fin,cree_le').in('compte_id', ids).order('id').range(de, a),
     ),
     toutes<LigneTotaux>('Lecture des chiffres de Meta', (de, a) => supabase.from('meta_totaux').select(TOTAUX).eq('niveau', 'campagne').in('compte_id', ids).order('id').range(de, a)),
     toutes<{ campagne_id: string; adset_id: string }>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,campagne_id,adset_id').eq('etat', 'ACTIVE').in('compte_id', ids).order('id').range(de, a)),
     plansRelies(),
+    dollarsParNiveau(supabase, { comptes: ids }),
   ])
   // Les ad sets des pubs allumées : une date de fin passée les arrête, même si Meta les dit encore actifs.
   const finDe = new Map<string, string | null>()
@@ -105,7 +139,7 @@ export async function listerCampagnesMeta(): Promise<CampagneMeta[]> {
   return campagnes
     .flatMap((c) => {
       const compte = lus.get(c.compte_id)
-      return compte ? [{ ...c, debut: dateUtile(c.debut), fin: dateUtile(c.fin), compte, totaux: parId.get(c.id) ?? null, plan: relies.get(c.id) ?? null, diffuse: c.etat === 'ACTIVE' && diffusent.has(c.id) }] : []
+      return compte ? [{ ...c, debut: dateUtile(c.debut), fin: dateUtile(c.fin), compte, totaux: avecDollars(parId.get(c.id) ?? null, dollars.get(`campagne:${c.id}`)), plan: relies.get(c.id) ?? null, diffuse: c.etat === 'ACTIVE' && diffusent.has(c.id) }] : []
     })
     .sort((a, b) => (b.totaux?.depense ?? 0) - (a.totaux?.depense ?? 0) || a.nom.localeCompare(b.nom))
 }
@@ -117,11 +151,12 @@ export async function lireCampagneMeta(id: string): Promise<{ campagne: Campagne
   if (error) throw new Error(`Lecture de la campagne de Meta : ${error.message}`)
   if (!brute) return null
   const c = brute as Omit<CampagneMeta, 'compte' | 'totaux' | 'plan' | 'diffuse'>
-  const [compte, adsets, ads, { campagnes, relies }] = await Promise.all([
-    supabase.from('meta_comptes').select('id,nom,devise,valeur_dollar,compte_pub_id').eq('id', c.compte_id).maybeSingle(),
+  const [compte, adsets, ads, { campagnes, relies }, dollars] = await Promise.all([
+    supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').eq('id', c.compte_id).maybeSingle(),
     toutes<Omit<AdSetMeta, 'totaux'>>('Lecture des ad sets de Meta', (de, a) => supabase.from('meta_adsets').select('id,campagne_id,nom,etat,but,destination,fin').eq('campagne_id', id).order('id').range(de, a)),
     toutes<Omit<AdMeta, 'totaux'>>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,adset_id,nom,etat').eq('campagne_id', id).order('id').range(de, a)),
     plansRelies(),
+    dollarsParNiveau(supabase, { campagne: id }),
   ])
   if (compte.error || !compte.data) return null
   const duCompte = compte.data as CompteDeMeta & { compte_pub_id: string | null }
@@ -132,7 +167,7 @@ export async function lireCampagneMeta(id: string): Promise<{ campagne: Campagne
   const chiffres = new Map<string, TotauxMeta>()
   for (const { data, error: e } of lus) {
     if (e) throw new Error(`Lecture des chiffres de Meta : ${e.message}`)
-    for (const t of data as (LigneTotaux & { niveau: string })[]) chiffres.set(`${t.niveau}:${t.id}`, versTotaux(t))
+    for (const t of data as (LigneTotaux & { niveau: string })[]) chiffres.set(`${t.niveau}:${t.id}`, avecDollars(versTotaux(t), dollars.get(`${t.niveau}:${t.id}`)) as TotauxMeta)
   }
   const jour = aujourdhui()
   const finDe = new Map(adsets.map((s) => [s.id, dateUtile(s.fin)]))
@@ -147,7 +182,7 @@ export async function lireCampagneMeta(id: string): Promise<{ campagne: Campagne
       ...c,
       debut: dateUtile(c.debut),
       fin: dateUtile(c.fin),
-      compte: { id: duCompte.id, nom: duCompte.nom, devise: duCompte.devise, valeur_dollar: duCompte.valeur_dollar === null ? null : Number(duCompte.valeur_dollar) },
+      compte: { id: duCompte.id, nom: duCompte.nom, devise: duCompte.devise },
       totaux: chiffres.get(`campagne:${id}`) ?? null,
       plan: relies.get(id) ?? null,
       diffuse: c.etat === 'ACTIVE' && ads.some((a) => a.etat === 'ACTIVE' && !finPassee(finDe.get(a.adset_id) ?? null, jour)),

@@ -197,10 +197,11 @@ function SurMeta({ campagnes, vue, vuePlan }: { campagnes: CampagneMeta[]; vue: 
     return `/campagnes${suite ? `?${suite}` : ''}#meta`
   }
   const comptes = new Map(campagnes.map((c) => [c.compte.id, c.compte]))
-  // Le total dépensé ne se dit en dollars que si chaque compte affiché a sa valeur.
-  const enDollarsPartout = affichees.every((c) => c.compte.devise === 'USD' || c.compte.valeur_dollar)
-  const total = affichees.reduce((s, c) => s + (c.totaux?.depense ?? 0) * (c.compte.devise === 'USD' ? 1 : (c.compte.valeur_dollar ?? 0)), 0)
-  const sansValeur = [...comptes.values()].filter((c) => c.devise !== 'USD' && !c.valeur_dollar)
+  // Le total dépensé ne se dit en dollars que si chaque campagne affichée a sa conversion.
+  const dollarsDe = (c: CampagneMeta) => (c.compte.devise === 'USD' ? (c.totaux?.depense ?? 0) : c.totaux?.dollars)
+  const enDollarsPartout = affichees.every((c) => !c.totaux || c.totaux.depense === 0 || dollarsDe(c) != null)
+  const total = affichees.reduce((s, c) => s + (dollarsDe(c) ?? 0), 0)
+  const sansTaux = affichees.some((c) => c.compte.devise !== 'USD' && c.totaux && c.totaux.depense > 0 && c.totaux.dollars === null)
   return (
     <section className="pile" id="meta">
       <div className="ligne entre">
@@ -213,10 +214,10 @@ function SurMeta({ campagnes, vue, vuePlan }: { campagnes: CampagneMeta[]; vue: 
       <p className="sous">
         Les campagnes des comptes que Rubis lit, avec leurs chiffres depuis leur lancement. Ouvre une campagne pour voir ses ad sets et ses pubs, et pour la relier à la campagne d’un bon de commande.
       </p>
-      {sansValeur.length > 0 && (
-        <p className="sous">
-          {sansValeur.map((c) => c.nom || c.id).join(', ')} : ce compte n’est pas en dollars. Donne la valeur de sa devise dans <Link href="/mes-informations/meta">Mes informations, Meta</Link> pour voir ses dépenses en dollars.
-        </p>
+      {sansTaux ? (
+        <p className="sous">Les taux du jour de certaines devises ne sont pas encore tous chargés : ces dépenses restent dans leur devise. Rubis les charge tout seul, à chaque lecture.</p>
+      ) : (
+        [...comptes.values()].some((c) => c.devise !== 'USD') && <p className="sous">Les dépenses qui ne sont pas en dollars sont converties jour par jour, au taux du marché de chaque jour : un jour passé ne bouge plus.</p>
       )}
       <nav className="onglets controle" aria-label="Filtrer les campagnes de Meta">
         {VUES_META.map(([v, label]) => (
@@ -253,7 +254,7 @@ function SurMeta({ campagnes, vue, vuePlan }: { campagnes: CampagneMeta[]; vue: 
                   <td>
                     <Diffusion etat={c.etat} finie={finPassee(c.fin, jour)} muette={!c.diffuse} />
                   </td>
-                  <Chiffres totaux={c.totaux} devise={c.compte.devise} valeur={c.compte.valeur_dollar} />
+                  <Chiffres totaux={c.totaux} devise={c.compte.devise} />
                   <td>
                     {c.plan ? (
                       <div className="deux-lignes">

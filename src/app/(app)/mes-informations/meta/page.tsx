@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
-import { ValeurDollar } from '@/components/ValeurDollar'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
@@ -10,8 +9,9 @@ import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, 
 import { nombre, taux } from '@/lib/format'
 import { PERMISSIONS, formeSecretMeta, metaPret } from '@/lib/meta-cle'
 import { uniteDevise } from '@/lib/meta-libelles'
+import { derniersTaux, type DernierTaux } from '@/lib/meta-taux'
 import { adminPret } from '@/lib/supabase/admin'
-import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, reglerValeurMeta, relierCompteMeta } from './actions'
+import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta } from './actions'
 
 export const metadata: Metadata = { title: 'Meta' }
 
@@ -19,6 +19,8 @@ const NB = ' '
 const HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit' })
 // Un instant de la base, à l'heure d'Algérie : « 06/12/2026 à 14 h 00 ».
 const quand = (instant: string) => `${dateFr(jourDe(instant))} à ${HEURE.format(new Date(instant)).replace(':', `${NB}h${NB}`)}`
+// « 0,01183 » : quatre chiffres qui comptent, virgule.
+const valeurCourte = (t: DernierTaux) => String(Number(t.valeur_dollar.toPrecision(4))).replace('.', ',')
 const pluriel = (n: number, un: string, plusieurs: string) => `${n}${NB}${n > 1 ? plusieurs : un}`
 
 // Ce qui vient de se passer, dit en une phrase en haut de la page.
@@ -33,7 +35,6 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   attendre: { genre: 'erreur', texte: 'Meta demande d’attendre un peu avant la prochaine lecture. Réessaie dans quelques minutes.' },
   deja: { genre: 'erreur', texte: 'Ce compte pub de Rubis est déjà relié à un autre compte de Meta.' },
   cle: { genre: 'erreur', texte: 'Il manque la clé de Rubis chez Meta. Les étapes sont juste en dessous.' },
-  valeur: { genre: 'erreur', texte: 'Cette valeur n’est pas un nombre. Écris par exemple 0,012.' },
   secret: { genre: 'erreur', texte: 'Meta refuse la clé secrète de Rubis. Sur Hostinger, recolle la clé dans META_APP_SECRET, enregistre, puis clique « Connecter Meta ».' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
@@ -53,7 +54,7 @@ function rangerParBm(comptes: CompteMeta[]): Groupe[] {
   return [...groupes.values()].sort((a, b) => Number(a.id === '') - Number(b.id === '') || lus(b) - lus(a) || b.comptes.length - a.comptes.length || a.nom.localeCompare(b.nom))
 }
 
-function TableComptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: string; label: string }[] }) {
+function TableComptes({ comptes, rubis, tauxDuJour }: { comptes: CompteMeta[]; rubis: { id: string; label: string }[]; tauxDuJour: Map<string, DernierTaux> }) {
   return (
     <div className="tableau bloc">
       <table style={{ minWidth: 900 }}>
@@ -94,7 +95,11 @@ function TableComptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: 
                   <div className="deux-lignes" style={{ gap: 6 }}>
                     <span>{c.devise || <span className="sous">—</span>}</span>
                     {/* Un compte lu qui n'est pas en dollars : sa devise se compte en dollars, à ma valeur. */}
-                    {c.lu && c.devise && c.devise !== 'USD' && <ValeurDollar id={c.id} unite={uniteDevise(c.devise)} valeur={c.valeur_dollar === null ? '' : taux(c.valeur_dollar)} action={reglerValeurMeta} />}
+                    {c.lu && c.devise && c.devise !== 'USD' && (
+                      <span className="sous petit" style={{ whiteSpace: 'nowrap' }}>
+                        {tauxDuJour.get(c.devise) ? `1 ${uniteDevise(c.devise)} = ${valeurCourte(tauxDuJour.get(c.devise) as DernierTaux)} $ le ${dateFr((tauxDuJour.get(c.devise) as DernierTaux).jour)}` : 'Taux du jour en cours de chargement'}
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td>
@@ -137,7 +142,7 @@ function TitreBm({ groupe }: { groupe: Groupe }) {
   )
 }
 
-function Comptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: string; label: string }[] }) {
+function Comptes({ comptes, rubis, tauxDuJour }: { comptes: CompteMeta[]; rubis: { id: string; label: string }[]; tauxDuJour: Map<string, DernierTaux> }) {
   const groupes = rangerParBm(comptes)
   const [premier, ...autres] = groupes
   const lus = comptes.filter((c) => c.lu).length
@@ -155,14 +160,14 @@ function Comptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: strin
         </span>
       </div>
       <p className="sous">
-        Coche les comptes que Rubis doit lire. Chaque compte coché se relie à un de tes comptes pub de Rubis. S’il n’est pas en dollars, écris ce que vaut sa devise en dollars : Rubis te montre alors ses dépenses en dollars.
+        Coche les comptes que Rubis doit lire. Chaque compte coché se relie à un de tes comptes pub de Rubis. S’il n’est pas en dollars, Rubis convertit ses dépenses jour par jour, au taux du marché de chaque jour, qu’il charge tout seul : un jour passé ne bouge plus.
       </p>
       {!premier ? (
         <p className="sous">Meta n’a donné aucun compte pub à cette connexion. Clique « Modifier les comptes donnés ».</p>
       ) : (
         <>
           <TitreBm groupe={premier} />
-          <TableComptes comptes={premier.comptes} rubis={rubis} />
+          <TableComptes comptes={premier.comptes} rubis={rubis} tauxDuJour={tauxDuJour} />
           {autres.length > 0 && (
             <details className="repli" open={autresLus > 0}>
               <summary>
@@ -181,7 +186,7 @@ function Comptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: strin
                 {autres.map((g) => (
                   <div className="pile" key={g.id || 'sans'}>
                     <TitreBm groupe={g} />
-                    <TableComptes comptes={g.comptes} rubis={rubis} />
+                    <TableComptes comptes={g.comptes} rubis={rubis} tauxDuJour={tauxDuJour} />
                   </div>
                 ))}
               </div>
@@ -373,6 +378,7 @@ function nomEtape(quoi: string) {
   const passe = quoi.match(/^(historique|heures|repartitions|journal) (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})$/)
   const noms: Record<string, string> = {
     connexion: 'Connexion à Meta',
+    taux: 'Taux du jour des devises',
     liste: 'Liste des comptes et des pages',
     structure: 'Campagnes, ad sets et pubs',
     recent: 'Chiffres des trois derniers jours',
@@ -561,6 +567,7 @@ function PasConnecte() {
 export default async function Meta({ searchParams }: { searchParams: Promise<{ etat?: string }> }) {
   const [{ etat }, connexion, comptes, pages, comptesPub, adresse, lecture] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta(), lireEtatLecture()])
   const pret = metaPret() && adminPret()
+  const tauxDuJour = await derniersTaux(comptes.filter((c) => c.lu && c.devise && c.devise !== 'USD').map((c) => c.devise))
   // La date du jour se lit après les données : la page dépend de la personne connectée.
   const jour = aujourdhui()
   const message = etat ? MESSAGES[etat] : undefined
@@ -595,7 +602,7 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
       ) : (
         <>
           <Connexion connexion={connexion} comptes={comptes} pages={pages} jour={jour} />
-          <Comptes comptes={comptes} rubis={rubis} />
+          <Comptes comptes={comptes} rubis={rubis} tauxDuJour={tauxDuJour} />
           <Pages pages={pages} />
           <Lecture etat={lecture} comptes={comptes} />
           <section className="pile">

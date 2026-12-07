@@ -100,23 +100,6 @@ export async function relierCompteMeta(formData: FormData) {
   revalidatePath(PAGE)
 }
 
-// Ce que vaut une unité de la devise d'un compte de Meta, en dollars, comme je la compte : « 1 roupie = 0,012 $ ».
-// Une case vidée efface la valeur : les montants de ce compte restent alors dans sa devise.
-export async function reglerValeurMeta(formData: FormData) {
-  const { supabase } = await moiOuConnexion()
-  const id = identifiantMeta(formData.get('id'))
-  if (!id) retour('erreur')
-  const saisie = String(formData.get('valeur') ?? '')
-    .replace(/[\s\u00a0\u202f$]/g, '')
-    .replace(',', '.')
-  const valeur = saisie === '' ? null : Number(saisie)
-  if (valeur !== null && !(/^\d+(\.\d+)?$/.test(saisie) && valeur > 0 && valeur < 100000)) retour('valeur')
-  const { error } = await supabase.from('meta_comptes').update({ valeur_dollar: valeur }).eq('id', id)
-  if (error) retour('erreur')
-  revalidatePath(PAGE)
-  revalidatePath('/campagnes')
-}
-
 // Cocher ou décocher une page : Rubis lit le contenu de ses pubs, ou non.
 export async function basculerPageMeta(formData: FormData) {
   const { supabase } = await moiOuConnexion()

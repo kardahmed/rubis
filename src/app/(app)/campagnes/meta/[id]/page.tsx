@@ -25,10 +25,10 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
   if (!lue) notFound()
   const { campagne: c, adsets, ads, aRelier } = lue
   const message = typeof etat === 'string' ? MESSAGES[etat] : undefined
-  const { devise, valeur_dollar: valeur } = c.compte
+  const { devise } = c.compte
   const t = c.totaux
-  const depense = t ? enDollarsSiPossible(t.depense, devise, valeur) : null
-  const cout = t ? coutParResultat(t.depense, t.resultats, t.resultat_type, devise, valeur) : null
+  const depense = t ? enDollarsSiPossible(t.depense, devise, t.dollars) : null
+  const cout = t ? coutParResultat(t.depense, t.dollars, t.resultats, t.resultat_type, devise) : null
   const nomAdSet = new Map(adsets.map((s) => [s.id, s.nom]))
   const finAdSet = new Map(adsets.map((s) => [s.id, s.fin]))
   // La date du jour se lit après les données : la page dépend de la personne connectée.
@@ -53,9 +53,11 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
       />
       {message && <Message genre={message.genre}>{message.texte}</Message>}
       {t ? <Tuiles chiffres={chiffres} /> : <p className="sous">Meta n’a encore rendu aucun chiffre pour cette campagne.</p>}
-      {devise !== 'USD' && !valeur && (
+      {devise !== 'USD' && t && t.depense > 0 && (
         <p className="sous">
-          Ce compte n’est pas en dollars. Pour voir ses dépenses en dollars, donne la valeur de sa devise dans <Link href="/mes-informations/meta">Mes informations, Meta</Link>.
+          {t.dollars === null
+            ? 'Les taux du jour de cette devise ne sont pas encore tous chargés : le dépensé reste dans sa devise. Rubis les charge tout seul, à chaque lecture.'
+            : 'Le dépensé est converti en dollars jour par jour, au taux du marché de chaque jour : un jour passé ne bouge plus.'}
         </p>
       )}
 
@@ -131,7 +133,7 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
                     <td>
                       <Diffusion etat={s.etat} masculin finie={finPassee(s.fin, jour)} />
                     </td>
-                    <Chiffres totaux={s.totaux} devise={devise} valeur={valeur} />
+                    <Chiffres totaux={s.totaux} devise={devise} />
                   </tr>
                 ))}
               </tbody>
@@ -169,7 +171,7 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
                     <td>
                       <Diffusion etat={a.etat} finie={finPassee(finAdSet.get(a.adset_id) ?? null, jour)} />
                     </td>
-                    <Chiffres totaux={a.totaux} devise={devise} valeur={valeur} />
+                    <Chiffres totaux={a.totaux} devise={devise} />
                   </tr>
                 ))}
               </tbody>

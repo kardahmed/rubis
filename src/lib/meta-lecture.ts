@@ -1,5 +1,6 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
 import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type LigneBase } from './meta-api'
+import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
 
 // Ce que Rubis lit chez Meta, et dans quel ordre. Une lecture avance par étapes courtes, chacune notée dans le journal
@@ -94,6 +95,15 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
   if (!pris?.length) return { etat: 'occupe', etapes: 0, erreurs: 0 }
 
   const bilan: Bilan = { etat: 'ok', etapes: 0, erreurs: 0 }
+
+  // Les taux du marché des devises des comptes lus : les jours qui manquent, au plus vingt secondes.
+  try {
+    const debutTaux = Date.now()
+    const ajoutes = await remplirTaux(Math.min(20_000, Math.max(0, fin - Date.now() - 5_000)))
+    if (ajoutes) await admin.from('meta_lectures').insert({ user_id: moi, quoi: 'taux', compte_id: '', etat: 'ok', lignes: ajoutes, duree_ms: Date.now() - debutTaux, message: '' })
+  } catch {
+    // Les taux se reprendront à la lecture suivante.
+  }
   const assez = () => Date.now() >= fin || usageMeta() >= PLAFOND
 
   // Une étape : elle se fait, puis s'écrit dans le journal avec sa durée, son nombre de lignes, et l'erreur de Meta s'il y en a une.

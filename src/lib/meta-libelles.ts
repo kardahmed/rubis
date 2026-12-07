@@ -35,22 +35,22 @@ const quatreDecimales = (n: number) => {
 }
 const ecrire = (n: number, fin: boolean) => (fin && Math.abs(n) < 0.1 && n !== 0 ? quatreDecimales(n) : deuxDecimales(n))
 
-// Un montant lu chez Meta, dit en dollars quand je compte dans une autre devise et que j'ai donné sa valeur.
-// « valeur » : ce que vaut une unité de la devise du compte, en dollars (0,012 pour la roupie). Vide : pas encore donnée.
+// Un montant lu chez Meta, dit en dollars quand il n'est pas en dollars et que sa conversion est connue.
+// « dollars » : le même montant en dollars, chaque jour au taux de son jour. Vide : pas encore connu.
 // « fin » : un prix à l'unité, qui peut être tout petit.
-export function enDollarsSiPossible(n: number, devise: string, valeur: number | null, fin = false) {
+export function enDollarsSiPossible(n: number, devise: string, dollars: number | null, fin = false) {
   const dans = (x: number, d: string) => `${ecrire(x, fin)}${NB}${DEVISES[d]?.apres ?? d}`
   if (devise === 'USD') return { dollars: n, dit: dans(n, 'USD'), dessous: '' }
-  if (!valeur) return { dollars: null, dit: dans(n, devise), dessous: '' }
-  return { dollars: n * valeur, dit: dans(n * valeur, 'USD'), dessous: dans(n, devise) }
+  if (dollars === null) return { dollars: null, dit: dans(n, devise), dessous: '' }
+  return { dollars, dit: dans(dollars, 'USD'), dessous: dans(n, devise) }
 }
 
 // Le coût d'un résultat. Pour des personnes touchées ou des impressions, il se dit pour mille.
-export function coutParResultat(depense: number, resultats: number | null, type: string, devise: string, valeur: number | null) {
+export function coutParResultat(depense: number, dollars: number | null, resultats: number | null, type: string, devise: string) {
   if (!resultats || resultats <= 0 || depense <= 0) return null
-  const parMille = type === 'reach' || type === 'impressions'
-  const cout = enDollarsSiPossible((depense / resultats) * (parMille ? 1000 : 1), devise, valeur, true)
-  return { dit: cout.dit, dessous: parMille ? `les 1${NB}000 ${type === 'reach' ? 'personnes' : 'impressions'}` : cout.dessous }
+  const fois = type === 'reach' || type === 'impressions' ? 1000 : 1
+  const cout = enDollarsSiPossible((depense / resultats) * fois, devise, dollars === null ? null : (dollars / resultats) * fois, true)
+  return { dit: cout.dit, dessous: fois === 1000 ? `les 1${NB}000 ${type === 'reach' ? 'personnes' : 'impressions'}` : cout.dessous }
 }
 
 type Ton = 'ok' | 'attention' | 'alerte' | 'neutre' | 'discret'

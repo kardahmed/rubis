@@ -32,7 +32,7 @@ export function EnTetesChiffres() {
   )
 }
 
-export function Chiffres({ totaux, devise, valeur }: { totaux: TotauxMeta | null; devise: string; valeur: number | null }) {
+export function Chiffres({ totaux, devise }: { totaux: TotauxMeta | null; devise: string }) {
   if (!totaux || (totaux.impressions === 0 && totaux.depense === 0)) {
     return (
       <>
@@ -46,8 +46,8 @@ export function Chiffres({ totaux, devise, valeur }: { totaux: TotauxMeta | null
     )
   }
   const rep = repetition(totaux.impressions, totaux.couverture)
-  const depense = enDollarsSiPossible(totaux.depense, devise, valeur)
-  const cout = coutParResultat(totaux.depense, totaux.resultats, totaux.resultat_type, devise, valeur)
+  const depense = enDollarsSiPossible(totaux.depense, devise, totaux.dollars)
+  const cout = coutParResultat(totaux.depense, totaux.dollars, totaux.resultats, totaux.resultat_type, devise)
   return (
     <>
       <td className="num">
