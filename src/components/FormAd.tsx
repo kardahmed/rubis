@@ -6,6 +6,7 @@ import { enregistrerAd, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { CREATIFS, LIENS, nomAd, utmAd } from '@/lib/ads'
 import type { Ad, Campagne } from '@/lib/types'
 import { ANeuf } from './ANeuf'
+import { ApercuCreatif } from './ApercuCreatif'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
 type Props = { campagne: Campagne; ad?: Ad; adsetInitial?: string; retour: string }
@@ -14,6 +15,7 @@ function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAd, {})
   const [adsetId, setAdsetId] = useState(ad?.adset_id ?? adsetInitial ?? campagne.adsets[0]?.id ?? '')
   const [type, setType] = useState<string>(ad?.lien_type ?? 'site')
+  const [drive, setDrive] = useState<string>(etat.valeurs?.drive_url ?? ad?.drive_url ?? '')
   const adset = campagne.adsets.find((a) => a.id === adsetId)
   // Place de l'ad dans son ad set : la sienne, ou la suivante.
   const ordre = ad && ad.adset_id === adsetId ? ad.ordre : Math.max(0, ...(adset?.ads ?? []).map((a) => a.ordre)) + 1
@@ -49,9 +51,11 @@ function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
             type="url"
             maxLength={500}
             placeholder="https://drive.google.com/drive/folders/…"
-            defaultValue={etat.valeurs?.drive_url ?? ad?.drive_url ?? ''}
+            value={drive}
+            onChange={(e) => setDrive(e.target.value.trim())}
           />
         </div>
+        <ApercuCreatif url={drive} />
         <div className="champ">
           <label htmlFor="texte">Texte de la pub</label>
           <textarea id="texte" name="texte" className="saisie" rows={5} maxLength={2000} placeholder="Le texte au-dessus du visuel" defaultValue={etat.valeurs?.texte ?? ad?.texte ?? ''} />
