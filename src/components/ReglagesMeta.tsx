@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { enregistrerCiblage } from '@/app/(app)/mes-informations/meta/audiences/actions'
 import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
-import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, placementsLibres, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, placementsEnRetrait, placementsLibres, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { ChoixAudiences } from './ChoixAudiences'
 import { ChoixMultiple } from './ChoixMultiple'
 import { ChoixZones } from './ChoixZones'
@@ -204,9 +204,9 @@ export function ReglagesMeta({
           Placements manuels
         </label>
       </div>
-      {!libres && (
+      {manuels && objectif && placementsEnRetrait(objectif) && (
         <p className="note-placements">
-          Pour l’objectif {objectif.split(' · ')[0]}, Meta ne permet plus de choisir les placements de l’ad set : ils sont toujours Advantage+. Un placement à exclure se règle sur le compte pub, pour tout l’objectif.
+          Pour l’objectif {objectif.split(' · ')[0]}, Meta retire peu à peu ce choix, compte par compte. Si ton compte ne l’a plus, Meta refusera l’ad set à l’envoi et Rubis te montrera sa réponse.
         </p>
       )}
       {libres && <fieldset className="groupe-reglages" disabled={!manuels} style={manuels ? undefined : { opacity: 0.55 }}>
