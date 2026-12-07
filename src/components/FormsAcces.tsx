@@ -16,7 +16,7 @@ export function FormConnexion() {
           name="email"
           type="email"
           autoComplete="username"
-          placeholder="nom@exemple.com"
+          placeholder="nom@entreprise.com"
           defaultValue={etat.valeurs?.email}
           required
         />
@@ -30,11 +30,14 @@ export function FormConnexion() {
             Mot de passe oublié ?
           </Link>
         </div>
-        <input id="mdp" name="mdp" type="password" autoComplete="current-password" placeholder="Mot de passe" required />
+        <input id="mdp" name="mdp" type="password" autoComplete="current-password" placeholder="Votre mot de passe" required />
       </div>
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
       <button type="submit" className="btn principal large haut" disabled={enCours}>
         Se connecter
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+          <path d="M7 17L17 7M9 7h8v8" />
+        </svg>
       </button>
     </form>
   )

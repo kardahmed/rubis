@@ -842,107 +842,339 @@ fieldset.champ {
   color: var(--gris);
 }
 
-/* ---------- Connexion : panneau vitré à gauche, deux documents posés sur le fond à droite ---------- */
+/* ---------- Connexion (07/12/2026) : formulaire sur blanc à gauche, aperçu de l'espace client à droite ---------- */
 
 .acces {
+  min-height: 100dvh;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px;
+  background: var(--surface);
 }
 .acces-panneau {
-  flex: 1 1 420px;
+  flex: 1 1 440px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 36px;
-  padding: 56px 9%;
+  padding: 40px 6%;
 }
 .acces-panneau .logo {
   margin-left: -10px;
 }
+.acces-centre {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  max-width: 420px;
+  padding: 40px 0;
+}
+.acces-sur {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rouge-profond);
+}
 .acces-titre {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 400px;
+  gap: 14px;
 }
 .acces-titre h1 {
   font-size: 44px;
-  line-height: 1.05;
-  letter-spacing: -0.032em;
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 .acces-titre p {
-  font-size: 16px;
+  font-size: 15px;
   color: var(--gris);
 }
 .acces-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  max-width: 400px;
+  gap: 16px;
 }
 .acces-form .champ {
   flex: none;
+}
+.acces-form input {
+  height: 50px;
+  border-radius: 12px;
+}
+.acces-form .btn.principal {
+  height: 52px;
+  border-radius: 999px;
+  box-shadow: 0 10px 24px -12px rgba(211, 64, 72, 0.7);
+}
+.acces-aide {
+  font-size: 13px;
+  color: var(--gris);
+}
+.acces-pied {
+  display: flex;
+  gap: 18px;
+  font-size: 12px;
+  color: #8a8a93;
+}
+.acces-pied a {
+  color: inherit;
 }
 .lien-rouge {
   font-size: 13px;
   font-weight: 600;
   color: var(--rouge-profond);
 }
-.decor {
-  flex: 1.35 1 460px;
+
+.acces-vitrine {
+  flex: 1.3 1 520px;
   min-width: 0;
+  margin: 12px;
+  border-radius: 24px;
+  background: radial-gradient(70% 60% at 70% 20%, rgba(252, 233, 233, 0.95), rgba(252, 233, 233, 0) 70%), var(--surface-2);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 36px;
-  padding: 56px 32px;
+  gap: 28px;
+  padding: 48px;
 }
-.feuille {
-  width: 290px;
-  max-width: 100%;
+.vitrine-titre {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  max-width: 460px;
+}
+.vitrine-titre b {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.vitrine-titre span {
+  font-size: 14px;
+  color: var(--gris);
+}
+.ecran {
+  width: 100%;
+  max-width: 620px;
+  border-radius: 22px;
+  background: var(--encre);
+  padding: 10px;
+  box-shadow: 0 40px 80px -40px rgba(27, 27, 31, 0.55);
+}
+.ecran-dedans {
+  border-radius: 14px;
+  background: var(--surface-2);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 26px 24px;
-  font-size: 13px;
 }
-.feuille.un {
-  transform: rotate(-2.5deg);
-  margin-bottom: 72px;
-}
-.feuille.deux {
-  transform: rotate(2deg);
-  margin-top: 72px;
-}
-.feuille .tete,
-.feuille .total,
-.feuille .rang {
+.ecran-tete {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.feuille .tete b {
-  font-size: 24px;
-  letter-spacing: -0.02em;
+.ecran-tete b {
+  font-size: 14px;
+  font-weight: 800;
 }
-.feuille .rang {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--filet);
-}
-.feuille .total {
+.en-direct {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--vert-fond);
+  color: var(--vert);
+  font-size: 10px;
   font-weight: 700;
 }
-.feuille .total span:last-child {
-  font-size: 20px;
+.en-direct i {
+  width: 6px;
+  height: 6px;
+  border-radius: 9px;
+  background: var(--vert);
 }
-.feuille .chiffre {
-  font-variant-numeric: tabular-nums;
+.periode {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--gris);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.ecran-grille {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1.05fr;
+  gap: 12px;
+}
+.ecran-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ecran-sur {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rouge-profond);
+}
+.ecran-carte {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(27, 27, 31, 0.06), 0 6px 16px -10px rgba(27, 27, 31, 0.18);
+  font-size: 11px;
+  color: var(--gris);
+}
+.ecran-carte b {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--encre);
+}
+.ecran-carte.campagne {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.ecran-carte .deux-lignes {
+  flex: 1;
+  min-width: 0;
+}
+.ecran-carte small {
+  font-size: 10px;
+}
+.pastille-logo {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.resultat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   white-space: nowrap;
+}
+.resultat b,
+.ligne-res b {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ligne-res {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.jauge {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 9px;
+  background: var(--filet);
+}
+.jauge i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--rouge-profond);
+}
+.ecran-budget {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #1b1b1f 0%, #5a1f27 58%, var(--rouge) 100%);
+  color: #fff;
+  font-size: 10px;
+}
+.ecran-budget small {
+  opacity: 0.8;
+}
+.ecran-budget b {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ecran-carte.reglee {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.ecran-carte.reglee b {
+  color: var(--vert);
+}
+.ecran-note {
+  text-align: center;
+  font-size: 10px;
+  color: #8a8a93;
+}
+.outils {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 620px;
+}
+.outils > .ecran-sur {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #8a8a93;
+}
+.outils-groupes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+}
+.outils-groupe {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 11px;
+  color: #8a8a93;
+}
+.outil {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gris);
+  white-space: nowrap;
+}
+@media (max-width: 980px) {
+  .acces-vitrine {
+    display: none;
+  }
+  .acces-panneau {
+    padding: 28px 24px;
+  }
+  .acces-titre h1 {
+    font-size: 34px;
+  }
 }
 
 /* ---------- Boîte de dialogue : panneau vitré arrondi, champs opaques, actions en bas ---------- */
