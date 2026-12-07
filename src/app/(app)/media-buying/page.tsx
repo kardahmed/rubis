@@ -317,7 +317,7 @@ function Ligne({ l }: { l: LigneBuying }) {
               </>
             )}
             {p && l.statut === 'terminee' && (
-              <Link href={`/plan/relancer?id=${p.id}`} className="lien petit">
+              <Link href={`/plan/relancer-terminee?id=${p.id}`} className="lien petit">
                 Relancer depuis le planning
               </Link>
             )}

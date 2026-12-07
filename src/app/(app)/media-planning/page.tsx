@@ -186,7 +186,7 @@ export default async function MediaPlanning({ searchParams }: { searchParams: Pr
                               </Link>
                             )}
                             {c.etat === 'terminee' && c.budget.etat === 'ouvert' && (
-                              <Link href={`/plan/relancer?id=${c.id}`} className={classeBouton()}>
+                              <Link href={`/plan/relancer-terminee?id=${c.id}`} className={classeBouton()}>
                                 <Icone nom="cycle" />
                                 Relancer
                               </Link>
