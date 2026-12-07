@@ -360,6 +360,7 @@ function Connexion({ connexion, comptes, pages, jour }: { connexion: ConnexionMe
 function nomEtape(quoi: string) {
   const passe = quoi.match(/^(historique|heures|repartitions|journal) (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})$/)
   const noms: Record<string, string> = {
+    connexion: 'Connexion à Meta',
     liste: 'Liste des comptes et des pages',
     structure: 'Campagnes, ad sets et pubs',
     recent: 'Chiffres des trois derniers jours',
@@ -480,9 +481,10 @@ function CleAbsente({ adresse }: { adresse: string }) {
           </span>
         </li>
         <li>
-          <span className="fort">Sur Hostinger, ajoute deux variables d’environnement au site, puis redéploie.</span>
+          <span className="fort">Sur Hostinger, ajoute trois variables d’environnement au site, puis redéploie.</span>
           <span className="sous" style={{ display: 'block' }}>
-            META_APP_ID : l’identifiant de l’application. META_APP_SECRET : sa clé secrète. Elles ne s’écrivent nulle part ailleurs.
+            META_APP_ID : l’identifiant de l’application. META_APP_SECRET : sa clé secrète. META_CONFIG_ID : l’identifiant de la configuration « Rubis », créée chez Meta dans Facebook Login for Business. Elles ne
+            s’écrivent nulle part ailleurs.
           </span>
         </li>
         <li>
@@ -492,6 +494,16 @@ function CleAbsente({ adresse }: { adresse: string }) {
           </span>
         </li>
       </ol>
+    </section>
+  )
+}
+
+// La clé de Meta est là, mais pas celle de la base : sans elle, Rubis ne peut pas garder la connexion.
+function CleBaseAbsente() {
+  return (
+    <section className="pile">
+      <h2>Il manque la clé secrète de Supabase</h2>
+      <p className="sous">Sur Hostinger, ajoute la variable d’environnement SUPABASE_SECRET_KEY au site, puis redéploie. Sans elle, Rubis ne peut pas garder la connexion à Meta.</p>
     </section>
   )
 }
@@ -556,8 +568,10 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
         }
       />
       {message && <Message genre={message.genre}>{message.texte}</Message>}
-      {!pret ? (
+      {!metaPret() ? (
         <CleAbsente adresse={adresse} />
+      ) : !adminPret() ? (
+        <CleBaseAbsente />
       ) : !connexion ? (
         <PasConnecte />
       ) : (

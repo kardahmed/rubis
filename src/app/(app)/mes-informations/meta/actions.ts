@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { estIdentifiant } from '@/lib/donnees'
-import { etatCompteMeta, jetonMeta, oublierConnexionMeta } from '@/lib/donnees-meta'
+import { etatCompteMeta, jetonMeta, noterEchecMeta, oublierConnexionMeta } from '@/lib/donnees-meta'
 import { texte } from '@/lib/format'
 import { ErreurMeta, retirerAcces } from '@/lib/meta-api'
 import { metaPret } from '@/lib/meta-cle'
@@ -43,6 +43,7 @@ export async function lireMaintenantMeta() {
     await lireListeMeta(moi, jeton)
   } catch (e) {
     etat = e instanceof ErreurMeta && e.genre === 'jeton' ? 'reconnecter' : e instanceof ErreurMeta && e.genre === 'limite' ? 'attendre' : 'erreur'
+    await noterEchecMeta(moi, 'liste', e)
   }
   if (etat === 'lecture') lireEnFond(moi)
   retour(etat)

@@ -1,5 +1,5 @@
 import { headers } from 'next/headers'
-import type { CompteLu, PageLue } from './meta-api'
+import { ErreurMeta, type CompteLu, type PageLue } from './meta-api'
 import { chiffrer, dechiffrer } from './meta-cle'
 import { adminClient } from './supabase/admin'
 import { createClient } from './supabase/server'
@@ -146,6 +146,20 @@ export async function jetonMeta(moi: string): Promise<string | null> {
   const { data, error } = await adminClient().from('meta_jetons').select('jeton').eq('user_id', moi).maybeSingle()
   if (error || !data) return null
   return dechiffrer(String((data as { jeton: string }).jeton))
+}
+
+// Ce qui échoue hors d'une lecture (la connexion, la liste des comptes) s'écrit aussi dans le journal des lectures :
+// le message de Meta, sans rien qui ressemble à une clé. Le journal est un confort : s'il ne s'écrit pas, rien ne s'arrête.
+export async function noterEchecMeta(moi: string, quoi: string, e: unknown) {
+  const message = e instanceof ErreurMeta ? `${e.code}${e.sous ? `/${e.sous}` : ''} ${e.message}` : e instanceof Error ? e.message : typeof e === 'string' ? e : 'erreur'
+  const etat = e instanceof ErreurMeta && e.genre === 'limite' ? 'limite' : 'erreur'
+  try {
+    await adminClient()
+      .from('meta_lectures')
+      .insert({ user_id: moi, quoi, etat, message: message.replace(/[A-Za-z0-9_|-]{24,}/g, '…').slice(0, 400) })
+  } catch {
+    // Rien à faire de plus.
+  }
 }
 
 // Déconnexion : le jeton et la connexion s'effacent. Les comptes et les pages déjà connus restent, avec ce que j'ai coché.
