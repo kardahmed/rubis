@@ -100,7 +100,7 @@ export function Televerser({ id, nom, valeur, surChange, client, libelle, label 
       {nom && <input type="hidden" name={nom} value={url} />}
       {pret ? (
         <>
-          <div className="champ">
+          <div className="champ" style={{ flex: 'none' }}>
             <span className="etiquette-champ">{label}</span>
             <div className="ligne" style={{ gap: 12 }}>
               <input ref={choix} type="file" accept="video/*,image/*" multiple hidden style={{ display: 'none' }} onChange={(e) => e.target.files && envoyer([...e.target.files])} />
