@@ -3907,3 +3907,25 @@ textarea.saisie.basse {
 .plan-meta-table tr.coche-ligne td {
   background: var(--sombre-fond);
 }
+/* Dans l'éditeur, les formulaires gardent la mise en page des fenêtres. */
+.editeur,
+.editeur > * {
+  min-width: 0;
+}
+.editeur-formulaire h1 {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.editeur-formulaire form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.editeur-formulaire form > .champ {
+  flex: none;
+}
+.editeur-formulaire .actions {
+  justify-content: flex-end;
+  padding-top: 4px;
+}

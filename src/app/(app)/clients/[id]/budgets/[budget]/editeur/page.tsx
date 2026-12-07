@@ -79,12 +79,12 @@ export default async function Editeur({ params, searchParams }: { params: Promis
                     <div key={a.id}>
                       <Link href={url({ campagne: x.id, adset: a.id })} className={`arbre-ligne niveau-2${adset?.id === a.id && !ad && !nouveau && !copie ? ' choisi' : ''}`} title={nomAdSet(x.nom, a.ordre)}>
                         <Icone nom="tableau" taille={14} />
-                        <span>{nomAdSet(x.nom, a.ordre)}</span>
+                        <span>Ad set {a.ordre}</span>
                       </Link>
                       {a.ads.map((d) => (
                         <Link key={d.id} href={url({ campagne: x.id, ad: d.id })} className={`arbre-ligne niveau-3${ad?.id === d.id && !copie ? ' choisi' : ''}`} title={nomAd(x.nom, a.ordre, d.ordre)}>
                           <Icone nom="image" taille={14} />
-                          <span>{nomAd(x.nom, a.ordre, d.ordre)}</span>
+                          <span>Ad {d.ordre}</span>
                         </Link>
                       ))}
                     </div>
