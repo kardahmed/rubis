@@ -293,16 +293,23 @@ export async function envoyerCampagne(jeton: string, nom: string, p: Preparation
     },
     { jeton, methode: 'POST' },
   )
+  const r = await creerAdSets(jeton, campagne.id, p.adsets, choix)
+  return { campagne: campagne.id, ...r }
+}
+
+// Les ad sets d'une campagne déjà sur Meta : ceux de l'envoi, ou ceux que Meta avait refusés (« seulement » : leurs identifiants Rubis).
+export async function creerAdSets(jeton: string, campagne: string, adsets: Preparation['adsets'], choix: Choix, seulement?: string[]) {
   const crees: { id: string; meta: string }[] = []
   // Jamais de date de fin : la diffusion commence au jour prévu (ou tout de suite), et c'est toi qui l'arrêtes.
   const debut = choix.debut && choix.debut > aujourdhui() ? new Date(`${choix.debut}T00:00:00+01:00`).toISOString() : undefined
   try {
-    for (const s of p.adsets) {
+    for (const s of adsets) {
+      if (seulement && !seulement.includes(s.id)) continue
       const r = await appelerMeta<{ id: string }>(
         `act_${choix.compte}/adsets`,
         {
           name: s.nom,
-          campaign_id: campagne.id,
+          campaign_id: campagne,
           status: 'PAUSED',
           billing_event: 'IMPRESSIONS',
           optimization_goal: s.reglage.optimisation,
@@ -316,9 +323,9 @@ export async function envoyerCampagne(jeton: string, nom: string, p: Preparation
       )
       crees.push({ id: s.id, meta: r.id })
     }
-    return { campagne: campagne.id, adsets: crees, erreur: null as ErreurMeta | null }
+    return { adsets: crees, erreur: null as ErreurMeta | null }
   } catch (e) {
-    return { campagne: campagne.id, adsets: crees, erreur: e instanceof ErreurMeta ? e : new ErreurMeta('Meta ne répond pas', 0, 0, 'autre') }
+    return { adsets: crees, erreur: e instanceof ErreurMeta ? e : new ErreurMeta('Meta ne répond pas', 0, 0, 'autre') }
   }
 }
 

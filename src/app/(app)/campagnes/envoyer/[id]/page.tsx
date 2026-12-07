@@ -8,6 +8,7 @@ import { nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
 import { adsAEnvoyer, budgetParJour, lireContexteEnvoi, type PageEnvoi } from '@/lib/donnees-envoi'
+import { nomAdSet } from '@/lib/ads'
 import { BudgetJourMeta } from '@/components/BudgetJourMeta'
 import { BoutonEnvoiMeta, ReponseIci } from '@/components/EnvoiMeta'
 import { PhotoPage } from '@/components/PhotoPage'
@@ -16,7 +17,7 @@ import { minimumJourMeta } from '@/lib/meta-api'
 import { lireEtatSurMeta, manqueAd, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
 import { uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
-import { creerPubsAMeta, envoyerAMeta, publierAMeta } from '../actions'
+import { creerAdSetsAMeta, creerPubsAMeta, envoyerAMeta, publierAMeta } from '../actions'
 
 export const metadata: Metadata = { title: 'Envoyer à Meta' }
 
@@ -148,6 +149,8 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
     }
     const verif = etatMeta ? verifierPublication(etatMeta) : null
     const aCreer = adsAEnvoyer(c)
+    // Les ad sets du plan que Meta a refusés à l'envoi : ils se créent ici, avec leurs pubs.
+    const manquants = c.adsets.filter((s) => !s.meta_adset_id)
     const destination = jeton && aCreer.length ? (await preparerEnvoi(jeton, c, ctx.audiences)).reglage?.destination : undefined
     const diffuse = etatMeta?.campagne.status === 'ACTIVE'
     return (
@@ -206,7 +209,26 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             </div>
           )}
         </section>
-        {aCreer.length > 0 && (
+        {manquants.length > 0 && (
+          <form action={creerAdSetsAMeta} className="pile">
+            <input type="hidden" name="id" value={c.id} />
+            <h2>Ad sets pas encore sur Meta</h2>
+            <p className="sous" style={{ margin: 0 }}>
+              Meta les a refusés à l’envoi ({manquants.map((s) => nomAdSet(c.nom, s.ordre)).join(', ')}). Corrige la cause (par exemple une page reliée à WhatsApp), puis crée-les ici avec leurs pubs.
+            </p>
+            <ChoixPage pages={ctx.pages} libres={ctx.pagesLibres} client={ctx.client.nom} />
+            {c.mode === 'abo' &&
+              manquants.map((s) => {
+                const propose = budgetParJour(s.budget_usd ?? null, ctx.jours, ctx.valeur)
+                return compte ? <BudgetJourMeta key={s.id} id={`budget_${s.id}`} label={`Budget par jour, ${nomAdSet(c.nom, s.ordre)} (${uniteDevise(compte.devise)})`} defaut={propose ? String(propose).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={s.budget_usd ?? null} /> : null
+              })}
+            {bandeau && <ReponseIci>{bandeau}</ReponseIci>}
+            <div className="ligne">
+              <BoutonEnvoiMeta attente="Création sur Meta…">Créer les ad sets et leurs pubs sur Meta</BoutonEnvoiMeta>
+            </div>
+          </form>
+        )}
+        {manquants.length === 0 && aCreer.length > 0 && (
           <form action={creerPubsAMeta} className="pile">
             <input type="hidden" name="id" value={c.id} />
             <h2>Pubs pas encore sur Meta</h2>

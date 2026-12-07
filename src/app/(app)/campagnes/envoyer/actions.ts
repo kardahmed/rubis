@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
 import { adsAEnvoyer, lireContexteEnvoi } from '@/lib/donnees-envoi'
 import { jetonMeta, noterEchecMeta } from '@/lib/donnees-meta'
-import { creerPubs, envoyerCampagne, lireEtatSurMeta, preparerEnvoi, publierSurMeta, verifierPublication } from '@/lib/meta-envoi'
+import { creerAdSets, creerPubs, envoyerCampagne, lireEtatSurMeta, preparerEnvoi, publierSurMeta, verifierPublication } from '@/lib/meta-envoi'
 import { aujourdhui } from '@/lib/calculs'
 import { nomBudget } from '@/lib/budgets'
 import { notifier } from '@/lib/notifier'
@@ -128,6 +128,43 @@ export async function creerPubsAMeta(formData: FormData) {
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
   if (raison) retour(id, 'pubs', raison)
   retour(id, 'pubs_ok')
+}
+
+// « Créer les ad sets et leurs pubs sur Meta » : les ad sets du plan que Meta avait refusés à l'envoi (une page sans WhatsApp,
+// un budget trop bas…). La page peut être changée ici : elle devient celle de la campagne.
+export async function creerAdSetsAMeta(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) redirect('/campagnes')
+  const ctx = await lireContexteEnvoi(id)
+  if (!ctx) redirect('/campagnes')
+  const { campagne: c, compte } = ctx
+  if (!c.meta_campagne_id || !compte) retour(id, 'erreur')
+  const manquants = c.adsets.filter((s) => !s.meta_adset_id).map((s) => s.id)
+  if (manquants.length === 0) retour(id, 'pubs_ok')
+  const pageFb = String(formData.get('page') ?? '')
+  const libre = ctx.pagesLibres.some((p) => p.id === pageFb)
+  if (!ctx.pages.some((p) => p.id === pageFb) && !libre) retour(id, 'page')
+  if (libre) await supabase.from('meta_pages').update({ client_id: ctx.client.id }).eq('id', pageFb).is('client_id', null)
+  const budgetsAdSets = Object.fromEntries(c.adsets.map((s) => [s.id, montant(formData.get(`budget_${s.id}`))]))
+  if (c.mode === 'abo' && manquants.some((s) => !(budgetsAdSets[s] > 0))) retour(id, 'budget')
+  const jeton = await jetonMeta(moi)
+  if (!jeton) retour(id, 'reconnecter')
+  const prep = await preparerEnvoi(jeton, c, ctx.audiences)
+  const r = await creerAdSets(jeton, c.meta_campagne_id, prep.adsets, { compte: compte.id, devise: compte.devise, page: pageFb, categorie: '', mode: c.mode, budgetCampagne: 0, budgetsAdSets, debut: c.debut }, manquants)
+  for (const x of r.adsets) await supabase.from('adsets').update({ meta_adset_id: x.meta }).eq('id', x.id)
+  await supabase.from('campagnes').update({ meta_page_id: pageFb }).eq('id', id)
+  revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
+  if (r.erreur) {
+    await noterEchecMeta(moi, 'envoi', r.erreur)
+    retour(id, 'partiel', r.erreur.message)
+  }
+  const sets = new Map(r.adsets.map((x) => [x.id, x.meta]))
+  const ads = adsAEnvoyer({ ...c, adsets: c.adsets.map((s) => ({ ...s, meta_adset_id: s.meta_adset_id ?? sets.get(s.id) ?? null })) })
+  const raison = await pubsVersMeta(moi, jeton, compte.id, pageFb, prep.reglage?.destination, ads)
+  if (raison) retour(id, 'pubs', raison)
+  retour(id, 'envoye')
 }
 
 // « Publier sur Meta » : les pubs, les ad sets puis la campagne passent en diffusion. Ma confirmation, c'est ce bouton.
