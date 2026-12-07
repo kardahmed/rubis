@@ -3,15 +3,15 @@ import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
-import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
+import { ajouterJours, aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesPub } from '@/lib/donnees'
 import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type EtatLecture, type PageMeta } from '@/lib/donnees-meta'
 import { nombre, taux } from '@/lib/format'
 import { PERMISSIONS, formeSecretMeta, metaPret } from '@/lib/meta-cle'
 import { uniteDevise } from '@/lib/meta-libelles'
-import { derniersTaux, type DernierTaux } from '@/lib/meta-taux'
+import { derniersTaux, listerPeriodesTaux, type DernierTaux, type PeriodeTaux } from '@/lib/meta-taux'
 import { adminPret } from '@/lib/supabase/admin'
-import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta } from './actions'
+import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta, ajouterTauxPeriode, supprimerTauxPeriode } from './actions'
 
 export const metadata: Metadata = { title: 'Meta' }
 
@@ -36,6 +36,11 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   deja: { genre: 'erreur', texte: 'Ce compte pub de Rubis est déjà relié à un autre compte de Meta.' },
   cle: { genre: 'erreur', texte: 'Il manque la clé de Rubis chez Meta. Les étapes sont juste en dessous.' },
   secret: { genre: 'erreur', texte: 'Meta refuse la clé secrète de Rubis. Sur Hostinger, recolle la clé dans META_APP_SECRET, enregistre, puis clique « Connecter Meta ».' },
+  taux: { genre: 'ok', texte: 'Ton taux est enregistré. Les jours de sa période sont convertis avec lui ; les jours d’avant ne bougent pas.' },
+  taux_retire: { genre: 'ok', texte: 'Ce taux est retiré. Ses jours reprennent le taux d’avant, ou celui du marché.' },
+  taux_deja: { genre: 'erreur', texte: 'Un taux commence déjà ce jour-là. Choisis une autre date de début.' },
+  taux_date: { genre: 'erreur', texte: 'Choisis la date à partir de laquelle ce taux compte.' },
+  taux_valeur: { genre: 'erreur', texte: 'Ce taux n’est pas un nombre. Écris par exemple 0,012.' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
 
@@ -97,7 +102,7 @@ function TableComptes({ comptes, rubis, tauxDuJour }: { comptes: CompteMeta[]; r
                     {/* Un compte lu qui n'est pas en dollars : sa devise se compte en dollars, à ma valeur. */}
                     {c.lu && c.devise && c.devise !== 'USD' && (
                       <span className="sous petit" style={{ whiteSpace: 'nowrap' }}>
-                        {tauxDuJour.get(c.devise) ? `1 ${uniteDevise(c.devise)} = ${valeurCourte(tauxDuJour.get(c.devise) as DernierTaux)} $ le ${dateFr((tauxDuJour.get(c.devise) as DernierTaux).jour)}` : 'Taux du jour en cours de chargement'}
+                        {tauxDuJour.get(c.devise) ? `1 ${uniteDevise(c.devise)} = ${valeurCourte(tauxDuJour.get(c.devise) as DernierTaux)} $ ${(tauxDuJour.get(c.devise) as DernierTaux).mien ? '(ton taux)' : `(marché, le ${dateFr((tauxDuJour.get(c.devise) as DernierTaux).jour)})`}` : 'Taux du jour en cours de chargement'}
                       </span>
                     )}
                   </div>
@@ -567,7 +572,16 @@ function PasConnecte() {
 export default async function Meta({ searchParams }: { searchParams: Promise<{ etat?: string }> }) {
   const [{ etat }, connexion, comptes, pages, comptesPub, adresse, lecture] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta(), lireEtatLecture()])
   const pret = metaPret() && adminPret()
-  const tauxDuJour = await derniersTaux(comptes.filter((c) => c.lu && c.devise && c.devise !== 'USD').map((c) => c.devise))
+  const devisesLues = [...new Set(comptes.filter((c) => c.lu && c.devise && c.devise !== 'USD').map((c) => c.devise))]
+  const [marche, periodes] = await Promise.all([derniersTaux(devisesLues), listerPeriodesTaux()])
+  // Le taux qui compte aujourd'hui : ma période en cours, sinon le marché.
+  const tauxDuJour = new Map<string, DernierTaux>()
+  for (const devise of devisesLues) {
+    const mienne = periodes.find((p) => p.devise === devise && p.depuis <= aujourdhui())
+    const m = marche.get(devise)
+    if (mienne) tauxDuJour.set(devise, { devise, jour: aujourdhui(), valeur_dollar: mienne.valeur_dollar, mien: true })
+    else if (m) tauxDuJour.set(devise, m)
+  }
   // La date du jour se lit après les données : la page dépend de la personne connectée.
   const jour = aujourdhui()
   const message = etat ? MESSAGES[etat] : undefined
@@ -603,6 +617,7 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
         <>
           <Connexion connexion={connexion} comptes={comptes} pages={pages} jour={jour} />
           <Comptes comptes={comptes} rubis={rubis} tauxDuJour={tauxDuJour} />
+          <TauxDevises devises={devisesLues} periodes={periodes} marche={marche} />
           <Pages pages={pages} />
           <Lecture etat={lecture} comptes={comptes} />
           <section className="pile">
@@ -632,5 +647,86 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
         </>
       )}
     </>
+  )
+}
+
+// Mes taux par devise : ils comptent du jour « depuis » jusqu'au taux suivant. Sans taux à moi, c'est le taux du marché du jour.
+function TauxDevises({ devises, periodes, marche }: { devises: string[]; periodes: PeriodeTaux[]; marche: Map<string, DernierTaux> }) {
+  if (devises.length === 0) return null
+  return (
+    <section className="pile">
+      <h2>Taux des devises</h2>
+      <p className="sous">
+        Tes dépenses qui ne sont pas en dollars se convertissent jour par jour. Un jour couvert par un de tes taux prend ton taux ; sinon, il prend le taux du marché de ce jour-là, que Rubis charge tout seul. Un nouveau taux
+        s’ajoute avec sa date de début : les jours d’avant gardent le leur.
+      </p>
+      {devises.map((devise) => {
+        const unite = uniteDevise(devise)
+        const miennes = periodes.filter((p) => p.devise === devise)
+        const m = marche.get(devise)
+        return (
+          <div key={devise} className="bloc pile" style={{ padding: 20 }}>
+            <div className="ligne entre" style={{ alignItems: 'baseline' }}>
+              <h3>
+                {devise} : 1 {unite} en dollars
+              </h3>
+              <span className="sous petit">{m ? `Marché le ${dateFr(m.jour)} : ${valeurCourte(m)} $` : 'Taux du marché en cours de chargement'}</span>
+            </div>
+            {miennes.length === 0 ? (
+              <p className="sous">Aucun taux à toi : tous les jours prennent le taux du marché.</p>
+            ) : (
+              <div className="tableau">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Depuis le</th>
+                      <th scope="col">Jusqu’au</th>
+                      <th scope="col" className="num">
+                        1 {unite} =
+                      </th>
+                      <th scope="col">
+                        <span className="hors-ecran">Retirer</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {miennes.map((p, i) => (
+                      <tr key={p.depuis}>
+                        <td>{dateFr(p.depuis)}</td>
+                        <td>{i === 0 ? <span className="sous">Aujourd’hui</span> : dateFr(ajouterJours(miennes[i - 1].depuis, -1))}</td>
+                        <td className="num fort">{String(Number(p.valeur_dollar.toPrecision(6))).replace('.', ',')} $</td>
+                        <td className="droite">
+                          <form action={supprimerTauxPeriode}>
+                            <input type="hidden" name="devise" value={devise} />
+                            <input type="hidden" name="depuis" value={p.depuis} />
+                            <button type="submit" className={classeBouton('nu')}>
+                              Retirer
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <form action={ajouterTauxPeriode} className="ligne" style={{ alignItems: 'end' }}>
+              <input type="hidden" name="devise" value={devise} />
+              <div className="champ court">
+                <label htmlFor={`depuis-${devise}`}>Depuis le</label>
+                <input id={`depuis-${devise}`} name="depuis" type="date" required />
+              </div>
+              <div className="champ court">
+                <label htmlFor={`valeur-${devise}`}>1 {unite} = (en $)</label>
+                <input id={`valeur-${devise}`} name="valeur" inputMode="decimal" autoComplete="off" placeholder="ex. 0,012" required />
+              </div>
+              <button type="submit" className={classeBouton('principal')}>
+                Ajouter ce taux
+              </button>
+            </form>
+          </div>
+        )
+      })}
+    </section>
   )
 }

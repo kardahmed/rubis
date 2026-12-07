@@ -80,7 +80,7 @@ export async function remplirTaux(budgetMs = 20_000): Promise<number> {
 }
 
 // Le dernier taux connu de chaque devise : « 1 roupie = 0,0118 $ » le jour dit.
-export type DernierTaux = { devise: string; jour: string; valeur_dollar: number }
+export type DernierTaux = { devise: string; jour: string; valeur_dollar: number; mien?: boolean }
 export async function derniersTaux(devises: string[]): Promise<Map<string, DernierTaux>> {
   const admin = await createClient()
   const sortie = new Map<string, DernierTaux>()
@@ -91,4 +91,13 @@ export async function derniersTaux(devises: string[]): Promise<Map<string, Derni
     }),
   )
   return sortie
+}
+
+// Mes taux à moi, par période : ils passent avant le taux du marché, du jour « depuis » jusqu'à la période suivante.
+export type PeriodeTaux = { devise: string; depuis: string; valeur_dollar: number }
+export async function listerPeriodesTaux(): Promise<PeriodeTaux[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('meta_taux_periodes').select('devise,depuis,valeur_dollar').order('devise').order('depuis', { ascending: false })
+  if (error) throw new Error(`Lecture de tes taux : ${error.message}`)
+  return (data as PeriodeTaux[]).map((p) => ({ ...p, valeur_dollar: Number(p.valeur_dollar) }))
 }

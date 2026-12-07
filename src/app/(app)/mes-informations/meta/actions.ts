@@ -109,3 +109,35 @@ export async function basculerPageMeta(formData: FormData) {
   if (error) retour('erreur')
   revalidatePath(PAGE)
 }
+
+// Mes taux par période : « 1 roupie = 0,012 $ depuis le 01/06/2026 ». Une période déjà enregistrée ne se modifie pas :
+// un nouveau taux s'ajoute avec sa date de début, et les jours d'avant gardent le leur.
+export async function ajouterTauxPeriode(formData: FormData) {
+  const { supabase } = await moiOuConnexion()
+  const devise = String(formData.get('devise') ?? '')
+  const depuis = String(formData.get('depuis') ?? '')
+  const saisie = String(formData.get('valeur') ?? '')
+    .replace(/[\s\u00a0\u202f$]/g, '')
+    .replace(',', '.')
+  const valeur = Number(saisie)
+  if (!/^[A-Z]{3}$/.test(devise) || devise === 'USD') retour('erreur')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(depuis) || Number.isNaN(Date.parse(depuis))) retour('taux_date')
+  if (!/^\d+(\.\d+)?$/.test(saisie) || !(valeur > 0 && valeur < 100000)) retour('taux_valeur')
+  const { error } = await supabase.from('meta_taux_periodes').insert({ devise, depuis, valeur_dollar: valeur })
+  // 23505 : un taux commence déjà ce jour-là.
+  if (error) retour(error.code === '23505' ? 'taux_deja' : 'erreur')
+  revalidatePath('/campagnes')
+  retour('taux')
+}
+
+// Retirer une période : ses jours reprennent le taux de la période d'avant, ou celui du marché.
+export async function supprimerTauxPeriode(formData: FormData) {
+  const { supabase } = await moiOuConnexion()
+  const devise = String(formData.get('devise') ?? '')
+  const depuis = String(formData.get('depuis') ?? '')
+  if (!/^[A-Z]{3}$/.test(devise) || !/^\d{4}-\d{2}-\d{2}$/.test(depuis)) retour('erreur')
+  const { error } = await supabase.from('meta_taux_periodes').delete().eq('devise', devise).eq('depuis', depuis)
+  if (error) retour('erreur')
+  revalidatePath('/campagnes')
+  retour('taux_retire')
+}
