@@ -31,7 +31,7 @@ export async function lireDrive(url: string): Promise<LectureDrive> {
   try {
     if (lien.dossier) {
       const r = await lireAdresse(`https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(lien.dossier)}`)
-      if (!r.ok) return { fichiers: [], probleme: 'Le dossier Drive ne s’ouvre pas : il doit être partagé avec « Tout le monde avec le lien ».' }
+      if (!r.ok) return { fichiers: [], probleme: `Le dossier Drive ne s’ouvre pas : il doit être partagé avec « Tout le monde avec le lien ». (Réponse de Drive : ${r.status})` }
       const html = await r.text()
       const fichiers: FichierDrive[] = []
       for (const m of html.matchAll(new RegExp(`id="entry-(${ID})"[\\s\\S]*?<a href="([^"]*)"[\\s\\S]*?class="flip-entry-title">([^<]*)<`, 'g'))) {
