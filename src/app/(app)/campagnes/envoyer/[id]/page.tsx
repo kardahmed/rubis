@@ -7,18 +7,20 @@ import { Entete, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
-import { budgetParJour, lireContexteEnvoi } from '@/lib/donnees-envoi'
+import { adsAEnvoyer, budgetParJour, lireContexteEnvoi } from '@/lib/donnees-envoi'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { usd } from '@/lib/format'
-import { lireEtatSurMeta, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
+import { lireEtatSurMeta, manqueAd, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
 import { montantDevise, uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
-import { envoyerAMeta, publierAMeta } from '../actions'
+import { creerPubsAMeta, envoyerAMeta, publierAMeta } from '../actions'
 
 export const metadata: Metadata = { title: 'Envoyer à Meta' }
 
 const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
-  envoye: { genre: 'ok', texte: 'La campagne et ses ad sets sont créés sur Meta, en brouillon. Rien ne diffuse : vérifie-les dans Meta, ajoute les pubs, puis publie.' },
+  envoye: { genre: 'ok', texte: 'La campagne, ses ad sets et ses pubs sont créés sur Meta, en brouillon. Rien ne diffuse : vérifie-les dans Meta, puis publie.' },
+  pubs_ok: { genre: 'ok', texte: 'Les pubs sont créées sur Meta, en brouillon. Rien ne diffuse tant que tu ne publies pas.' },
+  pubs: { genre: 'erreur', texte: 'Une partie des pubs n’a pas été créée sur Meta. Corrige l’ad, puis reclique « Créer les pubs sur Meta ».' },
   publiee: { genre: 'ok', texte: 'La campagne est publiée sur Meta : elle diffuse, et ton client la voit dans son espace.' },
   publication: { genre: 'erreur', texte: 'Meta a refusé une partie de la publication. La campagne reste éteinte.' },
   partiel: { genre: 'erreur', texte: 'La campagne est créée sur Meta en brouillon, mais Meta a refusé un ad set. Complète-le dans Meta.' },
@@ -30,6 +32,57 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   page: { genre: 'erreur', texte: 'Choisis la page Facebook de la pub.' },
   budget: { genre: 'erreur', texte: 'Écris un budget par jour plus grand que zéro.' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
+}
+
+function ChoixPage({ pages }: { pages: { id: string; nom: string }[] }) {
+  return (
+    <div className="champ moyen">
+      <label htmlFor="page">Page Facebook de la pub</label>
+      <select id="page" name="page" className="choix" required defaultValue="">
+        <option value="" disabled>
+          Choisir
+        </option>
+        {pages.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.nom}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+// Les ads du plan qui deviendront des pubs, et ce qui manque à ceux qui ne sont pas prêts.
+function PubsDuPlan({ ads, destination }: { ads: ReturnType<typeof adsAEnvoyer>; destination: string | undefined }) {
+  if (ads.length === 0) return <p className="sous">Aucun ad dans le plan de cette campagne.</p>
+  return (
+    <div className="tableau bloc">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Ad</th>
+            <th scope="col">Texte</th>
+            <th scope="col">Prêt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ads.map((x) => {
+            const manque = manqueAd({ ...x, adsetMeta: x.adsetMeta ?? 'a-creer' }, destination)
+            return (
+              <tr key={x.id}>
+                <td style={{ overflowWrap: 'anywhere' }}>{x.nom}</td>
+                <td className="sous" style={{ whiteSpace: 'pre-line', maxWidth: 360 }}>
+                  {x.texte ? (x.texte.length > 140 ? `${x.texte.slice(0, 140)}…` : x.texte) : '—'}
+                  {x.titre ? `\nTitre : ${x.titre}` : ''}
+                </td>
+                <td>{manque ?? 'Oui. Le créatif est lu dans Drive à l’envoi.'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 // La confirmation avant d'envoyer une campagne du plan à Meta : tout ce qui sera créé, en brouillon, et ce qui restera à compléter.
@@ -61,6 +114,8 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
       lu = e instanceof Error ? e.message : 'Meta ne répond pas'
     }
     const verif = etatMeta ? verifierPublication(etatMeta) : null
+    const aCreer = adsAEnvoyer(c)
+    const destination = jeton && aCreer.length ? (await preparerEnvoi(jeton, c)).reglage?.destination : undefined
     const diffuse = etatMeta?.campagne.status === 'ACTIVE'
     return (
       <>
@@ -100,6 +155,20 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             </div>
           )}
         </section>
+        {aCreer.length > 0 && (
+          <form action={creerPubsAMeta} className="pile">
+            <input type="hidden" name="id" value={c.id} />
+            <h2>Pubs pas encore sur Meta</h2>
+            <PubsDuPlan ads={aCreer} destination={destination} />
+            {!c.meta_page_id && <ChoixPage pages={ctx.pages} />}
+            <div className="ligne">
+              <button type="submit" className={classeBouton('principal')}>
+                Créer les pubs sur Meta
+              </button>
+            </div>
+            <p className="sous">Elles sont créées en pause, avec le créatif de Drive, le texte et le titre de chaque ad.</p>
+          </form>
+        )}
         {verif && !diffuse && (
           <section className="pile">
             <h2>Publier</h2>
@@ -240,6 +309,11 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             })}
           </section>
 
+          <section className="pile">
+            <h2>Pubs</h2>
+            <PubsDuPlan ads={adsAEnvoyer(c)} destination={prep.reglage?.destination} />
+          </section>
+
           {prep.aCompleter.length > 0 && (
             <section className="pile">
               <h2>À compléter dans Meta avant de publier</h2>
@@ -265,21 +339,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
                   </span>
                 </div>
               )}
-              {prep.reglage?.page && (
-                <div className="champ moyen">
-                  <label htmlFor="page">Page Facebook de la pub</label>
-                  <select id="page" name="page" className="choix" required defaultValue="">
-                    <option value="" disabled>
-                      Choisir
-                    </option>
-                    {ctx.pages.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nom}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <ChoixPage pages={ctx.pages} />
               <div className="champ moyen">
                 <label htmlFor="categorie">Catégorie spéciale de pub</label>
                 <select id="categorie" name="categorie" className="choix" defaultValue="">
@@ -301,7 +361,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
               Annuler
             </Link>
           </div>
-          <p className="sous">Les pubs (créatifs) s’ajoutent dans Meta pour l’instant. Rubis relie la campagne à ce bon de commande dès sa création.</p>
+          <p className="sous">Les pubs sont créées en pause avec le créatif de Drive, le texte et le titre de chaque ad. Un ad pas prêt se crée plus tard, depuis cette page. Rubis relie la campagne à ce bon de commande dès sa création.</p>
         </form>
       )}
     </>

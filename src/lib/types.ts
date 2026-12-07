@@ -167,9 +167,15 @@ export type Ad = {
   id: string
   adset_id: string
   ordre: number
-  lien_type: 'site' | 'whatsapp' | 'autre' | 'aucun'
+  lien_type: 'site' | 'whatsapp' | 'appel' | 'autre' | 'aucun'
+  // Le lien de destination ; pour une pub d'appel, le numéro à appeler.
   lien_url: string
   drive_url: string
+  // Le texte de la pub et son titre, envoyés à Meta avec le créatif.
+  texte: string
+  titre: string
+  // La pub créée sur Meta pour cet ad.
+  meta_ad_id?: string | null
   creatif: 'afournir' | 'recu' | 'valide'
   // Résultats de l'import : cumul à la date du fichier. Le dépensé est dans la devise du compte, puis en dollars.
   resultat: number

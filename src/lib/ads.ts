@@ -203,6 +203,7 @@ export const lienFinal = (url: string, u: ReturnType<typeof utmAd>) =>
 export const LIENS: [string, string][] = [
   ['site', 'Site web'],
   ['whatsapp', 'WhatsApp'],
+  ['appel', 'Appel'],
   ['autre', 'Autre lien'],
   ['aucun', 'Pas de lien'],
 ]

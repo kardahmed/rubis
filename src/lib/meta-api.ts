@@ -34,7 +34,8 @@ export function phraseErreurMeta(e: unknown) {
 
 type Valeur = string | number | boolean | undefined
 export type Params = Record<string, Valeur>
-type Options = { jeton?: string; methode?: 'GET' | 'POST' | 'DELETE'; attente?: number }
+// « corps » : les paramètres partent dans le corps de la requête (un visuel est trop long pour l'adresse).
+type Options = { jeton?: string; methode?: 'GET' | 'POST' | 'DELETE'; attente?: number; corps?: boolean }
 
 // Ce que Meta dit de notre consommation dans sa dernière réponse, en pourcentage de son plafond.
 // La lecture s'arrête d'elle-même avant le plafond, et reprend à la lecture suivante.
@@ -68,28 +69,29 @@ export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Opt
   const url = new URL(chemin.startsWith('https://') ? chemin : `${BASE}/${chemin.replace(/^\/+/, '')}`)
   // Jamais ailleurs que chez Meta : une adresse de « page suivante » venue d'une réponse est vérifiée comme les autres.
   if (url.protocol !== 'https:' || url.hostname !== HOTE) throw new ErreurMeta('Adresse refusée', 0, 0, 'autre')
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
+  const corps = o.corps ? new URLSearchParams() : null
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') (corps ?? url.searchParams).set(k, String(v))
   if (o.jeton) {
     url.searchParams.set('access_token', o.jeton)
     url.searchParams.set('appsecret_proof', preuve(o.jeton))
   }
   let reponse: Response
   try {
-    reponse = await fetch(url, { method: o.methode ?? 'GET', cache: 'no-store', signal: AbortSignal.timeout(o.attente ?? 25000) })
+    reponse = await fetch(url, { method: o.methode ?? 'GET', cache: 'no-store', signal: AbortSignal.timeout(o.attente ?? 25000), ...(corps ? { body: corps } : {}) })
   } catch {
     throw new ErreurMeta('Meta ne répond pas', 0, 0, 'autre')
   }
   noterUsage(reponse.headers)
-  const corps = (await reponse.json().catch(() => null)) as { error?: { message?: unknown; code?: unknown; error_subcode?: unknown } } | null
-  if (!reponse.ok || !corps || corps.error) {
-    const e = corps?.error as { message?: unknown; code?: unknown; error_subcode?: unknown; error_user_title?: unknown; error_user_msg?: unknown } | undefined
+  const reponseLue = (await reponse.json().catch(() => null)) as { error?: { message?: unknown; code?: unknown; error_subcode?: unknown } } | null
+  if (!reponse.ok || !reponseLue || reponseLue.error) {
+    const e = reponseLue?.error as { message?: unknown; code?: unknown; error_subcode?: unknown; error_user_title?: unknown; error_user_msg?: unknown } | undefined
     const code = Number(e?.code ?? 0) || 0
     // Meta donne souvent l'explication utile à part (« error_user_msg ») : elle passe avant le message technique.
     const utile = [e?.error_user_title, e?.error_user_msg].filter((x) => typeof x === 'string' && x).join(' : ')
     const message = utile || (typeof e?.message === 'string' ? e.message : `Réponse ${reponse.status}`)
     throw new ErreurMeta(message.slice(0, 400), code, Number(e?.error_subcode ?? 0) || 0, genreDe(code))
   }
-  return corps as T
+  return reponseLue as T
 }
 
 type Feuille<T> = { data?: T[]; paging?: { cursors?: { after?: string }; next?: string } }

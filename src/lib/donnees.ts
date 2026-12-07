@@ -749,7 +749,7 @@ export async function listerCoutsReels(trimestre: string): Promise<CoutsReels> {
 }
 
 const CAMPAGNE =
-  '*,adsets(*,ads(id,adset_id,ordre,lien_type,lien_url,drive_url,creatif,resultat,depense,depense_usd,resultats_au))'
+  '*,adsets(*,ads(id,adset_id,ordre,lien_type,lien_url,drive_url,texte,titre,meta_ad_id,creatif,resultat,depense,depense_usd,resultats_au))'
 const versCampagne = (c: Campagne): Campagne => ({
   ...c,
   budget_usd: Number(c.budget_usd),

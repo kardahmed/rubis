@@ -52,16 +52,24 @@ function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
             defaultValue={etat.valeurs?.drive_url ?? ad?.drive_url ?? ''}
           />
         </div>
+        <div className="champ">
+          <label htmlFor="texte">Texte de la pub</label>
+          <textarea id="texte" name="texte" className="saisie" rows={5} maxLength={2000} placeholder="Le texte au-dessus du visuel" defaultValue={etat.valeurs?.texte ?? ad?.texte ?? ''} />
+        </div>
+        <div className="rangee">
+          <Champ id="titre" label="Titre" maxLength={255} placeholder="Le titre sous le visuel" defaultValue={etat.valeurs?.titre ?? ad?.titre ?? ''} />
+        </div>
         <Segment nom="creatif" label="Statut du créatif" options={CREATIFS} valeur={etat.valeurs?.creatif ?? ad?.creatif ?? 'afournir'} />
         <Segment nom="lien_type" label="Lien de destination" options={LIENS} valeur={type} surChoix={setType} />
         {type !== 'aucun' && (
           <div className="rangee">
             <Champ
+              key={type === 'appel' ? 'numero' : 'lien'}
               id="lien_url"
-              label={type === 'whatsapp' ? 'Lien WhatsApp' : type === 'site' ? 'Adresse du site' : 'Lien'}
-              type="url"
+              label={type === 'whatsapp' ? 'Lien WhatsApp' : type === 'site' ? 'Adresse du site' : type === 'appel' ? 'Numéro à appeler' : 'Lien'}
+              type={type === 'appel' ? 'tel' : 'url'}
               maxLength={500}
-              placeholder={type === 'whatsapp' ? 'https://wa.me/213550000000' : 'https://exemple.com'}
+              placeholder={type === 'whatsapp' ? 'https://wa.me/213550000000' : type === 'appel' ? '+213 550 00 00 00' : 'https://exemple.com'}
               defaultValue={etat.valeurs?.lien_url ?? ad?.lien_url ?? ''}
               required
             />
@@ -74,7 +82,9 @@ function Formulaire({ campagne, ad, adsetInitial, retour }: Props) {
               ? `UTM remplis tout seuls : ${utm.source}, ${utm.medium}, ${utm.campaign}, ${utm.content}.`
               : type === 'aucun'
                 ? 'Pas de lien : les interactions se font sur la publication. Pas d’UTM.'
-                : `Pas d’UTM : la destination n’est pas un site web.`}
+                : type === 'appel'
+                  ? 'Pas d’UTM : la pub fait appeler ce numéro.'
+                  : `Pas d’UTM : la destination n’est pas un site web.`}
           </span>
         </p>
         <p className="remarque">

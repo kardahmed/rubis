@@ -1,4 +1,6 @@
+import { lienFinal, nomAd, utmAd } from './ads'
 import { aujourdhui, joursEntre } from './calculs'
+import type { AdAEnvoyer } from './meta-envoi'
 import { lireConnexionMeta } from './donnees-meta'
 import { derniersTaux, listerPeriodesTaux } from './meta-taux'
 import { createClient } from './supabase/server'
@@ -6,7 +8,8 @@ import { createClient } from './supabase/server'
 // Ce qu'il faut pour envoyer une campagne du plan à Meta : la campagne et ses ad sets, son bon de commande,
 // le compte de Meta relié à son compte pub de Rubis, les pages données à Rubis, et le taux du jour de la devise du compte.
 
-export type AdSetDuPlan = { id: string; ordre: number; ciblage: string; audience?: unknown; placements?: unknown; budget_usd: number | null; meta_adset_id: string | null }
+export type AdDuPlan = { id: string; ordre: number; texte: string; titre: string; lien_type: string; lien_url: string; drive_url: string; creatif: string; meta_ad_id: string | null }
+export type AdSetDuPlan = { id: string; ordre: number; ciblage: string; audience?: unknown; placements?: unknown; budget_usd: number | null; meta_adset_id: string | null; ads: AdDuPlan[] }
 export type CampagneDuPlan = {
   id: string
   budget_id: string
@@ -24,6 +27,7 @@ export type CampagneDuPlan = {
   meta_campagne_id: string | null
   meta_envoyee_le: string | null
   meta_publiee_le: string | null
+  meta_page_id: string | null
   adsets: AdSetDuPlan[]
 }
 export type ContexteEnvoi = {
@@ -43,13 +47,13 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('campagnes')
-    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,meta_publiee_le,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id)')
+    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,meta_publiee_le,meta_page_id,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,creatif,meta_ad_id))')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(`Lecture de la campagne : ${error.message}`)
   if (!data) return null
   const campagne = { ...(data as unknown as CampagneDuPlan), budget_usd: Number((data as { budget_usd: number }).budget_usd) }
-  campagne.adsets = (campagne.adsets ?? []).map((s) => ({ ...s, budget_usd: s.budget_usd === null ? null : Number(s.budget_usd) })).sort((a, b) => a.ordre - b.ordre)
+  campagne.adsets = (campagne.adsets ?? []).map((s) => ({ ...s, budget_usd: s.budget_usd === null ? null : Number(s.budget_usd), ads: [...(s.ads ?? [])].sort((a, b) => a.ordre - b.ordre) })).sort((a, b) => a.ordre - b.ordre)
   const [budget, compte, pages, connexion] = await Promise.all([
     supabase.from('budgets').select('id,numero,genre,client_id,factures!budgets_facture_id_fkey(numero)').eq('id', campagne.budget_id).maybeSingle(),
     supabase.from('meta_comptes').select('id,nom,devise').eq('compte_pub_id', campagne.compte_id).eq('lu', true).maybeSingle(),
@@ -88,3 +92,22 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
 // Le budget par jour proposé, dans la devise du compte : le budget prévu, réparti sur les jours prévus.
 export const budgetParJour = (dollars: number | null, jours: number | null, valeur: number | null) =>
   dollars && jours && jours > 0 && valeur ? Math.round((dollars / jours / valeur) * 100) / 100 : null
+
+// Les ads du plan pas encore créés sur Meta, avec leur nom, leur ad set sur Meta et leur lien final (UTM compris).
+export const adsAEnvoyer = (c: CampagneDuPlan): AdAEnvoyer[] =>
+  c.adsets.flatMap((s) =>
+    s.ads
+      .filter((x) => !x.meta_ad_id)
+      .map((x) => ({
+        id: x.id,
+        nom: nomAd(c.nom, s.ordre, x.ordre),
+        adsetMeta: s.meta_adset_id,
+        texte: x.texte,
+        titre: x.titre,
+        lien_type: x.lien_type,
+        lien_url: x.lien_url,
+        lien_final: x.lien_type === 'site' && x.lien_url ? lienFinal(x.lien_url, utmAd(c.plateforme, c.nom, s.ordre, x.ordre)) : x.lien_type === 'autre' ? x.lien_url : '',
+        drive_url: x.drive_url,
+        creatif: x.creatif,
+      })),
+  )

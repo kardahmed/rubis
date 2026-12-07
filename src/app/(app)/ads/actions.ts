@@ -394,16 +394,21 @@ export async function enregistrerAd(_: Etat, formData: FormData): Promise<Etat> 
     if (max !== null && adset.ads.length >= max) return { erreur: `Cet ad set a déjà ${adset.ads.length} ads : c’est ta limite pour ${campagne.plateforme}.`, valeurs }
   }
 
-  const type = (['site', 'whatsapp', 'autre', 'aucun'] as const).find((t) => t === formData.get('lien_type')) ?? 'aucun'
-  const url = type === 'aucun' ? '' : texte(formData.get('lien_url'), 500)
-  if (type !== 'aucun' && !/^https?:\/\/\S+$/i.test(url)) return { erreur: 'Saisis le lien de destination, avec https:// au début.', valeurs }
+  const type = (['site', 'whatsapp', 'appel', 'autre', 'aucun'] as const).find((t) => t === formData.get('lien_type')) ?? 'aucun'
+  // Une pub d'appel garde le numéro à appeler, au format international (+213…).
+  const brut = type === 'aucun' ? '' : texte(formData.get('lien_url'), 500)
+  const url = type === 'appel' ? brut.replace(/[\s.()-]/g, '').replace(/^00/, '+') : brut
+  if (type === 'appel' && !/^\+\d{8,15}$/.test(url)) return { erreur: 'Saisis le numéro à appeler au format international, par exemple +213 550 00 00 00.', valeurs }
+  if (type !== 'aucun' && type !== 'appel' && !/^https?:\/\/\S+$/i.test(url)) return { erreur: 'Saisis le lien de destination, avec https:// au début.', valeurs }
+  const texteAd = texte(formData.get('texte'), 2000)
+  const titre = texte(formData.get('titre'), 255)
   const drive = texte(formData.get('drive_url'), 500)
   if (drive && !/^https?:\/\/\S+$/i.test(drive)) return { erreur: 'Le lien du créatif dans Drive doit commencer par https://.', valeurs }
   const creatif = (['afournir', 'recu', 'valide'] as const).find((c) => c === formData.get('creatif')) ?? 'afournir'
   // Un créatif ne peut pas être reçu ni validé sans son dossier.
   if (creatif !== 'afournir' && !drive) return { erreur: 'Ajoute le lien du créatif dans Drive avant de le marquer reçu ou validé.', valeurs }
 
-  const fiche = { lien_type: type, lien_url: url, drive_url: drive, creatif }
+  const fiche = { lien_type: type, lien_url: url, drive_url: drive, texte: texteAd, titre, creatif }
   const { error } =
     ancien && ancien.adset_id === adset.id
       ? await supabase.from('ads').update(fiche).eq('id', ancien.id)

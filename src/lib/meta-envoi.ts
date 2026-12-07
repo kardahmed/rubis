@@ -2,6 +2,7 @@ import { PAYS, WILAYAS, lireZone, partiesObjectif } from './ads'
 import { aujourdhui } from './calculs'
 import { appelerMeta, ErreurMeta } from './meta-api'
 import { lireAudience, lirePlacements, type AudienceMeta, type PlacementsMeta } from './meta'
+import { adresseFichier, lireDrive, telechargerImage, visuelDe } from './drive'
 
 // L'envoi d'une campagne du plan à Meta : la campagne et ses ad sets y sont créés EN BROUILLON (en pause).
 // Rien n'est jamais envoyé avec une date de fin, une limite de diffusion ou un paiement.
@@ -326,7 +327,7 @@ export function verifierPublication(e: EtatSurMeta) {
   const ads = e.ads.filter((a) => !ETEINTS.includes(a.status))
   if (ETEINTS.includes(e.campagne.status)) bloquants.push('La campagne est archivée ou supprimée sur Meta.')
   if (adsets.length === 0) bloquants.push('La campagne n’a aucun ad set sur Meta.')
-  for (const s of adsets) if (!ads.some((a) => a.adset_id === s.id)) bloquants.push(`L’ad set « ${s.name} » n’a aucune pub : ajoute ses pubs dans Meta.`)
+  for (const s of adsets) if (!ads.some((a) => a.adset_id === s.id)) bloquants.push(`L’ad set « ${s.name} » n’a aucune pub : crée ses pubs depuis Rubis ou ajoute-les dans Meta.`)
   const refusees = ads.filter((a) => a.effective_status === 'DISAPPROVED')
   for (const a of refusees) bloquants.push(`La pub « ${a.name} » est refusée par Meta : corrige-la dans Meta.`)
   return {
@@ -351,4 +352,123 @@ export async function publierSurMeta(jeton: string, campagne: string, a: ReturnT
   } catch (e) {
     return { allumes, erreur: e instanceof ErreurMeta ? e : new ErreurMeta('Meta ne répond pas', 0, 0, 'autre') }
   }
+}
+
+// ---------- Les pubs : le créatif de Drive, le texte et le titre de l'ad, créés en pause ----------
+
+export type AdAEnvoyer = {
+  id: string
+  nom: string
+  adsetMeta: string | null
+  texte: string
+  titre: string
+  lien_type: string
+  lien_url: string
+  // Le lien de destination avec ses UTM (site web seulement).
+  lien_final: string
+  drive_url: string
+  creatif: string
+}
+
+// Ce qui manque à un ad pour devenir une pub sur Meta, avant même d'ouvrir Drive.
+export function manqueAd(ad: AdAEnvoyer, destination: string | undefined): string | null {
+  if (!ad.adsetMeta) return 'Son ad set n’est pas encore sur Meta.'
+  if (ad.creatif !== 'valide') return 'Son créatif n’est pas validé.'
+  if (!ad.drive_url) return 'Il n’a pas de lien Drive.'
+  if (!ad.texte) return 'Il n’a pas de texte : écris-le sur l’ad.'
+  if (destination === 'PHONE_CALL' && ad.lien_type !== 'appel') return 'C’est une pub d’appel : choisis « Appel » sur l’ad et donne le numéro.'
+  if (destination === 'WEBSITE' && !ad.lien_final) return 'La pub mène au site : donne l’adresse du site sur l’ad.'
+  if (destination === 'INSTAGRAM_DIRECT') return 'Les pubs vers Instagram Direct ne se créent pas encore depuis Rubis : ajoute-la dans Meta.'
+  return null
+}
+
+// L'appel à l'action et le lien de la pub, selon l'endroit où elle mène.
+function actionDe(ad: AdAEnvoyer, destination: string | undefined, page: string): { lien: string; cta: { type: string; value: Record<string, string> } } | null {
+  if (destination === 'WHATSAPP') return { lien: 'https://api.whatsapp.com/send', cta: { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } } }
+  if (destination === 'MESSENGER') return { lien: 'https://fb.com/messenger_doc/', cta: { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } } }
+  if (destination === 'PHONE_CALL') return { lien: `https://www.facebook.com/${page}`, cta: { type: 'CALL_NOW', value: { link: `tel:${ad.lien_url}` } } }
+  if (ad.lien_final) return { lien: ad.lien_final, cta: { type: 'LEARN_MORE', value: { link: ad.lien_final } } }
+  return null
+}
+
+async function envoyerImage(jeton: string, compte: string, id: string, nom: string): Promise<string> {
+  const octets = await telechargerImage(id)
+  const r = await appelerMeta<{ images?: Record<string, { hash?: string }> }>(`act_${compte}/adimages`, { bytes: octets.toString('base64'), name: nom }, { jeton, methode: 'POST', corps: true, attente: 120000 })
+  const hash = Object.values(r.images ?? {})[0]?.hash
+  if (!hash) throw new ErreurMeta('Meta n’a pas gardé l’image.', 0, 0, 'autre')
+  return hash
+}
+
+// Meta va chercher la vidéo dans Drive lui-même, puis la prépare : on attend qu'elle soit prête (une minute au plus).
+async function envoyerVideo(jeton: string, compte: string, id: string, nom: string): Promise<{ video: string; pret: boolean }> {
+  const r = await appelerMeta<{ id: string }>(`act_${compte}/advideos`, { file_url: adresseFichier(id), name: nom }, { jeton, methode: 'POST', corps: true, attente: 120000 })
+  for (let i = 0; i < 12; i++) {
+    const v = await appelerMeta<{ status?: { video_status?: string } }>(r.id, { fields: 'status' }, { jeton })
+    if (v.status?.video_status === 'ready') return { video: r.id, pret: true }
+    if (v.status?.video_status === 'error') throw new ErreurMeta('Meta n’a pas pu lire la vidéo : vérifie qu’elle est partagée avec « Tout le monde avec le lien ».', 0, 0, 'autre')
+    await new Promise((ok) => setTimeout(ok, 5000))
+  }
+  return { video: r.id, pret: false }
+}
+
+async function apercuVideo(jeton: string, video: string): Promise<string | null> {
+  const v = await appelerMeta<{ thumbnails?: { data?: { uri: string; is_preferred?: boolean }[] } }>(video, { fields: 'thumbnails' }, { jeton })
+  const liste = v.thumbnails?.data ?? []
+  return (liste.find((t) => t.is_preferred) ?? liste[0])?.uri ?? null
+}
+
+export type PubCreee = { ad: string; meta: string }
+export type PubRatee = { ad: string; nom: string; raison: string }
+
+// Crée les pubs en pause, une par ad du plan : le visuel, puis le créatif, puis la pub. Un ad qui échoue n'arrête pas les autres.
+export async function creerPubs(jeton: string, compte: string, page: string, destination: string | undefined, ads: AdAEnvoyer[]) {
+  const creees: PubCreee[] = []
+  const ratees: PubRatee[] = []
+  for (const ad of ads) {
+    const manque = manqueAd(ad, destination)
+    if (manque) {
+      ratees.push({ ad: ad.id, nom: ad.nom, raison: manque })
+      continue
+    }
+    try {
+      const drive = await lireDrive(ad.drive_url)
+      if (drive.probleme) throw new Error(drive.probleme)
+      const choix = visuelDe(drive.fichiers)
+      if (typeof choix === 'string') throw new Error(choix)
+      const action = actionDe(ad, destination, page)
+      const titre = ad.titre || undefined
+      let spec: Record<string, unknown>
+      if (choix.visuel.genre === 'image') {
+        const hash = await envoyerImage(jeton, compte, choix.visuel.id, choix.visuel.nom)
+        spec = action
+          ? { page_id: page, link_data: { image_hash: hash, link: action.lien, message: ad.texte, ...(titre ? { name: titre } : {}), call_to_action: action.cta } }
+          : { page_id: page, photo_data: { image_hash: hash, caption: ad.texte } }
+      } else {
+        const { video, pret } = await envoyerVideo(jeton, compte, choix.visuel.id, choix.visuel.nom)
+        if (!pret) throw new Error('Meta prépare encore la vidéo : reclique « Créer les pubs sur Meta » dans une ou deux minutes.')
+        const apercu = choix.apercu ? { image_hash: await envoyerImage(jeton, compte, choix.apercu.id, choix.apercu.nom) } : { image_url: await apercuVideo(jeton, video) }
+        if (!('image_hash' in apercu) && !apercu.image_url) throw new Error('Meta n’a pas encore d’image d’aperçu pour la vidéo : réessaie dans une minute.')
+        spec = {
+          page_id: page,
+          video_data: {
+            video_id: video,
+            ...apercu,
+            message: ad.texte,
+            ...(titre ? { title: titre } : {}),
+            ...(action ? { call_to_action: { type: action.cta.type, value: { ...action.cta.value, link: action.cta.value.link ?? action.lien } } } : {}),
+          },
+        }
+      }
+      const creatif = await appelerMeta<{ id: string }>(`act_${compte}/adcreatives`, { name: ad.nom, object_story_spec: JSON.stringify(spec) }, { jeton, methode: 'POST', corps: true })
+      const pub = await appelerMeta<{ id: string }>(
+        `act_${compte}/ads`,
+        { name: ad.nom, adset_id: ad.adsetMeta!, creative: JSON.stringify({ creative_id: creatif.id }), status: 'PAUSED' },
+        { jeton, methode: 'POST', corps: true },
+      )
+      creees.push({ ad: ad.id, meta: pub.id })
+    } catch (e) {
+      ratees.push({ ad: ad.id, nom: ad.nom, raison: e instanceof Error ? e.message : 'Meta ne répond pas.' })
+    }
+  }
+  return { creees, ratees }
 }

@@ -3,9 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
-import { lireContexteEnvoi } from '@/lib/donnees-envoi'
+import { adsAEnvoyer, lireContexteEnvoi } from '@/lib/donnees-envoi'
 import { jetonMeta, noterEchecMeta } from '@/lib/donnees-meta'
-import { envoyerCampagne, lireEtatSurMeta, preparerEnvoi, publierSurMeta, verifierPublication } from '@/lib/meta-envoi'
+import { creerPubs, envoyerCampagne, lireEtatSurMeta, preparerEnvoi, publierSurMeta, verifierPublication } from '@/lib/meta-envoi'
 import { aujourdhui } from '@/lib/calculs'
 import { nomBudget } from '@/lib/budgets'
 import { notifier } from '@/lib/notifier'
@@ -43,8 +43,9 @@ export async function envoyerAMeta(formData: FormData) {
   const prep = await preparerEnvoi(jeton, c)
   if (prep.bloquants.length) retour(id, 'bloque')
 
+  // La page parle au nom des pubs : elle est toujours demandée.
   const pageFb = String(formData.get('page') ?? '')
-  if (prep.reglage?.page && !ctx.pages.some((p) => p.id === pageFb)) retour(id, 'page')
+  if (!ctx.pages.some((p) => p.id === pageFb)) retour(id, 'page')
   const categorie = String(formData.get('categorie') ?? '')
   if (!CATEGORIES.includes(categorie)) retour(id, 'erreur')
   const budgetCampagne = montant(formData.get('budget_campagne'))
@@ -67,7 +68,7 @@ export async function envoyerAMeta(formData: FormData) {
   if (!r) retour(id, 'erreur')
 
   // La campagne créée est reliée tout de suite, et ses ad sets créés aussi.
-  await supabase.from('campagnes').update({ meta_campagne_id: r.campagne }).eq('id', id)
+  await supabase.from('campagnes').update({ meta_campagne_id: r.campagne, meta_page_id: pageFb }).eq('id', id)
   for (const s of r.adsets) await supabase.from('adsets').update({ meta_adset_id: s.meta }).eq('id', s.id)
   // Elle apparaît dans « Sur Meta » sans attendre la lecture suivante, qui la complétera.
   await adminClient()
@@ -79,7 +80,50 @@ export async function envoyerAMeta(formData: FormData) {
   revalidatePath('/campagnes')
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
   if (r.erreur) retour(id, 'partiel', r.erreur.message)
+
+  // Puis les pubs, en pause aussi : le créatif de Drive, le texte et le titre de chaque ad.
+  const sets = new Map(r.adsets.map((x) => [x.id, x.meta]))
+  const ads = adsAEnvoyer({ ...c, adsets: c.adsets.map((s) => ({ ...s, meta_adset_id: sets.get(s.id) ?? null })) })
+  const raison = await pubsVersMeta(moi, jeton, compte.id, pageFb, prep.reglage?.destination, ads)
+  revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
+  if (raison) retour(id, 'pubs', raison)
   retour(id, 'envoye')
+}
+
+// Crée les pubs et relie chacune à son ad du plan. Rend la raison du premier ad qui n'a pas pu être créé.
+async function pubsVersMeta(moi: string, jeton: string, compte: string, page: string, destination: string | undefined, ads: ReturnType<typeof adsAEnvoyer>) {
+  if (ads.length === 0) return null
+  const { supabase } = await utilisateur()
+  const r = await creerPubs(jeton, compte, page, destination, ads)
+  for (const x of r.creees) await supabase.from('ads').update({ meta_ad_id: x.meta }).eq('id', x.ad).is('meta_ad_id', null)
+  await adminClient()
+    .from('meta_lectures')
+    .insert({ user_id: moi, quoi: 'pubs', compte_id: compte, etat: r.ratees.length ? 'erreur' : 'ok', lignes: r.creees.length, duree_ms: 0, message: r.ratees.map((x) => `${x.nom} : ${x.raison}`).join(' | ').slice(0, 400) })
+  return r.ratees.length ? `${r.ratees.length > 1 ? `${r.ratees.length} pubs pas créées. ` : ''}${r.ratees[0].nom} : ${r.ratees[0].raison}` : null
+}
+
+// « Créer les pubs sur Meta » : les ads du plan pas encore sur Meta (ajoutés après l'envoi, ou ratés la première fois).
+export async function creerPubsAMeta(formData: FormData) {
+  const { id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) redirect('/campagnes')
+  const ctx = await lireContexteEnvoi(id)
+  if (!ctx) redirect('/campagnes')
+  const c = ctx.campagne
+  if (!c.meta_campagne_id || !ctx.compte) retour(id, 'erreur')
+  // Une campagne envoyée avant les pubs n'a pas gardé sa page : elle est demandée ici.
+  const page = c.meta_page_id ?? String(formData.get('page') ?? '')
+  if (!ctx.pages.some((p) => p.id === page) && page !== c.meta_page_id) retour(id, 'page')
+  const jeton = await jetonMeta(moi)
+  if (!jeton) retour(id, 'reconnecter')
+  const prep = await preparerEnvoi(jeton, c)
+  const { supabase } = await utilisateur()
+  if (!c.meta_page_id) await supabase.from('campagnes').update({ meta_page_id: page }).eq('id', id)
+  const raison = await pubsVersMeta(moi, jeton, ctx.compte.id, page, prep.reglage?.destination, adsAEnvoyer(c))
+  revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
+  if (raison) retour(id, 'pubs', raison)
+  retour(id, 'pubs_ok')
 }
 
 // « Publier sur Meta » : les pubs, les ad sets puis la campagne passent en diffusion. Ma confirmation, c'est ce bouton.
