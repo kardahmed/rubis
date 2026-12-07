@@ -469,7 +469,14 @@ function CleAbsente({ adresse }: { adresse: string }) {
             <span className="fort" style={{ overflowWrap: 'anywhere' }}>
               {adresse}
             </span>
-            <Copier texte={adresse} label="Copier" />
+            <span style={{ display: 'inline-flex' }}>
+              <Copier texte={adresse} label="Copier" />
+            </span>
+          </span>
+          <span style={{ display: 'block', marginTop: 8 }}>
+            <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer" className={classeBouton('secondaire')}>
+              Ouvrir Meta for Developers
+            </a>
           </span>
         </li>
         <li>
@@ -575,7 +582,9 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
                   <dt>Adresse de retour</dt>
                   <dd className="ligne" style={{ gap: 10 }}>
                     <span style={{ overflowWrap: 'anywhere' }}>{adresse}</span>
-                    <Copier texte={adresse} label="Copier" />
+                    <span style={{ display: 'inline-flex' }}>
+                      <Copier texte={adresse} label="Copier" />
+                    </span>
                   </dd>
                 </div>
               </dl>
