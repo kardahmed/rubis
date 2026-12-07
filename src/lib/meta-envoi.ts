@@ -100,11 +100,11 @@ async function lieux(jeton: string, zone: string, resume: string[], aCompleter: 
       }
       if ((WILAYAS as readonly string[]).includes(nom)) {
         const trouves = await chercher(jeton, { type: 'adgeolocation', q: nom, location_types: JSON.stringify(['region']), country_code: 'DZ', limit: '10' })
-        const regions = trouves.filter((t) => t.type === 'region' && t.country_code === 'DZ')
+        const candidates = trouves.filter((t) => t.type === 'region' && t.country_code === 'DZ')
         const court = (x: string) => x.replace(/ (Province|Wilaya)$/i, '').replace(/^Wilaya (de |d’|d')?/i, '')
         // Le nom exact d'abord ; sinon une seule région dont le nom commence pareil (« Blida » pour « Blida Province »).
-        const debutPareil = regions.filter((t) => court(t.name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().startsWith(nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()))
-        const r = regions.find((t) => pareil(t.name, nom) || pareil(court(t.name), nom)) ?? (debutPareil.length === 1 ? debutPareil[0] : undefined)
+        const debutPareil = candidates.filter((t) => court(t.name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().startsWith(nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()))
+        const r = candidates.find((t) => pareil(t.name, nom) || pareil(court(t.name), nom)) ?? (debutPareil.length === 1 ? debutPareil[0] : undefined)
         if (r?.key) regions.push({ key: r.key })
         else aCompleter.push(`Lieu « ${nom} » : pas trouvé chez Meta, à ajouter dans Meta`)
         continue
