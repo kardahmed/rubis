@@ -18,7 +18,7 @@ const CATEGORIES = ['', 'HOUSING', 'EMPLOYMENT', 'CREDIT', 'ISSUES_ELECTIONS_POL
 function retour(id: string, etat: string, message = ''): never {
   const page = `/campagnes/envoyer/${id}`
   revalidatePath(page)
-  redirect(`${page}?etat=${etat}${message ? `&message=${encodeURIComponent(message.slice(0, 300))}` : ''}`)
+  redirect(`${page}?etat=${etat}${message ? `&message=${encodeURIComponent(message.length > 700 ? `${message.slice(0, 700).replace(/\s+\S*$/, '')}…` : message)}` : ''}`)
 }
 
 const montant = (v: FormDataEntryValue | null) => {
