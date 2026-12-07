@@ -7,7 +7,8 @@ import { Icone } from './ui'
 
 const TYPES: Record<string, string> = { site: 'Visiteurs du site', interactions: 'Interactions', liste: 'Liste de clients', similaire: 'Similaire', autre: 'Autre' }
 const nombre = (n: number) => n.toLocaleString('fr-FR').replace(/\s/g, ' ')
-const taille = (a: AudienceDuClient) => (a.taille_basse && a.taille_haute ? `${nombre(a.taille_basse)} à ${nombre(a.taille_haute)} personnes` : '')
+const taille = (a: AudienceDuClient) =>
+  a.taille_haute && a.taille_haute <= 1000 ? 'moins de 1 000 personnes' : a.taille_basse && a.taille_haute ? `${nombre(a.taille_basse)} à ${nombre(a.taille_haute)} personnes` : ''
 
 // Le choix des audiences d'un ad set : seulement celles rattachées au client, dans une liste qu'on ouvre et où l'on cherche.
 // Le formulaire reçoit la liste des noms en JSON dans `name`, comme les autres étiquettes.

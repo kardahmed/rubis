@@ -21,7 +21,9 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   reconnecter: { genre: 'erreur', texte: 'Meta a fermé la connexion. Reconnecte Meta, puis recommence.' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
-const taille = (b: number | null, h: number | null) => (b && h ? (b === h ? nombre(b) : `${nombre(b)} à ${nombre(h)}`) : b ? `${nombre(b)} et plus` : '—')
+// Meta donne une fourchette ; sous 1 000 personnes, il ne dit pas combien.
+const taille = (b: number | null, h: number | null) =>
+  (h && h <= 1000) || (b === 1000 && (!h || h === 1000)) ? 'Moins de 1 000' : b && h ? (b === h ? nombre(b) : `${nombre(b)} à ${nombre(h)}`) : b ? `${nombre(b)} et plus` : '—'
 
 // Les audiences de mes comptes Meta, chacune rattachée à un client, et mes ciblages enregistrés (écran 11).
 // Une agence ne voit que les audiences et les ciblages rattachés à ses clients.
@@ -68,7 +70,9 @@ export default async function Audiences({ searchParams }: { searchParams: Promis
       />
       {sansClient.length > 0 && (
         <Message genre="erreur">
-          {sansClient.length} audience{sansClient.length > 1 ? 's ne sont rattachées' : ' n’est rattachée'} à aucun client. Rattache-la pour qu’elle apparaisse dans le plan de ce client et de son agence.
+          {sansClient.length > 1
+            ? `${sansClient.length} audiences ne sont rattachées à aucun client. Rattache chacune à son client : elle apparaîtra dans les plans de ce client et de son agence.`
+            : '1 audience n’est rattachée à aucun client. Rattache-la à son client : elle apparaîtra dans les plans de ce client et de son agence.'}
         </Message>
       )}
 
