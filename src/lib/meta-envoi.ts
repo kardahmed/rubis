@@ -204,7 +204,9 @@ function placementsDe(p: PlacementsMeta, objectif: string, resume: string[], aCo
     ;(positions[CHAMP[e.plateforme]] ??= new Set()).add(e.position)
   }
   const appareils = APPAREILS.filter((x) => p.choisis.includes(x)).map((x) => (x === 'Mobile' ? 'mobile' : 'desktop'))
-  resume.push(`Placements manuels : ${p.choisis.filter((x) => !APPAREILS.includes(x)).join(', ')}${appareils.length === 1 ? (appareils[0] === 'mobile' ? ', mobile seulement' : ', ordinateur seulement') : ''}`)
+  // Un emplacement que Meta a retiré (Explorer Instagram, déc. 2026) n'est ni envoyé ni affiché.
+  const connus = new Set([...PLATEFORMES_META, ...EMPLACEMENTS.map((e) => e.nom)])
+  resume.push(`Placements manuels : ${p.choisis.filter((x) => connus.has(x)).join(', ')}${appareils.length === 1 ? (appareils[0] === 'mobile' ? ', mobile seulement' : ', ordinateur seulement') : ''}`)
   // Une plateforme cochée sans aucun de ses emplacements : Meta la refuserait, elle n'est pas envoyée.
   const envoyees = [...plateformes].filter((x) => positions[CHAMP[x]]?.size)
   const sortie: Record<string, unknown> = { publisher_platforms: envoyees.map((x) => API[x]) }

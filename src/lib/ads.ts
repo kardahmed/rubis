@@ -10,10 +10,10 @@ export type Objectif = { nom: string; resultats: string; par: string; cpm: boole
 
 // Chaque objectif de performance a son résultat et son coût : pour mille impressions (CPM), ou par résultat.
 const PERFORMANCES: Record<string, [resultats: string, par: string, cpm?: true]> = {
-  Couverture: ['impressions', '', true],
+  Couverture: ['personnes touchées', '', true],
   Impressions: ['impressions', '', true],
   'Mémorisation publicitaire': ['impressions', '', true],
-  'Couverture unique quotidienne': ['impressions', '', true],
+  'Couverture unique quotidienne': ['personnes touchées', '', true],
   'Vues ThruPlay': ['vues ThruPlay', 'vue'],
   'Vues de 2 s': ['vues de 2 s', 'vue'],
   'Vues de la page de destination': ['vues de la page', 'vue'],

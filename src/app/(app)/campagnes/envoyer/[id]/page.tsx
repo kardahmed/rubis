@@ -143,16 +143,18 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
     const jeton = moi ? await jetonMeta(moi) : null
     let etatMeta: EtatSurMeta | null = null
     let lu = ''
-    try {
-      if (jeton) etatMeta = await lireEtatSurMeta(jeton, c.meta_campagne_id)
-    } catch (e) {
-      lu = e instanceof Error ? e.message : 'Meta ne répond pas'
-    }
-    const verif = etatMeta ? verifierPublication(etatMeta) : null
     const aCreer = adsAEnvoyer(c)
     // Les ad sets du plan que Meta a refusés à l'envoi : ils se créent ici, avec leurs pubs.
     const manquants = c.adsets.filter((s) => !s.meta_adset_id)
-    const destination = jeton && aCreer.length ? (await preparerEnvoi(jeton, c, ctx.audiences)).reglage?.destination : undefined
+    // Les lectures chez Meta partent ensemble : la page attend la plus lente, pas leur somme.
+    const [etatLu, prepLu, minimumAdSets] = await Promise.all([
+      jeton ? lireEtatSurMeta(jeton, c.meta_campagne_id).catch((e: unknown) => (lu = e instanceof Error ? e.message : 'Meta ne répond pas', null)) : null,
+      jeton && aCreer.length ? preparerEnvoi(jeton, c, ctx.audiences) : null,
+      jeton && compte && manquants.length ? minimumJourMeta(jeton, compte.id) : null,
+    ])
+    etatMeta = etatLu
+    const verif = etatMeta ? verifierPublication(etatMeta) : null
+    const destination = prepLu?.reglage?.destination
     const diffuse = etatMeta?.campagne.status === 'ACTIVE'
     return (
       <>
@@ -237,7 +239,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             {c.mode === 'abo' &&
               manquants.map((s) => {
                 const propose = budgetParJour(s.budget_usd ?? null, ctx.jours, ctx.valeur)
-                return compte ? <BudgetJourMeta key={s.id} id={`budget_${s.id}`} label={`Budget par jour, ${nomAdSet(c.nom, s.ordre)} (${uniteDevise(compte.devise)})`} defaut={propose ? String(propose).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={s.budget_usd ?? null} /> : null
+                return compte ? <BudgetJourMeta key={s.id} id={`budget_${s.id}`} label={`Budget par jour, ${nomAdSet(c.nom, s.ordre)} (${uniteDevise(compte.devise)})`} defaut={propose ? String(propose).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={s.budget_usd ?? null} minimum={minimumAdSets} /> : null
               })}
             {bandeau && <ReponseIci>{bandeau}</ReponseIci>}
             <div className="ligne">
@@ -313,11 +315,11 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
 
   const { id: moi } = await utilisateur()
   const jeton = moi ? await jetonMeta(moi) : null
-  const prep = jeton ? await preparerEnvoi(jeton, c, ctx.audiences) : null
+  // Préparation et minimum de Meta lus ensemble.
+  const [prep, minimumJour] = await Promise.all([jeton ? preparerEnvoi(jeton, c, ctx.audiences) : null, jeton && compte ? minimumJourMeta(jeton, compte.id) : null])
   const unite = compte.devise === 'USD' ? 'dollars' : `${uniteDevise(compte.devise)}s`
   const proposeCampagne = budgetParJour(c.budget_usd, ctx.jours, ctx.valeur)
-  // Le budget par jour minimum du compte chez Meta, dans sa devise : vérifié avant l'envoi, sans attendre le refus de Meta.
-  const minimumJour = jeton && compte ? await minimumJourMeta(jeton, compte.id) : null
+  // minimumJour : le budget par jour minimum du compte chez Meta, dans sa devise, vérifié avant l'envoi.
 
   return (
     <>

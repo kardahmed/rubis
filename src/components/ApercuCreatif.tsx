@@ -24,7 +24,13 @@ export function ApercuCreatif({ url, vous, version = 0, retirer, libre }: { url:
     // On attend que le lien soit fini d'écrire avant d'aller lire Drive.
     const t = setTimeout(async () => {
       try {
-        const apercu = await apercuDrive(url)
+        let apercu = await apercuDrive(url)
+        // Juste après un téléversement, Drive peut mettre quelques secondes à lister le fichier : on relit, sans afficher « vide ».
+        for (let essai = 0; version > 0 && apercu.fichiers.length === 0 && essai < 5 && !fini; essai++) {
+          setLu({ url, version, apercu: { fichiers: [], probleme: 'Drive prépare le fichier envoyé…' } })
+          await new Promise((r) => setTimeout(r, 2000))
+          apercu = await apercuDrive(url)
+        }
         if (!fini) setLu({ url, version, apercu })
       } catch {
         if (!fini) setLu({ url, version, apercu: { fichiers: [], probleme: 'Drive ne répond pas pour l’instant.' } })

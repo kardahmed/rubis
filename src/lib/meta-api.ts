@@ -463,11 +463,17 @@ export async function lireJournalMeta(jeton: string, compte: string, depuis: str
 }
 
 // Le budget par jour minimum d'un compte pub, dans sa devise (Meta le donne en centimes). Null si Meta ne le dit pas.
+// Gardé 30 minutes en mémoire : il ne bouge presque jamais, et chaque lecture chez Meta coûte du temps.
+const minimums = new Map<string, { v: number | null; le: number }>()
 export async function minimumJourMeta(jeton: string, compte: string): Promise<number | null> {
+  const garde = minimums.get(compte)
+  if (garde && Date.now() - garde.le < 30 * 60_000) return garde.v
   try {
     const r = await appelerMeta<{ min_daily_budget?: number | string }>(`act_${compte}`, { fields: 'min_daily_budget' }, { jeton, attente: 10000 })
-    const v = Number(r.min_daily_budget)
-    return Number.isFinite(v) && v > 0 ? v / 100 : null
+    const n = Number(r.min_daily_budget)
+    const v = Number.isFinite(n) && n > 0 ? n / 100 : null
+    minimums.set(compte, { v, le: Date.now() })
+    return v
   } catch {
     return null
   }

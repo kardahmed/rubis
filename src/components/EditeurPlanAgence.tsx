@@ -448,7 +448,7 @@ export function EditeurPlanAgence(p: PropsEditeur) {
         </>
       ) : (
         <>
-          <Note>Le nom de la campagne se compose tout seul : numéro du bon de commande, date, plateforme, objectif et numéro d’ordre. Les UTM se remplissent à partir de ce nom.</Note>
+          <Note>Le nom de la campagne se compose tout seul : client, numéro du bon de commande, date, plateforme, objectif et numéro d’ordre. Les UTM se remplissent à partir de ce nom.</Note>
           <Note>La date de fin est une date prévue : une campagne ne s’arrête pas toute seule. Une fois la campagne lancée, ses dates ne changent plus.</Note>
           <Note>Le créatif passe par trois statuts : à fournir, reçu, validé. Une campagne ne se lance pas sans créatif validé.</Note>
           <Note>L’objectif calculé de chaque campagne s’affiche une fois le plan accepté.</Note>

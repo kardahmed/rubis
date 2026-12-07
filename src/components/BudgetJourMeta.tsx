@@ -37,7 +37,11 @@ export function BudgetJourMeta({
   totalUsd: number | null
   minimum?: number | null
 }) {
-  const [saisie, setSaisie] = useState(defaut)
+  // Proposé au moins au minimum de Meta : la valeur de départ ne doit jamais être refusée.
+  const [saisie, setSaisie] = useState(() => {
+    const v = Number(defaut.replace(/\s/g, '').replace(',', '.'))
+    return minimum && (!v || v < minimum) ? String(Math.ceil(minimum)) : defaut
+  })
   const [modif, setModif] = useState(false)
   const [taux, setTaux] = useState(valeur ? String(Number(valeur.toPrecision(4))).replace('.', ',') : '')
   const [erreur, setErreur] = useState('')

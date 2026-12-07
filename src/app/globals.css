@@ -818,9 +818,14 @@ fieldset.champ {
 /* La case en cause : bordure rouge, et l'erreur juste dessous. */
 input[aria-invalid='true'],
 select[aria-invalid='true'],
-textarea[aria-invalid='true'] {
+textarea[aria-invalid='true'],
+.unite:has(input[aria-invalid='true']) {
   border-color: var(--sombre) !important;
   box-shadow: 0 0 0 3px var(--sombre-fond) !important;
+}
+/* Dans une boîte à unité, c'est la boîte qui passe en rouge, pas le champ. */
+.unite input[aria-invalid='true'] {
+  box-shadow: none !important;
 }
 .erreur-champ {
   margin: 6px 0 0;
@@ -3546,4 +3551,31 @@ textarea.saisie.basse {
 }
 .choix-page input {
   accent-color: var(--rouge-profond);
+}
+
+/* « lien » dans le contenu (et pas dans le menu) : un lien d'action rouge, à sa taille, jamais un bloc gris de menu. */
+.panneau .lien,
+.dialogue .lien {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rouge-profond);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.panneau .lien:hover,
+.dialogue .lien:hover {
+  background: transparent;
+  color: var(--rubis);
+  text-decoration: underline;
+}
+.panneau .lien.petit,
+.dialogue .lien.petit {
+  font-size: 13px;
 }

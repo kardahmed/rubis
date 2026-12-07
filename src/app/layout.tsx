@@ -1,4 +1,5 @@
 import { FormatMontants } from '@/components/FormatMontants'
+import { GardeFormulaires } from '@/components/GardeFormulaires'
 import type { Metadata, Viewport } from 'next'
 import '@fontsource-variable/inter'
 import './globals.css'
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <body>
         {children}
         <FormatMontants />
+        <GardeFormulaires />
       </body>
     </html>
   )

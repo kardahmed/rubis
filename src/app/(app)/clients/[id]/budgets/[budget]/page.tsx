@@ -209,7 +209,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       </Remarque>
       <Remarque>Chaque campagne a son mode de budget. CBO : le budget est sur la campagne. ABO : il est sur chaque ad set, et la campagne fait le total.</Remarque>
       <Remarque>
-        Le nom d’une campagne se compose tout seul : numéro {avance ? 'de la facture d’avance' : 'du bon de commande'}, date, plateforme, objectif et numéro d’ordre. Les UTM se
+        Le nom d’une campagne se compose tout seul : client, numéro {avance ? 'de la facture d’avance' : 'du bon de commande'}, date, plateforme, objectif et numéro d’ordre. Les UTM se
         remplissent à partir de ce nom.
       </Remarque>
       <Remarque>Le coût de la période vient de tes réglages, par compte et par objectif. Change le compte d’une campagne : son objectif calculé se recalcule.</Remarque>

@@ -85,7 +85,7 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
               </div>
               <div>
                 <dt>Compte pub</dt>
-                <dd>{compte ? `${compte.nom}, ${compte.devise.toLowerCase()}` : '—'}</dd>
+                <dd>{compte ? `${compte.nom}, ${(compte.devise_meta ?? compte.devise).toLowerCase()}` : '—'}</dd>
               </div>
               <div>
                 <dt>Budget pub</dt>

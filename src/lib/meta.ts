@@ -46,7 +46,6 @@ export const EMPLACEMENTS: { groupe: string; nom: string; plateforme: string; po
   { groupe: 'Fils', nom: 'Fil du profil Instagram', plateforme: 'Instagram', position: 'profile_feed' },
   { groupe: 'Fils', nom: 'Marketplace Facebook', plateforme: 'Facebook', position: 'marketplace' },
   { groupe: 'Fils', nom: 'Colonne de droite Facebook', plateforme: 'Facebook', position: 'right_hand_column' },
-  { groupe: 'Fils', nom: 'Explorer Instagram', plateforme: 'Instagram', position: 'explore' },
   { groupe: 'Fils', nom: 'Accueil d’Explorer Instagram', plateforme: 'Instagram', position: 'explore_home' },
   { groupe: 'Fils', nom: 'Notifications Facebook', plateforme: 'Facebook', position: 'notification' },
   { groupe: 'Fils', nom: 'Fil Threads', plateforme: 'Threads', position: 'threads_stream' },
