@@ -100,7 +100,11 @@ async function lieux(jeton: string, zone: string, resume: string[], aCompleter: 
       }
       if ((WILAYAS as readonly string[]).includes(nom)) {
         const trouves = await chercher(jeton, { type: 'adgeolocation', q: nom, location_types: JSON.stringify(['region']), country_code: 'DZ', limit: '10' })
-        const r = trouves.find((t) => t.type === 'region' && t.country_code === 'DZ' && (pareil(t.name, nom) || pareil(t.name.replace(/ Province$/, ''), nom)))
+        const regions = trouves.filter((t) => t.type === 'region' && t.country_code === 'DZ')
+        const court = (x: string) => x.replace(/ (Province|Wilaya)$/i, '').replace(/^Wilaya (de |d’|d')?/i, '')
+        // Le nom exact d'abord ; sinon une seule région dont le nom commence pareil (« Blida » pour « Blida Province »).
+        const debutPareil = regions.filter((t) => court(t.name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().startsWith(nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()))
+        const r = regions.find((t) => pareil(t.name, nom) || pareil(court(t.name), nom)) ?? (debutPareil.length === 1 ? debutPareil[0] : undefined)
         if (r?.key) regions.push({ key: r.key })
         else aCompleter.push(`Lieu « ${nom} » : pas trouvé chez Meta, à ajouter dans Meta`)
         continue
@@ -182,6 +186,9 @@ function placementsDe(p: PlacementsMeta, resume: string[], aCompleter: string[])
     Marketplace: () => fb.add('marketplace'),
     'Stories Facebook': () => fb.add('story'),
     'Résultats de recherche': () => fb.add('search'),
+    'Reels Facebook': () => fb.add('facebook_reels'),
+    'Fil du profil Facebook': () => fb.add('profile_feed'),
+    'Fil du profil Instagram': () => ig.add('profile_feed'),
     'Vidéos in-stream': () => fb.add('instream_video'),
     'Fil Instagram': () => ig.add('stream'),
     'Explorer Instagram': () => ig.add('explore'),
