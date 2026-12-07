@@ -10,7 +10,7 @@ import { listerToutesCampagnes } from '@/lib/donnees'
 import { listerCampagnesMeta, type CampagneMeta } from '@/lib/donnees-campagnes-meta'
 import { TYPES_CLIENT, libelle } from '@/lib/espace'
 import { nombre } from '@/lib/format'
-import { enDollars, objectifMeta } from '@/lib/meta-libelles'
+import { enDollars, finPassee, objectifMeta } from '@/lib/meta-libelles'
 
 export const metadata: Metadata = { title: 'Toutes les campagnes' }
 
@@ -186,8 +186,9 @@ export default async function ToutesLesCampagnes({ searchParams }: { searchParam
 // Les campagnes des comptes de Meta que Rubis lit, avec leurs chiffres cumulés depuis leur lancement.
 function SurMeta({ campagnes, vue, vuePlan }: { campagnes: CampagneMeta[]; vue: string; vuePlan: string }) {
   if (campagnes.length === 0) return null
-  const dans = (v: string) => campagnes.filter((c) => (v === 'tout' ? true : v === 'diffusion' ? c.etat === 'ACTIVE' : (c.totaux?.depense ?? 0) > 0))
+  const dans = (v: string) => campagnes.filter((c) => (v === 'tout' ? true : v === 'diffusion' ? c.diffuse : (c.totaux?.depense ?? 0) > 0))
   const affichees = dans(vue)
+  const jour = aujourdhui()
   const adresse = (v: string) => {
     const p = new URLSearchParams()
     if (vuePlan) p.set('vue', vuePlan)
@@ -250,7 +251,7 @@ function SurMeta({ campagnes, vue, vuePlan }: { campagnes: CampagneMeta[]; vue: 
                     </div>
                   </td>
                   <td>
-                    <Diffusion etat={c.etat} />
+                    <Diffusion etat={c.etat} finie={finPassee(c.fin, jour)} muette={!c.diffuse} />
                   </td>
                   <Chiffres totaux={c.totaux} devise={c.compte.devise} valeur={c.compte.valeur_dollar} />
                   <td>

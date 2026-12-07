@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Chiffres, Diffusion, EnTetesChiffres } from '@/components/meta-campagnes'
 import { Entete, Message, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
+import { aujourdhui } from '@/lib/calculs'
 import { lireCampagneMeta } from '@/lib/donnees-campagnes-meta'
 import { nombre } from '@/lib/format'
-import { coutParResultat, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
+import { coutParResultat, enDollarsSiPossible, finPassee, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
 import { delierCampagneMeta, relierCampagneMeta } from '../actions'
 
 export const metadata: Metadata = { title: 'Campagne sur Meta' }
@@ -29,6 +30,9 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
   const depense = t ? enDollarsSiPossible(t.depense, devise, valeur) : null
   const cout = t ? coutParResultat(t.depense, t.resultats, t.resultat_type, devise, valeur) : null
   const nomAdSet = new Map(adsets.map((s) => [s.id, s.nom]))
+  const finAdSet = new Map(adsets.map((s) => [s.id, s.fin]))
+  // La date du jour se lit après les données : la page dépend de la personne connectée.
+  const jour = aujourdhui()
 
   const chiffres: Chiffre[] = t
     ? [
@@ -43,7 +47,7 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
     <>
       <Entete
         titre={c.nom || 'Campagne sans nom'}
-        etiquette={<Diffusion etat={c.etat} />}
+        etiquette={<Diffusion etat={c.etat} finie={finPassee(c.fin, jour)} muette={!c.diffuse} />}
         sous={[objectifMeta(c.objectif), `compte ${c.compte.nom || c.compte.id}`, `campagne ${c.id}`].filter(Boolean).join(' · ')}
         retour={{ href: '/campagnes#meta', label: 'Toutes les campagnes' }}
       />
@@ -125,7 +129,7 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
                       </div>
                     </td>
                     <td>
-                      <Diffusion etat={s.etat} />
+                      <Diffusion etat={s.etat} masculin finie={finPassee(s.fin, jour)} />
                     </td>
                     <Chiffres totaux={s.totaux} devise={devise} valeur={valeur} />
                   </tr>
@@ -163,7 +167,7 @@ export default async function CampagneSurMeta({ params, searchParams }: { params
                       </div>
                     </td>
                     <td>
-                      <Diffusion etat={a.etat} />
+                      <Diffusion etat={a.etat} finie={finPassee(finAdSet.get(a.adset_id) ?? null, jour)} />
                     </td>
                     <Chiffres totaux={a.totaux} devise={devise} valeur={valeur} />
                   </tr>

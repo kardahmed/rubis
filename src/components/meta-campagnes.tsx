@@ -83,8 +83,8 @@ export function Chiffres({ totaux, devise, valeur }: { totaux: TotauxMeta | null
   )
 }
 
-export function Diffusion({ etat }: { etat: string }) {
-  const d = diffusionMeta(etat)
+export function Diffusion({ etat, masculin, finie, muette }: { etat: string; masculin?: boolean; finie?: boolean; muette?: boolean }) {
+  const d = diffusionMeta(etat, { masculin, finie, muette })
   return (
     <Pastille genre={d.ton} icone={ICONE_DIFFUSION[d.ton]}>
       {d.label}

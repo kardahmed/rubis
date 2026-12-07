@@ -17,8 +17,8 @@ export function ValeurDollar({ id, unite, valeur, action }: { id: string; unite:
         inputMode="decimal"
         autoComplete="off"
         defaultValue={valeur}
-        placeholder="0,012"
-        style={{ width: 92, height: 36, padding: '0 10px' }}
+        placeholder="ex. 0,012"
+        style={{ width: 112, height: 36, padding: '0 10px' }}
         onBlur={(e) => {
           if (e.currentTarget.value.trim() !== valeur) e.currentTarget.form?.requestSubmit()
         }}

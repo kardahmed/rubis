@@ -54,22 +54,33 @@ export function coutParResultat(depense: number, resultats: number | null, type:
 }
 
 type Ton = 'ok' | 'attention' | 'alerte' | 'neutre' | 'discret'
-const DIFFUSIONS: Record<string, { label: string; ton: Ton }> = {
+// Le libellé s'accorde : une campagne ou une pub « archivée », un ad set « archivé ».
+const DIFFUSIONS: Record<string, { label: string; masculin?: string; ton: Ton }> = {
   ACTIVE: { label: 'En diffusion', ton: 'ok' },
   PAUSED: { label: 'En pause', ton: 'neutre' },
   CAMPAIGN_PAUSED: { label: 'Campagne en pause', ton: 'neutre' },
   ADSET_PAUSED: { label: 'Ad set en pause', ton: 'neutre' },
-  ARCHIVED: { label: 'Archivée', ton: 'discret' },
-  DELETED: { label: 'Supprimée', ton: 'discret' },
+  ARCHIVED: { label: 'Archivée', masculin: 'Archivé', ton: 'discret' },
+  DELETED: { label: 'Supprimée', masculin: 'Supprimé', ton: 'discret' },
   WITH_ISSUES: { label: 'Problème sur Meta', ton: 'alerte' },
-  DISAPPROVED: { label: 'Refusée par Meta', ton: 'alerte' },
+  DISAPPROVED: { label: 'Refusée par Meta', masculin: 'Refusé par Meta', ton: 'alerte' },
   PENDING_BILLING_INFO: { label: 'Paiement à régler', ton: 'alerte' },
   PENDING_REVIEW: { label: 'En examen', ton: 'attention' },
   IN_PROCESS: { label: 'En préparation', ton: 'attention' },
-  PREAPPROVED: { label: 'Approuvée, pas lancée', ton: 'attention' },
+  PREAPPROVED: { label: 'Approuvée, pas lancée', masculin: 'Approuvé, pas lancé', ton: 'attention' },
 }
 // L'état de diffusion d'une campagne, d'un ad set ou d'une pub.
-export const diffusionMeta = (etat: string) => DIFFUSIONS[etat] ?? { label: etat ? etat.toLowerCase().replace(/_/g, ' ') : 'État inconnu', ton: 'discret' as Ton }
+// Meta dit « active » même quand la date de fin est passée, ou quand plus aucune pub ne peut tourner : Rubis le dit comme c'est.
+// « finie » : la date de fin prévue est passée. « muette » : allumée, mais aucune de ses pubs n'est en diffusion.
+export function diffusionMeta(etat: string, o: { masculin?: boolean; finie?: boolean; muette?: boolean } = {}): { label: string; ton: Ton } {
+  if (etat === 'ACTIVE' && o.finie) return { label: o.masculin ? 'Terminé' : 'Terminée', ton: 'discret' }
+  if (etat === 'ACTIVE' && o.muette) return { label: 'Aucune pub en diffusion', ton: 'neutre' }
+  const d = DIFFUSIONS[etat]
+  if (!d) return { label: etat ? etat.toLowerCase().replace(/_/g, ' ') : 'État inconnu', ton: 'discret' }
+  return { label: o.masculin && d.masculin ? d.masculin : d.label, ton: d.ton }
+}
+// Une date de fin prévue est passée. « jour » : aujourd'hui, « 2026-12-07 ».
+export const finPassee = (fin: string | null, jour: string) => !!fin && fin.slice(0, 10) < jour
 export const ICONE_DIFFUSION = { ok: 'coche', attention: 'horloge', alerte: 'alerte', neutre: 'demi', discret: 'croix' } as const
 
 const OBJECTIFS: Record<string, string> = {
