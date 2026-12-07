@@ -2,7 +2,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { connection, type NextRequest } from 'next/server'
 import { adresseRetourMeta, enregistrerConnexionMeta, noterEchecMeta } from '@/lib/donnees-meta'
-import { allongerJeton, echangerCode, examinerJeton, lirePermissions, lireProfilMeta } from '@/lib/meta-api'
+import { ErreurMeta, allongerJeton, echangerCode, examinerJeton, lirePermissions, lireProfilMeta } from '@/lib/meta-api'
 import { TEMOIN, identifiantMeta, memeEtat, metaPret } from '@/lib/meta-cle'
 import { lireListeMeta } from '@/lib/meta-lecture'
 import { allerVers } from '@/lib/redirection'
@@ -64,7 +64,8 @@ export async function GET(request: NextRequest) {
     // Jamais le jeton ni le code dans un journal : seulement le message, sans ce qui ressemble à une clé.
     console.error('Meta, retour de connexion :', e instanceof Error ? e.message.replace(/[A-Za-z0-9_|-]{24,}/g, '…') : 'erreur')
     await noterEchecMeta(moi, 'connexion', e)
-    return fin('erreur')
+    // Meta ne reconnaît pas la clé secrète de l'application : c'est la valeur posée chez l'hébergeur qu'il faut revoir.
+    return fin(e instanceof ErreurMeta && /client secret/i.test(e.message) ? 'secret' : 'erreur')
   }
   revalidatePath(PAGE)
   return fin(etat)

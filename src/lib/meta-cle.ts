@@ -3,15 +3,20 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 // La clé de Rubis chez Meta : l'identifiant et la clé secrète de son application, lus dans les variables d'environnement
 // du serveur. Leur nom ne commence pas par NEXT_PUBLIC_ : ils ne partent jamais vers le navigateur.
 // Ce fichier ne s'importe que depuis une route, une action serveur ou une page rendue sur le serveur.
-const ID = process.env.META_APP_ID ?? ''
-const SECRET = process.env.META_APP_SECRET ?? ''
+// Une valeur collée à la main peut garder un espace, un retour à la ligne ou des guillemets : ils sont retirés.
+const lue = (valeur: string | undefined) => (valeur ?? '').trim().replace(/^["']+|["']+$/g, '').trim()
+const ID = lue(process.env.META_APP_ID)
+const SECRET = lue(process.env.META_APP_SECRET)
 // Facultatif : la « configuration » créée chez Meta (Facebook Login for Business). Elle porte alors les permissions demandées.
-const CONFIG = process.env.META_CONFIG_ID ?? ''
+// Une valeur qui n'est pas un numéro est ignorée : la fenêtre de Meta s'ouvre alors avec la liste des permissions.
+const CONFIG = /^\d{5,32}$/.test(lue(process.env.META_CONFIG_ID)) ? lue(process.env.META_CONFIG_ID) : ''
 
 // La version de l'API de Meta que Rubis appelle. Une version reste ouverte environ deux ans après sa sortie.
 export const VERSION = 'v26.0'
 
 export const metaPret = () => /^\d{5,32}$/.test(ID) && SECRET.length >= 16
+// La clé secrète que Meta donne fait 32 caractères, chiffres et lettres de a à f. Sa forme se vérifie sans jamais la montrer.
+export const formeSecretMeta = () => ({ longueur: SECRET.length, attendue: /^[0-9a-f]{32}$/i.test(SECRET) })
 export const identifiantMeta = () => ID
 export const secretMeta = () => SECRET
 // Le jeton de l'application : il sert seulement à demander à Meta si un jeton reçu est bien le nôtre.

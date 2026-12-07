@@ -7,7 +7,7 @@ import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesPub } from '@/lib/donnees'
 import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type EtatLecture, type PageMeta } from '@/lib/donnees-meta'
 import { nombre, taux } from '@/lib/format'
-import { PERMISSIONS, metaPret } from '@/lib/meta-cle'
+import { PERMISSIONS, formeSecretMeta, metaPret } from '@/lib/meta-cle'
 import { adminPret } from '@/lib/supabase/admin'
 import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta } from './actions'
 
@@ -31,6 +31,7 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   attendre: { genre: 'erreur', texte: 'Meta demande d’attendre un peu avant la prochaine lecture. Réessaie dans quelques minutes.' },
   deja: { genre: 'erreur', texte: 'Ce compte pub de Rubis est déjà relié à un autre compte de Meta.' },
   cle: { genre: 'erreur', texte: 'Il manque la clé de Rubis chez Meta. Les étapes sont juste en dessous.' },
+  secret: { genre: 'erreur', texte: 'Meta refuse la clé secrète de Rubis. Sur Hostinger, recolle la clé dans META_APP_SECRET, enregistre, puis clique « Connecter Meta ».' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
 
@@ -509,10 +510,16 @@ function CleBaseAbsente() {
 }
 
 function PasConnecte() {
+  const secret = formeSecretMeta()
   return (
     <section className="pile">
       <h2>Connexion</h2>
       <p className="sous">Une seule connexion, avec ton profil Facebook : elle donne à Rubis les comptes pub et les pages auxquels tu as accès. Tu choisis ensuite ce que Rubis lit.</p>
+      {!secret.attendue && (
+        <Message genre="erreur">
+          La clé secrète posée sur Hostinger (META_APP_SECRET) fait {secret.longueur} caractères. Celle que Meta donne en fait 32, chiffres et lettres de a à f. Recolle-la, enregistre, puis reviens ici.
+        </Message>
+      )}
       <div className="bloc pile" style={{ padding: 20 }}>
         <span className="fort">Rubis demandera à Meta</span>
         <ul className="pile" style={{ gap: 4, listStyle: 'none', margin: 0, padding: 0 }}>
