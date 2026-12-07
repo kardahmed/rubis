@@ -54,6 +54,8 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
   const lu = coutSaisi === null ? undefined : parseFloat(coutSaisi.replace(',', '.').replace(/[^\d.]/g, ''))
   const cout = coutSaisi === null ? propose : lu && lu > 0 ? lu : undefined
   const budgetUsd = mode === 'cbo' ? lireCentimes(montant) : (campagne?.adsets ?? []).reduce((s, a) => s + (a.budget_usd ?? 0), 0)
+  // Jamais plus que ce qui reste sur le bon de commande : dit tout de suite, et l'enregistrement est bloqué.
+  const depasse = budgetUsd > Math.max(budget.reste, 0) + 0.004
   const prevu = cout && o ? objectifCalcule(budgetUsd, cout, o.cpm) : null
   const nom = lancee && campagne ? campagne.nom : nomCampagne(budget.nom, budget.date, plateforme, objectif, campagne?.ordre ?? ordre)
 
@@ -132,9 +134,12 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
           surChoix={setMode}
         />
         {mode === 'cbo' ? (
+          <>
           <div className="rangee">
-            <Champ id="budget_usd" montant label="Budget pub" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
+            <Champ id="budget_usd" montant label="Budget pub" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required aria-invalid={depasse || undefined} />
           </div>
+          {depasse && <Message genre="erreur">Il reste {usd(Math.max(budget.reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.</Message>}
+          </>
         ) : (
           <p className="remarque">
             <Icone nom="info" taille={16} />
@@ -188,7 +193,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
           <Link href={budget.retour} className={classeBouton()}>
             Annuler
           </Link>
-          <button type="submit" className={classeBouton('principal')} disabled={enCours || terminee}>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours || terminee || depasse}>
             <Icone nom="coche" />
             {campagne ? 'Enregistrer la campagne' : 'Ajouter la campagne'}
           </button>

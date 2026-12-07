@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerAdSet, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { nomAdSet, objectifCalcule, trouverObjectif } from '@/lib/ads'
-import { lireCentimes, nombre, saisieCentimes } from '@/lib/format'
+import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
 import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
 import type { AdSet, Campagne } from '@/lib/types'
@@ -16,16 +16,19 @@ type Props = {
   campagne: Campagne
   adset?: AdSet
   retour: string
+  // ABO : ce que cet ad set peut encore prendre sur le bon de commande.
+  reste?: number
   // Meta : le client de la campagne, ses audiences et ses ciblages enregistrés.
   clientId?: string
   audiences?: AudienceDuClient[]
   ciblages?: CiblageDuClient[]
 }
 
-function Formulaire({ campagne, adset, retour, clientId, audiences, ciblages }: Props) {
+function Formulaire({ campagne, adset, retour, reste, clientId, audiences, ciblages }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAdSet, {})
   const [montant, setMontant] = useState(adset?.budget_usd ? saisieCentimes(adset.budget_usd) : '')
   const abo = campagne.mode === 'abo'
+  const depasse = abo && reste !== undefined && lireCentimes(montant) > Math.max(reste, 0) + 0.004
   const o = trouverObjectif(campagne.objectif)
   const ordre = adset?.ordre ?? Math.max(0, ...campagne.adsets.map((a) => a.ordre)) + 1
   const prevu = abo ? objectifCalcule(lireCentimes(montant), campagne.cout, campagne.cpm) : null
@@ -63,8 +66,9 @@ function Formulaire({ campagne, adset, retour, clientId, audiences, ciblages }: 
         {abo ? (
           <>
             <div className="rangee">
-              <Champ id="budget_usd" montant label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />
+              <Champ id="budget_usd" montant label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required aria-invalid={depasse || undefined} />
             </div>
+            {depasse && <Message genre="erreur">Il reste {usd(Math.max(reste ?? 0, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.</Message>}
             <div className="encart">
               <span className="fort">Objectif calculé</span>
               <span className="montant">{prevu ? `${nombre(prevu)} ${o?.resultats ?? ''}` : '—'}</span>
@@ -81,7 +85,7 @@ function Formulaire({ campagne, adset, retour, clientId, audiences, ciblages }: 
           <Link href={retour} className={classeBouton()}>
             Annuler
           </Link>
-          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours || depasse}>
             <Icone nom="coche" />
             {adset ? 'Enregistrer l’ad set' : 'Ajouter l’ad set'}
           </button>
