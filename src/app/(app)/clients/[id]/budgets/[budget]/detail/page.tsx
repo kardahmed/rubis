@@ -20,7 +20,14 @@ const nom = (liste: [string, string][], code: string) => liste.find(([c]) => c =
 function Creatif({ ad }: { ad: Ad }) {
   return (
     <div className="deux-lignes" style={{ alignItems: 'flex-start', gap: 5 }}>
-      {ad.drive_url ? (
+      {ad.meta_media ? (
+        <>
+          <span className="fort">{ad.meta_media.genre === 'publication' ? 'Publication Facebook' : ad.meta_media.genre === 'instagram' ? 'Publication Instagram' : ad.meta_media.genre === 'video' ? 'Vidéo du compte pub' : 'Image du compte pub'}</span>
+          <span className="petit" style={{ overflowWrap: 'anywhere' }}>
+            {ad.meta_media.nom}
+          </span>
+        </>
+      ) : ad.drive_url ? (
         <>
           <a href={ad.drive_url} target="_blank" rel="noreferrer" className="lien fort">
             Ouvrir dans Drive

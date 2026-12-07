@@ -15,7 +15,7 @@ import { notifier } from '@/lib/notifier'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { appelerMeta } from '@/lib/meta-api'
 import { utilisateur } from '@/lib/supabase/server'
-import type { Budget, Campagne, Etat } from '@/lib/types'
+import type { Budget, Campagne, Etat, MediaMeta } from '@/lib/types'
 
 const SESSION = 'Ta session a expiré. Reconnecte-toi, puis réessaie.'
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -414,10 +414,19 @@ export async function enregistrerAd(_: Etat, formData: FormData): Promise<Etat> 
   const drive = texte(formData.get('drive_url'), 500)
   if (drive && !/^https?:\/\/\S+$/i.test(drive)) return { erreur: 'Le lien du créatif dans Drive doit commencer par https://.', valeurs }
   const creatif = (['afournir', 'recu', 'valide'] as const).find((c) => c === formData.get('creatif')) ?? 'afournir'
-  // Un créatif ne peut pas être reçu ni validé sans son dossier.
-  if (creatif !== 'afournir' && !drive) return { erreur: 'Ajoute le lien du créatif dans Drive avant de le marquer reçu ou validé.', valeurs }
+  // Le créatif pris dans la bibliothèque de Meta (média du compte, publication de la page ou d'Instagram).
+  let mediaMeta: MediaMeta | null = null
+  try {
+    const brutMedia = JSON.parse(String(formData.get('meta_media') ?? '') || 'null') as Partial<MediaMeta> | null
+    if (brutMedia && ['image', 'video', 'publication', 'instagram'].includes(String(brutMedia.genre)) && /^[\w:.-]{1,120}$/.test(String(brutMedia.id)))
+      mediaMeta = { genre: brutMedia.genre as MediaMeta['genre'], id: String(brutMedia.id), apercu: /^https:\/\//.test(String(brutMedia.apercu ?? '')) ? String(brutMedia.apercu).slice(0, 1500) : '', nom: texte(brutMedia.nom ?? '', 200) }
+  } catch {
+    mediaMeta = null
+  }
+  // Un créatif ne peut pas être reçu ni validé sans son fichier.
+  if (creatif !== 'afournir' && !drive && !mediaMeta) return { erreur: 'Ajoute le créatif (fichier, lien Drive ou média de Meta) avant de le marquer reçu ou validé.', valeurs }
 
-  const fiche = { lien_type: type, lien_url: url, drive_url: drive, texte: texteAd, titre, creatif }
+  const fiche = { lien_type: type, lien_url: url, drive_url: mediaMeta ? '' : drive, meta_media: mediaMeta, texte: texteAd, titre, creatif }
   const { error } =
     ancien && ancien.adset_id === adset.id
       ? await supabase.from('ads').update(fiche).eq('id', ancien.id)

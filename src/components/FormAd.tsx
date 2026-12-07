@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerAd, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { CREATIFS, LIENS, nomAd, utmAd } from '@/lib/ads'
-import type { Ad, Campagne } from '@/lib/types'
+import type { Ad, Campagne, MediaMeta } from '@/lib/types'
 import { ANeuf } from './ANeuf'
+import { BibliothequeMeta } from './BibliothequeMeta'
 import { Televerser } from './Televerser'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 
@@ -16,6 +17,7 @@ function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
   const [adsetId, setAdsetId] = useState(ad?.adset_id ?? adsetInitial ?? campagne.adsets[0]?.id ?? '')
   const [type, setType] = useState<string>(ad?.lien_type ?? 'site')
   const [drive, setDrive] = useState<string>(etat.valeurs?.drive_url ?? ad?.drive_url ?? '')
+  const [media, setMedia] = useState<MediaMeta | null>(ad?.meta_media ?? null)
   const adset = campagne.adsets.find((a) => a.id === adsetId)
   // Place de l'ad dans son ad set : la sienne, ou la suivante.
   const ordre = ad && ad.adset_id === adsetId ? ad.ordre : Math.max(0, ...(adset?.ads ?? []).map((a) => a.ordre)) + 1
@@ -44,7 +46,14 @@ function Formulaire({ campagne, clientId, ad, adsetInitial, retour }: Props) {
             </select>
           </div>
         </div>
-        <Televerser id="drive_url" nom="drive_url" valeur={drive} surChange={setDrive} client={clientId} libelle={adset ? nomAd(campagne.nom, adset.ordre, ordre) : campagne.nom} />
+        {/* Le créatif : un fichier envoyé dans Drive, ou un média ou une publication pris dans Meta. */}
+        {!media && <Televerser id="drive_url" nom="drive_url" valeur={drive} surChange={setDrive} client={clientId} libelle={adset ? nomAd(campagne.nom, adset.ordre, ordre) : campagne.nom} />}
+        {campagne.plateforme === 'Meta' && !drive && (
+          <>
+            {!media && <p className="petit">Ou prends un visuel déjà chez Meta, ou une publication existante :</p>}
+            <BibliothequeMeta campagneId={campagne.id} valeur={media} surChoix={setMedia} />
+          </>
+        )}
         <div className="champ">
           <label htmlFor="texte">Texte de la pub</label>
           <textarea id="texte" name="texte" className="saisie" rows={5} maxLength={2000} placeholder="Le texte au-dessus du visuel" defaultValue={etat.valeurs?.texte ?? ad?.texte ?? ''} />

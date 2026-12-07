@@ -9,7 +9,7 @@ import { createClient } from './supabase/server'
 // Ce qu'il faut pour envoyer une campagne du plan à Meta : la campagne et ses ad sets, son bon de commande,
 // le compte de Meta relié à son compte pub de Rubis, les pages données à Rubis, et le taux du jour de la devise du compte.
 
-export type AdDuPlan = { id: string; ordre: number; texte: string; titre: string; lien_type: string; lien_url: string; drive_url: string; creatif: string; meta_ad_id: string | null }
+export type AdDuPlan = { id: string; ordre: number; texte: string; titre: string; lien_type: string; lien_url: string; drive_url: string; meta_media?: import('./types').MediaMeta | null; creatif: string; meta_ad_id: string | null }
 export type AdSetDuPlan = { id: string; ordre: number; ciblage: string; audience?: unknown; placements?: unknown; budget_usd: number | null; meta_adset_id: string | null; ads: AdDuPlan[] }
 export type CampagneDuPlan = {
   id: string
@@ -58,7 +58,7 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('campagnes')
-    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,meta_publiee_le,meta_page_id,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,creatif,meta_ad_id))')
+    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,meta_publiee_le,meta_page_id,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,meta_media,creatif,meta_ad_id))')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(`Lecture de la campagne : ${error.message}`)
@@ -131,6 +131,7 @@ export const adsAEnvoyer = (c: CampagneDuPlan): AdAEnvoyer[] =>
         lien_url: x.lien_url,
         lien_final: x.lien_type === 'site' && x.lien_url ? lienFinal(x.lien_url, utmAd(c.plateforme, c.nom, s.ordre, x.ordre)) : x.lien_type === 'autre' ? x.lien_url : '',
         drive_url: x.drive_url,
+        meta_media: x.meta_media ?? null,
         creatif: x.creatif,
       })),
   )

@@ -383,6 +383,7 @@ export type AdAEnvoyer = {
   // Le lien de destination avec ses UTM (site web seulement).
   lien_final: string
   drive_url: string
+  meta_media?: import('./types').MediaMeta | null
   creatif: string
 }
 
@@ -390,8 +391,9 @@ export type AdAEnvoyer = {
 export function manqueAd(ad: AdAEnvoyer, destination: string | undefined): string | null {
   if (!ad.adsetMeta) return 'Son ad set n’est pas encore sur Meta.'
   if (ad.creatif !== 'valide') return 'Son créatif n’est pas validé.'
-  if (!ad.drive_url) return 'Il n’a pas de lien Drive.'
-  if (!ad.texte) return 'Il n’a pas de texte : écris-le sur l’ad.'
+  if (!ad.drive_url && !ad.meta_media) return 'Il n’a pas de créatif : ajoute un fichier, un lien Drive ou un média de Meta.'
+  const existante = ad.meta_media?.genre === 'publication' || ad.meta_media?.genre === 'instagram'
+  if (!ad.texte && !existante) return 'Il n’a pas de texte : écris-le sur l’ad.'
   if (destination === 'PHONE_CALL' && ad.lien_type !== 'appel') return 'C’est une pub d’appel : choisis « Appel » sur l’ad et donne le numéro.'
   if (destination === 'WEBSITE' && !ad.lien_final) return 'La pub mène au site : donne l’adresse du site sur l’ad.'
   if (destination === 'INSTAGRAM_DIRECT') return 'Les pubs vers Instagram Direct ne se créent pas encore depuis Rubis : ajoute-la dans Meta.'
@@ -477,6 +479,48 @@ export type PubRatee = { ad: string; nom: string; raison: string }
 
 // Crée les pubs en pause, une par ad du plan : le visuel, puis le créatif, puis la pub. Un ad qui échoue n'arrête pas les autres.
 // « proprio » : le compte dont le Drive connecté sert à lire les créatifs (moi).
+// Le créatif d'un ad dont le visuel vient de Meta : une image ou une vidéo du compte, ou une publication existante.
+async function creatifDepuisMeta(jeton: string, compte: string, page: string, destination: string | undefined, ad: AdAEnvoyer): Promise<string> {
+  const m = ad.meta_media!
+  const action = actionDe(ad, destination, page)
+  const titre = ad.titre || undefined
+  let corps: Record<string, string>
+  if (m.genre === 'publication') {
+    // La publication de la page telle quelle : ses réactions et commentaires restent.
+    corps = { object_story_id: m.id.includes('_') ? m.id : `${page}_${m.id}` }
+  } else if (m.genre === 'instagram') {
+    const ig = await appelerMeta<{ instagram_business_account?: { id: string } }>(page, { fields: 'instagram_business_account' }, { jeton })
+    if (!ig.instagram_business_account) throw new Error('La page choisie n’est pas reliée à un compte Instagram : choisis la page reliée à cet Instagram.')
+    corps = {
+      source_instagram_media_id: m.id,
+      object_id: page,
+      instagram_user_id: ig.instagram_business_account.id,
+      ...(action ? { call_to_action: JSON.stringify({ type: action.cta.type, value: { ...action.cta.value, link: action.cta.value.link ?? action.lien } }) } : {}),
+    }
+  } else if (m.genre === 'image') {
+    const spec = action
+      ? { page_id: page, link_data: { image_hash: m.id, link: action.lien, message: ad.texte, ...(titre ? { name: titre } : {}), call_to_action: action.cta } }
+      : { page_id: page, photo_data: { image_hash: m.id, caption: ad.texte } }
+    corps = { object_story_spec: JSON.stringify(spec) }
+  } else {
+    const image = m.apercu || (await apercuVideo(jeton, m.id))
+    if (!image) throw new Error('Meta n’a pas encore d’image d’aperçu pour cette vidéo : réessaie dans une minute.')
+    const spec = {
+      page_id: page,
+      video_data: {
+        video_id: m.id,
+        image_url: image,
+        message: ad.texte,
+        ...(titre ? { title: titre } : {}),
+        ...(action ? { call_to_action: { type: action.cta.type, value: { ...action.cta.value, link: action.cta.value.link ?? action.lien } } } : {}),
+      },
+    }
+    corps = { object_story_spec: JSON.stringify(spec) }
+  }
+  const creatif = await appelerMeta<{ id: string }>(`act_${compte}/adcreatives`, { name: ad.nom, ...corps }, { jeton, methode: 'POST', corps: true })
+  return creatif.id
+}
+
 export async function creerPubs(jeton: string, compte: string, page: string, destination: string | undefined, ads: AdAEnvoyer[], proprio: string | null = null) {
   const creees: PubCreee[] = []
   const ratees: PubRatee[] = []
@@ -487,6 +531,17 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       continue
     }
     try {
+      // Créatif pris dans la bibliothèque de Meta : rien à téléverser.
+      if (ad.meta_media) {
+        const creatifId = await creatifDepuisMeta(jeton, compte, page, destination, ad)
+        const pub = await appelerMeta<{ id: string }>(
+          `act_${compte}/ads`,
+          { name: ad.nom, adset_id: ad.adsetMeta!, creative: JSON.stringify({ creative_id: creatifId }), status: 'PAUSED' },
+          { jeton, methode: 'POST', corps: true },
+        )
+        creees.push({ ad: ad.id, meta: pub.id })
+        continue
+      }
       const drive = await lireDrive(ad.drive_url, proprio)
       if (drive.probleme) throw new Error(drive.probleme)
       const choix = visuelDe(drive.fichiers)

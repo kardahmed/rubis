@@ -3579,3 +3579,84 @@ textarea.saisie.basse {
 .dialogue .lien.petit {
   font-size: 13px;
 }
+
+/* ---------- Bibliothèque Meta (choisir un média ou une publication existante) ---------- */
+.biblio-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(22, 22, 30, 0.35);
+}
+.biblio {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(1040px, 100%);
+  max-height: calc(100vh - 48px);
+  padding: 22px;
+  overflow: auto;
+  border-radius: 22px;
+  background: var(--surface);
+}
+.biblio-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.biblio-element {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--bord);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.biblio-element:hover,
+.biblio-element.choisi {
+  border-color: var(--rubis);
+  box-shadow: 0 0 0 2px var(--rubis);
+}
+.biblio-element img,
+.biblio-element .biblio-vide {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--fond, #f1f1f4);
+}
+.biblio-vide {
+  display: grid;
+  place-items: center;
+  color: var(--gris);
+}
+.biblio-nom {
+  font-size: 12px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.biblio-detail {
+  font-size: 11px;
+  color: var(--gris);
+}
+.biblio-choisi {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.biblio-choisi img,
+.biblio-choisi .biblio-vide {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 12px;
+}

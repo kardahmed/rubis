@@ -169,6 +169,9 @@ export type ComptePub = {
 // Coût de la période, en dollars : par compte, par objectif et par trimestre (« 2026-T4 »).
 export type CoutPeriode = { id: string; compte_id: string; objectif: string; trimestre: string; cout: number }
 
+// Un créatif choisi dans la bibliothèque de Meta.
+export type MediaMeta = { genre: 'image' | 'video' | 'publication' | 'instagram'; id: string; apercu: string; nom: string }
+
 export type Ad = {
   id: string
   adset_id: string
@@ -183,6 +186,8 @@ export type Ad = {
   // La pub créée sur Meta pour cet ad.
   meta_ad_id?: string | null
   creatif: 'afournir' | 'recu' | 'valide'
+  // Le créatif pris dans Meta au lieu de Drive (média du compte, publication de la page ou d'Instagram).
+  meta_media?: MediaMeta | null
   // Résultats de l'import : cumul à la date du fichier. Le dépensé est dans la devise du compte, puis en dollars.
   resultat: number
   depense: number

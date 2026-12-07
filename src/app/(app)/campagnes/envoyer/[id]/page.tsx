@@ -103,7 +103,7 @@ function PubsDuPlan({ ads, destination }: { ads: ReturnType<typeof adsAEnvoyer>;
                   {x.texte ? (x.texte.length > 140 ? `${x.texte.slice(0, 140)}…` : x.texte) : '—'}
                   {x.titre ? `\nTitre : ${x.titre}` : ''}
                 </td>
-                <td>{manque ?? 'Oui. Le créatif est lu dans Drive à l’envoi.'}</td>
+                <td>{manque ?? (x.meta_media ? 'Oui. Le créatif vient de Meta.' : 'Oui. Le créatif est lu dans Drive à l’envoi.')}</td>
               </tr>
             )
           })}
