@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
+import { FenetreDirecte } from '@/components/FenetreDirecte'
 import { BaseAbsente } from '@/components/ui'
 import { basePrete } from '@/lib/supabase/config'
 
@@ -9,6 +10,7 @@ export default function DialogueLayout({ children }: { children: ReactNode }) {
       <main className="verre dialogue">
         {basePrete() ? <Suspense fallback={<p className="attente">Chargement…</p>}>{children}</Suspense> : <BaseAbsente />}
       </main>
+      <FenetreDirecte />
     </div>
   )
 }

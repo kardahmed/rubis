@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from 'react'
 import { BarreBas } from '@/components/BarreBas'
+import { RouvrirFenetre } from '@/components/FenetreDirecte'
 import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
 import { compterAValider, lireProfil } from '@/lib/donnees'
@@ -45,6 +46,7 @@ export default function AppLayout({ children, modale }: { children: ReactNode; m
         <BarreBas />
       </Suspense>
       {modale}
+      <RouvrirFenetre />
     </div>
   )
 }

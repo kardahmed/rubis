@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
+import { RouvrirFenetre } from '@/components/FenetreDirecte'
 import { BarreBasEspace, BarreHautEspace, BarreHautEspaceActive, CompteEspace, MenuEspaceActif, MenuEspaceLiens } from '@/components/MenuEspace'
 import { BaseAbsente, Logo } from '@/components/ui'
 import { compterNotifications, lireMonEspace } from '@/lib/espace-client'
@@ -47,6 +48,7 @@ export default function EspaceLayout({ children, modale }: { children: ReactNode
       </div>
       <Suspense fallback={null}>{basePrete() ? <BarreBasConnectee /> : <BarreBasEspace />}</Suspense>
       {modale}
+      <RouvrirFenetre />
     </div>
   )
 }
