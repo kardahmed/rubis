@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
+import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
 import { etatCompteMeta, jetonMeta, noterEchecMeta, oublierConnexionMeta } from '@/lib/donnees-meta'
 import { texte } from '@/lib/format'
@@ -150,4 +151,23 @@ export async function rattacherPageMeta(formData: FormData) {
   if (!id || (client && !estIdentifiant(client))) retour('erreur')
   const { error } = await supabase.from('meta_pages').update({ client_id: client || null }).eq('id', id)
   retour(error ? 'erreur' : 'page_rattachee')
+}
+
+// Mon taux du jour, posé depuis la page « Envoyer à Meta » : il vaut à partir d'aujourd'hui (s'il y en a déjà un aujourd'hui, il le remplace).
+// Rend une réponse au lieu de changer de page.
+export async function poserTauxDuJour(devise: string, saisie: string): Promise<{ erreur?: string }> {
+  const { supabase } = await moiOuConnexion()
+  const propre = String(saisie ?? '')
+    .replace(/[\s  $]/g, '')
+    .replace(',', '.')
+  const valeur = Number(propre)
+  if (!/^[A-Z]{3}$/.test(devise) || devise === 'USD') return { erreur: 'Cette devise n’a pas de taux.' }
+  if (!/^\d+(\.\d+)?$/.test(propre) || !(valeur > 0 && valeur < 100000)) return { erreur: 'Ce taux n’est pas un nombre. Écris par exemple 0,012.' }
+  const depuis = aujourdhui()
+  await supabase.from('meta_taux_periodes').delete().eq('devise', devise).eq('depuis', depuis)
+  const { error } = await supabase.from('meta_taux_periodes').insert({ devise, depuis, valeur_dollar: valeur })
+  if (error) return { erreur: 'Le taux n’a pas pu être enregistré. Réessaie.' }
+  revalidatePath('/campagnes')
+  revalidatePath(PAGE)
+  return {}
 }
