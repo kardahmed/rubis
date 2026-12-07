@@ -1,11 +1,14 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
-import { Ecart, EtatEtActions, NomCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
+import { TableauPlanMeta, type LignePlan, type OngletPlan } from '@/components/TableauPlanMeta'
+import { lirePlanMeta, type ChiffresMeta } from '@/lib/donnees-plan-meta'
+import { decimal } from '@/lib/meta-libelles'
+import { nomAd, nomAdSet } from '@/lib/ads'
+import { Ecart, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
 import { terminerBudget } from '@/app/(app)/ads/actions'
 import { Entete, Icone, LienBouton, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
-import { avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
+import { ETATS_CAMPAGNE, avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesMetaRelies } from '@/lib/donnees-meta'
@@ -21,6 +24,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const [client, budget, campagnes, comptes, planAgence, comptesMeta] = await Promise.all([lireClient(id), lireBudget(budgetId), listerCampagnes(budgetId), listerComptesPub(), lirePlanDuBudget(budgetId), listerComptesMetaRelies()])
   // Le vrai compte chez Meta de chaque compte pub de Rubis, quand il est relié et lu.
   const metaDe = (compteId: string) => comptesMeta.find((m) => m.compte_pub_id === compteId)
+  const planMeta = await lirePlanMeta(campagnes)
   if (!client || !budget || budget.client_id !== client.id) notFound()
   // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
   if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
@@ -37,6 +41,146 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
     { label: avance ? 'Budget payé d’avance' : 'Budget du bon de commande', valeur: da(budget.budget), note: `Commission ${taux(budget.commission_pct)} % en plus` },
     { label: 'Vrai budget pub', valeur: usd(calcul.dollars), note: `${da(calcul.vrai)}, au taux de ${taux(calcul.toutCompris)} DA` },
     { label: 'Reste à répartir', valeur: usd(reste), note: campagnes.length ? `${usd(reparti)} déjà répartis sur ${pluriel(campagnes.length, 'campagne')}` : 'Aucune campagne pour l’instant' },
+  ]
+
+  // Les lignes du tableau, comme le gestionnaire de pubs : les chiffres de Meta quand la ligne y est, sinon ceux prévus par Rubis.
+  const quand = (iso: string | null) => {
+    if (!iso) return { dit: '—' }
+    const d = new Date(iso)
+    const jours = Math.round((Date.parse(`${aujourdhui()}T00:00:00Z`) - Date.parse(`${jourDe(iso)}T00:00:00Z`)) / 86400000)
+    return {
+      dit: d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Algiers' }),
+      dessous: jours <= 0 ? 'aujourd’hui' : jours === 1 ? 'hier' : `il y a ${jours} jours`,
+    }
+  }
+  const vide = { dit: '—' }
+  const chiffresMeta = (m: ChiffresMeta | undefined) =>
+    m
+      ? {
+          resultats: m.resultats !== null ? { dit: nombre(m.resultats), dessous: m.resultatsNom } : vide,
+          cout: m.cout ?? vide,
+          budget: m.budget ?? vide,
+          depense: m.depense ?? vide,
+          impressions: m.impressions ? nombre(m.impressions) : '—',
+          couverture: m.couverture ? nombre(m.couverture) : '—',
+          repetition: m.repetition ? decimal(m.repetition) : '—',
+          fin: m.fin ? dateFr(jourDe(m.fin)) : 'Continue',
+          modifie: quand(m.modifie),
+        }
+      : null
+  const lignesCampagnes: LignePlan[] = campagnes.map((c) => {
+    const m = c.meta_campagne_id ? planMeta.campagnes.get(c.meta_campagne_id) : undefined
+    const suivi = avancement(c)
+    const surMeta = !!(m && c.meta_publiee_le)
+    const cm = chiffresMeta(m)
+    const compte = metaDe(c.compte_id)?.nom ?? compteDe(comptes, c.compte_id)?.nom ?? ''
+    return {
+      id: c.id,
+      allume: m ? m.allume : null,
+      basculer: surMeta && c.etat !== 'terminee' ? `/plan/actions?id=${c.id}` : null,
+      nom: c.nom,
+      lien: `/plan/campagne?id=${c.id}`,
+      sous: [[c.plateforme, c.objectif, c.zone].filter(Boolean).join(' · '), `${structure(c)}${compte ? ` · ${compte}` : ''}`],
+      liens: [
+        ...(c.plateforme === 'Meta'
+          ? [c.meta_campagne_id ? (c.meta_publiee_le ? { label: 'Voir dans Meta', href: `/campagnes/meta/${c.meta_campagne_id}` } : { label: 'Publier sur Meta', href: `/campagnes/envoyer/${c.id}` }) : { label: 'Envoyer à Meta', href: `/campagnes/envoyer/${c.id}` }]
+          : []),
+        { label: 'Ad sets et ads', href: `/clients/${client.id}/budgets/${budget.id}/detail` },
+        ...(c.etat !== 'terminee' ? [{ label: 'Actions', href: `/plan/actions?id=${c.id}` }] : []),
+      ],
+      diffusion: m && c.meta_publiee_le ? m.diffusion : m ? { label: 'Brouillon sur Meta', ton: 'attention' } : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : c.etat === 'terminee' ? 'discret' : 'neutre' },
+      resultats: cm && m?.resultats !== null ? cm.resultats : c.etat === 'alancer' ? vide : { dit: nombre(suivi.resultat), dessous: resultatsDe(c) },
+      cout: cm && m?.cout ? cm.cout : { dit: '—', dessous: `${coutDe(c)} prévu` },
+      budget: cm && m?.budget ? cm.budget : { dit: usd(c.budget_usd), dessous: 'Au total, prévu' },
+      depense: cm && m?.depense ? cm.depense : c.etat === 'alancer' ? vide : { dit: usd(suivi.depense) },
+      impressions: cm?.impressions ?? '—',
+      couverture: cm?.couverture ?? '—',
+      repetition: cm?.repetition ?? '—',
+      fin: 'Continue',
+      modifie: cm?.modifie ?? vide,
+      objectif: { dit: nombre(c.objectif_calcule), dessous: resultatsDe(c) },
+      ecart: c.etat === 'alancer' ? <span className="sous">—</span> : <Ecart resultat={suivi.resultat} objectif={c.objectif_calcule} retard={suivi.retard} />,
+    }
+  })
+  const lignesAdsets: LignePlan[] = campagnes.flatMap((c) =>
+    c.adsets.map((a) => {
+      const m = a.meta_adset_id ? planMeta.adsets.get(a.meta_adset_id) : undefined
+      const cm = chiffresMeta(m)
+      return {
+        id: a.id,
+        allume: m ? m.allume : null,
+        basculer: null,
+        nom: nomAdSet(c.nom, a.ordre),
+        lien: `/plan/adset?campagne=${c.id}&id=${a.id}`,
+        sous: [`${a.ciblage || 'Ciblage à régler'} · ${a.ads.length} ad${a.ads.length > 1 ? 's' : ''}`],
+        liens: c.etat !== 'terminee' ? [{ label: 'Dupliquer', href: `/plan/copies?campagne=${c.id}&adset=${a.id}` }] : [],
+        diffusion: m ? m.diffusion : { label: c.meta_campagne_id ? 'Pas encore sur Meta' : ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: 'neutre' },
+        resultats: cm?.resultats ?? vide,
+        cout: cm?.cout ?? vide,
+        budget: cm && m?.budget ? cm.budget : c.mode === 'abo' ? { dit: usd(a.budget_usd ?? 0), dessous: 'Au total, prévu' } : { dit: 'Sur la campagne' },
+        depense: cm?.depense ?? vide,
+        impressions: cm?.impressions ?? '—',
+        couverture: cm?.couverture ?? '—',
+        repetition: cm?.repetition ?? '—',
+        fin: 'Continue',
+        modifie: cm?.modifie ?? vide,
+        objectif: c.mode === 'abo' ? { dit: nombre(a.objectif_calcule ?? 0), dessous: resultatsDe(c) } : { dit: 'Sur la campagne' },
+        ecart: <span className="sous">—</span>,
+      }
+    }),
+  )
+  const lignesAds: LignePlan[] = campagnes.flatMap((c) =>
+    c.adsets.flatMap((a) =>
+      a.ads.map((x) => {
+        const m = x.meta_ad_id ? planMeta.ads.get(x.meta_ad_id) : undefined
+        const cm = chiffresMeta(m)
+        return {
+          id: x.id,
+          allume: m ? m.allume : null,
+          basculer: null,
+          nom: nomAd(c.nom, a.ordre, x.ordre),
+          lien: `/plan/ad?campagne=${c.id}&id=${x.id}`,
+          sous: [x.meta_media ? x.meta_media.nom : x.drive_url ? 'Créatif dans Drive' : 'Créatif à fournir', x.creatif === 'valide' ? 'Créatif validé' : x.creatif === 'recu' ? 'Créatif reçu' : 'Créatif à fournir'],
+          liens: c.etat !== 'terminee' ? [{ label: 'Dupliquer', href: `/plan/copies?campagne=${c.id}&ad=${x.id}` }] : [],
+          diffusion: m ? m.diffusion : { label: c.meta_campagne_id ? 'Pas encore sur Meta' : ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: 'neutre' },
+          resultats: cm?.resultats ?? (x.resultat ? { dit: nombre(x.resultat) } : vide),
+          cout: cm?.cout ?? vide,
+          budget: { dit: '—' },
+          depense: cm?.depense ?? (x.depense_usd ? { dit: usd(x.depense_usd) } : vide),
+          impressions: cm?.impressions ?? '—',
+          couverture: cm?.couverture ?? '—',
+          repetition: cm?.repetition ?? '—',
+          fin: '—',
+          modifie: cm?.modifie ?? vide,
+          objectif: vide,
+          ecart: <span className="sous">—</span>,
+        }
+      }),
+    ),
+  )
+  const totalResultats = campagnes.reduce((s, c) => s + (c.etat === 'alancer' ? 0 : avancement(c).resultat), 0)
+  const totalDepense = campagnes.reduce((s, c) => s + (c.etat === 'alancer' ? 0 : avancement(c).depense), 0)
+  const totalImpr = campagnes.reduce((s, c) => s + (c.meta_campagne_id ? (planMeta.campagnes.get(c.meta_campagne_id)?.impressions ?? 0) : 0), 0)
+  const totalCouv = campagnes.reduce((s, c) => s + (c.meta_campagne_id ? (planMeta.campagnes.get(c.meta_campagne_id)?.couverture ?? 0) : 0), 0)
+  const memeResultat = new Set(campagnes.map((c) => resultatsDe(c))).size === 1
+  const onglets: OngletPlan[] = [
+    {
+      cle: 'campagnes',
+      nom: 'Campagnes',
+      lignes: lignesCampagnes,
+      total: {
+        label: `Résultats de ${pluriel(campagnes.length, 'campagne')}`,
+        resultats: memeResultat && totalResultats ? { dit: nombre(totalResultats), dessous: resultatsDe(campagnes[0]) } : { dit: '—', dessous: memeResultat ? '' : 'Résultats différents' },
+        cout: memeResultat && totalResultats > 0 && totalDepense > 0 ? { dit: usd(totalDepense / totalResultats), dessous: 'Par résultat' } : vide,
+        depense: totalDepense ? { dit: usd(totalDepense), dessous: 'Total dépensé' } : vide,
+        impressions: totalImpr ? { dit: nombre(totalImpr), dessous: 'Total' } : vide,
+        couverture: totalCouv ? { dit: nombre(totalCouv), dessous: 'Personnes' } : vide,
+        repetition: totalCouv ? { dit: decimal(totalImpr / totalCouv), dessous: 'Par personne' } : vide,
+        objectif: memeResultat ? { dit: nombre(campagnes.reduce((s, c) => s + c.objectif_calcule, 0)), dessous: 'au total' } : vide,
+      },
+    },
+    { cle: 'adsets', nom: 'Ad sets', lignes: lignesAdsets, total: null },
+    { cle: 'ads', nom: 'Ads', lignes: lignesAds, total: null },
   ]
 
   return (
@@ -109,99 +253,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         {campagnes.length === 0 ? (
           <p className="sous">Aucune campagne pour l’instant. Tu les lies une par une, avec « Ajouter une campagne ».</p>
         ) : (
-          <div className="tableau bloc">
-            <table style={{ minWidth: 1180 }}>
-              <thead>
-                <tr>
-                  <th scope="col">Campagne</th>
-                  <th scope="col">État</th>
-                  <th scope="col">Date de début</th>
-                  <th scope="col">Date de fin</th>
-                  <th scope="col">Compte pub</th>
-                  <th scope="col" className="num">
-                    Budget pub
-                  </th>
-                  <th scope="col" className="num">
-                    Coût de la période
-                  </th>
-                  <th scope="col" className="num">
-                    Objectif calculé
-                  </th>
-                  <th scope="col" className="num">
-                    Résultat
-                  </th>
-                  <th scope="col" className="num">
-                    Écart
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {campagnes.map((c) => {
-                  const compte = compteDe(comptes, c.compte_id)
-                  const suivi = avancement(c)
-                  return (
-                    <tr key={c.id}>
-                      <td>
-                        <div className="deux-lignes">
-                          <Link href={`/plan/campagne?id=${c.id}`} style={{ color: 'inherit' }}>
-                            <NomCampagne nom={c.nom} />
-                          </Link>
-                          <span className="petit">{[c.plateforme, c.objectif, c.zone].filter(Boolean).join(', ')}</span>
-                          <Link href={`/clients/${client.id}/budgets/${budget.id}/detail`} className="petit lien">
-                            {structure(c)}
-                          </Link>
-                          {c.plateforme === 'Meta' &&
-                            (c.meta_campagne_id ? (
-                              <Link href={c.meta_publiee_le ? `/campagnes/meta/${c.meta_campagne_id}` : `/campagnes/envoyer/${c.id}`} className="petit lien" style={c.meta_publiee_le ? undefined : { fontWeight: 600 }}>
-                                {c.meta_publiee_le ? 'Sur Meta' : 'Publier sur Meta'}
-                              </Link>
-                            ) : (
-                              <Link href={`/campagnes/envoyer/${c.id}`} className="petit lien" style={{ fontWeight: 600 }}>
-                                Envoyer à Meta
-                              </Link>
-                            ))}
-                        </div>
-                      </td>
-                      <td>
-                        <EtatEtActions campagne={c} />
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{c.debut ? dateFr(c.debut) : <span className="sous">À fixer</span>}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{c.fin ? dateFr(c.fin) : <span className="sous">À fixer</span>}</td>
-                      <td>
-                        <div className="deux-lignes">
-                          <Link href={`/plan/compte?id=${c.id}`} className="fort" style={{ color: 'inherit' }}>
-                            {metaDe(c.compte_id)?.nom ?? compte?.nom ?? '—'}
-                          </Link>
-                          <span className="petit">{metaDe(c.compte_id) ? `act_${metaDe(c.compte_id)?.id} · ${metaDe(c.compte_id)?.devise}` : compte?.devise}</span>
-                        </div>
-                      </td>
-                      <td className="num" style={{ fontWeight: 700 }}>
-                        {usd(c.budget_usd)}
-                      </td>
-                      <td className="num">{coutDe(c)}</td>
-                      <td className="num">
-                        <div className="deux-lignes">
-                          <span className="fort">{nombre(c.objectif_calcule)}</span>
-                          <span className="petit">{resultatsDe(c)}</span>
-                        </div>
-                      </td>
-                      <td className="num">
-                        {c.etat === 'alancer' ? (
-                          <span className="sous">—</span>
-                        ) : (
-                          <div className="deux-lignes">
-                            <span className="fort">{nombre(suivi.resultat)}</span>
-                            <span className="petit">{usd(suivi.depense)} dépensés</span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="num">{c.etat === 'alancer' ? <span className="sous">—</span> : <Ecart resultat={suivi.resultat} objectif={c.objectif_calcule} retard={suivi.retard} />}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <TableauPlanMeta onglets={onglets} note="Chiffres lus chez Meta toutes les heures." />
         )}
       </section>
       <Remarque>

@@ -206,6 +206,8 @@ export type AdSet = {
   // En ABO seulement.
   budget_usd: number | null
   objectif_calcule: number | null
+  // L'ad set créé sur Meta pour celui-ci.
+  meta_adset_id?: string | null
   ads: Ad[]
 }
 

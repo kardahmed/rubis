@@ -3660,3 +3660,106 @@ textarea.saisie.basse {
   object-fit: cover;
   border-radius: 12px;
 }
+
+/* ---------- Plan d'un bon de commande, comme le gestionnaire de pubs ---------- */
+.plan-meta {
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--filet, var(--bord));
+  overflow: hidden;
+}
+.plan-meta-onglets {
+  display: flex;
+  gap: 6px;
+  padding: 12px 20px 0;
+}
+.plan-meta-onglets button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: transparent;
+  color: var(--gris);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+.plan-meta-onglets button.actif {
+  background: var(--surface);
+  border-color: var(--bord);
+  color: var(--encre);
+  font-weight: 700;
+  margin-bottom: -1px;
+}
+.plan-meta-onglets .compte {
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--sombre-fond);
+  color: var(--rouge-profond);
+  font-size: 12px;
+}
+.plan-meta-table {
+  border-top: 1px solid var(--bord);
+  border-radius: 0;
+  margin: 0;
+}
+.plan-meta-table thead th {
+  white-space: nowrap;
+}
+.plan-meta-table tr.total td {
+  background: rgba(22, 22, 30, 0.03);
+}
+.plan-meta-pied {
+  padding: 12px 20px;
+  font-size: 12px;
+  color: var(--gris);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.diffusion {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.diffusion .point {
+  width: 8px;
+  height: 8px;
+  border-radius: 9px;
+  flex: none;
+}
+.interrupteur {
+  display: inline-block;
+  width: 36px;
+  height: 22px;
+  border-radius: 99px;
+  background: #e6e6ea;
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgba(22, 22, 30, 0.12);
+  vertical-align: middle;
+}
+.interrupteur span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: left 0.15s;
+}
+.interrupteur.on {
+  background: var(--rouge-profond);
+  box-shadow: inset 0 0 0 1px var(--rouge-profond);
+}
+.interrupteur.on span {
+  left: 17px;
+}
+.interrupteur.inactif {
+  opacity: 0.45;
+}
