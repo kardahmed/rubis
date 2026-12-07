@@ -31,12 +31,18 @@ export type CampagneDuPlan = {
   meta_page_id: string | null
   adsets: AdSetDuPlan[]
 }
+export type PageEnvoi = { id: string; nom: string; photo: string; instagram: string }
 export type ContexteEnvoi = {
   campagne: CampagneDuPlan
   client: { id: string; nom: string }
   budget: { id: string; numero: string | null; facture_numero: string | null; genre: string }
   compte: { id: string; nom: string; devise: string } | null
-  pages: { id: string; nom: string }[]
+  // Les pages rattachées à ce client (ou à son agence), avec leur photo et leur compte Instagram relié.
+  pages: PageEnvoi[]
+  // Le taux vient-il de ma période (sinon du marché du jour) ; le taux du bon de commande et ce que me coûte un dollar, en DA.
+  tauxMien: boolean
+  tauxBc: number | null
+  coutDollar: number | null
   // Ce que vaut une unité de la devise du compte en dollars aujourd'hui : mon taux de la période, sinon le marché.
   valeur: number | null
   // Les jours prévus (du début à la fin, les deux compris), s'il y a une fin prévue.
@@ -58,34 +64,44 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   const campagne = { ...(data as unknown as CampagneDuPlan), budget_usd: Number((data as { budget_usd: number }).budget_usd) }
   campagne.adsets = (campagne.adsets ?? []).map((s) => ({ ...s, budget_usd: s.budget_usd === null ? null : Number(s.budget_usd), ads: [...(s.ads ?? [])].sort((a, b) => a.ordre - b.ordre) })).sort((a, b) => a.ordre - b.ordre)
   const [budget, compte, pages, connexion] = await Promise.all([
-    supabase.from('budgets').select('id,numero,genre,client_id,factures!budgets_facture_id_fkey(numero)').eq('id', campagne.budget_id).maybeSingle(),
+    supabase.from('budgets').select('id,numero,genre,client_id,taux,factures!budgets_facture_id_fkey(numero)').eq('id', campagne.budget_id).maybeSingle(),
     supabase.from('meta_comptes').select('id,nom,devise').eq('compte_pub_id', campagne.compte_id).eq('lu', true).maybeSingle(),
-    supabase.from('meta_pages').select('id,nom').eq('donnee', true).order('nom'),
+    supabase.from('meta_pages').select('id,nom,photo,instagram,client_id').eq('donnee', true).order('nom'),
     lireConnexionMeta(),
   ])
   if (budget.error) throw new Error(`Lecture du bon de commande : ${budget.error.message}`)
   if (!budget.data) return null
-  const brut = budget.data as unknown as { id: string; numero: string | null; genre: string; client_id: string; factures: { numero: string } | null }
+  const brut = budget.data as unknown as { id: string; numero: string | null; genre: string; client_id: string; taux: number | null; factures: { numero: string } | null }
   const b = { ...brut, facture_numero: brut.factures?.numero ?? null }
-  const { data: client, error: e2 } = await supabase.from('clients').select('id,nom').eq('id', b.client_id).maybeSingle()
+  const { data: client, error: e2 } = await supabase.from('clients').select('id,nom,agence_id').eq('id', b.client_id).maybeSingle()
   if (e2) throw new Error(`Lecture du client : ${e2.message}`)
   if (!client) return null
   const duCompte = (compte.data as { id: string; nom: string; devise: string } | null) ?? null
   let valeur: number | null = null
+  let tauxMien = false
   if (duCompte) {
     if (duCompte.devise === 'USD') valeur = 1
     else {
       const [periodes, marche] = await Promise.all([listerPeriodesTaux(), derniersTaux([duCompte.devise])])
       const aujourdhuiIso = aujourdhui()
-      valeur = periodes.find((p) => p.devise === duCompte.devise && p.depuis <= aujourdhuiIso)?.valeur_dollar ?? marche.get(duCompte.devise)?.valeur_dollar ?? null
+      const mienne = periodes.find((p) => p.devise === duCompte.devise && p.depuis <= aujourdhuiIso)
+      tauxMien = Boolean(mienne)
+      valeur = mienne?.valeur_dollar ?? marche.get(duCompte.devise)?.valeur_dollar ?? null
     }
   }
+  const { data: profil } = await supabase.from('profil').select('cout_dollar,taux_dollar').maybeSingle()
+  const p = profil as { cout_dollar: number | null; taux_dollar: number | null } | null
+  const leClient = client as { id: string; nom: string; agence_id: string | null }
+  const sesPages = ((pages.data ?? []) as (PageEnvoi & { client_id: string | null })[]).filter((x) => x.client_id && (x.client_id === leClient.id || x.client_id === leClient.agence_id))
   return {
     campagne,
-    client: client as { id: string; nom: string },
+    client: { id: leClient.id, nom: leClient.nom },
     budget: { id: b.id, numero: b.numero, facture_numero: b.facture_numero, genre: b.genre },
     compte: duCompte,
-    pages: (pages.data ?? []) as { id: string; nom: string }[],
+    pages: sesPages.map(({ id, nom, photo, instagram }) => ({ id, nom, photo, instagram })),
+    tauxMien,
+    tauxBc: brut.taux ? Number(brut.taux) : null,
+    coutDollar: p?.cout_dollar ? Number(p.cout_dollar) : p?.taux_dollar ? Number(p.taux_dollar) : null,
     valeur,
     jours: campagne.debut && campagne.fin ? joursEntre(campagne.debut, campagne.fin) + 1 : null,
     connecte: !!connexion,

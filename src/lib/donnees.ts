@@ -906,3 +906,11 @@ export async function listerClientsAgence(agenceId: string): Promise<ClientAgenc
     }
   })
 }
+
+// Mes clients, nom et identifiant seulement (choix d'un client dans une liste).
+export async function listerClientsCourts(): Promise<{ id: string; nom: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select('id,nom').order('nom')
+  if (error) throw new Error(`Lecture des clients : ${error.message}`)
+  return (data ?? []) as { id: string; nom: string }[]
+}

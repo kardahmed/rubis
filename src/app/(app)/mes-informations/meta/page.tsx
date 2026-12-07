@@ -1,18 +1,20 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { ChoixClientAudience } from '@/components/ChoixClientAudience'
+import { PhotoPage } from '@/components/PhotoPage'
 import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
 import { ajouterJours, aujourdhui, dateFr, jourDe } from '@/lib/calculs'
-import { listerComptesPub } from '@/lib/donnees'
+import { listerClientsCourts, listerComptesPub } from '@/lib/donnees'
 import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type EtatLecture, type PageMeta } from '@/lib/donnees-meta'
 import { nombre, taux } from '@/lib/format'
 import { PERMISSIONS, formeSecretMeta, metaPret } from '@/lib/meta-cle'
 import { uniteDevise } from '@/lib/meta-libelles'
 import { derniersTaux, listerPeriodesTaux, type DernierTaux, type PeriodeTaux } from '@/lib/meta-taux'
 import { adminPret } from '@/lib/supabase/admin'
-import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta, ajouterTauxPeriode, supprimerTauxPeriode } from './actions'
+import { rattacherPageMeta, basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta, ajouterTauxPeriode, supprimerTauxPeriode } from './actions'
 
 export const metadata: Metadata = { title: 'Meta' }
 
@@ -42,6 +44,7 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   taux_deja: { genre: 'erreur', texte: 'Un taux commence déjà ce jour-là. Choisis une autre date de début.' },
   taux_date: { genre: 'erreur', texte: 'Choisis la date à partir de laquelle ce taux compte.' },
   taux_valeur: { genre: 'erreur', texte: 'Ce taux n’est pas un nombre. Écris par exemple 0,012.' },
+  page_rattachee: { genre: 'ok', texte: 'La page est rattachée. À l’envoi d’une campagne de ce client, elle sera proposée.' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
 
@@ -209,31 +212,34 @@ function Comptes({ comptes, rubis, tauxDuJour }: { comptes: CompteMeta[]; rubis:
   )
 }
 
-function Pages({ pages }: { pages: PageMeta[] }) {
+function Pages({ pages, clients }: { pages: PageMeta[]; clients: { id: string; nom: string }[] }) {
   const lues = pages.filter((p) => p.lue).length
+  const sansClient = pages.filter((p) => p.donnee && !p.client_id).length
   // Les pages lues d'abord, puis les autres par nom.
   const triees = [...pages].sort((a, b) => Number(b.lue) - Number(a.lue) || a.nom.localeCompare(b.nom))
   return (
     <section className="pile">
       <div className="ligne entre">
-        <h2>Pages lues par Rubis</h2>
+        <h2>Pages</h2>
         <span className="sous">
           {pluriel(lues, 'page lue', 'pages lues')} sur {pages.length}
+          {sansClient ? `, ${pluriel(sansClient, 'à rattacher', 'à rattacher')}` : ''}
         </span>
       </div>
-      <p className="sous">Une pub est un post de ta page. Rubis lit son texte, son image ou sa vidéo, pour te montrer chaque créatif à côté de ses chiffres.</p>
+      <p className="sous">Rattache chaque page à son client : à l’envoi d’une campagne, Rubis ne propose que les pages de ce client. « Lue » : Rubis lit son texte, son image ou sa vidéo, pour te montrer chaque créatif à côté de ses chiffres.</p>
       {pages.length === 0 ? (
         <p className="sous">Meta n’a donné aucune page à cette connexion.</p>
       ) : (
         <div className="tableau bloc">
-          <table style={{ minWidth: 560 }}>
+          <table style={{ minWidth: 760 }}>
             <thead>
               <tr>
                 <th scope="col" className="case">
                   <span className="hors-ecran">Lue par Rubis</span>
                 </th>
                 <th scope="col">Page</th>
-                <th scope="col">Catégorie</th>
+                <th scope="col">Instagram</th>
+                <th scope="col">Client</th>
               </tr>
             </thead>
             <tbody>
@@ -247,19 +253,27 @@ function Pages({ pages }: { pages: PageMeta[] }) {
                     </form>
                   </td>
                   <td>
-                    <div className="deux-lignes">
-                      <span className="fort">{p.nom || 'Sans nom'}</span>
-                      <span className="sous petit">{p.id}</span>
+                    <div className="ligne" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                      <PhotoPage photo={p.photo} nom={p.nom} />
+                      <div className="deux-lignes">
+                        <span className="fort">{p.nom || 'Sans nom'}</span>
+                        <span className="sous petit">{p.donnee ? p.categorie || p.id : 'Plus donnée par Meta'}</span>
+                      </div>
                     </div>
                   </td>
                   <td>
-                    {p.donnee ? (
-                      p.categorie || <span className="sous">—</span>
+                    {p.instagram ? (
+                      <Pastille genre="ok" icone="coche">
+                        {/^\d+$/.test(p.instagram) ? 'Relié' : `@${p.instagram}`}
+                      </Pastille>
                     ) : (
                       <Pastille genre="discret" icone="croix">
-                        Plus donnée par Meta
+                        Pas relié
                       </Pastille>
                     )}
+                  </td>
+                  <td style={{ minWidth: 220 }}>
+                    <ChoixClientAudience id={p.id} valeur={p.client_id ?? ''} clients={clients} action={rattacherPageMeta} libelle="Client de cette page" />
                   </td>
                 </tr>
               ))}
@@ -576,7 +590,7 @@ function PasConnecte() {
 
 // La connexion de Rubis à mes comptes pub Meta : la clé, la connexion, les comptes et les pages que Rubis lit.
 export default async function Meta({ searchParams }: { searchParams: Promise<{ etat?: string }> }) {
-  const [{ etat }, connexion, comptes, pages, comptesPub, adresse, lecture] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta(), lireEtatLecture()])
+  const [{ etat }, connexion, comptes, pages, comptesPub, adresse, lecture, clientsListe] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta(), lireEtatLecture(), listerClientsCourts()])
   const pret = metaPret() && adminPret()
   const devisesLues = [...new Set(comptes.filter((c) => c.lu && c.devise && c.devise !== 'USD').map((c) => c.devise))]
   const [marche, periodes] = await Promise.all([derniersTaux(devisesLues), listerPeriodesTaux()])
@@ -624,7 +638,7 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
           <Connexion connexion={connexion} comptes={comptes} pages={pages} jour={jour} />
           <Comptes comptes={comptes} rubis={rubis} tauxDuJour={tauxDuJour} />
           <TauxDevises devises={devisesLues} periodes={periodes} marche={marche} />
-          <Pages pages={pages} />
+          <Pages pages={pages} clients={clientsListe} />
           <Lecture etat={lecture} comptes={comptes} />
           <section className="pile">
             <h2>Application Meta</h2>

@@ -7,11 +7,12 @@ import { Entete, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
-import { adsAEnvoyer, budgetParJour, lireContexteEnvoi } from '@/lib/donnees-envoi'
+import { adsAEnvoyer, budgetParJour, lireContexteEnvoi, type PageEnvoi } from '@/lib/donnees-envoi'
+import { BudgetJourMeta } from '@/components/BudgetJourMeta'
+import { PhotoPage } from '@/components/PhotoPage'
 import { jetonMeta } from '@/lib/donnees-meta'
-import { usd } from '@/lib/format'
 import { lireEtatSurMeta, manqueAd, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
-import { montantDevise, uniteDevise } from '@/lib/meta-libelles'
+import { uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
 import { creerPubsAMeta, envoyerAMeta, publierAMeta } from '../actions'
 
@@ -34,21 +35,37 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
 
-function ChoixPage({ pages }: { pages: { id: string; nom: string }[] }) {
+// La page Facebook de la pub : seulement celles rattachées au client, avec leur photo et leur compte Instagram.
+function ChoixPage({ pages, client }: { pages: PageEnvoi[]; client: string }) {
+  if (pages.length === 0)
+    return (
+      <div className="champ" style={{ flexBasis: '100%' }}>
+        <span className="etiquette-champ">Page Facebook de la pub</span>
+        <p className="sous" style={{ margin: 0 }}>
+          Aucune page n’est rattachée à {client}.{' '}
+          <Link href="/mes-informations/meta" className="lien fort">
+            Rattache sa page dans Mes informations, Meta
+          </Link>
+          , puis reviens ici.
+        </p>
+      </div>
+    )
   return (
-    <div className="champ moyen">
-      <label htmlFor="page">Page Facebook de la pub</label>
-      <select id="page" name="page" className="choix" required defaultValue="">
-        <option value="" disabled>
-          Choisir
-        </option>
-        {pages.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.nom}
-          </option>
+    <fieldset className="champ" style={{ flexBasis: '100%', border: 0, padding: 0, margin: 0 }}>
+      <legend className="etiquette-champ">Page Facebook de la pub ({client})</legend>
+      <div className="choix-pages">
+        {pages.map((p, i) => (
+          <label key={p.id} className="choix-page">
+            <input type="radio" name="page" value={p.id} required defaultChecked={pages.length === 1 && i === 0} />
+            <PhotoPage photo={p.photo} nom={p.nom} taille={40} />
+            <span className="deux-lignes">
+              <span className="fort">{p.nom}</span>
+              <span className="petit sous">{p.instagram ? `Instagram relié${/^\d+$/.test(p.instagram) ? '' : ` : @${p.instagram}`}` : 'Instagram pas relié'}</span>
+            </span>
+          </label>
         ))}
-      </select>
-    </div>
+      </div>
+    </fieldset>
   )
 }
 
@@ -160,7 +177,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             <input type="hidden" name="id" value={c.id} />
             <h2>Pubs pas encore sur Meta</h2>
             <PubsDuPlan ads={aCreer} destination={destination} />
-            {!c.meta_page_id && <ChoixPage pages={ctx.pages} />}
+            {!c.meta_page_id && <ChoixPage pages={ctx.pages} client={ctx.client.nom} />}
             <div className="ligne">
               <button type="submit" className={classeBouton('principal')}>
                 Créer les pubs sur Meta
@@ -298,11 +315,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
                     ))}
                   </ul>
                   {c.mode === 'abo' && (
-                    <div className="champ court">
-                      <label htmlFor={`budget_${s.id}`}>Budget par jour ({unite})</label>
-                      <input id={`budget_${s.id}`} name={`budget_${s.id}`} inputMode="decimal" required defaultValue={propose ? String(propose).replace('.', ',') : ''} />
-                      {plan?.budget_usd ? <span className="petit sous">Prévu : {usd(plan.budget_usd)} au total</span> : null}
-                    </div>
+                    <BudgetJourMeta id={`budget_${s.id}`} label={`Budget par jour (${unite})`} defaut={propose ? String(propose).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={plan?.budget_usd ?? null} />
                   )}
                 </div>
               )
@@ -327,19 +340,11 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
 
           <section className="pile">
             <h2>Réglages de l’envoi</h2>
-            <div className="ligne" style={{ alignItems: 'end' }}>
+            <div className="ligne" style={{ alignItems: 'start' }}>
+              <ChoixPage pages={ctx.pages} client={ctx.client.nom} />
               {c.mode === 'cbo' && (
-                <div className="champ court">
-                  <label htmlFor="budget_campagne">Budget par jour de la campagne ({unite})</label>
-                  <input id="budget_campagne" name="budget_campagne" inputMode="decimal" required defaultValue={proposeCampagne ? String(proposeCampagne).replace('.', ',') : ''} />
-                  <span className="petit sous">
-                    Prévu : {usd(c.budget_usd)} au total
-                    {ctx.jours ? ` sur ${ctx.jours} jours` : ', sans date de fin prévue'}
-                    {proposeCampagne && compte.devise !== 'USD' ? `, soit ${montantDevise(proposeCampagne, compte.devise)} par jour` : ''}
-                  </span>
-                </div>
+                <BudgetJourMeta id="budget_campagne" label={`Budget par jour de la campagne (${unite})`} defaut={proposeCampagne ? String(proposeCampagne).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={c.budget_usd} />
               )}
-              <ChoixPage pages={ctx.pages} />
               <div className="champ moyen">
                 <label htmlFor="categorie">Catégorie spéciale de pub</label>
                 <select id="categorie" name="categorie" className="choix" defaultValue="">

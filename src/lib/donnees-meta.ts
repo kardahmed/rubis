@@ -31,7 +31,7 @@ export type CompteMeta = {
   historique_jusqua: string | null
   historique_fini: boolean
 }
-export type PageMeta = { id: string; nom: string; categorie: string; lue: boolean; donnee: boolean }
+export type PageMeta = { id: string; nom: string; categorie: string; lue: boolean; donnee: boolean; client_id: string | null; photo: string; instagram: string }
 
 // L'état d'un compte pub chez Meta, dit simplement. « lisible » : Rubis peut le lire (un compte fermé ou désactivé ne se coche pas).
 type Ton = 'ok' | 'attention' | 'alerte' | 'discret'
@@ -63,7 +63,7 @@ export async function listerComptesMeta(): Promise<CompteMeta[]> {
 
 export async function listerPagesMeta(): Promise<PageMeta[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('meta_pages').select('id,nom,categorie,lue,donnee').order('nom')
+  const { data, error } = await supabase.from('meta_pages').select('id,nom,categorie,lue,donnee,client_id,photo,instagram').order('nom')
   if (error) throw new Error(`Lecture des pages de Meta : ${error.message}`)
   return data as PageMeta[]
 }

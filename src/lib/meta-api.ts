@@ -189,14 +189,29 @@ export async function lireComptesMeta(jeton: string): Promise<CompteLu[]> {
     }))
 }
 
-export type PageLue = { id: string; nom: string; categorie: string }
+export type PageLue = { id: string; nom: string; categorie: string; photo: string; instagram: string }
 
 // Toutes les pages que le profil gère.
 export async function lirePagesMeta(jeton: string): Promise<PageLue[]> {
-  const brutes = await toutMeta<{ id?: string; name?: string; category?: string }>('me/accounts', { fields: 'id,name,category', limit: 100 }, jeton)
+  // Sa photo (une adresse de Meta, renouvelée à chaque lecture) et le compte Instagram professionnel relié, s'il y en a un.
+  type Brute = { id?: string; name?: string; category?: string; picture?: { data?: { url?: string } }; instagram_business_account?: { username?: string; id?: string } }
+  const brutes = await toutMeta<Brute>('me/accounts', { fields: 'id,name,category,picture.type(square){url}', limit: 100 }, jeton)
+  // Instagram demande parfois une permission de plus : s'il est refusé, les pages se lisent quand même, sans Instagram.
+  const ig = await toutMeta<Brute>('me/accounts', { fields: 'id,instagram_business_account{id,username}', limit: 100 }, jeton).catch(() => [] as Brute[])
+  const igDe = new Map(ig.map((p) => [String(p.id), p.instagram_business_account]))
   return brutes
     .filter((p) => /^\d{1,32}$/.test(String(p.id ?? '')))
-    .map((p) => ({ id: String(p.id), nom: String(p.name ?? '').slice(0, 200), categorie: String(p.category ?? '').slice(0, 120) }))
+    .map((p) => {
+      const photo = String(p.picture?.data?.url ?? '')
+      const compteIg = igDe.get(String(p.id))
+      return {
+        id: String(p.id),
+        nom: String(p.name ?? '').slice(0, 200),
+        categorie: String(p.category ?? '').slice(0, 120),
+        photo: /^https:\/\/[a-z0-9.-]+\.(fbcdn\.net|facebook\.com)\//i.test(photo) ? photo.slice(0, 1000) : '',
+        instagram: compteIg ? String(compteIg.username || compteIg.id || '').slice(0, 60) : '',
+      }
+    })
 }
 
 // Retire à Rubis tout ce que le profil lui avait accordé : chez Meta, l'application n'a plus accès à rien.

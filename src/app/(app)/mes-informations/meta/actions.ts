@@ -141,3 +141,13 @@ export async function supprimerTauxPeriode(formData: FormData) {
   revalidatePath('/campagnes')
   retour('taux_retire')
 }
+
+// Rattacher une page Facebook à un client : à l'envoi d'une campagne de ce client, seules ses pages se proposent.
+export async function rattacherPageMeta(formData: FormData) {
+  const { supabase } = await moiOuConnexion()
+  const id = identifiantMeta(formData.get('id'))
+  const client = String(formData.get('client') ?? '')
+  if (!id || (client && !estIdentifiant(client))) retour('erreur')
+  const { error } = await supabase.from('meta_pages').update({ client_id: client || null }).eq('id', id)
+  retour(error ? 'erreur' : 'page_rattachee')
+}

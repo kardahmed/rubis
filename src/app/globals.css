@@ -3502,3 +3502,34 @@ textarea.saisie.basse {
   background: var(--rouge-profond);
   transition: width 0.2s ease;
 }
+
+/* Envoi à Meta : ce que vaut le budget par jour (vu par moi seul), et le choix de la page. */
+.budget-jour-calcul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--gris);
+}
+.choix-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.choix-page {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.choix-page:has(input:checked) {
+  border-color: var(--rouge-profond);
+  box-shadow: 0 0 0 2px var(--rouge-clair);
+}
+.choix-page input {
+  accent-color: var(--rouge-profond);
+}
