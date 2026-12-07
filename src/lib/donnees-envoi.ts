@@ -23,6 +23,7 @@ export type CampagneDuPlan = {
   etat: string
   meta_campagne_id: string | null
   meta_envoyee_le: string | null
+  meta_publiee_le: string | null
   adsets: AdSetDuPlan[]
 }
 export type ContexteEnvoi = {
@@ -42,7 +43,7 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('campagnes')
-    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id)')
+    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,meta_publiee_le,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id)')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(`Lecture de la campagne : ${error.message}`)

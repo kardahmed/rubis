@@ -149,8 +149,8 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                           </Link>
                           {c.plateforme === 'Meta' &&
                             (c.meta_campagne_id ? (
-                              <Link href={`/campagnes/meta/${c.meta_campagne_id}`} className="petit lien">
-                                Sur Meta
+                              <Link href={c.meta_publiee_le ? `/campagnes/meta/${c.meta_campagne_id}` : `/campagnes/envoyer/${c.id}`} className="petit lien" style={c.meta_publiee_le ? undefined : { fontWeight: 600 }}>
+                                {c.meta_publiee_le ? 'Sur Meta' : 'Publier sur Meta'}
                               </Link>
                             ) : (
                               <Link href={`/campagnes/envoyer/${c.id}`} className="petit lien" style={{ fontWeight: 600 }}>

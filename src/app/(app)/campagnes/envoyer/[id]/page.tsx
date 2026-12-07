@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Diffusion } from '@/components/meta-campagnes'
 import { NomCampagne } from '@/components/plan'
 import { Entete, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
@@ -9,15 +10,17 @@ import { estIdentifiant } from '@/lib/donnees'
 import { budgetParJour, lireContexteEnvoi } from '@/lib/donnees-envoi'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { usd } from '@/lib/format'
-import { preparerEnvoi } from '@/lib/meta-envoi'
+import { lireEtatSurMeta, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
 import { montantDevise, uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
-import { envoyerAMeta } from '../actions'
+import { envoyerAMeta, publierAMeta } from '../actions'
 
 export const metadata: Metadata = { title: 'Envoyer à Meta' }
 
 const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   envoye: { genre: 'ok', texte: 'La campagne et ses ad sets sont créés sur Meta, en brouillon. Rien ne diffuse : vérifie-les dans Meta, ajoute les pubs, puis publie.' },
+  publiee: { genre: 'ok', texte: 'La campagne est publiée sur Meta : elle diffuse, et ton client la voit dans son espace.' },
+  publication: { genre: 'erreur', texte: 'Meta a refusé une partie de la publication. La campagne reste éteinte.' },
   partiel: { genre: 'erreur', texte: 'La campagne est créée sur Meta en brouillon, mais Meta a refusé un ad set. Complète-le dans Meta.' },
   refus: { genre: 'erreur', texte: 'Meta a refusé la création. Rien n’a été créé.' },
   deja: { genre: 'erreur', texte: 'Cette campagne est déjà envoyée à Meta.' },
@@ -48,14 +51,87 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
   )
 
   if (c.meta_campagne_id) {
+    const { id: moi } = await utilisateur()
+    const jeton = moi ? await jetonMeta(moi) : null
+    let etatMeta: EtatSurMeta | null = null
+    let lu = ''
+    try {
+      if (jeton) etatMeta = await lireEtatSurMeta(jeton, c.meta_campagne_id)
+    } catch (e) {
+      lu = e instanceof Error ? e.message : 'Meta ne répond pas'
+    }
+    const verif = etatMeta ? verifierPublication(etatMeta) : null
+    const diffuse = etatMeta?.campagne.status === 'ACTIVE'
     return (
       <>
         {entete}
         {bandeau}
-        <p className="sous">Cette campagne est sur Meta. Ses chiffres arrivent avec la lecture de chaque heure.</p>
-        <Link href={`/campagnes/meta/${c.meta_campagne_id}`} className={classeBouton('principal')}>
-          Voir la campagne sur Meta
-        </Link>
+        <section className="pile">
+          <div className="ligne entre">
+            <h2>Sur Meta, en ce moment</h2>
+            <Link href={`/campagnes/meta/${c.meta_campagne_id}`} className="lien">
+              Voir ses chiffres
+            </Link>
+          </div>
+          {!etatMeta ? (
+            <p className="sous">Meta n’a pas pu être lu{lu ? ` : ${lu}` : ''}. Recharge la page.</p>
+          ) : (
+            <div className="tableau bloc">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Niveau</th>
+                    <th scope="col">Nom</th>
+                    <th scope="col">Sur Meta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[{ niveau: 'Campagne', o: etatMeta.campagne }, ...etatMeta.adsets.map((o) => ({ niveau: 'Ad set', o })), ...etatMeta.ads.map((o) => ({ niveau: 'Pub', o }))].map(({ niveau, o }) => (
+                    <tr key={o.id}>
+                      <td>{niveau}</td>
+                      <td>{o.name}</td>
+                      <td>
+                        <Diffusion etat={o.effective_status} masculin={niveau === 'Ad set'} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        {verif && !diffuse && (
+          <section className="pile">
+            <h2>Publier</h2>
+            {verif.bloquants.length ? (
+              <>
+                <p className="sous">Pas encore publiable :</p>
+                <ul>
+                  {verif.bloquants.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <form action={publierAMeta} className="pile">
+                <input type="hidden" name="id" value={c.id} />
+                <p className="sous">
+                  En publiant, la diffusion commence et l’argent se dépense : {verif.ads.length} pub{verif.ads.length > 1 ? 's' : ''}, {verif.adsets.length} ad set{verif.adsets.length > 1 ? 's' : ''} et la campagne passent en diffusion, dans cet ordre.
+                  Aucune date de fin : c’est toi qui l’arrêtes. Ton client {client.nom} la voit dans son espace à partir de là.
+                </p>
+                <div className="ligne">
+                  <button type="submit" className={classeBouton('principal')}>
+                    Publier sur Meta
+                  </button>
+                  <Link href={retour.href} className={classeBouton('secondaire')}>
+                    Annuler
+                  </Link>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+        {diffuse && <p className="sous">La campagne est en diffusion sur Meta{c.meta_publiee_le ? ` depuis le ${dateFr(c.meta_publiee_le.slice(0, 10))}` : ''}.</p>}
       </>
     )
   }

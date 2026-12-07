@@ -300,3 +300,55 @@ export async function envoyerCampagne(jeton: string, nom: string, p: Preparation
     return { campagne: campagne.id, adsets: crees, erreur: e instanceof ErreurMeta ? e : new ErreurMeta('Meta ne répond pas', 0, 0, 'autre') }
   }
 }
+
+// ---------- Publier : la campagne, ses ad sets et ses pubs passent en diffusion ----------
+
+export type ObjetMeta = { id: string; name: string; status: string; effective_status: string; adset_id?: string }
+export type EtatSurMeta = { campagne: ObjetMeta; adsets: ObjetMeta[]; ads: ObjetMeta[] }
+
+// L'état réel sur Meta, lu à l'instant : rien n'est pris dans la lecture de l'heure.
+export async function lireEtatSurMeta(jeton: string, campagne: string): Promise<EtatSurMeta> {
+  const champs = 'id,name,status,effective_status'
+  const r = await appelerMeta<ObjetMeta & { adsets?: { data?: ObjetMeta[] }; ads?: { data?: ObjetMeta[] } }>(
+    campagne,
+    { fields: `${champs},adsets.limit(200){${champs}},ads.limit(500){${champs},adset_id}` },
+    { jeton },
+  )
+  const { adsets, ads, ...c } = r
+  return { campagne: c, adsets: adsets?.data ?? [], ads: ads?.data ?? [] }
+}
+
+// Ce qui empêche de publier, et ce qui sera allumé. Une pub refusée, archivée ou supprimée n'est jamais rallumée.
+const ETEINTS = ['ARCHIVED', 'DELETED']
+export function verifierPublication(e: EtatSurMeta) {
+  const bloquants: string[] = []
+  const adsets = e.adsets.filter((s) => !ETEINTS.includes(s.status))
+  const ads = e.ads.filter((a) => !ETEINTS.includes(a.status))
+  if (ETEINTS.includes(e.campagne.status)) bloquants.push('La campagne est archivée ou supprimée sur Meta.')
+  if (adsets.length === 0) bloquants.push('La campagne n’a aucun ad set sur Meta.')
+  for (const s of adsets) if (!ads.some((a) => a.adset_id === s.id)) bloquants.push(`L’ad set « ${s.name} » n’a aucune pub : ajoute ses pubs dans Meta.`)
+  const refusees = ads.filter((a) => a.effective_status === 'DISAPPROVED')
+  for (const a of refusees) bloquants.push(`La pub « ${a.name} » est refusée par Meta : corrige-la dans Meta.`)
+  return {
+    bloquants,
+    adsets: adsets.filter((s) => s.status === 'PAUSED'),
+    ads: ads.filter((a) => a.status === 'PAUSED' && a.effective_status !== 'DISAPPROVED'),
+    campagne: e.campagne.status === 'PAUSED',
+  }
+}
+
+// Allume les pubs, puis les ad sets, puis la campagne en dernier : rien ne diffuse avant que tout soit prêt.
+// Rend ce qui a été allumé, et l'erreur de Meta s'il y en a une (ce qui est allumé reste allumé, la campagne reste éteinte).
+export async function publierSurMeta(jeton: string, campagne: string, a: ReturnType<typeof verifierPublication>) {
+  const allumes: string[] = []
+  try {
+    for (const x of [...a.ads, ...a.adsets]) {
+      await appelerMeta(x.id, { status: 'ACTIVE' }, { jeton, methode: 'POST' })
+      allumes.push(x.id)
+    }
+    if (a.campagne) await appelerMeta(campagne, { status: 'ACTIVE' }, { jeton, methode: 'POST' })
+    return { allumes, erreur: null as ErreurMeta | null }
+  } catch (e) {
+    return { allumes, erreur: e instanceof ErreurMeta ? e : new ErreurMeta('Meta ne répond pas', 0, 0, 'autre') }
+  }
+}
