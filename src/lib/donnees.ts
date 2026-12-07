@@ -711,7 +711,12 @@ export async function listerComptesPub(): Promise<ComptePub[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('comptes_pub').select(COMPTE).order('nom')
   if (error) throw new Error(`Lecture des comptes pub : ${error.message}`)
-  return (data as ComptePub[]).map((c) => ({ ...c, taux_dollar: c.taux_dollar === null ? null : Number(c.taux_dollar) }))
+  // Un compte relié à Meta porte partout son vrai nom chez Meta, avec son numéro.
+  const { data: meta } = await supabase.from('meta_comptes').select('id,nom,compte_pub_id').not('compte_pub_id', 'is', null)
+  const vrais = new Map((meta ?? []).map((m) => [m.compte_pub_id as string, `${m.nom} (act_${m.id})`]))
+  return (data as ComptePub[])
+    .map((c) => ({ ...c, nom: vrais.get(c.id) ?? c.nom, taux_dollar: c.taux_dollar === null ? null : Number(c.taux_dollar) }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
 }
 
 export async function lireComptePub(id: string): Promise<ComptePub | null> {
