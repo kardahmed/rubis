@@ -1,13 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { Chiffres, Diffusion, EnTetesChiffres } from '@/components/meta-campagnes'
 import { Ecart, EtatEtActions, NomCampagne, Remarque, resultatsDe } from '@/components/plan'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { avancement, joursRestants } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { listerToutesCampagnes } from '@/lib/donnees'
+import { listerCampagnesMeta, type CampagneMeta } from '@/lib/donnees-campagnes-meta'
 import { TYPES_CLIENT, libelle } from '@/lib/espace'
 import { nombre } from '@/lib/format'
+import { enDollars, objectifMeta } from '@/lib/meta-libelles'
 
 export const metadata: Metadata = { title: 'Toutes les campagnes' }
 
@@ -20,10 +23,17 @@ const VUES: [string, string][] = [
   ['terminee', 'Terminées'],
 ]
 
+// Les campagnes lues chez Meta : celles qui ont dépensé d'abord, puis le choix de tout voir.
+const VUES_META: [string, string][] = [
+  ['', 'Avec dépense'],
+  ['diffusion', 'En diffusion'],
+  ['tout', 'Tout'],
+]
+
 // Mon tableau de bord Ads : toutes les campagnes de tous mes clients, les retards en haut et en rouge.
-export default async function ToutesLesCampagnes({ searchParams }: { searchParams: Promise<{ vue?: string | string[] }> }) {
-  const { vue: demandee } = await searchParams
-  const campagnes = await listerToutesCampagnes()
+export default async function ToutesLesCampagnes({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; meta?: string | string[] }> }) {
+  const { vue: demandee, meta: demandeeMeta } = await searchParams
+  const [campagnes, surMeta] = await Promise.all([listerToutesCampagnes(), listerCampagnesMeta()])
   const jour = aujourdhui()
   const vue = VUES.some(([v]) => v === demandee) ? (demandee as string) : ''
   const lignes = campagnes.map((c) => ({ ...c, suivi: avancement(c) }))
@@ -165,9 +175,102 @@ export default async function ToutesLesCampagnes({ searchParams }: { searchParam
           )}
         </>
       )}
+      <SurMeta campagnes={surMeta} vue={VUES_META.some(([v]) => v === demandeeMeta) ? (demandeeMeta as string) : ''} vuePlan={vue} />
       <Remarque>En rouge : le résultat avance moins vite que le budget. Ces campagnes sont en haut de la liste.</Remarque>
       <Remarque>La date de fin est une date prévue. Une campagne ne s’arrête pas toute seule : c’est toi qui l’arrêtes.</Remarque>
       <Remarque>Les résultats se mettent à jour avec « Importer des résultats ».</Remarque>
     </>
+  )
+}
+
+// Les campagnes des comptes de Meta que Rubis lit, avec leurs chiffres cumulés depuis leur lancement.
+function SurMeta({ campagnes, vue, vuePlan }: { campagnes: CampagneMeta[]; vue: string; vuePlan: string }) {
+  if (campagnes.length === 0) return null
+  const dans = (v: string) => campagnes.filter((c) => (v === 'tout' ? true : v === 'diffusion' ? c.etat === 'ACTIVE' : (c.totaux?.depense ?? 0) > 0))
+  const affichees = dans(vue)
+  const adresse = (v: string) => {
+    const p = new URLSearchParams()
+    if (vuePlan) p.set('vue', vuePlan)
+    if (v) p.set('meta', v)
+    const suite = p.toString()
+    return `/campagnes${suite ? `?${suite}` : ''}#meta`
+  }
+  const comptes = new Map(campagnes.map((c) => [c.compte.id, c.compte]))
+  // Le total dépensé ne se dit en dollars que si chaque compte affiché a sa valeur.
+  const enDollarsPartout = affichees.every((c) => c.compte.devise === 'USD' || c.compte.valeur_dollar)
+  const total = affichees.reduce((s, c) => s + (c.totaux?.depense ?? 0) * (c.compte.devise === 'USD' ? 1 : (c.compte.valeur_dollar ?? 0)), 0)
+  const sansValeur = [...comptes.values()].filter((c) => c.devise !== 'USD' && !c.valeur_dollar)
+  return (
+    <section className="pile" id="meta">
+      <div className="ligne entre">
+        <h2>Sur Meta</h2>
+        <span className="sous">
+          {affichees.length} campagne{affichees.length > 1 ? 's' : ''}
+          {enDollarsPartout && total > 0 ? `, ${enDollars(total)} dépensés` : ''}
+        </span>
+      </div>
+      <p className="sous">
+        Les campagnes des comptes que Rubis lit, avec leurs chiffres depuis leur lancement. Ouvre une campagne pour voir ses ad sets et ses pubs, et pour la relier à la campagne d’un bon de commande.
+      </p>
+      {sansValeur.length > 0 && (
+        <p className="sous">
+          {sansValeur.map((c) => c.nom || c.id).join(', ')} : ce compte n’est pas en dollars. Donne la valeur de sa devise dans <Link href="/mes-informations/meta">Mes informations, Meta</Link> pour voir ses dépenses en dollars.
+        </p>
+      )}
+      <nav className="onglets controle" aria-label="Filtrer les campagnes de Meta">
+        {VUES_META.map(([v, label]) => (
+          <Link key={v} href={adresse(v)} aria-current={vue === v ? 'true' : undefined} scroll={false}>
+            {label}
+            <span>{dans(v).length}</span>
+          </Link>
+        ))}
+      </nav>
+      {affichees.length === 0 ? (
+        <p className="sous">Aucune campagne ne correspond.</p>
+      ) : (
+        <div className="tableau bloc">
+          <table style={{ minWidth: 1280 }}>
+            <thead>
+              <tr>
+                <th scope="col">Campagne</th>
+                <th scope="col">Diffusion</th>
+                <EnTetesChiffres />
+                <th scope="col">Bon de commande</th>
+              </tr>
+            </thead>
+            <tbody>
+              {affichees.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <div className="deux-lignes">
+                      <Link href={`/campagnes/meta/${c.id}`} className="fort" style={{ color: 'inherit' }}>
+                        {c.nom || 'Campagne sans nom'}
+                      </Link>
+                      <span className="petit">{[objectifMeta(c.objectif), comptes.size > 1 ? c.compte.nom || c.compte.id : ''].filter(Boolean).join(' · ')}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <Diffusion etat={c.etat} />
+                  </td>
+                  <Chiffres totaux={c.totaux} devise={c.compte.devise} valeur={c.compte.valeur_dollar} />
+                  <td>
+                    {c.plan ? (
+                      <div className="deux-lignes">
+                        <Link href={`/clients/${c.plan.client_id}/budgets/${c.plan.budget_id}`} style={{ color: 'inherit' }}>
+                          {c.plan.client_nom}
+                        </Link>
+                        <span className="petit">{c.plan.budget_nom}</span>
+                      </div>
+                    ) : (
+                      <span className="sous">Pas reliée</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }

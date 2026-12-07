@@ -1,0 +1,142 @@
+import { nomBudget } from './budgets'
+import { listerToutesCampagnes } from './donnees'
+import { createClient } from './supabase/server'
+
+// Les campagnes lues chez Meta, avec leurs chiffres cumulés et la campagne du plan qui leur est reliée.
+// Tout passe par le compte connecté : la base ne rend que mes lignes.
+
+export type TotauxMeta = {
+  depense: number
+  impressions: number
+  couverture: number
+  clics: number
+  clics_lien: number
+  resultats: number | null
+  resultat_type: string
+}
+export type CompteDeMeta = { id: string; nom: string; devise: string; valeur_dollar: number | null }
+// La campagne du plan reliée à une campagne de Meta : de quoi la nommer et y aller.
+export type PlanRelie = { id: string; nom: string; budget_id: string; budget_nom: string; client_id: string; client_nom: string }
+export type CampagneMeta = {
+  id: string
+  compte_id: string
+  nom: string
+  objectif: string
+  etat: string
+  debut: string | null
+  fin: string | null
+  cree_le: string | null
+  compte: CompteDeMeta
+  totaux: TotauxMeta | null
+  plan: PlanRelie | null
+}
+export type AdSetMeta = { id: string; campagne_id: string; nom: string; etat: string; but: string; destination: string; totaux: TotauxMeta | null }
+export type AdMeta = { id: string; adset_id: string; nom: string; etat: string; totaux: TotauxMeta | null }
+
+type LigneTotaux = TotauxMeta & { id: string }
+const TOTAUX = 'id,depense,impressions,couverture,clics,clics_lien,resultats,resultat_type'
+const versTotaux = (t: LigneTotaux): TotauxMeta => ({
+  depense: Number(t.depense),
+  impressions: Number(t.impressions),
+  couverture: Number(t.couverture),
+  clics: Number(t.clics),
+  clics_lien: Number(t.clics_lien),
+  resultats: t.resultats === null ? null : Number(t.resultats),
+  resultat_type: t.resultat_type,
+})
+// Meta rend parfois une date de début au 31/12/1969 : elle ne veut rien dire.
+const dateUtile = (instant: string | null) => (instant && instant >= '2004-01-01' ? instant : null)
+
+// La base rend mille lignes au plus par demande : une liste se lit page par page, jusqu'à la dernière.
+async function toutes<T>(quoi: string, page: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const lignes: T[] = []
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await page(de, de + 999)
+    if (error) throw new Error(`${quoi} : ${error.message}`)
+    const lues = (data ?? []) as T[]
+    lignes.push(...lues)
+    if (lues.length < 1000) return lignes
+  }
+}
+// Une liste d'identifiants trop longue ne tient pas dans une adresse : elle se demande par paquets.
+const paquets = <T,>(liste: T[], taille = 150) => Array.from({ length: Math.ceil(liste.length / taille) }, (_, i) => liste.slice(i * taille, (i + 1) * taille))
+
+// Les campagnes du plan déjà reliées, par campagne de Meta.
+async function plansRelies() {
+  const campagnes = await listerToutesCampagnes()
+  const relies = new Map<string, PlanRelie>()
+  for (const c of campagnes) {
+    if (!c.meta_campagne_id) continue
+    relies.set(c.meta_campagne_id, { id: c.id, nom: c.nom, budget_id: c.budget.id, budget_nom: nomBudget(c.budget), client_id: c.budget.client_id, client_nom: c.client_nom })
+  }
+  return { campagnes, relies }
+}
+
+// Toutes les campagnes des comptes que Rubis lit, la plus dépensière d'abord.
+export async function listerCampagnesMeta(): Promise<CampagneMeta[]> {
+  const supabase = await createClient()
+  const { data: comptes, error: e1 } = await supabase.from('meta_comptes').select('id,nom,devise,valeur_dollar').eq('lu', true)
+  if (e1) throw new Error(`Lecture des comptes pub de Meta : ${e1.message}`)
+  const lus = new Map((comptes as CompteDeMeta[]).map((c) => [c.id, { ...c, valeur_dollar: c.valeur_dollar === null ? null : Number(c.valeur_dollar) }]))
+  if (lus.size === 0) return []
+  const ids = [...lus.keys()]
+  const [campagnes, totaux, { relies }] = await Promise.all([
+    toutes<Omit<CampagneMeta, 'compte' | 'totaux' | 'plan'>>('Lecture des campagnes de Meta', (de, a) =>
+      supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,fin,cree_le').in('compte_id', ids).order('id').range(de, a),
+    ),
+    toutes<LigneTotaux>('Lecture des chiffres de Meta', (de, a) => supabase.from('meta_totaux').select(TOTAUX).eq('niveau', 'campagne').in('compte_id', ids).order('id').range(de, a)),
+    plansRelies(),
+  ])
+  const parId = new Map(totaux.map((t) => [t.id, versTotaux(t)]))
+  return campagnes
+    .flatMap((c) => {
+      const compte = lus.get(c.compte_id)
+      return compte ? [{ ...c, debut: dateUtile(c.debut), fin: dateUtile(c.fin), compte, totaux: parId.get(c.id) ?? null, plan: relies.get(c.id) ?? null }] : []
+    })
+    .sort((a, b) => (b.totaux?.depense ?? 0) - (a.totaux?.depense ?? 0) || a.nom.localeCompare(b.nom))
+}
+
+// Une campagne de Meta, avec ses ad sets et ses pubs. Null si elle n'est pas (ou plus) à moi.
+export async function lireCampagneMeta(id: string): Promise<{ campagne: CampagneMeta; adsets: AdSetMeta[]; ads: AdMeta[]; aRelier: PlanRelie[] } | null> {
+  const supabase = await createClient()
+  const { data: brute, error } = await supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,fin,cree_le').eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture de la campagne de Meta : ${error.message}`)
+  if (!brute) return null
+  const c = brute as Omit<CampagneMeta, 'compte' | 'totaux' | 'plan'>
+  const [compte, adsets, ads, { campagnes, relies }] = await Promise.all([
+    supabase.from('meta_comptes').select('id,nom,devise,valeur_dollar,compte_pub_id').eq('id', c.compte_id).maybeSingle(),
+    toutes<Omit<AdSetMeta, 'totaux'>>('Lecture des ad sets de Meta', (de, a) => supabase.from('meta_adsets').select('id,campagne_id,nom,etat,but,destination').eq('campagne_id', id).order('id').range(de, a)),
+    toutes<Omit<AdMeta, 'totaux'>>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,adset_id,nom,etat').eq('campagne_id', id).order('id').range(de, a)),
+    plansRelies(),
+  ])
+  if (compte.error || !compte.data) return null
+  const duCompte = compte.data as CompteDeMeta & { compte_pub_id: string | null }
+  // Les chiffres de la campagne, de ses ad sets et de ses pubs : un identifiant de Meta ne sert qu'à un seul niveau.
+  const lus = await Promise.all(
+    paquets([id, ...adsets.map((s) => s.id), ...ads.map((a) => a.id)]).map((ids) => supabase.from('meta_totaux').select(`niveau,${TOTAUX}`).eq('compte_id', c.compte_id).in('id', ids)),
+  )
+  const chiffres = new Map<string, TotauxMeta>()
+  for (const { data, error: e } of lus) {
+    if (e) throw new Error(`Lecture des chiffres de Meta : ${e.message}`)
+    for (const t of data as (LigneTotaux & { niveau: string })[]) chiffres.set(`${t.niveau}:${t.id}`, versTotaux(t))
+  }
+  const parDepense = <T extends { nom: string; totaux: TotauxMeta | null }>(a: T, b: T) => (b.totaux?.depense ?? 0) - (a.totaux?.depense ?? 0) || a.nom.localeCompare(b.nom)
+  // Ce qui peut se relier : les campagnes Meta du plan qui ne sont reliées à aucune campagne de Meta, celles du compte pub relié d'abord.
+  const aRelier = campagnes
+    .filter((p) => p.plateforme === 'Meta' && !p.meta_campagne_id)
+    .sort((a, b) => Number(b.compte_id === duCompte.compte_pub_id) - Number(a.compte_id === duCompte.compte_pub_id) || a.client_nom.localeCompare(b.client_nom) || a.nom.localeCompare(b.nom))
+    .map((p) => ({ id: p.id, nom: p.nom, budget_id: p.budget.id, budget_nom: nomBudget(p.budget), client_id: p.budget.client_id, client_nom: p.client_nom }))
+  return {
+    campagne: {
+      ...c,
+      debut: dateUtile(c.debut),
+      fin: dateUtile(c.fin),
+      compte: { id: duCompte.id, nom: duCompte.nom, devise: duCompte.devise, valeur_dollar: duCompte.valeur_dollar === null ? null : Number(duCompte.valeur_dollar) },
+      totaux: chiffres.get(`campagne:${id}`) ?? null,
+      plan: relies.get(id) ?? null,
+    },
+    adsets: adsets.map((s) => ({ ...s, totaux: chiffres.get(`adset:${s.id}`) ?? null })).sort(parDepense),
+    ads: ads.map((a) => ({ ...a, totaux: chiffres.get(`ad:${a.id}`) ?? null })).sort(parDepense),
+    aRelier,
+  }
+}

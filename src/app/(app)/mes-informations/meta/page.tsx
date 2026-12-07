@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
+import { ValeurDollar } from '@/components/ValeurDollar'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
@@ -8,8 +9,9 @@ import { listerComptesPub } from '@/lib/donnees'
 import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type EtatLecture, type PageMeta } from '@/lib/donnees-meta'
 import { nombre, taux } from '@/lib/format'
 import { PERMISSIONS, formeSecretMeta, metaPret } from '@/lib/meta-cle'
+import { uniteDevise } from '@/lib/meta-libelles'
 import { adminPret } from '@/lib/supabase/admin'
-import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta } from './actions'
+import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, reglerValeurMeta, relierCompteMeta } from './actions'
 
 export const metadata: Metadata = { title: 'Meta' }
 
@@ -31,6 +33,7 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   attendre: { genre: 'erreur', texte: 'Meta demande d’attendre un peu avant la prochaine lecture. Réessaie dans quelques minutes.' },
   deja: { genre: 'erreur', texte: 'Ce compte pub de Rubis est déjà relié à un autre compte de Meta.' },
   cle: { genre: 'erreur', texte: 'Il manque la clé de Rubis chez Meta. Les étapes sont juste en dessous.' },
+  valeur: { genre: 'erreur', texte: 'Cette valeur n’est pas un nombre. Écris par exemple 0,012.' },
   secret: { genre: 'erreur', texte: 'Meta refuse la clé secrète de Rubis. Sur Hostinger, recolle la clé dans META_APP_SECRET, enregistre, puis clique « Connecter Meta ».' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
@@ -87,7 +90,13 @@ function TableComptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: 
                     <span className="sous petit">{c.id}</span>
                   </div>
                 </td>
-                <td>{c.devise || <span className="sous">—</span>}</td>
+                <td>
+                  <div className="deux-lignes" style={{ gap: 6 }}>
+                    <span>{c.devise || <span className="sous">—</span>}</span>
+                    {/* Un compte lu qui n'est pas en dollars : sa devise se compte en dollars, à ma valeur. */}
+                    {c.lu && c.devise && c.devise !== 'USD' && <ValeurDollar id={c.id} unite={uniteDevise(c.devise)} valeur={c.valeur_dollar === null ? '' : taux(c.valeur_dollar)} action={reglerValeurMeta} />}
+                  </div>
+                </td>
                 <td>
                   {c.donne ? (
                     <Pastille genre={etat.ton} icone={ICONE_ETAT[etat.ton]}>
@@ -145,7 +154,9 @@ function Comptes({ comptes, rubis }: { comptes: CompteMeta[]; rubis: { id: strin
           {pluriel(lus, 'compte lu', 'comptes lus')} sur {comptes.length}
         </span>
       </div>
-      <p className="sous">Coche les comptes que Rubis doit lire. Chaque compte coché se relie à un de tes comptes pub de Rubis, avec sa devise et son taux.</p>
+      <p className="sous">
+        Coche les comptes que Rubis doit lire. Chaque compte coché se relie à un de tes comptes pub de Rubis. S’il n’est pas en dollars, écris ce que vaut sa devise en dollars : Rubis te montre alors ses dépenses en dollars.
+      </p>
       {!premier ? (
         <p className="sous">Meta n’a donné aucun compte pub à cette connexion. Clique « Modifier les comptes donnés ».</p>
       ) : (

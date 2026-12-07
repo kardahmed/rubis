@@ -30,6 +30,8 @@ export type CompteMeta = {
   lu_le: string | null
   historique_jusqua: string | null
   historique_fini: boolean
+  // Ce que vaut une unité de la devise du compte, en dollars (0,012 pour la roupie). Vide : pas encore donnée.
+  valeur_dollar: number | null
 }
 export type PageMeta = { id: string; nom: string; categorie: string; lue: boolean; donnee: boolean }
 
@@ -56,9 +58,9 @@ export async function lireConnexionMeta(): Promise<ConnexionMeta | null> {
 
 export async function listerComptesMeta(): Promise<CompteMeta[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('meta_comptes').select('id,nom,devise,fuseau,etat,bm_id,bm_nom,lu,compte_pub_id,donne,lu_le,historique_jusqua,historique_fini').order('nom')
+  const { data, error } = await supabase.from('meta_comptes').select('id,nom,devise,fuseau,etat,bm_id,bm_nom,lu,compte_pub_id,donne,lu_le,historique_jusqua,historique_fini,valeur_dollar').order('nom')
   if (error) throw new Error(`Lecture des comptes pub de Meta : ${error.message}`)
-  return data as CompteMeta[]
+  return (data as CompteMeta[]).map((c) => ({ ...c, valeur_dollar: c.valeur_dollar === null ? null : Number(c.valeur_dollar) }))
 }
 
 export async function listerPagesMeta(): Promise<PageMeta[]> {

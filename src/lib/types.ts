@@ -215,6 +215,8 @@ export type Campagne = {
   arretee_le: string | null
   // Campagne arrêtée que celle-ci remplace (« Arrêter et relancer »).
   relance_de: string | null
+  // Sa campagne sur Meta, quand elle est reliée : ses chiffres viennent alors de Meta.
+  meta_campagne_id?: string | null
   adsets: AdSet[]
 }
 
