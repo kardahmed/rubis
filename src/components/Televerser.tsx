@@ -103,7 +103,7 @@ export function Televerser({ id, nom, valeur, surChange, client, libelle, label 
           <div className="champ">
             <span className="etiquette-champ">{label}</span>
             <div className="ligne" style={{ gap: 12 }}>
-              <input ref={choix} type="file" accept="video/*,image/*" multiple hidden onChange={(e) => e.target.files && envoyer([...e.target.files])} />
+              <input ref={choix} type="file" accept="video/*,image/*" multiple hidden style={{ display: 'none' }} onChange={(e) => e.target.files && envoyer([...e.target.files])} />
               <button type="button" className={classeBouton('secondaire')} disabled={Boolean(envoi)} onClick={() => choix.current?.click()}>
                 <Icone nom="televerser" />
                 {url ? 'Ajouter un fichier' : libre ? 'Téléverser vos visuels' : 'Téléverser la vidéo ou l’image'}
