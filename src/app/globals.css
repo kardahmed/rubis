@@ -1072,6 +1072,7 @@ fieldset.champ {
 }
 .resultat b,
 .ligne-res b {
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
