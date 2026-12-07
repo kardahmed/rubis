@@ -61,7 +61,7 @@ export default async function VerifierPlan({ params }: { params: Promise<{ id: s
       campagnes={campagnes}
       bcNom={nomBudget(budget)}
       jour={plan.cree_le}
-      comptes={comptes.filter((c) => !c.client_id && !c.ferme_le).map((c) => ({ id: c.id, nom: c.nom, devise: c.devise, plateforme: c.plateforme }))}
+      comptes={comptes.filter((c) => !c.client_id && !c.ferme_le).map((c) => ({ id: c.id, nom: c.nom, devise: c.devise_meta ?? c.devise, plateforme: c.plateforme }))}
       couts={couts.map((c) => ({ compte_id: c.compte_id, objectif: c.objectif, cout: c.cout }))}
       historique={historique}
       controles={controles}

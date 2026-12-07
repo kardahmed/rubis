@@ -110,7 +110,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
                 const regle = coutRegle(c.id)
                 return (
                   <option key={c.id} value={c.id}>
-                    {c.nom}, {c.devise.toLowerCase()}
+                    {c.nom}, {(c.devise_meta ?? c.devise).toLowerCase()}
                     {regle ? ` : ${nomCout(regle, o)}` : ' : coût à régler'}
                   </option>
                 )

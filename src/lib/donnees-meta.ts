@@ -173,6 +173,6 @@ export async function oublierConnexionMeta(moi: string) {
 // Les comptes Meta lus par Rubis, avec le compte pub de Rubis auquel chacun est relié.
 export async function listerComptesMetaRelies(): Promise<{ id: string; nom: string; devise: string; compte_pub_id: string }[]> {
   const supabase = await createClient()
-  const { data } = await supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').eq('lu', true).not('compte_pub_id', 'is', null)
+  const { data } = await supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').not('compte_pub_id', 'is', null)
   return (data ?? []) as { id: string; nom: string; devise: string; compte_pub_id: string }[]
 }

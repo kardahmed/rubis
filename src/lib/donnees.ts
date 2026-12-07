@@ -712,10 +712,10 @@ export async function listerComptesPub(): Promise<ComptePub[]> {
   const { data, error } = await supabase.from('comptes_pub').select(COMPTE).order('nom')
   if (error) throw new Error(`Lecture des comptes pub : ${error.message}`)
   // Un compte relié à Meta porte partout son vrai nom chez Meta, avec son numéro.
-  const { data: meta } = await supabase.from('meta_comptes').select('id,nom,compte_pub_id').not('compte_pub_id', 'is', null)
-  const vrais = new Map((meta ?? []).map((m) => [m.compte_pub_id as string, `${m.nom} (act_${m.id})`]))
+  const { data: meta } = await supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').not('compte_pub_id', 'is', null)
+  const vrais = new Map((meta ?? []).map((m) => [m.compte_pub_id as string, { nom: `${m.nom} (act_${m.id})`, devise: String(m.devise ?? '') }]))
   return (data as ComptePub[])
-    .map((c) => ({ ...c, nom: vrais.get(c.id) ?? c.nom, taux_dollar: c.taux_dollar === null ? null : Number(c.taux_dollar) }))
+    .map((c) => ({ ...c, nom: vrais.get(c.id)?.nom ?? c.nom, ...(vrais.get(c.id)?.devise ? { devise_meta: vrais.get(c.id)!.devise } : {}), taux_dollar: c.taux_dollar === null ? null : Number(c.taux_dollar) }))
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
 }
 

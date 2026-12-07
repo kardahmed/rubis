@@ -162,6 +162,8 @@ export type ComptePub = {
   // Compte d'un client qui paie la pub lui-même (vide : le compte est à moi).
   client_id: string | null
   ferme_le: string | null
+  // Relié à Meta : la vraie devise du compte chez Meta.
+  devise_meta?: string
 }
 
 // Coût de la période, en dollars : par compte, par objectif et par trimestre (« 2026-T4 »).
