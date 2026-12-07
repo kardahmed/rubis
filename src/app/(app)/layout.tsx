@@ -46,7 +46,9 @@ export default function AppLayout({ children, modale }: { children: ReactNode; m
         <BarreBas />
       </Suspense>
       {modale}
-      <RouvrirFenetre />
+      <Suspense fallback={null}>
+        <RouvrirFenetre />
+      </Suspense>
     </div>
   )
 }

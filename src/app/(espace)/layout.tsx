@@ -48,7 +48,9 @@ export default function EspaceLayout({ children, modale }: { children: ReactNode
       </div>
       <Suspense fallback={null}>{basePrete() ? <BarreBasConnectee /> : <BarreBasEspace />}</Suspense>
       {modale}
-      <RouvrirFenetre />
+      <Suspense fallback={null}>
+        <RouvrirFenetre />
+      </Suspense>
     </div>
   )
 }
