@@ -461,3 +461,14 @@ export async function lireJournalMeta(jeton: string, compte: string, depuis: str
   }
   return lignes
 }
+
+// Le budget par jour minimum d'un compte pub, dans sa devise (Meta le donne en centimes). Null si Meta ne le dit pas.
+export async function minimumJourMeta(jeton: string, compte: string): Promise<number | null> {
+  try {
+    const r = await appelerMeta<{ min_daily_budget?: number | string }>(`act_${compte}`, { fields: 'min_daily_budget' }, { jeton, attente: 10000 })
+    const v = Number(r.min_daily_budget)
+    return Number.isFinite(v) && v > 0 ? v / 100 : null
+  } catch {
+    return null
+  }
+}

@@ -23,6 +23,7 @@ export function BudgetJourMeta({
   coutDollar,
   tauxBc,
   totalUsd,
+  minimum = null,
 }: {
   id: string
   label: string
@@ -34,6 +35,7 @@ export function BudgetJourMeta({
   coutDollar: number | null
   tauxBc: number | null
   totalUsd: number | null
+  minimum?: number | null
 }) {
   const [saisie, setSaisie] = useState(defaut)
   const [modif, setModif] = useState(false)
@@ -55,11 +57,28 @@ export function BudgetJourMeta({
   const montant = Number(saisie.replace(/\s/g, '').replace(',', '.'))
   const ok = Number.isFinite(montant) && montant > 0
   const usdJour = ok && valeur ? montant * valeur : null
+  const tropBas = ok && minimum !== null && montant < minimum
+  const enDevise = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: devise }).format(v).replace(/\u202f/g, '\u00a0')
+  const messageMin = minimum !== null ? `Meta demande au moins ${enDevise(minimum)} par jour sur ce compte.` : ''
   return (
     <div className="champ moyen">
       <label htmlFor={id}>{label}</label>
-      <input id={id} name={id} inputMode="decimal" required value={saisie} onChange={(e) => setSaisie(e.target.value)} />
+      <input
+        id={id}
+        name={id}
+        inputMode="decimal"
+        required
+        value={saisie}
+        aria-invalid={tropBas || undefined}
+        onChange={(e) => {
+          setSaisie(e.target.value)
+          // Trop bas : le navigateur bloque l'envoi tout de suite, avec la raison, sans attendre le refus de Meta.
+          const v = Number(e.target.value.replace(/\s/g, '').replace(',', '.'))
+          e.target.setCustomValidity(minimum !== null && Number.isFinite(v) && v > 0 && v < minimum ? messageMin : '')
+        }}
+      />
       <div className="budget-jour-calcul">
+        {minimum !== null && <span style={tropBas ? { color: 'var(--rouge-profond)', fontWeight: 600 } : undefined}>{tropBas ? messageMin : `Minimum chez Meta : ${enDevise(minimum)} par jour.`}</span>}
         {devise !== 'USD' &&
           (modif ? (
             <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>

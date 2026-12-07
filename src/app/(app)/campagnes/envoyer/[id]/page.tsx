@@ -9,8 +9,10 @@ import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
 import { adsAEnvoyer, budgetParJour, lireContexteEnvoi, type PageEnvoi } from '@/lib/donnees-envoi'
 import { BudgetJourMeta } from '@/components/BudgetJourMeta'
+import { BoutonEnvoiMeta, ReponseIci } from '@/components/EnvoiMeta'
 import { PhotoPage } from '@/components/PhotoPage'
 import { jetonMeta } from '@/lib/donnees-meta'
+import { minimumJourMeta } from '@/lib/meta-api'
 import { lireEtatSurMeta, manqueAd, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
 import { uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
@@ -250,6 +252,8 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
   const prep = jeton ? await preparerEnvoi(jeton, c, ctx.audiences) : null
   const unite = compte.devise === 'USD' ? 'dollars' : `${uniteDevise(compte.devise)}s`
   const proposeCampagne = budgetParJour(c.budget_usd, ctx.jours, ctx.valeur)
+  // Le budget par jour minimum du compte chez Meta, dans sa devise : vérifié avant l'envoi, sans attendre le refus de Meta.
+  const minimumJour = jeton && compte ? await minimumJourMeta(jeton, compte.id) : null
 
   return (
     <>
@@ -322,7 +326,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
                     ))}
                   </ul>
                   {c.mode === 'abo' && (
-                    <BudgetJourMeta id={`budget_${s.id}`} label={`Budget par jour (${unite})`} defaut={propose ? String(propose).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={plan?.budget_usd ?? null} />
+                    <BudgetJourMeta id={`budget_${s.id}`} label={`Budget par jour (${unite})`} defaut={propose ? String(propose).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={plan?.budget_usd ?? null} minimum={minimumJour} />
                   )}
                 </div>
               )
@@ -350,7 +354,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             <div className="ligne" style={{ alignItems: 'start' }}>
               <ChoixPage pages={ctx.pages} libres={ctx.pagesLibres} client={ctx.client.nom} />
               {c.mode === 'cbo' && (
-                <BudgetJourMeta id="budget_campagne" label={`Budget par jour de la campagne (${unite})`} defaut={proposeCampagne ? String(proposeCampagne).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={c.budget_usd} />
+                <BudgetJourMeta id="budget_campagne" label={`Budget par jour de la campagne (${unite})`} defaut={proposeCampagne ? String(proposeCampagne).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={c.budget_usd} minimum={minimumJour} />
               )}
               <div className="champ moyen">
                 <label htmlFor="categorie">Catégorie spéciale de pub</label>
@@ -365,10 +369,9 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             </div>
           </section>
 
+          {bandeau && <ReponseIci>{bandeau}</ReponseIci>}
           <div className="ligne">
-            <button type="submit" className={classeBouton('principal')}>
-              Créer en brouillon sur Meta
-            </button>
+            <BoutonEnvoiMeta attente="Création sur Meta…">Créer en brouillon sur Meta</BoutonEnvoiMeta>
             <Link href={retour.href} className={classeBouton('secondaire')}>
               Annuler
             </Link>
