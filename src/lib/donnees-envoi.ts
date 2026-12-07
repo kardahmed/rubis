@@ -65,11 +65,12 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   if (!data) return null
   const campagne = { ...(data as unknown as CampagneDuPlan), budget_usd: Number((data as { budget_usd: number }).budget_usd) }
   campagne.adsets = (campagne.adsets ?? []).map((s) => ({ ...s, budget_usd: s.budget_usd === null ? null : Number(s.budget_usd), ads: [...(s.ads ?? [])].sort((a, b) => a.ordre - b.ordre) })).sort((a, b) => a.ordre - b.ordre)
-  const [budget, compte, pages, connexion] = await Promise.all([
+  const [budget, compte, pages, connexion, profilLu] = await Promise.all([
     supabase.from('budgets').select('id,numero,genre,client_id,taux,factures!budgets_facture_id_fkey(numero)').eq('id', campagne.budget_id).maybeSingle(),
     supabase.from('meta_comptes').select('id,nom,devise').eq('compte_pub_id', campagne.compte_id).eq('lu', true).maybeSingle(),
     supabase.from('meta_pages').select('id,nom,photo,instagram,client_id').eq('donnee', true).order('nom'),
     lireConnexionMeta(),
+    supabase.from('profil').select('cout_dollar,taux_dollar').maybeSingle(),
   ])
   if (budget.error) throw new Error(`Lecture du bon de commande : ${budget.error.message}`)
   if (!budget.data) return null
@@ -91,8 +92,7 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
       valeur = mienne?.valeur_dollar ?? marche.get(duCompte.devise)?.valeur_dollar ?? null
     }
   }
-  const { data: profil } = await supabase.from('profil').select('cout_dollar,taux_dollar').maybeSingle()
-  const p = profil as { cout_dollar: number | null; taux_dollar: number | null } | null
+  const p = profilLu.data as { cout_dollar: number | null; taux_dollar: number | null } | null
   const leClient = client as { id: string; nom: string; agence_id: string | null }
   const sesPages = ((pages.data ?? []) as (PageEnvoi & { client_id: string | null })[]).filter((x) => x.client_id && (x.client_id === leClient.id || x.client_id === leClient.agence_id))
   return {

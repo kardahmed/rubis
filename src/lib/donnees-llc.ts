@@ -1,3 +1,4 @@
+import { cache } from 'react'
 // Lectures de la LLC : ses informations et ses clients. Ses tables sont à part de celles de l'auto-entreprise.
 import { estIdentifiant } from './donnees'
 import { LLC_VIDE, type ClientLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
@@ -6,7 +7,7 @@ import type { SoldeBanque } from './tresorerie'
 import { createClient } from './supabase/server'
 
 // Ses informations : vides tant qu'il ne les a pas enregistrées.
-export async function lireLlc(): Promise<Llc> {
+async function lireLlcLu(): Promise<Llc> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain').maybeSingle()
   if (error) throw new Error(`Lecture des informations de la LLC : ${error.message}`)
@@ -128,3 +129,6 @@ export async function lireTresorerieLlc(): Promise<TresorerieLlc> {
     tesComptes: new Map((siens.data as { id: string; nom: string }[]).map((c) => [c.id, c.nom])),
   }
 }
+
+// Lu une seule fois par affichage de page.
+export const lireLlc = cache(lireLlcLu)

@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { bornesTrimestre, depenseDe } from './ads'
 import { calculDe, consomme as consommeDe, nomBudget } from './budgets'
 import { createClient } from './supabase/server'
@@ -126,7 +127,7 @@ export async function lireService(id: string): Promise<Service | null> {
 }
 
 // Mes informations : la ligne enregistrée, ou les valeurs de départ tant que rien n'est enregistré.
-export async function lireProfil(): Promise<Profil> {
+async function lireProfilLu(): Promise<Profil> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('profil').select('*').maybeSingle()
   if (error) throw new Error(`Lecture de mes informations : ${error.message}`)
@@ -707,12 +708,15 @@ export async function lireBudget(id: string): Promise<Budget | null> {
 const COMPTE = 'id,nom,plateforme,devise,taux_dollar,client_id,ferme_le'
 
 // Mes comptes pub, par nom. Les comptes fermés viennent aussi : c'est à l'écran de les écarter.
-export async function listerComptesPub(): Promise<ComptePub[]> {
+async function listerComptesPubLu(): Promise<ComptePub[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('comptes_pub').select(COMPTE).order('nom')
+  // Les comptes de Rubis et leurs comptes chez Meta, lus ensemble.
+  const [{ data, error }, { data: meta }] = await Promise.all([
+    supabase.from('comptes_pub').select(COMPTE).order('nom'),
+    supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').not('compte_pub_id', 'is', null),
+  ])
   if (error) throw new Error(`Lecture des comptes pub : ${error.message}`)
   // Un compte relié à Meta porte partout son vrai nom chez Meta, avec son numéro.
-  const { data: meta } = await supabase.from('meta_comptes').select('id,nom,devise,compte_pub_id').not('compte_pub_id', 'is', null)
   const vrais = new Map((meta ?? []).map((m) => [m.compte_pub_id as string, { nom: `${m.nom} (act_${m.id})`, devise: String(m.devise ?? '') }]))
   return (data as ComptePub[])
     .map((c) => ({ ...c, nom: vrais.get(c.id)?.nom ?? c.nom, ...(vrais.get(c.id)?.devise ? { devise_meta: vrais.get(c.id)!.devise } : {}), taux_dollar: c.taux_dollar === null ? null : Number(c.taux_dollar) }))
@@ -828,14 +832,14 @@ export async function listerToutesCampagnes(): Promise<CampagneSuivie[]> {
 }
 
 // Le nombre d'envois de mes clients qui attendent ma réponse (bons de commande et demandes de campagne).
-export async function compterAValider(): Promise<number> {
+async function compterAValiderLu(): Promise<number> {
   const supabase = await createClient()
-  const [b, d, p] = await Promise.all([
+  const [b, d, p, m] = await Promise.all([
     supabase.from('budgets').select('id', { count: 'exact', head: true }).eq('etat', 'attente'),
     supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee'),
     supabase.from('plans_agence').select('id', { count: 'exact', head: true }).eq('etat', 'envoye'),
+    supabase.from('demandes_plan').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee'),
   ])
-  const m = await supabase.from('demandes_plan').select('id', { count: 'exact', head: true }).eq('etat', 'envoyee')
   return (b.count ?? 0) + (d.count ?? 0) + (p.count ?? 0) + (m.count ?? 0)
 }
 
@@ -919,3 +923,12 @@ export async function listerClientsCourts(): Promise<{ id: string; nom: string }
   if (error) throw new Error(`Lecture des clients : ${error.message}`)
   return (data ?? []) as { id: string; nom: string }[]
 }
+
+// Lu une seule fois par affichage de page, même appelé à plusieurs endroits.
+export const lireProfil = cache(lireProfilLu)
+
+// Lu une seule fois par affichage de page, même appelé à plusieurs endroits.
+export const listerComptesPub = cache(listerComptesPubLu)
+
+// Lu une seule fois par affichage de page, même appelé à plusieurs endroits.
+export const compterAValider = cache(compterAValiderLu)

@@ -76,10 +76,18 @@ export type Preparation = { objectif: string; reglage: Reglage | null; adsets: A
 type Cherche = { key?: string; id?: string; name: string; type?: string; country_code?: string }
 
 // Les lieux, langues et centres d'intérêt se cherchent chez Meta : on ne garde que ce qui y est trouvé exactement.
+// Les recherches de ciblage (lieux, intérêts) changent rarement : gardées 6 heures en mémoire, la page d'envoi s'ouvre vite.
+const recherches = new Map<string, { r: Cherche[]; le: number }>()
 async function chercher(jeton: string, params: Record<string, string>): Promise<Cherche[]> {
+  const cle = JSON.stringify(params)
+  const garde = recherches.get(cle)
+  if (garde && Date.now() - garde.le < 6 * 3600_000) return garde.r
   try {
     const r = await appelerMeta<{ data?: Cherche[] }>('search', params, { jeton, attente: 15_000 })
-    return r.data ?? []
+    const lus = r.data ?? []
+    if (recherches.size > 2000) recherches.clear()
+    recherches.set(cle, { r: lus, le: Date.now() })
+    return lus
   } catch {
     return []
   }
