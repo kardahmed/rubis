@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lirePagesMeta, usageMeta, type Chiffres, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type LigneBase } from './meta-api'
 import { adminClient } from './supabase/admin'
 
 // Ce que Rubis lit chez Meta, et dans quel ordre. Une lecture avance par étapes courtes, chacune notée dans le journal
@@ -9,13 +9,26 @@ import { adminClient } from './supabase/admin'
 const MINUTE = 60_000
 const HEURE = 60 * MINUTE
 // À quel âge chaque chose se relit.
-const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, semaine: 20 * HEURE, totaux: 20 * HEURE }
-// Meta garde les chiffres jour par jour pendant 37 mois.
-const MOIS_GARDES = 37
-// L'historique se lit par morceaux, du plus récent au plus ancien. Si Meta trouve un morceau trop gros, Rubis le recoupe.
-const MORCEAUX = [31, 7, 1]
+const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, heures: 55 * MINUTE, journal: 55 * MINUTE, semaine: 20 * HEURE, repartitions: 20 * HEURE, totaux: 20 * HEURE }
 // Au-delà de cette part du plafond de Meta, la lecture s'arrête et reprend plus tard.
 const PLAFOND = 80
+
+// Le passé se lit par morceaux, du plus récent au plus ancien. « mois » : jusqu'où Meta garde (37 mois jour par jour,
+// 13 mois heure par heure). « depart » : le jour le plus ancien que la lecture de tous les jours couvre déjà.
+// « morceaux » : les tailles essayées, en jours ; si Meta trouve un morceau trop gros, Rubis le recoupe.
+type Passe = 'historique' | 'heures' | 'repartitions' | 'journal'
+const PASSES: { nom: Passe; mois: number; depart: number; morceaux: number[] }[] = [
+  { nom: 'historique', mois: 37, depart: -9, morceaux: [31, 7, 1] },
+  { nom: 'heures', mois: 13, depart: -1, morceaux: [7, 1] },
+  { nom: 'repartitions', mois: 13, depart: -9, morceaux: [31, 7, 1] },
+  { nom: 'journal', mois: 13, depart: -3, morceaux: [31, 7] },
+]
+// Les trois répartitions d'un ad set : ce que Meta découpe, et le nom gardé dans Rubis.
+const REPARTITIONS: { genre: string; decoupe: Decoupe[] }[] = [
+  { genre: 'age_genre', decoupe: ['age', 'gender'] },
+  { genre: 'emplacement', decoupe: ['publisher_platform', 'platform_position'] },
+  { genre: 'region', decoupe: ['region'] },
+]
 
 export async function lireListeMeta(moi: string, jeton: string) {
   const comptes = await lireComptesMeta(jeton)
@@ -50,17 +63,21 @@ const vieux = (instant: string | null, age: number) => !instant || Date.now() - 
 // Rien qui ressemble à une clé ne s'écrit dans le journal.
 const propre = (message: string) => message.replace(/[A-Za-z0-9_|-]{24,}/g, '…').slice(0, 400)
 
-type Compte = {
+type Avancement = Record<`${Passe}_jusqua`, string | null> & Record<`${Passe}_fini`, boolean>
+type Compte = Avancement & {
   id: string
   fuseau: string
   cree_le: string | null
   structure_lue_le: string | null
   recent_lu_le: string | null
+  heures_lues_le: string | null
+  journal_lu_le: string | null
   semaine_lue_le: string | null
+  repartitions_lues_le: string | null
   totaux_lus_le: string | null
-  historique_jusqua: string | null
-  historique_fini: boolean
 }
+const COLONNES =
+  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini'
 type Issue = 'ok' | 'erreur' | 'limite' | 'jeton'
 export type Bilan = { etat: 'ok' | 'reconnecter' | 'limite' | 'occupe'; etapes: number; erreurs: number }
 
@@ -73,7 +90,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
   // Une seule lecture à la fois. Un verrou laissé par une lecture interrompue saute au bout de six minutes.
   const depart = new Date()
   const perime = new Date(depart.getTime() - 6 * MINUTE).toISOString()
-  const { data: pris } = await admin.from('meta_connexions').update({ lecture_debut: depart.toISOString() }).eq('user_id', moi).or(`lecture_debut.is.null,lecture_debut.lt.${perime}`).select('liste_lue_le')
+  const { data: pris } = await admin.from('meta_connexions').update({ lecture_debut: depart.toISOString() }).eq('user_id', moi).or(`lecture_debut.is.null,lecture_debut.lt."${perime}"`).select('liste_lue_le')
   if (!pris?.length) return { etat: 'occupe', etapes: 0, erreurs: 0 }
 
   const bilan: Bilan = { etat: 'ok', etapes: 0, erreurs: 0 }
@@ -108,9 +125,12 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     return issue === 'limite' || issue === 'jeton'
   }
 
+  // Range des lignes par paquets. Deux lignes de même clé dans un paquet feraient échouer l'écriture : la dernière gagne.
   const ranger = async (table: string, lignes: LigneBase[], conflit: string, garder = false) => {
-    for (let i = 0; i < lignes.length; i += 500) {
-      const { error } = await admin.from(table).upsert(lignes.slice(i, i + 500), { onConflict: conflit, ignoreDuplicates: garder })
+    const cles = conflit.split(',')
+    const uniques = [...new Map(lignes.map((l) => [cles.map((c) => String(l[c])).join('\u0001'), l])).values()]
+    for (let i = 0; i < uniques.length; i += 500) {
+      const { error } = await admin.from(table).upsert(uniques.slice(i, i + 500), { onConflict: conflit, ignoreDuplicates: garder })
       if (error) throw new Error(`${table} : ${error.message}`)
     }
   }
@@ -118,10 +138,11 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     const { error } = await admin.from('meta_comptes').update(champs).eq('user_id', moi).eq('id', compte)
     if (error) throw new Error(`meta_comptes : ${error.message}`)
   }
+  const maintenant = () => new Date().toISOString()
 
   // Campagnes, ad sets et pubs d'un compte, tels qu'ils sont maintenant.
   const lireStructure = async (compte: string) => {
-    const vu_le = new Date().toISOString()
+    const vu_le = maintenant()
     const avec = (lignes: LigneBase[]) => lignes.map((l) => ({ user_id: moi, ...l, vu_le }))
     const campagnes = await lireCampagnesMeta(jeton, compte)
     await ranger('meta_campagnes', avec(campagnes), 'user_id,id')
@@ -135,23 +156,58 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
   // Les chiffres jour par jour, pub par pub, entre deux jours (compris).
   const lireJours = async (compte: string, depuis: string, jusqua: string) => {
     const chiffres = (await lireChiffresMeta(jeton, compte, { niveau: 'ad', depuis, jusqua, parJour: true })).filter((c) => c.ad_id && /^\d{4}-\d{2}-\d{2}$/.test(c.debut))
-    const lu_le = new Date().toISOString()
+    const lu_le = maintenant()
     await ranger(
       'meta_jours',
-      chiffres.map((c) => ({ user_id: moi, ad_id: c.ad_id, jour: c.debut, compte_id: compte, campagne_id: c.campagne_id, adset_id: c.adset_id, ...mesures(c), temps_moyen: c.temps_moyen, p25: c.p25, p50: c.p50, p75: c.p75, p95: c.p95, p100: c.p100, lu_le })),
+      chiffres.map((c) => ({ user_id: moi, ad_id: c.ad_id, jour: c.debut, compte_id: compte, campagne_id: c.campagne_id, adset_id: c.adset_id, ...mesures(c), ...video(c), lu_le })),
       'user_id,ad_id,jour',
     )
     // Une pub supprimée chez Meta a encore des chiffres : elle garde au moins son nom, sans écraser ce qui est déjà connu.
-    const unique = (cle: (c: Chiffres) => string, ligne: (c: Chiffres) => LigneBase) => [...new Map(chiffres.filter((c) => cle(c)).map((c) => [cle(c), { user_id: moi, compte_id: compte, ...ligne(c) }])).values()]
+    const unique = (cle: (c: Chiffres) => string, ligne: (c: Chiffres) => LigneBase) => chiffres.filter((c) => cle(c)).map((c) => ({ user_id: moi, compte_id: compte, ...ligne(c) }))
     await ranger('meta_campagnes', unique((c) => c.campagne_id, (c) => ({ id: c.campagne_id, nom: c.campagne_nom })), 'user_id,id', true)
     await ranger('meta_adsets', unique((c) => c.adset_id, (c) => ({ id: c.adset_id, campagne_id: c.campagne_id, nom: c.adset_nom })), 'user_id,id', true)
     await ranger('meta_ads', unique((c) => c.ad_id, (c) => ({ id: c.ad_id, campagne_id: c.campagne_id, adset_id: c.adset_id, nom: c.ad_nom })), 'user_id,id', true)
     return chiffres.length
   }
 
+  // Les chiffres heure par heure, campagne par campagne, à l'heure du compte. Meta écrit l'heure « 13:00:00 - 13:59:59 ».
+  const lireHeures = async (compte: string, depuis: string, jusqua: string) => {
+    const chiffres = await lireChiffresMeta(jeton, compte, { niveau: 'campaign', depuis, jusqua, parJour: true, decoupe: ['hourly_stats_aggregated_by_advertiser_time_zone'] })
+    const lu_le = maintenant()
+    const lignes = chiffres
+      .map((c) => ({ c, heure: /^\d{2}:/.test(c.cles[0] ?? '') ? Number(c.cles[0].slice(0, 2)) : -1 }))
+      .filter(({ c, heure }) => c.campagne_id && /^\d{4}-\d{2}-\d{2}$/.test(c.debut) && heure >= 0 && heure <= 23)
+      .map(({ c, heure }) => ({ user_id: moi, campagne_id: c.campagne_id, jour: c.debut, heure, compte_id: compte, ...repartis(c), lu_le }))
+    await ranger('meta_heures', lignes, 'user_id,campagne_id,jour,heure')
+    return lignes.length
+  }
+
+  // Les chiffres de chaque ad set, jour par jour, répartis par âge et genre, par emplacement et par région.
+  const lireRepartitions = async (compte: string, depuis: string, jusqua: string) => {
+    let total = 0
+    for (const { genre, decoupe } of REPARTITIONS) {
+      const chiffres = await lireChiffresMeta(jeton, compte, { niveau: 'adset', depuis, jusqua, parJour: true, decoupe })
+      const lu_le = maintenant()
+      const lignes = chiffres
+        .filter((c) => c.adset_id && /^\d{4}-\d{2}-\d{2}$/.test(c.debut))
+        .map((c) => ({ user_id: moi, adset_id: c.adset_id, jour: c.debut, genre, cle: c.cles.join('|').slice(0, 240), compte_id: compte, campagne_id: c.campagne_id, ...repartis(c), lu_le }))
+      await ranger('meta_repartitions', lignes, 'user_id,adset_id,jour,genre,cle')
+      total += lignes.length
+    }
+    return total
+  }
+
+  // Ce qui a été modifié dans le compte : le journal de Meta.
+  const lireJournal = async (compte: string, depuis: string, jusqua: string) => {
+    const modifications = await lireJournalMeta(jeton, compte, depuis, jusqua)
+    const lu_le = maintenant()
+    await ranger('meta_journal', modifications.map((m) => ({ user_id: moi, compte_id: compte, ...m, lu_le })), 'user_id,compte_id,quand,type,objet_id')
+    return modifications.length
+  }
+
   // Les totaux depuis le début, aux trois niveaux : c'est là que se lit la couverture.
   const lireTotaux = async (compte: string) => {
-    const lu_le = new Date().toISOString()
+    const lu_le = maintenant()
     let lignes = 0
     for (const [niveau, nom, cle] of [['campaign', 'campagne', 'campagne_id'], ['adset', 'adset', 'adset_id'], ['ad', 'ad', 'ad_id']] as const) {
       const chiffres = (await lireChiffresMeta(jeton, compte, { niveau })).filter((c) => c[cle])
@@ -161,6 +217,8 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     return lignes
   }
 
+  const LIRE: Record<Passe, (compte: string, depuis: string, jusqua: string) => Promise<number>> = { historique: lireJours, heures: lireHeures, repartitions: lireRepartitions, journal: lireJournal }
+
   try {
     // La liste des comptes et des pages, une fois par jour.
     if (vieux((pris[0] as { liste_lue_le: string | null }).liste_lue_le, AGE.liste)) {
@@ -168,87 +226,74 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
       if (stop(issue)) return bilan
     }
 
-    const { data, error } = await admin.from('meta_comptes').select('id,fuseau,cree_le,structure_lue_le,recent_lu_le,semaine_lue_le,totaux_lus_le,historique_jusqua,historique_fini').eq('user_id', moi).eq('lu', true).eq('donne', true)
+    const { data, error } = await admin.from('meta_comptes').select(COLONNES).eq('user_id', moi).eq('lu', true).eq('donne', true)
     if (error) throw new Error(`meta_comptes : ${error.message}`)
     // Le compte lu il y a le plus longtemps passe en premier.
-    const comptes = (data as Compte[]).sort((a, b) => (a.recent_lu_le ?? '').localeCompare(b.recent_lu_le ?? ''))
+    const comptes = (data as unknown as Compte[]).sort((a, b) => (a.recent_lu_le ?? '').localeCompare(b.recent_lu_le ?? ''))
 
-    // Premier tour : ce qui change d'heure en heure. Chaque compte a ses chiffres du jour avant qu'on remonte dans le passé.
+    // Premier tour : ce qui change d'heure en heure, puis ce qui se relit une fois par jour.
+    // Chaque compte a ses chiffres du jour avant qu'on remonte dans le passé.
     for (const c of comptes) {
-      if (assez()) return bilan
       const jour = jourDans(c.fuseau)
-      if (vieux(c.structure_lue_le, AGE.structure)) {
-        const issue = await etape('structure', c.id, async () => {
-          const n = await lireStructure(c.id)
-          await noter(c.id, { structure_lue_le: new Date().toISOString() })
-          return n
-        })
-        if (stop(issue)) return bilan
-      }
-      if (!assez() && vieux(c.recent_lu_le, AGE.recent)) {
+      const etapes: { quoi: string; du: string | null; age: number; faire: () => Promise<number>; champs: () => Record<string, string> }[] = [
+        { quoi: 'structure', du: c.structure_lue_le, age: AGE.structure, faire: () => lireStructure(c.id), champs: () => ({ structure_lue_le: maintenant() }) },
         // Aujourd'hui et les deux jours d'avant : Meta corrige encore ses chiffres pendant ce temps.
-        const issue = await etape('recent', c.id, async () => {
-          const n = await lireJours(c.id, decaler(jour, -2), jour)
-          await noter(c.id, { recent_lu_le: new Date().toISOString(), lu_le: new Date().toISOString() })
-          return n
-        })
-        if (stop(issue)) return bilan
-      }
-      if (!assez() && vieux(c.semaine_lue_le, AGE.semaine)) {
+        { quoi: 'recent', du: c.recent_lu_le, age: AGE.recent, faire: () => lireJours(c.id, decaler(jour, -2), jour), champs: () => ({ recent_lu_le: maintenant(), lu_le: maintenant() }) },
+        { quoi: 'heures', du: c.heures_lues_le, age: AGE.heures, faire: () => lireHeures(c.id, decaler(jour, -1), jour), champs: () => ({ heures_lues_le: maintenant() }) },
+        { quoi: 'journal', du: c.journal_lu_le, age: AGE.journal, faire: () => lireJournal(c.id, decaler(jour, -3), jour), champs: () => ({ journal_lu_le: maintenant() }) },
         // Une fois par jour, la semaine d'avant : un résultat peut encore s'ajouter jusqu'à sept jours après le clic.
-        const issue = await etape('semaine', c.id, async () => {
-          const n = await lireJours(c.id, decaler(jour, -9), decaler(jour, -3))
-          await noter(c.id, { semaine_lue_le: new Date().toISOString() })
-          return n
-        })
-        if (stop(issue)) return bilan
-      }
-      if (!assez() && vieux(c.totaux_lus_le, AGE.totaux)) {
-        const issue = await etape('totaux', c.id, async () => {
-          const n = await lireTotaux(c.id)
-          await noter(c.id, { totaux_lus_le: new Date().toISOString() })
+        { quoi: 'semaine', du: c.semaine_lue_le, age: AGE.semaine, faire: () => lireJours(c.id, decaler(jour, -9), decaler(jour, -3)), champs: () => ({ semaine_lue_le: maintenant() }) },
+        { quoi: 'repartitions', du: c.repartitions_lues_le, age: AGE.repartitions, faire: () => lireRepartitions(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_lues_le: maintenant() }) },
+        { quoi: 'totaux', du: c.totaux_lus_le, age: AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
+      ]
+      for (const e of etapes) {
+        if (assez()) return bilan
+        if (!vieux(e.du, e.age)) continue
+        const issue = await etape(e.quoi, c.id, async () => {
+          const n = await e.faire()
+          await noter(c.id, e.champs())
           return n
         })
         if (stop(issue)) return bilan
       }
     }
 
-    // Deuxième tour : l'historique, un morceau par compte à la fois, tant qu'il reste du temps.
-    let reste = comptes.filter((c) => !c.historique_fini)
-    while (reste.length && !assez()) {
-      for (const c of reste) {
+    // Deuxième tour : le passé. Un morceau par compte et par sorte de chiffres à la fois, tant qu'il reste du temps.
+    const abandonnes = new Set<string>()
+    const aFaire = () => comptes.flatMap((c) => PASSES.filter((p) => !c[`${p.nom}_fini`] && !abandonnes.has(`${c.id} ${p.nom}`)).map((p) => ({ c, p })))
+    for (let reste = aFaire(); reste.length && !assez(); reste = aFaire()) {
+      for (const { c, p } of reste) {
         if (assez()) return bilan
         const jour = jourDans(c.fuseau)
         // Pas plus loin que ce que Meta garde, ni que la création du compte.
-        const garde = decaler(moisAvant(jour, MOIS_GARDES), 2)
+        const garde = decaler(moisAvant(jour, p.mois), 2)
         const creation = c.cree_le ? jourDans(c.fuseau, new Date(c.cree_le)) : garde
         const borne = creation > garde ? creation : garde
-        const jusqua = decaler(c.historique_jusqua ?? decaler(jour, -9), -1)
+        const jusqua = decaler(c[`${p.nom}_jusqua`] ?? decaler(jour, p.depart), -1)
         if (jusqua < borne) {
-          await noter(c.id, { historique_fini: true })
-          c.historique_fini = true
+          await noter(c.id, { [`${p.nom}_fini`]: true })
+          c[`${p.nom}_fini`] = true
           continue
         }
         let issue: Issue = 'erreur'
-        for (const taille of MORCEAUX) {
+        for (const taille of p.morceaux) {
           const debut = decaler(jusqua, -(taille - 1))
           const depuis = debut < borne ? borne : debut
-          issue = await etape(`historique ${depuis} → ${jusqua}`, c.id, async () => {
-            const n = await lireJours(c.id, depuis, jusqua)
-            await noter(c.id, { historique_jusqua: depuis })
-            c.historique_jusqua = depuis
+          issue = await etape(`${p.nom} ${depuis} → ${jusqua}`, c.id, async () => {
+            const n = await LIRE[p.nom](c.id, depuis, jusqua)
+            await noter(c.id, { [`${p.nom}_jusqua`]: depuis })
+            c[`${p.nom}_jusqua`] = depuis
             return n
           })
-          // Seule une erreur de Meta sur la taille de la demande mérite un morceau plus petit.
+          // Seul un échec mérite un morceau plus petit.
           if (issue !== 'erreur') break
         }
         if (stop(issue)) return bilan
-        // Un morceau d'un seul jour qui échoue encore : ce compte attend la prochaine lecture, les autres continuent.
-        if (issue === 'erreur') c.historique_fini = true
+        // Le plus petit morceau échoue encore : cette lecture-là attend la prochaine fois, les autres continuent.
+        if (issue === 'erreur') abandonnes.add(`${c.id} ${p.nom}`)
       }
-      reste = reste.filter((c) => !c.historique_fini)
     }
-    // Le journal ne garde que les trente derniers jours.
+    // Le journal des lectures ne garde que les trente derniers jours.
     await admin.from('meta_lectures').delete().eq('user_id', moi).lt('debut', new Date(Date.now() - 30 * 24 * HEURE).toISOString())
     return bilan
   } catch (e) {
@@ -260,19 +305,15 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
   }
 }
 
+// Les mesures que Meta donne aussi quand les chiffres sont répartis.
+function repartis(c: Chiffres) {
+  return { depense: c.depense, impressions: c.impressions, clics: c.clics, clics_lien: c.clics_lien, resultats: c.resultats, resultat_type: c.resultat_type, actions: c.actions }
+}
 // Les mesures communes aux chiffres d'un jour et aux totaux.
 function mesures(c: Chiffres) {
-  return {
-    depense: c.depense,
-    impressions: c.impressions,
-    couverture: c.couverture,
-    clics: c.clics,
-    clics_lien: c.clics_lien,
-    resultats: c.resultats,
-    resultat_type: c.resultat_type,
-    lectures: c.lectures,
-    vues_3s: c.vues_3s,
-    thruplays: c.thruplays,
-    actions: c.actions,
-  }
+  return { ...repartis(c), couverture: c.couverture, lectures: c.lectures, vues_3s: c.vues_3s, thruplays: c.thruplays }
+}
+// Le détail d'une vidéo, gardé seulement jour par jour.
+function video(c: Chiffres) {
+  return { temps_moyen: c.temps_moyen, p25: c.p25, p50: c.p50, p75: c.p75, p95: c.p95, p100: c.p100 }
 }

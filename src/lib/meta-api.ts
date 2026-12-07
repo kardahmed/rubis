@@ -336,7 +336,12 @@ export type Chiffres = {
   p100: number
   temps_moyen: number | null
   actions: Record<string, number>
+  // Quand les chiffres sont répartis : la valeur de chaque découpe demandée, dans l'ordre (« 25-34 », « female »).
+  cles: string[]
 }
+
+// Les découpes que Rubis demande à Meta.
+export type Decoupe = 'hourly_stats_aggregated_by_advertiser_time_zone' | 'age' | 'gender' | 'publisher_platform' | 'platform_position' | 'region'
 
 const CHAMPS = 'spend,impressions,reach,clicks,inline_link_clicks,actions,video_play_actions,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions,video_avg_time_watched_actions'
 const NOMS: Record<'ad' | 'adset' | 'campaign', string> = {
@@ -344,14 +349,22 @@ const NOMS: Record<'ad' | 'adset' | 'campaign', string> = {
   adset: 'adset_id,adset_name,campaign_id,campaign_name',
   campaign: 'campaign_id,campaign_name',
 }
-// Si Meta refuse le champ « results » pour cette application, Rubis s'en passe : le résultat se calcule alors depuis les actions.
-let avecResultats = true
+// Répartis, les chiffres se demandent sans couverture ni vidéo : Meta ne les compte pas heure par heure,
+// et une couverture ne s'additionne ni d'un jour à l'autre ni d'un groupe à l'autre.
+const CHAMPS_REPARTIS = 'spend,impressions,clicks,inline_link_clicks,actions'
+// Si Meta refuse le champ « results » pour une sorte de demande, Rubis s'en passe pour cette sorte-là :
+// le résultat se calcule alors depuis les actions.
+const sansResultats = new Set<string>()
 
 // Les chiffres d'un compte, au niveau demandé. « parJour » : une ligne par jour. Sans dates : depuis le début (ce que Meta garde).
-export async function lireChiffresMeta(jeton: string, compte: string, o: { niveau: 'ad' | 'adset' | 'campaign'; depuis?: string; jusqua?: string; parJour?: boolean }): Promise<Chiffres[]> {
+// « decoupe » : une ligne par valeur (par heure, par âge et genre…).
+export async function lireChiffresMeta(jeton: string, compte: string, o: { niveau: 'ad' | 'adset' | 'campaign'; depuis?: string; jusqua?: string; parJour?: boolean; decoupe?: Decoupe[] }): Promise<Chiffres[]> {
+  const decoupe = o.decoupe ?? []
+  const sorte = decoupe.join(',')
   const params = (resultats: boolean): Params => ({
     level: o.niveau,
-    fields: `${NOMS[o.niveau]},${CHAMPS}${resultats ? ',results' : ''}`,
+    fields: `${NOMS[o.niveau]},${decoupe.length ? CHAMPS_REPARTIS : CHAMPS}${resultats ? ',results' : ''}`,
+    breakdowns: sorte || undefined,
     time_increment: o.parJour ? 1 : undefined,
     time_range: o.depuis && o.jusqua ? JSON.stringify({ since: o.depuis, until: o.jusqua }) : undefined,
     date_preset: o.depuis && o.jusqua ? undefined : 'maximum',
@@ -359,11 +372,11 @@ export async function lireChiffresMeta(jeton: string, compte: string, o: { nivea
   })
   let bruts: Brut[]
   try {
-    bruts = await toutMeta<Brut>(`act_${compte}/insights`, params(avecResultats), jeton, 60000, 45000)
+    bruts = await toutMeta<Brut>(`act_${compte}/insights`, params(!sansResultats.has(sorte)), jeton, 60000, 45000)
   } catch (e) {
-    if (!(avecResultats && e instanceof ErreurMeta && e.code === 100)) throw e
+    if (sansResultats.has(sorte) || !(e instanceof ErreurMeta) || e.code !== 100) throw e
     bruts = await toutMeta<Brut>(`act_${compte}/insights`, params(false), jeton, 60000, 45000)
-    avecResultats = false
+    sansResultats.add(sorte)
   }
   return bruts.map((l) => {
     const actions = carteActions(l.actions)
@@ -394,6 +407,35 @@ export async function lireChiffresMeta(jeton: string, compte: string, o: { nivea
       p100: Math.round(somme(l.video_p100_watched_actions)),
       temps_moyen: duree === undefined ? null : nombre(duree),
       actions,
+      cles: decoupe.map((d) => mot(l[d], 120)),
     }
   })
+}
+
+// ---------- Le journal des modifications ----------
+
+export type Modification = { quand: string; type: string; objet_id: string; libelle: string; qui: string; objet_nom: string; objet_type: string; details: object }
+
+// Ce qui a été modifié dans un compte entre deux jours (compris) : par qui, quand, sur quoi, avec l'ancienne et la nouvelle valeur
+// quand Meta les donne. Les bornes partent en secondes ; un jour de marge de chaque côté ne coûte rien, une ligne déjà connue se réécrit.
+export async function lireJournalMeta(jeton: string, compte: string, depuis: string, jusqua: string): Promise<Modification[]> {
+  const champs = 'event_time,event_type,translated_event_type,actor_name,object_id,object_name,object_type,extra_data'
+  const seconde = (jour: string, decalage: number) => Math.floor(new Date(`${jour}T00:00:00Z`).getTime() / 1000) + decalage * 86400
+  const bruts = await toutMeta<Brut>(`act_${compte}/activities`, { fields: champs, since: seconde(depuis, -1), until: seconde(jusqua, 2), locale: 'fr_FR', limit: 200 }, jeton, 20000, 40000)
+  const lignes: Modification[] = []
+  for (const b of bruts) {
+    const quand = instant(b.event_time)
+    if (!quand || !b.event_type) continue
+    let details: object = {}
+    if (typeof b.extra_data === 'string' && b.extra_data) {
+      try {
+        const lu: unknown = JSON.parse(b.extra_data)
+        details = lu && typeof lu === 'object' ? lu : { valeur: lu }
+      } catch {
+        details = { texte: b.extra_data.slice(0, 2000) }
+      }
+    } else if (b.extra_data && typeof b.extra_data === 'object') details = b.extra_data
+    lignes.push({ quand, type: mot(b.event_type, 120), objet_id: mot(b.object_id, 40), libelle: mot(b.translated_event_type, 300), qui: mot(b.actor_name, 200), objet_nom: mot(b.object_name, 300), objet_type: mot(b.object_type, 60), details })
+  }
+  return lignes
 }

@@ -358,9 +358,20 @@ function Connexion({ connexion, comptes, pages, jour }: { connexion: ConnexionMe
 
 // Une étape du journal des lectures, dite simplement.
 function nomEtape(quoi: string) {
-  const historique = quoi.match(/^historique (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})$/)
-  if (historique) return `Historique du ${dateFr(historique[1])} au ${dateFr(historique[2])}`
-  return ({ liste: 'Liste des comptes et des pages', structure: 'Campagnes, ad sets et pubs', recent: 'Chiffres des trois derniers jours', semaine: 'Chiffres de la semaine d’avant', totaux: 'Totaux depuis le début' } as Record<string, string>)[quoi] ?? 'Lecture'
+  const passe = quoi.match(/^(historique|heures|repartitions|journal) (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})$/)
+  const noms: Record<string, string> = {
+    liste: 'Liste des comptes et des pages',
+    structure: 'Campagnes, ad sets et pubs',
+    recent: 'Chiffres des trois derniers jours',
+    semaine: 'Chiffres de la semaine d’avant',
+    totaux: 'Totaux depuis le début',
+    historique: 'Chiffres par jour',
+    heures: 'Chiffres heure par heure',
+    repartitions: 'Âge et genre, emplacements, régions',
+    journal: 'Journal des modifications',
+  }
+  if (passe) return `${noms[passe[1]]}, du ${dateFr(passe[2])} au ${dateFr(passe[3])}`
+  return noms[quoi] ?? 'Lecture'
 }
 
 // Où en est la lecture des comptes cochés : ce qui est déjà dans Rubis, compte par compte, et ce qui n'a pas abouti.
@@ -374,8 +385,8 @@ function Lecture({ etat, comptes }: { etat: EtatLecture; comptes: CompteMeta[] }
         <span className="sous">{etat.derniere ? `Dernière étape le ${quand(etat.derniere.debut)}` : 'Aucune lecture pour l’instant'}</span>
       </div>
       <p className="sous">
-        Rubis lit les comptes cochés : leurs campagnes, leurs ad sets et leurs pubs, puis les chiffres de chaque pub, jour par jour. Il remonte ensuite dans le passé, aussi loin que Meta le
-        permet : 37 mois.
+        Rubis lit les comptes cochés : leurs campagnes, leurs ad sets et leurs pubs ; les chiffres de chaque pub, jour par jour ; ceux de chaque campagne, heure par heure ; l’âge, le genre,
+        l’emplacement et la région ; et le journal des modifications. Il remonte ensuite dans le passé, aussi loin que Meta le permet : 37 mois jour par jour, 13 mois heure par heure.
       </p>
       {lus.length === 0 ? (
         <p className="sous">Coche un compte pub : sa lecture part tout de suite.</p>
