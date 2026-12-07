@@ -9,6 +9,9 @@ import { poserTauxDuJour } from '@/app/(app)/mes-informations/meta/actions'
 // Cette page n'est vue que par moi : jamais par un client.
 const nombre = (v: number, max = 2) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: max }).format(v).replace(/ /g, ' ')
 
+// Un bouton qui se lit comme un lien, sur la même ligne que le texte.
+const enLigne = { display: 'inline', height: 'auto', minHeight: 0, padding: 0, border: 0, background: 'none', font: 'inherit', fontWeight: 600, color: 'var(--rouge-profond)', cursor: 'pointer' } as const
+
 export function BudgetJourMeta({
   id,
   label,
@@ -34,7 +37,7 @@ export function BudgetJourMeta({
 }) {
   const [saisie, setSaisie] = useState(defaut)
   const [modif, setModif] = useState(false)
-  const [taux, setTaux] = useState(valeur ? String(valeur).replace('.', ',') : '')
+  const [taux, setTaux] = useState(valeur ? String(Number(valeur.toPrecision(4))).replace('.', ',') : '')
   const [erreur, setErreur] = useState('')
   const [enCours, demarrer] = useTransition()
   const router = useRouter()
@@ -59,20 +62,20 @@ export function BudgetJourMeta({
       <div className="budget-jour-calcul">
         {devise !== 'USD' &&
           (modif ? (
-            <span className="ligne" style={{ gap: 6, alignItems: 'center' }}>
+            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               1 {unite} =
               <input aria-label={`Ton taux : 1 ${unite} en dollars`} inputMode="decimal" value={taux} onChange={(e) => setTaux(e.target.value)} style={{ width: 110, height: 30, padding: '0 8px', borderRadius: 8, fontSize: 12 }} />$
-              <button type="button" className="lien fort petit" disabled={enCours} onClick={enregistrer}>
+              <button type="button" style={enLigne} disabled={enCours} onClick={enregistrer}>
                 {enCours ? 'Enregistrement…' : 'Enregistrer'}
               </button>
-              <button type="button" className="lien petit" onClick={() => setModif(false)}>
+              <button type="button" style={{ ...enLigne, color: 'var(--gris)' }} onClick={() => setModif(false)}>
                 Annuler
               </button>
             </span>
           ) : (
             <span>
               Taux : 1 {unite} = {valeur ? `${nombre(valeur, 5)} $` : 'inconnu'} {valeur ? (tauxMien ? '(ton taux)' : '(marché du jour)') : ''}{' '}
-              <button type="button" className="lien fort petit" onClick={() => setModif(true)}>
+              <button type="button" style={enLigne} onClick={() => setModif(true)}>
                 Modifier
               </button>
             </span>
