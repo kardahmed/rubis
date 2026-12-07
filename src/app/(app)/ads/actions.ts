@@ -12,6 +12,8 @@ import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format
 import { GENRES, lireAudience, placementsLibres, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { MOTIFS_REFUS, calculCampagne, changementsCorrection, lirePlan, poserCorrection, typeDeLien } from '@/lib/plan-agence'
 import { notifier } from '@/lib/notifier'
+import { jetonMeta } from '@/lib/donnees-meta'
+import { appelerMeta } from '@/lib/meta-api'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
 
@@ -466,8 +468,9 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
   const jour = aujourdhui()
   let maj: Record<string, string> | null = null
   // Une campagne reliée à Meta se lance et se reprend chez Meta (« Publier sur Meta ») : Rubis suit ce que Meta fait.
-  if (campagne.meta_campagne_id && (action === 'lancer' || action === 'reprendre'))
-    return { erreur: campagne.meta_publiee_le ? 'Cette campagne est sur Meta : reprends-la dans Meta, Rubis suivra.' : 'Cette campagne est en brouillon sur Meta : publie-la depuis « Publier sur Meta ».' }
+  if (campagne.meta_campagne_id && !campagne.meta_publiee_le && (action === 'lancer' || action === 'reprendre'))
+    return { erreur: 'Cette campagne est en brouillon sur Meta : publie-la depuis « Publier sur Meta ».' }
+  if (campagne.meta_campagne_id && campagne.meta_publiee_le && action === 'lancer') return { erreur: 'Cette campagne est déjà publiée sur Meta.' }
   if (action === 'lancer' && campagne.etat === 'alancer') {
     const ads = campagne.adsets.flatMap((a) => a.ads)
     if (ads.length === 0) return { erreur: 'Ajoute au moins un ad set et un ad avant de lancer la campagne.' }
@@ -484,6 +487,16 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
   else if (action === 'arreter' && (campagne.etat === 'encours' || campagne.etat === 'pause'))
     maj = { etat: 'terminee', arretee_le: jour, fin: campagne.debut && campagne.debut > jour ? campagne.debut : jour }
   if (!maj) return { erreur: 'Cette action n’est pas possible dans l’état actuel de la campagne.' }
+  // Publiée sur Meta : la pause, la reprise et l'arrêt se font d'abord chez Meta. Si Meta refuse, rien ne change dans Rubis.
+  if (campagne.meta_campagne_id && campagne.meta_publiee_le) {
+    const jeton = await jetonMeta(moi)
+    if (!jeton) return { erreur: 'Meta n’est plus connecté : reconnecte-le dans Mes informations, puis recommence.' }
+    try {
+      await appelerMeta(campagne.meta_campagne_id, { status: action === 'reprendre' ? 'ACTIVE' : 'PAUSED' }, { jeton, methode: 'POST' })
+    } catch (e) {
+      return { erreur: `Meta a refusé : ${e instanceof Error ? e.message : 'Meta ne répond pas'}. Rien n’a changé.` }
+    }
+  }
   const { error } = await supabase.from('campagnes').update(maj).eq('id', campagne.id)
   if (error) return { erreur: 'L’action n’a pas pu être faite. Réessaie.' }
   if (action === 'arreter') await ajusterTerminee(supabase, campagne)
