@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Remarque } from '@/components/plan'
-import { Entete, Icone, classeBouton } from '@/components/ui'
+import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr, jourDe } from '@/lib/calculs'
 import { PERIODES, lireBuying, periodeDe, type LigneBuying } from '@/lib/donnees-buying'
@@ -36,7 +36,13 @@ function gestionnaire(compte: string, campagne?: string) {
 
 // Media buying : tout ce qui est chez Meta, comme dans le gestionnaire de pubs. Les brouillons du planning arrivent ici ;
 // je publie, je pilote (interrupteur, arrêter), et j'attribue à un bon de commande ce qui a été créé directement chez Meta.
-export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; q?: string | string[]; compte?: string | string[] }> }) {
+const ATTRIBUEE: Record<string, string> = {
+  renommee: 'Campagne attribuée : elle est dans le plan du bon de commande, et son nom a changé chez Meta.',
+  ok: 'Campagne attribuée : elle est dans le plan du bon de commande. Meta n’a pas accepté le nouveau nom : elle garde son ancien nom chez Meta.',
+  interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
+}
+
+export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const vue = VUES.some(([v]) => v === un(sp.vue)) ? un(sp.vue) : ''
@@ -51,7 +57,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
     const t = [l.meta?.nom, l.plan?.nom, l.plan?.client_nom, l.plan ? nomBudget(l.plan.budget) : '', l.meta ? objectifMeta(l.meta.objectif) : l.plan?.objectif].join(' ').toLowerCase()
     return t.includes(q.toLowerCase())
   })
-  const nonAttribuee = (l: LigneBuying) => !!l.meta && !l.plan
+  const nonAttribuee = (l: LigneBuying) => !!l.meta && !l.plan && !l.interne
   const dans = (v: string) =>
     cherchees.filter((l) =>
       v === 'actives' ? l.statut === 'active' : v === 'brouillons' ? l.statut === 'brouillon' : v === 'pause' ? l.statut === 'pause' : v === 'terminees' ? l.statut === 'terminee' : v === 'non-attribuees' ? nonAttribuee(l) : v === 'diffuse' ? (l.chiffres?.impressions ?? 0) > 0 : true,
@@ -84,6 +90,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   return (
     <>
       <Entete titre="Media buying" sous="Tout ce qui est chez Meta. Les brouillons du planning arrivent ici, ou tu crées directement et tu attribues après. Tu publies, puis tu pilotes." />
+      {ATTRIBUEE[un(sp.attribuee)] && <Message genre="ok">{ATTRIBUEE[un(sp.attribuee)]}</Message>}
 
       <div className="ligne buying-barre">
         {comptes.length > 1 && (
@@ -268,7 +275,7 @@ function Ligne({ l }: { l: LigneBuying }) {
     </span>
   )
   return (
-    <tr className={l.statut === 'brouillon' ? 'ligne-brouillon' : l.statut === 'terminee' ? 'ligne-suivie' : !p && m ? 'ligne-libre' : undefined}>
+    <tr className={l.statut === 'brouillon' ? 'ligne-brouillon' : l.statut === 'terminee' ? 'ligne-suivie' : !p && m && !l.interne ? 'ligne-libre' : undefined}>
       <td>{basculer ? <Link href={basculer} title={on ? 'Mettre en pause chez Meta' : 'Allumer chez Meta'}>{rond}</Link> : <span title={p ? 'Pas encore publiée' : 'Attribue-la pour la piloter d’ici'}>{rond}</span>}</td>
       <td>
         <div className="deux-lignes" style={{ gap: 4 }}>
@@ -280,8 +287,9 @@ function Ligne({ l }: { l: LigneBuying }) {
             <span className="fort" style={{ overflowWrap: 'anywhere' }}>{nom}</span>
           )}
           <span className="petit">
-            {!p && m && <span className="buying-libre">Non attribuée</span>}
-            {p ? `${p.client_nom} · ${nomBudget(p.budget)}` : 'Créée chez Meta'}
+            {!p && m && !l.interne && <span className="buying-libre">Non attribuée</span>}
+            {l.interne && <span className="buying-interne">Interne</span>}
+            {p ? `${p.client_nom} · ${nomBudget(p.budget)}` : l.interne ? 'Campagne à moi, jamais facturée' : 'Créée chez Meta'}
             {m ? ` · ${objectifMeta(m.objectif)}` : ''}
           </span>
           <span className="ligne" style={{ gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
@@ -298,10 +306,15 @@ function Ligne({ l }: { l: LigneBuying }) {
                 )}
               </>
             )}
-            {!p && m && (
-              <Link href={`/campagnes/meta/${m.id}`} className={classeBouton('principal')}>
+            {!p && m && !l.interne && (
+              <Link href={`/media-buying/attribuer?meta=${m.id}`} className={classeBouton('principal')}>
                 <Icone nom="clients" />
                 Attribuer
+              </Link>
+            )}
+            {l.interne && m && (
+              <Link href={`/media-buying/attribuer?meta=${m.id}`} className="lien petit">
+                Changer l’attribution
               </Link>
             )}
             {p && l.statut !== 'brouillon' && l.statut !== 'terminee' && (

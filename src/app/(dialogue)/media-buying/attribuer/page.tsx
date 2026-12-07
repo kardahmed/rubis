@@ -1,0 +1,154 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { attribuerMetaAuBudget, attribuerMetaInterne, retirerInterne } from '@/app/(app)/ads/actions'
+import { Icone, Message, classeBouton } from '@/components/ui'
+import { calculerBudget, nomBudget } from '@/lib/budgets'
+import { listerAValider, listerClients, listerToutesCampagnes } from '@/lib/donnees'
+import { lireCampagneMeta } from '@/lib/donnees-campagnes-meta'
+import { usd } from '@/lib/format'
+import { enDollarsSiPossible, objectifMeta } from '@/lib/meta-libelles'
+import { createClient } from '@/lib/supabase/server'
+
+export const metadata: Metadata = { title: 'Attribuer la campagne' }
+
+// Attribuer une campagne créée directement chez Meta (?meta=…) : à un bon de commande ou une avance,
+// à un client qui n'a pas encore de bon de commande, ou à moi (interne).
+export default async function Attribuer({ searchParams }: { searchParams: Promise<{ meta?: string | string[]; erreur?: string | string[] }> }) {
+  const { meta, erreur } = await searchParams
+  if (typeof meta !== 'string' || !/^\d{1,32}$/.test(meta)) notFound()
+  const supabase = await createClient()
+  const [lue, { ouverts }, campagnes, clients, interne] = await Promise.all([
+    lireCampagneMeta(meta),
+    listerAValider(),
+    listerToutesCampagnes(),
+    listerClients(),
+    supabase.from('meta_internes').select('meta_campagne_id').eq('meta_campagne_id', meta).maybeSingle().then((r) => !!r.data),
+  ])
+  if (!lue) notFound()
+  const c = lue.campagne
+  if (c.plan) {
+    return (
+      <>
+        <h1>Attribuer la campagne</h1>
+        <p className="sous">Elle est déjà attribuée à {c.plan.client_nom}, {c.plan.budget_nom}.</p>
+        <div className="actions">
+          <Link href="/media-buying" className={classeBouton()}>
+            Fermer
+          </Link>
+        </div>
+      </>
+    )
+  }
+  const t = c.totaux
+  const dollars = t ? (c.compte.devise === 'USD' ? t.depense : t.dollars) : 0
+  const depense = t ? enDollarsSiPossible(t.depense, c.compte.devise, t.dollars) : null
+  const nomClient = new Map(clients.map((x) => [x.id, x.nom]))
+  const restes = ouverts
+    .map((b) => {
+      const { dollars: total } = calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
+      const reparti = campagnes.filter((x) => x.budget.id === b.id).reduce((s, x) => s + x.budget_usd, 0)
+      return { b, reste: Math.round((total - reparti) * 100) / 100, client: nomClient.get(b.client_id) ?? '' }
+    })
+    .filter((x) => x.client)
+    .sort((a, b) => a.client.localeCompare(b.client, 'fr'))
+  const minimum = Math.ceil((dollars ?? 0) * 100) / 100
+  const sansBc = clients.filter((x) => x.budget_ads !== 'compte_client' && !ouverts.some((b) => b.client_id === x.id))
+
+  return (
+    <>
+      <div>
+        <h1>Attribuer la campagne</h1>
+        <p className="sous" style={{ overflowWrap: 'anywhere' }}>
+          {c.nom || 'Campagne sans nom'} · {objectifMeta(c.objectif)} · {depense ? `${depense.dit} dépensés` : 'rien dépensé'}
+        </p>
+      </div>
+      {typeof erreur === 'string' && erreur && <Message genre="erreur">{erreur}</Message>}
+      {interne && (
+        <form action={retirerInterne} className="ligne entre" style={{ gap: 12 }}>
+          <input type="hidden" name="meta" value={meta} />
+          <span className="sous">Attribuée à toi (interne) pour l’instant.</span>
+          <button type="submit" className={classeBouton()}>
+            Retirer
+          </button>
+        </form>
+      )}
+
+      <form action={attribuerMetaAuBudget} className="attribuer-choix">
+        <input type="hidden" name="meta" value={meta} />
+        <input type="hidden" name="depense" value={String(dollars ?? 0)} />
+        <input type="hidden" name="resultats" value={String(t?.resultats ?? 0)} />
+        <h2>À un bon de commande ou une avance</h2>
+        <p className="petit">Elle entre dans son plan, déjà publiée ; son budget sort du reste à répartir. Rubis la renomme chez Meta (Client_BC_date_Meta_Objectif_n).</p>
+        {restes.length === 0 ? (
+          <p className="sous">Aucun bon de commande ouvert.</p>
+        ) : (
+          <>
+            <label className="champ">
+              <span>Bon de commande</span>
+              <select name="budget_id" className="choix" required defaultValue="">
+                <option value="" disabled>
+                  Choisir
+                </option>
+                {restes.map(({ b, reste, client }) => (
+                  <option key={b.id} value={b.id} disabled={reste < minimum || reste <= 0}>
+                    {client} · {nomBudget(b)}
+                    {b.genre === 'avance' ? ' (avance)' : ''} · reste {usd(reste)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="champ">
+              <span>Budget réservé ($)</span>
+              <input name="budget_usd" inputMode="decimal" required defaultValue={minimum > 0 ? String(minimum).replace('.', ',') : ''} />
+            </label>
+            {minimum > 0 && <p className="petit">Au moins {usd(minimum)}, ce qu’elle a déjà dépensé. Un bon de commande dont le reste ne suffit pas est grisé.</p>}
+            <div className="actions">
+              <button type="submit" className={classeBouton('principal')}>
+                <Icone nom="coche" />
+                Attribuer
+              </button>
+            </div>
+          </>
+        )}
+      </form>
+
+      <details className="attribuer-choix">
+        <summary className="fort" style={{ cursor: 'pointer' }}>
+          À un client sans bon de commande
+        </summary>
+        <p className="petit">Crée d’abord son bon de commande (ou son avance), puis reviens attribuer la campagne.</p>
+        {sansBc.length === 0 ? (
+          <p className="sous">Tous tes clients ont déjà un bon de commande ouvert.</p>
+        ) : (
+          <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {sansBc.map((x) => (
+              <Link key={x.id} href={`/clients/${x.id}/budget`} className={classeBouton()}>
+                {x.nom}
+              </Link>
+            ))}
+          </div>
+        )}
+      </details>
+
+      {!interne && (
+        <form action={attribuerMetaInterne} className="attribuer-choix">
+          <input type="hidden" name="meta" value={meta} />
+          <h2>À moi (interne)</h2>
+          <p className="petit">Ta propre campagne : sa dépense est comptée, elle n’est jamais facturée.</p>
+          <div className="actions">
+            <button type="submit" className={classeBouton()}>
+              Attribuer à moi
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="actions">
+        <Link href="/media-buying" className={classeBouton()}>
+          Annuler
+        </Link>
+      </div>
+    </>
+  )
+}

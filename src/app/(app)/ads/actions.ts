@@ -1225,3 +1225,109 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
   revalidatePath('/', 'layout')
   redirect('/media-planning')
 }
+
+// ---------- Media buying : attribuer une campagne créée directement chez Meta ----------
+
+// L'objectif de Rubis le plus proche de celui de Meta.
+const OBJECTIF_DE_META: Record<string, string> = {
+  OUTCOME_AWARENESS: 'Notoriété',
+  OUTCOME_TRAFFIC: 'Trafic',
+  OUTCOME_ENGAGEMENT: 'Interactions',
+  OUTCOME_LEADS: 'Prospects',
+  OUTCOME_SALES: 'Ventes',
+  OUTCOME_APP_PROMOTION: 'Promotion de l’app · Installations',
+}
+const retourAttribuer = (meta: string, erreur: string): never => redirect(`/media-buying/attribuer?meta=${meta}&erreur=${encodeURIComponent(erreur)}`)
+
+// À un bon de commande (ou un budget payé d'avance) : une campagne du plan naît, reliée à celle de Meta et déjà publiée.
+// Son budget sort du reste à répartir ; Rubis renomme la campagne chez Meta (Client_BC_date_Meta_Objectif_n).
+export async function attribuerMetaAuBudget(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const meta = String(formData.get('meta') ?? '')
+  if (!/^\d{1,32}$/.test(meta)) redirect('/media-buying')
+  const { data: m } = await supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,cree_le').eq('id', meta).maybeSingle()
+  if (!m) redirect('/media-buying')
+  const { data: deja } = await supabase.from('campagnes').select('id').eq('meta_campagne_id', meta).maybeSingle()
+  if (deja) retourAttribuer(meta, 'Cette campagne est déjà attribuée.')
+  const budget = await lireBudget(String(formData.get('budget_id') ?? ''))
+  if (!budget || budget.etat !== 'ouvert') retourAttribuer(meta, 'Choisis un bon de commande ouvert.')
+  const b = budget as Budget
+  const { data: compteMeta } = await supabase.from('meta_comptes').select('compte_pub_id').eq('id', m.compte_id).maybeSingle()
+  const comptePub = compteMeta?.compte_pub_id ? (await listerComptesPub()).find((c) => c.id === compteMeta.compte_pub_id) : undefined
+  if (!comptePub) retourAttribuer(meta, 'Ce compte de Meta n’est relié à aucun compte pub de Rubis : relie-le dans Mes informations, Meta.')
+  const campagnes = await listerCampagnes(b.id)
+  const reste = resteARepartir(b, campagnes)
+  const montant = lireCentimes(formData.get('budget_usd'))
+  const depense = Number(formData.get('depense') ?? 0) || 0
+  if (montant <= 0) retourAttribuer(meta, 'Saisis le budget réservé pour cette campagne.')
+  if (montant > reste) retourAttribuer(meta, `Il reste ${usd(Math.max(reste, 0))} à répartir sur ${nomBudget(b)}.`)
+  if (montant + 0.005 < depense) retourAttribuer(meta, `Elle a déjà dépensé ${usd(depense)} : réserve au moins ce montant.`)
+  const objectif = trouverObjectif(OBJECTIF_DE_META[m.objectif] ?? 'Trafic') ?? trouverObjectif('Trafic')!
+  const jour = aujourdhui()
+  const { data: reglage } = await supabase.from('couts_periode').select('cout').eq('compte_id', comptePub!.id).eq('objectif', objectif.nom).eq('trimestre', trimestreDe(jour)).maybeSingle()
+  // Sans coût réglé pour la période : le coût réel de la campagne jusqu'ici.
+  const resultats = Number(formData.get('resultats') ?? 0) || 0
+  const reel = depense > 0 && resultats > 0 ? (objectif.cpm ? (depense / resultats) * 1000 : depense / resultats) : 0
+  const cout = reglage ? Number(reglage.cout) : reel > 0 ? Math.round(reel * 10000) / 10000 : 1
+  const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
+  const client = await lireClient(b.client_id)
+  const nom = nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(b)), jour, 'Meta', objectif.nom, ordre)
+  const etat = m.etat === 'ACTIVE' ? 'encours' : ['DELETED', 'ARCHIVED'].includes(m.etat) ? 'terminee' : 'pause'
+  const debut = (m.debut ?? m.cree_le ?? '').slice(0, 10) || jour
+  const { error } = await supabase.from('campagnes').insert({
+    budget_id: b.id,
+    ordre,
+    nom,
+    plateforme: 'Meta',
+    objectif: objectif.nom,
+    zone: '',
+    compte_id: comptePub!.id,
+    mode: 'cbo',
+    budget_usd: montant,
+    cout,
+    cpm: objectif.cpm,
+    objectif_calcule: objectifCalcule(montant, cout, objectif.cpm),
+    debut,
+    fin: null,
+    etat,
+    lancee_le: debut,
+    meta_campagne_id: meta,
+    meta_publiee_le: new Date().toISOString(),
+  })
+  if (error) retourAttribuer(meta, 'L’attribution n’a pas pu être enregistrée. Réessaie.')
+  // Le nom suit chez Meta. Si Meta refuse, l'attribution reste faite : seul le nom ne change pas.
+  const jeton = await jetonMeta(moi)
+  let renommee = false
+  if (jeton)
+    try {
+      await appelerMeta(meta, { name: nom }, { jeton, methode: 'POST' })
+      await supabase.from('meta_campagnes').update({ nom }).eq('id', meta)
+      renommee = true
+    } catch {}
+  await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
+  await noter(supabase, b, [{ quoi: `Campagne de Meta attribuée : ${m.nom} → ${nom}`, apres: usd(montant), prive: true }])
+  revalidatePath('/', 'layout')
+  redirect(`/media-buying?attribuee=${renommee ? 'renommee' : 'ok'}`)
+}
+
+// À moi (interne) : comptée en dépense, jamais facturée. Elle sort des « Non attribuées ».
+export async function attribuerMetaInterne(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const meta = String(formData.get('meta') ?? '')
+  if (!/^\d{1,32}$/.test(meta)) redirect('/media-buying')
+  const { error } = await supabase.from('meta_internes').upsert({ meta_campagne_id: meta }, { onConflict: 'user_id,meta_campagne_id' })
+  if (error) retourAttribuer(meta, 'L’attribution n’a pas pu être enregistrée. Réessaie.')
+  revalidatePath('/', 'layout')
+  redirect('/media-buying?attribuee=interne')
+}
+
+export async function retirerInterne(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const meta = String(formData.get('meta') ?? '')
+  await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
+  revalidatePath('/', 'layout')
+  redirect(`/media-buying/attribuer?meta=${meta}`)
+}

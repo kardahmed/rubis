@@ -25,6 +25,8 @@ export type LigneBuying = {
   budgetMeta: { jour: number | null; total: number | null } | null
   chiffres: ChiffresPeriode | null
   statut: 'brouillon' | 'active' | 'pause' | 'terminee'
+  // Attribuée à moi : comptée en dépense, jamais facturée.
+  interne: boolean
 }
 
 const decaler = (jour: string, n: number) => new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
@@ -97,7 +99,12 @@ async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, 
 
 export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
   const supabase = await createClient()
-  const [metas, plans] = await Promise.all([listerCampagnesMeta(), listerToutesCampagnes()])
+  const [metas, plans, internes] = await Promise.all([
+    listerCampagnesMeta(),
+    listerToutesCampagnes(),
+    // Tant que la table n'existe pas, aucune n'est interne.
+    supabase.from('meta_internes').select('meta_campagne_id').then((r) => new Set(((r.data ?? []) as { meta_campagne_id: string }[]).map((x) => x.meta_campagne_id))),
+  ])
   const ids = metas.map((m) => m.id)
   const budgets = new Map<string, { jour: number | null; total: number | null }>()
   for (let i = 0; i < ids.length; i += 200) {
@@ -123,11 +130,11 @@ export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
       : t
         ? { depense: t.depense, dollars: m.compte.devise === 'USD' ? t.depense : t.dollars, impressions: t.impressions, couverture: t.couverture, clics: t.clics, clics_lien: t.clics_lien, resultats: t.resultats, resultat_type: t.resultat_type }
         : null
-    return { id: m.id, meta: m, plan: p, budgetMeta: budgets.get(m.id) ?? null, chiffres, statut: statutDe(m, p) }
+    return { id: m.id, meta: m, plan: p, budgetMeta: budgets.get(m.id) ?? null, chiffres, statut: statutDe(m, p), interne: !p && internes.has(m.id) }
   })
   // Les brouillons envoyés depuis le planning et pas encore relus chez Meta.
   const vus = new Set(ids)
-  for (const p of plans) if (p.meta_campagne_id && !vus.has(p.meta_campagne_id) && p.etat !== 'terminee') lignes.push({ id: p.meta_campagne_id, meta: null, plan: p, budgetMeta: null, chiffres: null, statut: statutDe(null, p) })
+  for (const p of plans) if (p.meta_campagne_id && !vus.has(p.meta_campagne_id) && p.etat !== 'terminee') lignes.push({ id: p.meta_campagne_id, meta: null, plan: p, budgetMeta: null, chiffres: null, statut: statutDe(null, p), interne: false })
   const rang = { brouillon: 0, active: 1, pause: 2, terminee: 3 }
   return lignes.sort((a, b) => rang[a.statut] - rang[b.statut] || (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0))
 }

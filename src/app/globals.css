@@ -4071,3 +4071,25 @@ textarea.saisie.basse {
   color: var(--ambre);
   font-weight: 700;
 }
+.buying-interne {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  margin-right: 6px;
+  border-radius: 99px;
+  background: var(--remplissage);
+  color: var(--gris);
+  font-weight: 700;
+}
+.attribuer-choix {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--filet);
+  border-radius: 14px;
+}
+.attribuer-choix h2 {
+  font-size: 16px;
+}
