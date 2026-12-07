@@ -82,9 +82,12 @@ export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Opt
   noterUsage(reponse.headers)
   const corps = (await reponse.json().catch(() => null)) as { error?: { message?: unknown; code?: unknown; error_subcode?: unknown } } | null
   if (!reponse.ok || !corps || corps.error) {
-    const e = corps?.error
+    const e = corps?.error as { message?: unknown; code?: unknown; error_subcode?: unknown; error_user_title?: unknown; error_user_msg?: unknown } | undefined
     const code = Number(e?.code ?? 0) || 0
-    throw new ErreurMeta(typeof e?.message === 'string' ? e.message.slice(0, 300) : `Réponse ${reponse.status}`, code, Number(e?.error_subcode ?? 0) || 0, genreDe(code))
+    // Meta donne souvent l'explication utile à part (« error_user_msg ») : elle passe avant le message technique.
+    const utile = [e?.error_user_title, e?.error_user_msg].filter((x) => typeof x === 'string' && x).join(' : ')
+    const message = utile || (typeof e?.message === 'string' ? e.message : `Réponse ${reponse.status}`)
+    throw new ErreurMeta(message.slice(0, 400), code, Number(e?.error_subcode ?? 0) || 0, genreDe(code))
   }
   return corps as T
 }
