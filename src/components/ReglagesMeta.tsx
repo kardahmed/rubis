@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { enregistrerCiblage } from '@/app/(app)/mes-informations/meta/audiences/actions'
 import type { AudienceDuClient, CiblageDuClient } from '@/lib/donnees-audiences'
-import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, placementsEnRetrait, placementsLibres, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { GENRES, INTERETS, LANGUES, MESSAGERIES, PAR_DEFAUT, PLACEMENTS_META, compatible, placementsEnRetrait, placementsLibres, plateformeDe, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { ChoixAudiences } from './ChoixAudiences'
 import { ChoixMultiple } from './ChoixMultiple'
 import { ChoixZones } from './ChoixZones'
@@ -219,7 +219,9 @@ export function ReglagesMeta({
             <p className="groupe-cases">{g}</p>
             <div className="cases">
               {liste.map((x) => {
-                const ok = compatible(lieu, x)
+                // Un emplacement suit sa plateforme : plateforme décochée, emplacement grisé (comme chez Meta).
+                const plateforme = plateformeDe(x)
+                const ok = compatible(lieu, x) && (!plateforme || (compatible(lieu, plateforme) && coches.includes(plateforme)))
                 return (
                   <label key={x} className="case" style={ok ? undefined : { opacity: 0.45 }}>
                     <input

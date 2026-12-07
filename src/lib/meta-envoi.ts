@@ -1,7 +1,7 @@
 import { PAYS, WILAYAS, lireZone, partiesObjectif } from './ads'
 import { aujourdhui } from './calculs'
 import { appelerMeta, ErreurMeta } from './meta-api'
-import { lireAudience, lirePlacements, placementsLibres, type AudienceMeta, type PlacementsMeta } from './meta'
+import { APPAREILS, EMPLACEMENTS, PLATEFORMES_META, lireAudience, lirePlacements, placementsLibres, type AudienceMeta, type PlacementsMeta } from './meta'
 import { adresseFichier, lireDrive, telechargerImage, visuelDe, type FichierDrive } from './drive'
 import { contenuDrive } from './google-api'
 
@@ -194,40 +194,22 @@ function placementsDe(p: PlacementsMeta, objectif: string, resume: string[], aCo
     resume.push('Placements Advantage+ (Meta les impose pour cet objectif)')
     return {}
   }
-  const plateformes = new Set<string>()
-  const fb = new Set<string>()
-  const ig = new Set<string>()
-  const messenger = new Set<string>()
-  const carte: Record<string, () => void> = {
-    Facebook: () => plateformes.add('facebook'),
-    Instagram: () => plateformes.add('instagram'),
-    'Audience Network': () => plateformes.add('audience_network'),
-    Messenger: () => plateformes.add('messenger'),
-    'Fil Facebook': () => fb.add('feed'),
-    Marketplace: () => fb.add('marketplace'),
-    'Stories Facebook': () => fb.add('story'),
-    'Résultats de recherche': () => fb.add('search'),
-    'Reels Facebook': () => fb.add('facebook_reels'),
-    'Fil du profil Facebook': () => fb.add('profile_feed'),
-    'Fil du profil Instagram': () => ig.add('profile_feed'),
-    'Vidéos in-stream': () => fb.add('instream_video'),
-    'Fil Instagram': () => ig.add('stream'),
-    'Explorer Instagram': () => ig.add('explore'),
-    'Stories Instagram': () => ig.add('story'),
-    'Reels Instagram': () => ig.add('reels'),
+  // Chaque emplacement coché donne sa plateforme et sa position, comme le gestionnaire de pubs les envoie.
+  const API: Record<string, string> = { Facebook: 'facebook', Instagram: 'instagram', 'Audience Network': 'audience_network', Messenger: 'messenger', Threads: 'threads', WhatsApp: 'whatsapp' }
+  const CHAMP: Record<string, string> = { Facebook: 'facebook_positions', Instagram: 'instagram_positions', 'Audience Network': 'audience_network_positions', Messenger: 'messenger_positions', Threads: 'threads_positions', WhatsApp: 'whatsapp_positions' }
+  const plateformes = new Set(p.choisis.filter((x) => PLATEFORMES_META.includes(x)))
+  const positions: Record<string, Set<string>> = {}
+  for (const e of EMPLACEMENTS) {
+    if (!p.choisis.includes(e.nom) || !plateformes.has(e.plateforme)) continue
+    ;(positions[CHAMP[e.plateforme]] ??= new Set()).add(e.position)
   }
-  for (const choix of p.choisis) {
-    if (carte[choix]) carte[choix]()
-    else aCompleter.push(`Placement « ${choix} » : à cocher dans Meta`)
-  }
-  if (fb.size) plateformes.add('facebook')
-  if (ig.size) plateformes.add('instagram')
-  if (plateformes.has('messenger')) messenger.add('messenger_home')
-  resume.push(`Placements manuels : ${p.choisis.join(', ')}`)
-  const sortie: Record<string, unknown> = { publisher_platforms: [...plateformes] }
-  if (fb.size) sortie.facebook_positions = [...fb]
-  if (ig.size) sortie.instagram_positions = [...ig]
-  if (messenger.size) sortie.messenger_positions = [...messenger]
+  const appareils = APPAREILS.filter((x) => p.choisis.includes(x)).map((x) => (x === 'Mobile' ? 'mobile' : 'desktop'))
+  resume.push(`Placements manuels : ${p.choisis.filter((x) => !APPAREILS.includes(x)).join(', ')}${appareils.length === 1 ? (appareils[0] === 'mobile' ? ', mobile seulement' : ', ordinateur seulement') : ''}`)
+  // Une plateforme cochée sans aucun de ses emplacements : Meta la refuserait, elle n'est pas envoyée.
+  const envoyees = [...plateformes].filter((x) => positions[CHAMP[x]]?.size)
+  const sortie: Record<string, unknown> = { publisher_platforms: envoyees.map((x) => API[x]) }
+  for (const [champ, set] of Object.entries(positions)) sortie[champ] = [...set]
+  if (appareils.length === 1) sortie.device_platforms = appareils
   return sortie
 }
 
