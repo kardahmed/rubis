@@ -112,6 +112,13 @@ function PubsDuPlan({ ads, destination }: { ads: ReturnType<typeof adsAEnvoyer>;
 }
 
 // La confirmation avant d'envoyer une campagne du plan à Meta : tout ce qui sera créé, en brouillon, et ce qui restera à compléter.
+// Le gestionnaire de pubs de Meta, ouvert sur le compte, et sur la campagne, l'ad set ou la pub demandés.
+function lienGestionnaire(compte: string, niveau: 'campaigns' | 'adsets' | 'ads', id?: string) {
+  const p = new URLSearchParams({ act: compte })
+  if (id) p.set(niveau === 'campaigns' ? 'selected_campaign_ids' : niveau === 'adsets' ? 'selected_adset_ids' : 'selected_ad_ids', id)
+  return `https://adsmanager.facebook.com/adsmanager/manage/${niveau}?${p.toString()}`
+}
+
 export default async function EnvoyerAMeta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ etat?: string; message?: string }> }) {
   const [{ id }, { etat, message }] = await Promise.all([params, searchParams])
   if (!estIdentifiant(id)) notFound()
@@ -150,10 +157,24 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
         <section className="pile">
           <div className="ligne entre">
             <h2>Sur Meta, en ce moment</h2>
-            <Link href={`/campagnes/meta/${c.meta_campagne_id}`} className="lien">
-              Voir ses chiffres
-            </Link>
+            <div className="ligne" style={{ gap: 16 }}>
+              <a href={lienGestionnaire(compte?.id ?? '', 'campaigns', c.meta_campagne_id)} target="_blank" rel="noreferrer" className="lien fort">
+                Ouvrir dans le gestionnaire de pubs
+              </a>
+              <Link href={`/campagnes/meta/${c.meta_campagne_id}`} className="lien">
+                Voir ses chiffres
+              </Link>
+            </div>
           </div>
+          {compte && (
+            <p className="sous" style={{ margin: 0 }}>
+              Compte pub :{' '}
+              <a href={lienGestionnaire(compte.id, 'campaigns')} target="_blank" rel="noreferrer" className="lien fort">
+                {compte.nom}
+              </a>{' '}
+              (act_{compte.id}, {compte.devise})
+            </p>
+          )}
           {!etatMeta ? (
             <p className="sous">Meta n’a pas pu être lu{lu ? ` : ${lu}` : ''}. Recharge la page.</p>
           ) : (
@@ -170,7 +191,11 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
                   {[{ niveau: 'Campagne', o: etatMeta.campagne }, ...etatMeta.adsets.map((o) => ({ niveau: 'Ad set', o })), ...etatMeta.ads.map((o) => ({ niveau: 'Pub', o }))].map(({ niveau, o }) => (
                     <tr key={o.id}>
                       <td>{niveau}</td>
-                      <td>{o.name}</td>
+                      <td>
+                        <a href={lienGestionnaire(compte?.id ?? '', niveau === 'Campagne' ? 'campaigns' : niveau === 'Ad set' ? 'adsets' : 'ads', o.id)} target="_blank" rel="noreferrer" className="lien">
+                          {o.name}
+                        </a>
+                      </td>
                       <td>
                         <Diffusion etat={o.effective_status} masculin={niveau === 'Ad set'} />
                       </td>
