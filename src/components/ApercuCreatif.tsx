@@ -55,7 +55,7 @@ export function ApercuCreatif({ url, vous, version = 0, retirer, libre }: { url:
                   {f.genre === 'video' ? (
                     <button type="button" className="vignette video" onClick={() => setVideo(video?.id === f.id ? null : f)} aria-label={`Regarder ${f.nom}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={vignette(f)} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                      <img src={vignette(f)} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
                       <span className="lecture" aria-hidden="true">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                           <path d="M8 5v14l11-7z" />
@@ -65,7 +65,7 @@ export function ApercuCreatif({ url, vous, version = 0, retirer, libre }: { url:
                   ) : (
                     <a className="vignette" href={`https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view`} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir ${f.nom}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={vignette(f)} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                      <img src={vignette(f)} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
                     </a>
                   )}
                   <figcaption>
