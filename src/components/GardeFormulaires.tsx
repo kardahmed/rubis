@@ -83,11 +83,53 @@ export function GardeFormulaires() {
         champ.addEventListener('change', corrige)
       })
     }
+    // 3. Les bulles du navigateur (en anglais, « Please fill out this field ») deviennent nos messages, sous la case.
+    const messageDe = (c: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
+      const v = c.validity
+      if (v.valueMissing) return c instanceof HTMLSelectElement ? 'Choisis une valeur dans la liste.' : 'Remplis cette case.'
+      if (v.rangeUnderflow) return `Au moins ${(c as HTMLInputElement).min}.`
+      if (v.rangeOverflow) return `Au plus ${(c as HTMLInputElement).max}.`
+      if (v.typeMismatch) return c.type === 'email' ? 'Saisis une adresse e-mail valable.' : c.type === 'url' ? 'Saisis une adresse qui commence par https://.' : 'Cette valeur n’est pas au bon format.'
+      if (v.tooShort || v.tooLong) return 'La longueur de cette valeur ne va pas.'
+      if (v.customError) return c.validationMessage
+      return 'Cette valeur ne va pas.'
+    }
+    let premier = true
+    const surInvalide = (e: Event) => {
+      const c = e.target
+      if (!(c instanceof HTMLInputElement || c instanceof HTMLSelectElement || c instanceof HTMLTextAreaElement)) return
+      e.preventDefault()
+      const bloc = (c.closest('.champ') as HTMLElement | null) ?? c
+      bloc.parentElement?.querySelectorAll(`p.erreur-champ[data-pour="${c.name || c.id}"]`).forEach((x) => x.remove())
+      const p = document.createElement('p')
+      p.className = 'erreur-champ'
+      p.dataset.pour = c.name || c.id
+      p.textContent = messageDe(c)
+      bloc.insertAdjacentElement('afterend', p)
+      c.setAttribute('aria-invalid', 'true')
+      const corrige = () => {
+        p.remove()
+        c.removeAttribute('aria-invalid')
+        c.removeEventListener('input', corrige)
+        c.removeEventListener('change', corrige)
+      }
+      c.addEventListener('input', corrige)
+      c.addEventListener('change', corrige)
+      if (premier) {
+        premier = false
+        c.focus({ preventScroll: true })
+        c.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        window.setTimeout(() => (premier = true), 300)
+      }
+    }
+    document.addEventListener('invalid', surInvalide, true)
+
     const observateur = new MutationObserver(placer)
     observateur.observe(document.body, { childList: true, subtree: true })
     placer()
     return () => {
       document.removeEventListener('reset', surReset, true)
+      document.removeEventListener('invalid', surInvalide, true)
       observateur.disconnect()
     }
   }, [])

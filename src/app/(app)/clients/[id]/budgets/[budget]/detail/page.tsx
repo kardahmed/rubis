@@ -72,7 +72,13 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                 <Link href={`/plan/campagne?id=${c.id}`} style={{ color: 'inherit' }}>
                   <NomCampagne nom={c.nom} />
                 </Link>
-                <PastilleCampagne etat={c.etat} />
+                {c.meta_campagne_id && !c.meta_publiee_le ? (
+                  <Pastille genre="attention" icone="horloge">
+                    Brouillon sur Meta
+                  </Pastille>
+                ) : (
+                  <PastilleCampagne etat={c.etat} />
+                )}
               </div>
               <div className="ligne">
                 <LienBouton href={`/plan/adset?campagne=${c.id}`} icone="plus">
