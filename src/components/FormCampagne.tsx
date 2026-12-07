@@ -5,7 +5,7 @@ import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
 import { PLATEFORMES, champsDemande, cleObjectif, ecrireCout, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
-import type { Campagne, ComptePub, CoutPeriode, Demande } from '@/lib/types'
+import type { Campagne, ComptePub, CoutPeriode, Demande, Etat } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
@@ -56,6 +56,21 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
   const budgetUsd = mode === 'cbo' ? lireCentimes(montant) : (campagne?.adsets ?? []).reduce((s, a) => s + (a.budget_usd ?? 0), 0)
   // Jamais plus que ce qui reste sur le bon de commande : dit tout de suite, et l'enregistrement est bloqué.
   const depasse = budgetUsd > Math.max(budget.reste, 0) + 0.004
+  // L'erreur s'affiche sous la case en cause, la case en rouge ; la saisie corrigée l'efface.
+  const [vue, setVue] = useState<Etat>(etat)
+  const [corrige, setCorrige] = useState<string[]>([])
+  if (etat !== vue) {
+    setVue(etat)
+    setCorrige([])
+  }
+  const enCause = (n: string) => (n === 'budget_usd' && depasse) || (etat.champ === n && etat.erreur && !corrige.includes(n) ? true : false)
+  const sous = (n: string) =>
+    n === 'budget_usd' && depasse ? (
+      <p className="erreur-champ">Il reste {usd(Math.max(budget.reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.</p>
+    ) : etat.champ === n && etat.erreur && !corrige.includes(n) ? (
+      <p className="erreur-champ">{etat.erreur}</p>
+    ) : null
+  const toucher = (n: string) => setCorrige((l) => (l.includes(n) ? l : [...l, n]))
   const prevu = cout && o ? objectifCalcule(budgetUsd, cout, o.cpm) : null
   const nom = lancee && campagne ? campagne.nom : nomCampagne(budget.nom, budget.date, plateforme, objectif, campagne?.ordre ?? ordre)
 
@@ -104,7 +119,8 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
             <select id="compte_id" name="compte_id" className="choix" value={compte?.id ?? ''} onChange={(e) => {
               setCompteId(e.target.value)
               setCoutSaisi(null)
-            }} required disabled={lancee}>
+              toucher('compte_id')
+            }} required disabled={lancee} aria-invalid={enCause('compte_id') || undefined}>
               <option value="">{proposes.length ? 'Choisir un compte' : `Aucun compte ${plateforme}`}</option>
               {proposes.map((c) => {
                 const regle = coutRegle(c.id)
@@ -116,6 +132,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
                 )
               })}
             </select>
+            {sous('compte_id')}
           </div>
         </div>
         {proposes.length === 0 && (
@@ -136,9 +153,12 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         {mode === 'cbo' ? (
           <>
           <div className="rangee">
-            <Champ id="budget_usd" montant label="Budget pub" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required aria-invalid={depasse || undefined} />
+            <Champ id="budget_usd" montant label="Budget pub" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => {
+              setMontant(e.target.value)
+              toucher('budget_usd')
+            }} required aria-invalid={enCause('budget_usd') || undefined} />
           </div>
-          {depasse && <Message genre="erreur">Il reste {usd(Math.max(budget.reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.</Message>}
+          {sous('budget_usd')}
           </>
         ) : (
           <p className="remarque">
@@ -148,8 +168,9 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         )}
         <div className="rangee">
           <Champ id="debut" label="Date de début" type="date" defaultValue={etat.valeurs?.debut ?? campagne?.debut ?? jourDemande(voulu['Début souhaité'])} disabled={lancee} />
-          <Champ id="fin" label="Date de fin" type="date" defaultValue={etat.valeurs?.fin ?? campagne?.fin ?? ''} disabled={lancee} />
+          <Champ id="fin" label="Date de fin" type="date" defaultValue={etat.valeurs?.fin ?? campagne?.fin ?? ''} disabled={lancee} aria-invalid={enCause('fin') || undefined} onChange={() => toucher('fin')} />
         </div>
+        {sous('fin')}
         <p className="remarque">
           <Icone nom="info" taille={16} />
           <span>
@@ -173,10 +194,15 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
             maxLength={12}
             placeholder={compte ? 'À saisir' : 'Choisis le compte'}
             value={coutSaisi ?? (propose ? ecrireCout(propose) : '')}
-            onChange={(e) => setCoutSaisi(e.target.value)}
+            onChange={(e) => {
+              setCoutSaisi(e.target.value)
+              toucher('cout')
+            }}
             disabled={lancee}
+            aria-invalid={enCause('cout') || undefined}
           />
         </div>
+        {sous('cout')}
         <p className="petit">
           {lancee ? 'La campagne est lancée : elle garde son coût.' : coutSaisi !== null ? 'Coût saisi pour cette campagne : il compte pour ce produit et cette niche.' : origine || 'Aucun coût connu : saisis le coût prévu pour ce produit.'}
         </p>
@@ -188,7 +214,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
           Nom de la campagne, composé tout seul : {nom}
         </p>
 
-        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        {etat.erreur && !etat.champ && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
           <Link href={budget.retour} className={classeBouton()}>
             Annuler

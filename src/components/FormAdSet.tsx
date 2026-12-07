@@ -29,6 +29,16 @@ function Formulaire({ campagne, adset, retour, reste, clientId, audiences, cibla
   const [montant, setMontant] = useState(adset?.budget_usd ? saisieCentimes(adset.budget_usd) : '')
   const abo = campagne.mode === 'abo'
   const depasse = abo && reste !== undefined && lireCentimes(montant) > Math.max(reste, 0) + 0.004
+  // L'erreur du budget s'affiche sous sa case, en rouge ; la saisie corrigée l'efface.
+  const [vue, setVue] = useState(etat)
+  const [touche, setTouche] = useState(false)
+  if (etat !== vue) {
+    setVue(etat)
+    setTouche(false)
+  }
+  const erreurBudget = depasse
+    ? `Il reste ${usd(Math.max(reste ?? 0, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.`
+    : etat.champ === 'budget_usd' && !touche ? etat.erreur : ''
   const o = trouverObjectif(campagne.objectif)
   const ordre = adset?.ordre ?? Math.max(0, ...campagne.adsets.map((a) => a.ordre)) + 1
   const prevu = abo ? objectifCalcule(lireCentimes(montant), campagne.cout, campagne.cpm) : null
@@ -66,9 +76,12 @@ function Formulaire({ campagne, adset, retour, reste, clientId, audiences, cibla
         {abo ? (
           <>
             <div className="rangee">
-              <Champ id="budget_usd" montant label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required aria-invalid={depasse || undefined} />
+              <Champ id="budget_usd" montant label="Budget de l’ad set" taille="moyen" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => {
+                setMontant(e.target.value)
+                setTouche(true)
+              }} required aria-invalid={erreurBudget ? true : undefined} />
             </div>
-            {depasse && <Message genre="erreur">Il reste {usd(Math.max(reste ?? 0, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.</Message>}
+            {erreurBudget && <p className="erreur-champ">{erreurBudget}</p>}
             <div className="encart">
               <span className="fort">Objectif calculé</span>
               <span className="montant">{prevu ? `${nombre(prevu)} ${o?.resultats ?? ''}` : '—'}</span>
@@ -80,7 +93,7 @@ function Formulaire({ campagne, adset, retour, reste, clientId, audiences, cibla
             <span>Campagne en CBO : le budget et l’objectif calculé sont sur la campagne.</span>
           </p>
         )}
-        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        {etat.erreur && etat.champ !== 'budget_usd' && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
           <Link href={retour} className={classeBouton()}>
             Annuler

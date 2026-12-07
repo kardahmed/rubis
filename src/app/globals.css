@@ -815,6 +815,20 @@ fieldset.champ {
 
 /* ---------- Messages ---------- */
 
+/* La case en cause : bordure rouge, et l'erreur juste dessous. */
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--sombre) !important;
+  box-shadow: 0 0 0 3px var(--sombre-fond) !important;
+}
+.erreur-champ {
+  margin: 6px 0 0;
+  color: var(--sombre);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .message {
   display: flex;
   align-items: flex-start;

@@ -238,7 +238,8 @@ export type Campagne = {
 
 // Résultat d'un enregistrement : un message d'erreur ou une confirmation,
 // avec les valeurs saisies pour que le formulaire les garde affichées.
-export type Etat = { erreur?: string; ok?: string; valeurs?: Record<string, string> }
+// `champ` : la case en cause, que l'écran met en rouge avec l'erreur juste dessous.
+export type Etat = { erreur?: string; ok?: string; valeurs?: Record<string, string>; champ?: string }
 
 // ---------- Devis ----------
 

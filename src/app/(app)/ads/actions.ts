@@ -168,12 +168,12 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   if (!objectif) return { erreur: 'Choisis l’objectif.', valeurs }
   const debut = lancee ? ancienne!.debut : date(formData.get('debut'))
   const fin = lancee ? ancienne!.fin : date(formData.get('fin'))
-  if (debut && fin && fin < debut) return { erreur: 'La date de fin vient avant la date de début.', valeurs }
+  if (debut && fin && fin < debut) return { erreur: 'La date de fin vient avant la date de début.', valeurs, champ: 'fin' }
 
   const compte = (await listerComptesPub()).find((c) => c.id === (lancee ? ancienne!.compte_id : formData.get('compte_id')))
-  if (!compte) return { erreur: 'Choisis le compte pub.', valeurs }
-  if (compte.plateforme !== plateforme) return { erreur: `Le compte ${compte.nom} est un compte ${compte.plateforme}, pas ${plateforme}.`, valeurs }
-  if (compte.ferme_le && compte.id !== ancienne?.compte_id) return { erreur: `Le compte ${compte.nom} est fermé.`, valeurs }
+  if (!compte) return { erreur: 'Choisis le compte pub.', valeurs, champ: 'compte_id' }
+  if (compte.plateforme !== plateforme) return { erreur: `Le compte ${compte.nom} est un compte ${compte.plateforme}, pas ${plateforme}.`, valeurs, champ: 'compte_id' }
+  if (compte.ferme_le && compte.id !== ancienne?.compte_id) return { erreur: `Le compte ${compte.nom} est fermé.`, valeurs, champ: 'compte_id' }
 
   // Le coût de la période vient de mes réglages, pour ce compte et cet objectif.
   const { data: reglage } = await supabase
@@ -186,18 +186,18 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   // Le coût prévu saisi dans la fenêtre (il varie d'un produit et d'une niche à l'autre) ; à défaut, mon coût de la période.
   const saisi = decimal(formData.get('cout') ?? '')
   const cout = lancee ? ancienne!.cout : saisi && saisi > 0 ? saisi : reglage ? Number(reglage.cout) : null
-  if (!cout) return { erreur: 'Saisis le coût prévu de cette campagne.', valeurs }
+  if (!cout) return { erreur: 'Saisis le coût prévu de cette campagne.', valeurs, champ: 'cout' }
 
   const mode = formData.get('mode') === 'abo' ? 'abo' : 'cbo'
   const campagnes = await listerCampagnes(budget.id)
   // CBO : le budget se saisit sur la campagne. ABO : il se saisit sur chaque ad set, et la campagne fait le total.
   const adsets = ancienne?.adsets ?? []
   const budgetUsd = mode === 'cbo' ? lireCentimes(formData.get('budget_usd')) : cents(adsets.reduce((s, a) => s + (a.budget_usd ?? 0), 0))
-  if (mode === 'cbo' && budgetUsd <= 0) return { erreur: 'Saisis le budget pub de la campagne, en dollars.', valeurs }
+  if (mode === 'cbo' && budgetUsd <= 0) return { erreur: 'Saisis le budget pub de la campagne, en dollars.', valeurs, champ: 'budget_usd' }
   const reste = resteARepartir(budget, campagnes, ancienne?.id)
-  if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.`, valeurs }
+  if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.`, valeurs, champ: 'budget_usd' }
   // Le budget d'une campagne lancée ne descend jamais sous ce qu'elle a déjà dépensé.
-  if (lancee && mode === 'cbo' && budgetUsd < depenseDe(ancienne!)) return { erreur: `Cette campagne a déjà dépensé ${usd(depenseDe(ancienne!))} : son budget ne peut pas descendre dessous.`, valeurs }
+  if (lancee && mode === 'cbo' && budgetUsd < depenseDe(ancienne!)) return { erreur: `Cette campagne a déjà dépensé ${usd(depenseDe(ancienne!))} : son budget ne peut pas descendre dessous.`, valeurs, champ: 'budget_usd' }
 
   const ordre = ancienne?.ordre ?? Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
   const fiche = {
@@ -317,10 +317,10 @@ export async function enregistrerAdSet(_: Etat, formData: FormData): Promise<Eta
   let objectif: number | null = null
   if (campagne.mode === 'abo') {
     budgetUsd = lireCentimes(formData.get('budget_usd'))
-    if (budgetUsd <= 0) return { erreur: 'Saisis le budget de l’ad set, en dollars.', valeurs }
+    if (budgetUsd <= 0) return { erreur: 'Saisis le budget de l’ad set, en dollars.', valeurs, champ: 'budget_usd' }
     const autres = cents(campagne.adsets.filter((a) => a.id !== ancien?.id).reduce((s, a) => s + (a.budget_usd ?? 0), 0))
     const reste = cents(resteARepartir(budget, await listerCampagnes(budget.id), campagne.id) - autres)
-    if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.`, valeurs }
+    if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.`, valeurs, champ: 'budget_usd' }
     objectif = objectifCalcule(budgetUsd, campagne.cout, campagne.cpm)
   }
   // Meta : l'audience et les placements du Gestionnaire de publicités ; le ciblage écrit en une ligne en découle.
@@ -514,11 +514,11 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
   const debut = date(formData.get('debut'))
   const fin = date(formData.get('fin'))
   if (!debut || !fin) return { erreur: 'Saisis les nouvelles dates de début et de fin.', valeurs }
-  if (fin < debut) return { erreur: 'La date de fin vient avant la date de début.', valeurs }
+  if (fin < debut) return { erreur: 'La date de fin vient avant la date de début.', valeurs, champ: 'fin' }
 
   const compte = (await listerComptesPub()).find((c) => c.id === formData.get('compte_id'))
   if (!compte || compte.plateforme !== ancienne.plateforme) return { erreur: `Choisis un compte ${ancienne.plateforme}.`, valeurs }
-  if (compte.ferme_le) return { erreur: `Le compte ${compte.nom} est fermé.`, valeurs }
+  if (compte.ferme_le) return { erreur: `Le compte ${compte.nom} est fermé.`, valeurs, champ: 'compte_id' }
   const { data: reglage } = await supabase
     .from('couts_periode')
     .select('cout')
