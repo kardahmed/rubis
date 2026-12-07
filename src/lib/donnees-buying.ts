@@ -111,7 +111,7 @@ export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
   const statutDe = (m: CampagneMeta | null, p: CampagneSuivie | null): LigneBuying['statut'] => {
     if (p && !p.meta_publiee_le) return 'brouillon'
     if (p?.etat === 'terminee') return 'terminee'
-    if (m && (m.etat === 'ACTIVE' || m.diffuse)) return 'active'
+    if (m && m.diffuse) return 'active'
     if (m && ['DELETED', 'ARCHIVED'].includes(m.etat)) return 'terminee'
     return 'pause'
   }
