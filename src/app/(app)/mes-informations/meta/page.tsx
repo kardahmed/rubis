@@ -5,8 +5,8 @@ import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesPub } from '@/lib/donnees'
-import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type PageMeta } from '@/lib/donnees-meta'
-import { taux } from '@/lib/format'
+import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type EtatLecture, type PageMeta } from '@/lib/donnees-meta'
+import { nombre, taux } from '@/lib/format'
 import { PERMISSIONS, metaPret } from '@/lib/meta-cle'
 import { adminPret } from '@/lib/supabase/admin'
 import { basculerCompteMeta, basculerPageMeta, deconnecterMeta, lireMaintenantMeta, relierCompteMeta } from './actions'
@@ -23,7 +23,7 @@ const pluriel = (n: number, un: string, plusieurs: string) => `${n}${NB}${n > 1 
 const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   ok: { genre: 'ok', texte: 'Meta est connecté. Coche les comptes pub que Rubis doit lire.' },
   liste: { genre: 'erreur', texte: 'Meta est connecté, mais la liste de tes comptes n’a pas pu être lue. Clique « Lire maintenant ».' },
-  lu: { genre: 'ok', texte: 'La liste de tes comptes pub et de tes pages est à jour.' },
+  lecture: { genre: 'ok', texte: 'La lecture est lancée. Elle continue toute seule : recharge la page dans une minute pour voir où elle en est.' },
   deconnecte: { genre: 'ok', texte: 'Meta est déconnecté. Rubis ne lit plus rien.' },
   refus: { genre: 'erreur', texte: 'La fenêtre de Meta a été fermée sans accepter. Rien n’a changé.' },
   expire: { genre: 'erreur', texte: 'La demande a expiré avant le retour de Meta. Recommence.' },
@@ -356,6 +356,92 @@ function Connexion({ connexion, comptes, pages, jour }: { connexion: ConnexionMe
   )
 }
 
+// Une étape du journal des lectures, dite simplement.
+function nomEtape(quoi: string) {
+  const historique = quoi.match(/^historique (\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})$/)
+  if (historique) return `Historique du ${dateFr(historique[1])} au ${dateFr(historique[2])}`
+  return ({ liste: 'Liste des comptes et des pages', structure: 'Campagnes, ad sets et pubs', recent: 'Chiffres des trois derniers jours', semaine: 'Chiffres de la semaine d’avant', totaux: 'Totaux depuis le début' } as Record<string, string>)[quoi] ?? 'Lecture'
+}
+
+// Où en est la lecture des comptes cochés : ce qui est déjà dans Rubis, compte par compte, et ce qui n'a pas abouti.
+function Lecture({ etat, comptes }: { etat: EtatLecture; comptes: CompteMeta[] }) {
+  const lus = comptes.filter((c) => c.lu && c.donne)
+  const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom || id
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <h2>Lecture</h2>
+        <span className="sous">{etat.derniere ? `Dernière étape le ${quand(etat.derniere.debut)}` : 'Aucune lecture pour l’instant'}</span>
+      </div>
+      <p className="sous">
+        Rubis lit les comptes cochés : leurs campagnes, leurs ad sets et leurs pubs, puis les chiffres de chaque pub, jour par jour. Il remonte ensuite dans le passé, aussi loin que Meta le
+        permet : 37 mois.
+      </p>
+      {lus.length === 0 ? (
+        <p className="sous">Coche un compte pub : sa lecture part tout de suite.</p>
+      ) : (
+        <div className="bloc" style={{ padding: 20 }}>
+          <dl className="coordonnees">
+            <div>
+              <dt>Déjà dans Rubis</dt>
+              <dd>
+                <span className="fort">
+                  {pluriel(etat.campagnes, 'campagne', 'campagnes')}, {pluriel(etat.adsets, 'ad set', 'ad sets')}, {pluriel(etat.ads, 'pub', 'pubs')}
+                </span>
+                <span className="sous petit" style={{ display: 'block' }}>
+                  {nombre(etat.jours)} lignes de chiffres, une par pub et par jour
+                </span>
+              </dd>
+            </div>
+            {lus.map((c) => (
+              <div key={c.id}>
+                <dt>{c.nom || c.id}</dt>
+                <dd>
+                  <span className="fort">{c.lu_le ? `Chiffres lus le ${quand(c.lu_le)}` : 'Pas encore lu'}</span>
+                  <span className="sous petit" style={{ display: 'block' }}>
+                    {c.historique_fini ? 'Tout son historique est lu.' : c.historique_jusqua ? `Historique lu depuis le ${dateFr(c.historique_jusqua)}. La suite arrive à chaque lecture.` : 'Son historique n’est pas encore commencé.'}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {etat.echecs.length > 0 && (
+        <details className="repli">
+          <summary>
+            <span className="deux-lignes">
+              <span className="fort">{etat.echecs.length > 1 ? `${etat.echecs.length} étapes n’ont pas abouti depuis deux jours` : 'Une étape n’a pas abouti depuis deux jours'}</span>
+              <span className="sous petit">Rubis les reprend à la lecture suivante.</span>
+            </span>
+            <span className={classeBouton('secondaire')} aria-hidden="true">
+              <span className="si-ferme">Afficher</span>
+              <span className="si-ouvert">Masquer</span>
+            </span>
+          </summary>
+          <ul className="pile" style={{ gap: 10, listStyle: 'none', margin: 0, padding: 0 }}>
+            {etat.echecs.map((e) => (
+              <li key={e.id} className="deux-lignes">
+                <span>
+                  <span className="fort">{nomEtape(e.quoi)}</span>
+                  {e.compte_id ? `, ${nomCompte(e.compte_id)}` : ''}, le {quand(e.debut)}
+                </span>
+                <span className="sous petit" style={{ overflowWrap: 'anywhere' }}>
+                  {e.etat === 'limite' ? 'Meta a demandé d’attendre.' : 'Réponse de Meta :'} {e.message}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>La lecture part quand tu cliques « Lire maintenant » ou quand tu coches un compte.</span>
+      </p>
+    </section>
+  )
+}
+
 // Tant que Rubis n'a pas sa clé chez Meta : ce qu'il faut faire, une seule fois.
 function CleAbsente({ adresse }: { adresse: string }) {
   return (
@@ -425,7 +511,7 @@ function PasConnecte() {
 
 // La connexion de Rubis à mes comptes pub Meta : la clé, la connexion, les comptes et les pages que Rubis lit.
 export default async function Meta({ searchParams }: { searchParams: Promise<{ etat?: string }> }) {
-  const [{ etat }, connexion, comptes, pages, comptesPub, adresse] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta()])
+  const [{ etat }, connexion, comptes, pages, comptesPub, adresse, lecture] = await Promise.all([searchParams, lireConnexionMeta(), listerComptesMeta(), listerPagesMeta(), listerComptesPub(), adresseRetourMeta(), lireEtatLecture()])
   const pret = metaPret() && adminPret()
   // La date du jour se lit après les données : la page dépend de la personne connectée.
   const jour = aujourdhui()
@@ -461,6 +547,7 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
           <Connexion connexion={connexion} comptes={comptes} pages={pages} jour={jour} />
           <Comptes comptes={comptes} rubis={rubis} />
           <Pages pages={pages} />
+          <Lecture etat={lecture} comptes={comptes} />
           <section className="pile">
             <h2>Application Meta</h2>
             <div className="bloc" style={{ padding: 20 }}>

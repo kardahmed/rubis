@@ -2,12 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { estIdentifiant } from '@/lib/donnees'
 import { etatCompteMeta, jetonMeta, oublierConnexionMeta } from '@/lib/donnees-meta'
 import { texte } from '@/lib/format'
 import { ErreurMeta, retirerAcces } from '@/lib/meta-api'
 import { metaPret } from '@/lib/meta-cle'
-import { lireListeMeta } from '@/lib/meta-lecture'
+import { lireListeMeta, lireToutMeta } from '@/lib/meta-lecture'
 import { adminPret } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
 
@@ -25,18 +26,25 @@ async function moiOuConnexion() {
   return { supabase, moi: id }
 }
 
-// « Lire maintenant » : relit chez Meta la liste des comptes pub et des pages que la connexion donne.
+// La lecture des chiffres part après la réponse et continue toute seule, jusqu'à quatre minutes : la page ne l'attend pas.
+const lireEnFond = (moi: string) =>
+  after(async () => {
+    await lireToutMeta(moi, 4 * 60_000).catch(() => null)
+  })
+
+// « Lire maintenant » : relit chez Meta la liste des comptes pub et des pages, puis lance la lecture des comptes cochés.
 export async function lireMaintenantMeta() {
   const { moi } = await moiOuConnexion()
   if (!metaPret() || !adminPret()) retour('cle')
   const jeton = await jetonMeta(moi)
   if (!jeton) retour('reconnecter')
-  let etat = 'lu'
+  let etat = 'lecture'
   try {
     await lireListeMeta(moi, jeton)
   } catch (e) {
     etat = e instanceof ErreurMeta && e.genre === 'jeton' ? 'reconnecter' : e instanceof ErreurMeta && e.genre === 'limite' ? 'attendre' : 'erreur'
   }
+  if (etat === 'lecture') lireEnFond(moi)
   retour(etat)
 }
 
@@ -63,7 +71,7 @@ const identifiantMeta = (v: FormDataEntryValue | null) => {
 
 // Cocher ou décocher un compte pub : Rubis le lit, ou non. Un compte fermé, désactivé ou que Meta ne donne plus ne se coche pas.
 export async function basculerCompteMeta(formData: FormData) {
-  const { supabase } = await moiOuConnexion()
+  const { supabase, moi } = await moiOuConnexion()
   const id = identifiantMeta(formData.get('id'))
   if (!id) retour('erreur')
   const lu = formData.get('lu') === '1'
@@ -74,6 +82,8 @@ export async function basculerCompteMeta(formData: FormData) {
   }
   const { error } = await supabase.from('meta_comptes').update({ lu }).eq('id', id)
   if (error) retour('erreur')
+  // Un compte qu'on vient de cocher se lit tout de suite, sans attendre la prochaine heure.
+  if (lu && metaPret() && adminPret()) lireEnFond(moi)
   revalidatePath(PAGE)
 }
 

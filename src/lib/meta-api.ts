@@ -36,6 +36,34 @@ type Valeur = string | number | boolean | undefined
 export type Params = Record<string, Valeur>
 type Options = { jeton?: string; methode?: 'GET' | 'POST' | 'DELETE'; attente?: number }
 
+// Ce que Meta dit de notre consommation dans sa dernière réponse, en pourcentage de son plafond.
+// La lecture s'arrête d'elle-même avant le plafond, et reprend à la lecture suivante.
+let usage = 0
+export const usageMeta = () => usage
+const PARTS = ['call_count', 'total_cputime', 'total_time', 'acc_id_util_pct']
+function noterUsage(entetes: Headers) {
+  let max = 0
+  const voir = (v: unknown) => {
+    if (!v || typeof v !== 'object') return
+    for (const [cle, valeur] of Object.entries(v as Record<string, unknown>)) {
+      if (PARTS.includes(cle) && typeof valeur === 'number' && Number.isFinite(valeur)) max = Math.max(max, valeur)
+      else voir(valeur)
+    }
+  }
+  let vu = false
+  for (const nom of ['x-app-usage', 'x-ad-account-usage', 'x-business-use-case-usage']) {
+    const brut = entetes.get(nom)
+    if (!brut) continue
+    try {
+      voir(JSON.parse(brut))
+      vu = true
+    } catch {
+      // Un en-tête illisible ne dit rien : on l'ignore.
+    }
+  }
+  if (vu) usage = max
+}
+
 export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Options = {}): Promise<T> {
   const url = new URL(chemin.startsWith('https://') ? chemin : `${BASE}/${chemin.replace(/^\/+/, '')}`)
   // Jamais ailleurs que chez Meta : une adresse de « page suivante » venue d'une réponse est vérifiée comme les autres.
@@ -51,6 +79,7 @@ export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Opt
   } catch {
     throw new ErreurMeta('Meta ne répond pas', 0, 0, 'autre')
   }
+  noterUsage(reponse.headers)
   const corps = (await reponse.json().catch(() => null)) as { error?: { message?: unknown; code?: unknown; error_subcode?: unknown } } | null
   if (!reponse.ok || !corps || corps.error) {
     const e = corps?.error
@@ -63,16 +92,23 @@ export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Opt
 type Feuille<T> = { data?: T[]; paging?: { cursors?: { after?: string }; next?: string } }
 
 // Toutes les lignes d'une liste, page après page. « max » évite de tourner sans fin sur un très gros compte.
-export async function toutMeta<T>(chemin: string, params: Params, jeton: string, max = 2000): Promise<T[]> {
+export async function toutMeta<T>(chemin: string, params: Params, jeton: string, max = 2000, attente?: number): Promise<T[]> {
   const lignes: T[] = []
   let apres: string | undefined
-  for (let tour = 0; tour < 100; tour++) {
-    const feuille = await appelerMeta<Feuille<T>>(chemin, { ...params, after: apres }, { jeton })
+  for (let tour = 0; tour < 400; tour++) {
+    const feuille = await appelerMeta<Feuille<T>>(chemin, { ...params, after: apres }, { jeton, attente })
     lignes.push(...(feuille.data ?? []))
     apres = feuille.paging?.next ? feuille.paging.cursors?.after : undefined
     if (!apres || lignes.length >= max) break
   }
   return lignes
+}
+
+// Meta écrit ses dates « 2026-07-15T20:03:11+0200 » : le décalage reçoit ses deux points avant lecture.
+export const instant = (v: unknown) => {
+  if (typeof v !== 'string' || !v) return null
+  const d = new Date(v.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 
 // ---------- La connexion ----------
@@ -119,12 +155,12 @@ export async function lirePermissions(jeton: string) {
   return { accordees: noms('granted'), refusees: noms('declined') }
 }
 
-export type CompteLu = { id: string; nom: string; devise: string; fuseau: string; etat: number; bm_id: string; bm_nom: string }
-type CompteBrut = { account_id?: string; name?: string; currency?: string; timezone_name?: string; account_status?: number; business?: { id?: string; name?: string } }
+export type CompteLu = { id: string; nom: string; devise: string; fuseau: string; etat: number; bm_id: string; bm_nom: string; cree_le: string | null }
+type CompteBrut = { account_id?: string; name?: string; currency?: string; timezone_name?: string; account_status?: number; created_time?: string; business?: { id?: string; name?: string } }
 
 // Tous les comptes pub auxquels le profil a accès. Le BM de chaque compte ne vient que si Meta veut bien le donner.
 export async function lireComptesMeta(jeton: string): Promise<CompteLu[]> {
-  const champs = 'account_id,name,currency,timezone_name,account_status'
+  const champs = 'account_id,name,currency,timezone_name,account_status,created_time'
   let bruts: CompteBrut[]
   try {
     bruts = await toutMeta<CompteBrut>('me/adaccounts', { fields: `${champs},business{id,name}`, limit: 100 }, jeton)
@@ -142,6 +178,7 @@ export async function lireComptesMeta(jeton: string): Promise<CompteLu[]> {
       etat: Number(c.account_status ?? 0) || 0,
       bm_id: /^\d{1,32}$/.test(String(c.business?.id ?? '')) ? String(c.business?.id) : '',
       bm_nom: String(c.business?.name ?? '').slice(0, 200),
+      cree_le: instant(c.created_time),
     }))
 }
 
@@ -158,4 +195,205 @@ export async function lirePagesMeta(jeton: string): Promise<PageLue[]> {
 // Retire à Rubis tout ce que le profil lui avait accordé : chez Meta, l'application n'a plus accès à rien.
 export async function retirerAcces(jeton: string) {
   await appelerMeta<{ success?: boolean }>('me/permissions', {}, { jeton, methode: 'DELETE' })
+}
+
+// ---------- La structure d'un compte : campagnes, ad sets, pubs ----------
+
+const numero = (v: unknown) => (/^\d{1,32}$/.test(String(v ?? '')) ? String(v) : '')
+const mot = (v: unknown, max = 80) => String(v ?? '').slice(0, max)
+const entier = (v: unknown) => {
+  if (v === undefined || v === null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.round(n) : null
+}
+const objetJson = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+
+type Brut = Record<string, unknown>
+export type LigneBase = Record<string, string | number | boolean | null | object>
+
+// Meta ne rend pas les objets archivés sans qu'on les demande : un deuxième appel les ajoute. S'il échoue, ce n'est pas grave.
+async function listeAvecArchives(chemin: string, params: Params, jeton: string) {
+  const lignes = await toutMeta<Brut>(chemin, params, jeton, 20000, 40000)
+  const archives = await toutMeta<Brut>(chemin, { ...params, effective_status: '["ARCHIVED"]' }, jeton, 20000, 40000).catch((e) => {
+    if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+    return [] as Brut[]
+  })
+  const vus = new Set(lignes.map((l) => String(l.id)))
+  return [...lignes, ...archives.filter((l) => !vus.has(String(l.id)))]
+}
+
+export async function lireCampagnesMeta(jeton: string, compte: string): Promise<LigneBase[]> {
+  const bruts = await listeAvecArchives(`act_${compte}/campaigns`, { fields: 'id,name,objective,status,effective_status,buying_type,daily_budget,lifetime_budget,start_time,stop_time,created_time,updated_time', limit: 200 }, jeton)
+  return bruts
+    .filter((c) => numero(c.id))
+    .map((c) => ({
+      id: numero(c.id),
+      compte_id: compte,
+      nom: mot(c.name, 300),
+      objectif: mot(c.objective),
+      statut: mot(c.status),
+      etat: mot(c.effective_status),
+      achat: mot(c.buying_type),
+      budget_jour: entier(c.daily_budget),
+      budget_total: entier(c.lifetime_budget),
+      debut: instant(c.start_time),
+      fin: instant(c.stop_time),
+      cree_le: instant(c.created_time),
+      modifie_le: instant(c.updated_time),
+    }))
+}
+
+export async function lireAdSetsMeta(jeton: string, compte: string): Promise<LigneBase[]> {
+  const champs = 'id,name,campaign_id,status,effective_status,optimization_goal,destination_type,billing_event,daily_budget,lifetime_budget,start_time,end_time,targeting,promoted_object,adset_schedule,created_time,updated_time'
+  const bruts = await listeAvecArchives(`act_${compte}/adsets`, { fields: champs, limit: 100 }, jeton)
+  return bruts
+    .filter((a) => numero(a.id))
+    .map((a) => ({
+      id: numero(a.id),
+      compte_id: compte,
+      campagne_id: numero(a.campaign_id),
+      nom: mot(a.name, 300),
+      statut: mot(a.status),
+      etat: mot(a.effective_status),
+      but: mot(a.optimization_goal),
+      destination: mot(a.destination_type),
+      facturation: mot(a.billing_event),
+      budget_jour: entier(a.daily_budget),
+      budget_total: entier(a.lifetime_budget),
+      debut: instant(a.start_time),
+      fin: instant(a.end_time),
+      ciblage: objetJson(a.targeting),
+      objet: objetJson(a.promoted_object),
+      horaires: Array.isArray(a.adset_schedule) ? a.adset_schedule : [],
+      cree_le: instant(a.created_time),
+      modifie_le: instant(a.updated_time),
+    }))
+}
+
+export async function lireAdsMeta(jeton: string, compte: string): Promise<LigneBase[]> {
+  const bruts = await listeAvecArchives(`act_${compte}/ads`, { fields: 'id,name,campaign_id,adset_id,status,effective_status,creative{id},created_time,updated_time', limit: 200 }, jeton)
+  return bruts
+    .filter((a) => numero(a.id))
+    .map((a) => ({
+      id: numero(a.id),
+      compte_id: compte,
+      campagne_id: numero(a.campaign_id),
+      adset_id: numero(a.adset_id),
+      nom: mot(a.name, 300),
+      statut: mot(a.status),
+      etat: mot(a.effective_status),
+      creatif_id: numero((a.creative as { id?: unknown } | undefined)?.id),
+      cree_le: instant(a.created_time),
+      modifie_le: instant(a.updated_time),
+    }))
+}
+
+// ---------- Les chiffres ----------
+
+const nombre = (v: unknown) => {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : 0
+}
+type Action = { action_type?: unknown; value?: unknown }
+const actionsDe = (v: unknown): Action[] => (Array.isArray(v) ? (v as Action[]) : [])
+// Une liste d'actions de Meta devient « nom de l'action → nombre ».
+const carteActions = (v: unknown) => {
+  const carte: Record<string, number> = {}
+  for (const a of actionsDe(v)) if (typeof a.action_type === 'string' && a.action_type) carte[a.action_type.slice(0, 120)] = nombre(a.value)
+  return carte
+}
+const somme = (v: unknown) => actionsDe(v).reduce((s, a) => s + nombre(a.value), 0)
+// Le résultat tel que Meta le compte : son nom (« actions:… ») et sa valeur.
+function resultatDe(v: unknown): { resultats: number | null; resultat_type: string } {
+  const r = Array.isArray(v) ? (v[0] as { indicator?: unknown; values?: { value?: unknown }[] } | undefined) : undefined
+  const valeur = r && Array.isArray(r.values) ? r.values[0]?.value : undefined
+  return { resultats: valeur === undefined || valeur === null || valeur === '' ? null : nombre(valeur), resultat_type: r ? mot(r.indicator, 160) : '' }
+}
+
+export type Chiffres = {
+  ad_id: string
+  adset_id: string
+  campagne_id: string
+  ad_nom: string
+  adset_nom: string
+  campagne_nom: string
+  debut: string
+  fin: string
+  depense: number
+  impressions: number
+  couverture: number
+  clics: number
+  clics_lien: number
+  resultats: number | null
+  resultat_type: string
+  lectures: number
+  vues_3s: number
+  thruplays: number
+  p25: number
+  p50: number
+  p75: number
+  p95: number
+  p100: number
+  temps_moyen: number | null
+  actions: Record<string, number>
+}
+
+const CHAMPS = 'spend,impressions,reach,clicks,inline_link_clicks,actions,video_play_actions,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions,video_avg_time_watched_actions'
+const NOMS: Record<'ad' | 'adset' | 'campaign', string> = {
+  ad: 'ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name',
+  adset: 'adset_id,adset_name,campaign_id,campaign_name',
+  campaign: 'campaign_id,campaign_name',
+}
+// Si Meta refuse le champ « results » pour cette application, Rubis s'en passe : le résultat se calcule alors depuis les actions.
+let avecResultats = true
+
+// Les chiffres d'un compte, au niveau demandé. « parJour » : une ligne par jour. Sans dates : depuis le début (ce que Meta garde).
+export async function lireChiffresMeta(jeton: string, compte: string, o: { niveau: 'ad' | 'adset' | 'campaign'; depuis?: string; jusqua?: string; parJour?: boolean }): Promise<Chiffres[]> {
+  const params = (resultats: boolean): Params => ({
+    level: o.niveau,
+    fields: `${NOMS[o.niveau]},${CHAMPS}${resultats ? ',results' : ''}`,
+    time_increment: o.parJour ? 1 : undefined,
+    time_range: o.depuis && o.jusqua ? JSON.stringify({ since: o.depuis, until: o.jusqua }) : undefined,
+    date_preset: o.depuis && o.jusqua ? undefined : 'maximum',
+    limit: 200,
+  })
+  let bruts: Brut[]
+  try {
+    bruts = await toutMeta<Brut>(`act_${compte}/insights`, params(avecResultats), jeton, 60000, 45000)
+  } catch (e) {
+    if (!(avecResultats && e instanceof ErreurMeta && e.code === 100)) throw e
+    bruts = await toutMeta<Brut>(`act_${compte}/insights`, params(false), jeton, 60000, 45000)
+    avecResultats = false
+  }
+  return bruts.map((l) => {
+    const actions = carteActions(l.actions)
+    const duree = actionsDe(l.video_avg_time_watched_actions)[0]?.value
+    return {
+      ad_id: numero(l.ad_id),
+      adset_id: numero(l.adset_id),
+      campagne_id: numero(l.campaign_id),
+      ad_nom: mot(l.ad_name, 300),
+      adset_nom: mot(l.adset_name, 300),
+      campagne_nom: mot(l.campaign_name, 300),
+      debut: mot(l.date_start, 10),
+      fin: mot(l.date_stop, 10),
+      depense: nombre(l.spend),
+      impressions: Math.round(nombre(l.impressions)),
+      couverture: Math.round(nombre(l.reach)),
+      clics: Math.round(nombre(l.clicks)),
+      clics_lien: Math.round(nombre(l.inline_link_clicks)),
+      ...resultatDe(l.results),
+      lectures: Math.round(somme(l.video_play_actions)),
+      // Les vues de 3 secondes sont une action comme une autre : « video_view ».
+      vues_3s: Math.round(actions.video_view ?? 0),
+      thruplays: Math.round(somme(l.video_thruplay_watched_actions)),
+      p25: Math.round(somme(l.video_p25_watched_actions)),
+      p50: Math.round(somme(l.video_p50_watched_actions)),
+      p75: Math.round(somme(l.video_p75_watched_actions)),
+      p95: Math.round(somme(l.video_p95_watched_actions)),
+      p100: Math.round(somme(l.video_p100_watched_actions)),
+      temps_moyen: duree === undefined ? null : nombre(duree),
+      actions,
+    }
+  })
 }

@@ -28,6 +28,8 @@ export type CompteMeta = {
   compte_pub_id: string | null
   donne: boolean
   lu_le: string | null
+  historique_jusqua: string | null
+  historique_fini: boolean
 }
 export type PageMeta = { id: string; nom: string; categorie: string; lue: boolean; donnee: boolean }
 
@@ -54,7 +56,7 @@ export async function lireConnexionMeta(): Promise<ConnexionMeta | null> {
 
 export async function listerComptesMeta(): Promise<CompteMeta[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('meta_comptes').select('id,nom,devise,fuseau,etat,bm_id,bm_nom,lu,compte_pub_id,donne,lu_le').order('nom')
+  const { data, error } = await supabase.from('meta_comptes').select('id,nom,devise,fuseau,etat,bm_id,bm_nom,lu,compte_pub_id,donne,lu_le,historique_jusqua,historique_fini').order('nom')
   if (error) throw new Error(`Lecture des comptes pub de Meta : ${error.message}`)
   return data as CompteMeta[]
 }
@@ -64,6 +66,32 @@ export async function listerPagesMeta(): Promise<PageMeta[]> {
   const { data, error } = await supabase.from('meta_pages').select('id,nom,categorie,lue,donnee').order('nom')
   if (error) throw new Error(`Lecture des pages de Meta : ${error.message}`)
   return data as PageMeta[]
+}
+
+export type LectureMeta = { id: number; compte_id: string; quoi: string; debut: string; lignes: number; etat: 'ok' | 'erreur' | 'limite'; message: string }
+export type EtatLecture = { campagnes: number; adsets: number; ads: number; jours: number; derniere: LectureMeta | null; echecs: LectureMeta[] }
+
+// Où en est la lecture : ce qui est déjà rangé dans Rubis, la dernière étape faite, et ce qui a échoué depuis deux jours.
+export async function lireEtatLecture(): Promise<EtatLecture> {
+  const supabase = await createClient()
+  const compter = async (table: string) => {
+    const { count, error } = await supabase.from(table).select('*', { count: 'exact', head: true })
+    if (error) throw new Error(`Lecture de ${table} : ${error.message}`)
+    return count ?? 0
+  }
+  const champs = 'id,compte_id,quoi,debut,lignes,etat,message'
+  const depuis = new Date(Date.now() - 48 * 3600_000).toISOString()
+  const [campagnes, adsets, ads, jours, derniere, echecs] = await Promise.all([
+    compter('meta_campagnes'),
+    compter('meta_adsets'),
+    compter('meta_ads'),
+    compter('meta_jours'),
+    supabase.from('meta_lectures').select(champs).order('debut', { ascending: false }).limit(1),
+    supabase.from('meta_lectures').select(champs).neq('etat', 'ok').gte('debut', depuis).order('debut', { ascending: false }).limit(12),
+  ])
+  if (derniere.error) throw new Error(`Lecture du journal Meta : ${derniere.error.message}`)
+  if (echecs.error) throw new Error(`Lecture du journal Meta : ${echecs.error.message}`)
+  return { campagnes, adsets, ads, jours, derniere: ((derniere.data as LectureMeta[])[0] ?? null), echecs: echecs.data as LectureMeta[] }
 }
 
 // L'adresse où Meta renvoie après sa fenêtre. Elle doit être écrite à l'identique dans l'application, chez Meta.
