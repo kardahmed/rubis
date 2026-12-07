@@ -36,35 +36,42 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
 }
 
 // La page Facebook de la pub : seulement celles rattachées au client, avec leur photo et leur compte Instagram.
-function ChoixPage({ pages, client }: { pages: PageEnvoi[]; client: string }) {
-  if (pages.length === 0)
-    return (
-      <div className="champ" style={{ flexBasis: '100%' }}>
-        <span className="etiquette-champ">Page Facebook de la pub</span>
-        <p className="sous" style={{ margin: 0 }}>
-          Aucune page n’est rattachée à {client}.{' '}
-          <Link href="/mes-informations/meta" className="lien fort">
-            Rattache sa page dans Mes informations, Meta
-          </Link>
-          , puis reviens ici.
-        </p>
-      </div>
-    )
+// Aucune encore : les pages sans client se proposent, et celle choisie se rattache à ce client à l'envoi.
+const CartesPages = ({ pages }: { pages: PageEnvoi[] }) => (
+  <div className="choix-pages">
+    {pages.map((p, i) => (
+      <label key={p.id} className="choix-page">
+        <input type="radio" name="page" value={p.id} required defaultChecked={pages.length === 1 && i === 0} />
+        <PhotoPage photo={p.photo} nom={p.nom} taille={40} />
+        <span className="deux-lignes">
+          <span className="fort">{p.nom}</span>
+          <span className="petit sous">{p.instagram ? `Instagram relié${/^\d+$/.test(p.instagram) ? '' : ` : @${p.instagram}`}` : 'Instagram pas relié'}</span>
+        </span>
+      </label>
+    ))}
+  </div>
+)
+
+function ChoixPage({ pages, libres, client }: { pages: PageEnvoi[]; libres: PageEnvoi[]; client: string }) {
   return (
-    <fieldset className="champ" style={{ flexBasis: '100%', border: 0, padding: 0, margin: 0 }}>
+    <fieldset className="champ" style={{ flexBasis: '100%', border: 0, padding: 0, margin: 0, gap: 10 }}>
       <legend className="etiquette-champ">Page Facebook de la pub ({client})</legend>
-      <div className="choix-pages">
-        {pages.map((p, i) => (
-          <label key={p.id} className="choix-page">
-            <input type="radio" name="page" value={p.id} required defaultChecked={pages.length === 1 && i === 0} />
-            <PhotoPage photo={p.photo} nom={p.nom} taille={40} />
-            <span className="deux-lignes">
-              <span className="fort">{p.nom}</span>
-              <span className="petit sous">{p.instagram ? `Instagram relié${/^\d+$/.test(p.instagram) ? '' : ` : @${p.instagram}`}` : 'Instagram pas relié'}</span>
-            </span>
-          </label>
-        ))}
-      </div>
+      {pages.length > 0 ? (
+        <CartesPages pages={pages} />
+      ) : libres.length > 0 ? (
+        <>
+          <span className="petit sous">Aucune page n’est encore rattachée à {client}. Choisis-la parmi tes pages sans client : elle lui sera rattachée à l’envoi.</span>
+          <CartesPages pages={libres} />
+        </>
+      ) : (
+        <span className="petit sous">
+          Aucune page libre. Rattache la page de {client} dans{' '}
+          <Link href="/mes-informations/meta" className="lien fort">
+            Mes informations, Meta
+          </Link>
+          .
+        </span>
+      )}
     </fieldset>
   )
 }
@@ -177,7 +184,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
             <input type="hidden" name="id" value={c.id} />
             <h2>Pubs pas encore sur Meta</h2>
             <PubsDuPlan ads={aCreer} destination={destination} />
-            {!c.meta_page_id && <ChoixPage pages={ctx.pages} client={ctx.client.nom} />}
+            {!c.meta_page_id && <ChoixPage pages={ctx.pages} libres={ctx.pagesLibres} client={ctx.client.nom} />}
             <div className="ligne">
               <button type="submit" className={classeBouton('principal')}>
                 Créer les pubs sur Meta
@@ -341,7 +348,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
           <section className="pile">
             <h2>Réglages de l’envoi</h2>
             <div className="ligne" style={{ alignItems: 'start' }}>
-              <ChoixPage pages={ctx.pages} client={ctx.client.nom} />
+              <ChoixPage pages={ctx.pages} libres={ctx.pagesLibres} client={ctx.client.nom} />
               {c.mode === 'cbo' && (
                 <BudgetJourMeta id="budget_campagne" label={`Budget par jour de la campagne (${unite})`} defaut={proposeCampagne ? String(proposeCampagne).replace('.', ',') : ''} devise={compte.devise} unite={uniteDevise(compte.devise)} valeur={ctx.valeur} tauxMien={ctx.tauxMien} coutDollar={ctx.coutDollar} tauxBc={ctx.tauxBc} totalUsd={c.budget_usd} />
               )}

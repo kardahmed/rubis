@@ -39,6 +39,8 @@ export type ContexteEnvoi = {
   compte: { id: string; nom: string; devise: string } | null
   // Les pages rattachées à ce client (ou à son agence), avec leur photo et leur compte Instagram relié.
   pages: PageEnvoi[]
+  // Les pages rattachées à aucun client : choisies à l'envoi, elles se rattachent à ce client.
+  pagesLibres: PageEnvoi[]
   // Le taux vient-il de ma période (sinon du marché du jour) ; le taux du bon de commande et ce que me coûte un dollar, en DA.
   tauxMien: boolean
   tauxBc: number | null
@@ -99,6 +101,7 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
     budget: { id: b.id, numero: b.numero, facture_numero: b.facture_numero, genre: b.genre },
     compte: duCompte,
     pages: sesPages.map(({ id, nom, photo, instagram }) => ({ id, nom, photo, instagram })),
+    pagesLibres: ((pages.data ?? []) as (PageEnvoi & { client_id: string | null })[]).filter((x) => !x.client_id).map(({ id, nom, photo, instagram }) => ({ id, nom, photo, instagram })),
     tauxMien,
     tauxBc: brut.taux ? Number(brut.taux) : null,
     coutDollar: p?.cout_dollar ? Number(p.cout_dollar) : p?.taux_dollar ? Number(p.taux_dollar) : null,

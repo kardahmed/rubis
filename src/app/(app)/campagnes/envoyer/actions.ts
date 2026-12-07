@@ -45,7 +45,10 @@ export async function envoyerAMeta(formData: FormData) {
 
   // La page parle au nom des pubs : elle est toujours demandée.
   const pageFb = String(formData.get('page') ?? '')
-  if (!ctx.pages.some((p) => p.id === pageFb)) retour(id, 'page')
+  const libre = ctx.pagesLibres.some((p) => p.id === pageFb)
+  if (!ctx.pages.some((p) => p.id === pageFb) && !libre) retour(id, 'page')
+  // Une page choisie parmi celles sans client se rattache à ce client.
+  if (libre) await supabase.from('meta_pages').update({ client_id: ctx.client.id }).eq('id', pageFb).is('client_id', null)
   const categorie = String(formData.get('categorie') ?? '')
   if (!CATEGORIES.includes(categorie)) retour(id, 'erreur')
   const budgetCampagne = montant(formData.get('budget_campagne'))
@@ -104,7 +107,7 @@ async function pubsVersMeta(moi: string, jeton: string, compte: string, page: st
 
 // « Créer les pubs sur Meta » : les ads du plan pas encore sur Meta (ajoutés après l'envoi, ou ratés la première fois).
 export async function creerPubsAMeta(formData: FormData) {
-  const { id: moi } = await utilisateur()
+  const { supabase, id: moi } = await utilisateur()
   if (!moi) redirect('/connexion')
   const id = String(formData.get('id') ?? '')
   if (!estIdentifiant(id)) redirect('/campagnes')
@@ -114,11 +117,12 @@ export async function creerPubsAMeta(formData: FormData) {
   if (!c.meta_campagne_id || !ctx.compte) retour(id, 'erreur')
   // Une campagne envoyée avant les pubs n'a pas gardé sa page : elle est demandée ici.
   const page = c.meta_page_id ?? String(formData.get('page') ?? '')
-  if (!ctx.pages.some((p) => p.id === page) && page !== c.meta_page_id) retour(id, 'page')
+  const libre = ctx.pagesLibres.some((p) => p.id === page)
+  if (!ctx.pages.some((p) => p.id === page) && !libre && page !== c.meta_page_id) retour(id, 'page')
+  if (libre) await supabase.from('meta_pages').update({ client_id: ctx.client.id }).eq('id', page).is('client_id', null)
   const jeton = await jetonMeta(moi)
   if (!jeton) retour(id, 'reconnecter')
   const prep = await preparerEnvoi(jeton, c, ctx.audiences)
-  const { supabase } = await utilisateur()
   if (!c.meta_page_id) await supabase.from('campagnes').update({ meta_page_id: page }).eq('id', id)
   const raison = await pubsVersMeta(moi, jeton, ctx.compte.id, page, prep.reglage?.destination, adsAEnvoyer(c))
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
