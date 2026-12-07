@@ -3112,3 +3112,77 @@ textarea.saisie.basse {
     transition: none;
   }
 }
+
+/* L'aperçu du créatif d'un ad, lu dans Drive. */
+.apercu-creatif {
+  display: grid;
+  gap: 8px;
+}
+.apercu-creatif .etiquette-champ {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+}
+.apercu-creatif .vignettes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.apercu-creatif figure {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  width: 148px;
+}
+.apercu-creatif figcaption {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.apercu-creatif .vignette {
+  position: relative;
+  display: block;
+  width: 148px;
+  height: 148px;
+  padding: 0;
+  border: 1px solid var(--filet);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface2, #f1f1f4);
+  cursor: pointer;
+}
+.apercu-creatif .vignette.video {
+  height: 196px;
+}
+.apercu-creatif .vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.apercu-creatif .lecture {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 20, 26, 0.72);
+  color: #fff;
+}
+.apercu-creatif .vignette:focus-visible {
+  outline: 2px solid var(--rubis, #c62f3a);
+  outline-offset: 2px;
+}
+.apercu-creatif .lecteur-video iframe {
+  width: min(100%, 360px);
+  aspect-ratio: 9 / 16;
+  border: 0;
+  border-radius: 12px;
+  background: #000;
+}

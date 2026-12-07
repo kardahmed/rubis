@@ -10,7 +10,7 @@ import { dateFr } from '@/lib/calculs'
 import { etiquette, libelleChangement, typerDemande } from '@/lib/demandes-plan'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
 import { GENRES, lireAudience, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
-import { MOTIFS_REFUS, calculCampagne, lirePlan, typeDeLien } from '@/lib/plan-agence'
+import { MOTIFS_REFUS, calculCampagne, changementsCorrection, lirePlan, poserCorrection, typeDeLien } from '@/lib/plan-agence'
 import { notifier } from '@/lib/notifier'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat } from '@/lib/types'
@@ -815,8 +815,25 @@ export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<E
   if (budget.etat !== 'ouvert') return { erreur: 'Ce bon de commande n’est pas ouvert.' }
   if ((await listerCampagnes(budget.id)).length > 0) return { erreur: 'Ce bon de commande a déjà des campagnes : refuse ce plan avec un motif.' }
   const profil = await lireProfil()
-  const lu = lirePlan(plan.brut, { niveau: plan.niveau, plateformes: client.plateformes, limites: profil.limites_ads, budget: budget.budget }, true)
-  if ('erreur' in lu) return { erreur: `Ce plan ne passe pas le contrôle : ${lu.erreur}` }
+  const ctxPlan = { niveau: plan.niveau, plateformes: client.plateformes, limites: profil.limites_ads, budget: budget.budget }
+  const recuLu = lirePlan(plan.brut, ctxPlan, true)
+  if ('erreur' in recuLu) return { erreur: `Ce plan ne passe pas le contrôle : ${recuLu.erreur}` }
+  // Ma version corrigée, posée sur le plan reçu (même structure, mêmes liens), puis relue et contrôlée comme lui.
+  let brutCorrige: unknown = null
+  try {
+    brutCorrige = JSON.parse(String(formData.get('plan_corrige') ?? 'null'))
+  } catch {
+    return { erreur: 'Ta correction n’a pas pu être lue. Recharge la page.' }
+  }
+  let lu = recuLu
+  if (brutCorrige !== null) {
+    const pose = poserCorrection(recuLu.campagnes, brutCorrige)
+    if ('erreur' in pose) return { erreur: pose.erreur }
+    const corrige = lirePlan(pose, ctxPlan, true)
+    if ('erreur' in corrige) return { erreur: `Ta correction ne passe pas le contrôle : ${corrige.erreur}` }
+    lu = corrige
+  }
+  const corrections = changementsCorrection(recuLu.campagnes, lu.campagnes)
 
   const comptes = (await listerComptesPub()).filter((c) => !c.client_id && !c.ferme_le)
   const { data: reglages } = await supabase.from('couts_periode').select('compte_id,objectif,cout').eq('trimestre', trimestreDe(aujourdhui()))
@@ -846,7 +863,7 @@ export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<E
             objectif_calcule: c.mode === 'abo' ? calcul.adsets[j].objectif : null,
             audience: a.audience,
             placements: a.placements,
-            ads: a.ads.map((x, k) => ({ ordre: k + 1, lien_type: typeDeLien(x.lien_url), lien_url: x.lien_url, drive_url: x.drive_url, creatif: statut(x.drive_url, `valide_${i}_${j}_${k}`) })),
+            ads: a.ads.map((x, k) => ({ ordre: k + 1, lien_type: typeDeLien(x.lien_url), lien_url: x.lien_url, drive_url: x.drive_url, texte: x.texte, titre: x.titre, creatif: statut(x.drive_url, `valide_${i}_${j}_${k}`) })),
           }))
         : [{ ordre: 1, ciblage: '', budget_usd: null, objectif_calcule: null, audience: null, placements: null, ads: [{ ordre: 1, lien_type: typeDeLien(c.lien_url), lien_url: c.lien_url, drive_url: c.drive_url, creatif: statut(c.drive_url, `valide_${i}`) }] }]
     lignes.push({
@@ -871,7 +888,7 @@ export async function accepterPlanAgence(_: Etat, formData: FormData): Promise<E
   if (total > dollars) return { erreur: `Le total des campagnes (${usd(total)}) dépasse le vrai budget pub du bon de commande (${usd(dollars)}).` }
   const { error } = await supabase.rpc('accepter_plan_agence', { p_plan: plan.id, p_campagnes: lignes })
   if (error) return { erreur: /déjà des campagnes/.test(error.message) ? 'Ce bon de commande a déjà des campagnes.' : /n’attend pas/.test(error.message) ? 'Ce plan n’attend plus de réponse.' : 'Le plan n’a pas pu être accepté. Réessaie.' }
-  await noter(supabase, budget, [{ quoi: 'Plan accepté', avant: 'En attente', apres: 'Accepté' }])
+  await noter(supabase, budget, [...corrections, { quoi: 'Plan accepté', avant: 'En attente', apres: 'Accepté' }])
   await notifier(supabase, budget.client_id, { titre: 'Plan média accepté', detail: `${nomBc}, ${lignes.length} campagne${lignes.length > 1 ? 's' : ''}, ${da(lu.campagnes.reduce((s, c) => s + c.budget, 0))}.`, lien: `/espace/clients/${budget.client_id}/plan/${budget.id}` })
   revalidatePath('/', 'layout')
   redirect(`/clients/${budget.client_id}/budgets/${budget.id}`)

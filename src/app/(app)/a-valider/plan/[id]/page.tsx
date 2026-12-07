@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { VerifierPlanAgence } from '@/components/VerifierPlanAgence'
-import { coutReel, depenseDe, limiteDe, nomCampagne, resultatDe, trimestreDe, trouverObjectif } from '@/lib/ads'
+import { coutReel, depenseDe, limiteDe, resultatDe, trimestreDe, trouverObjectif } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, jourDe } from '@/lib/calculs'
 import { controlerLiens } from '@/lib/controle-liens'
@@ -57,7 +57,8 @@ export default async function VerifierPlan({ params }: { params: Promise<{ id: s
       envoyeLe={plan.envoye_le ? jourDe(plan.envoye_le) : null}
       niveau={plan.niveau}
       campagnes={campagnes}
-      noms={campagnes.map((c, i) => (c.plateforme && c.objectif ? nomCampagne(nomBudget(budget), plan.cree_le, c.plateforme, c.objectif, i + 1) : `Campagne ${i + 1}`))}
+      bcNom={nomBudget(budget)}
+      jour={plan.cree_le}
       comptes={comptes.filter((c) => !c.client_id && !c.ferme_le).map((c) => ({ id: c.id, nom: c.nom, devise: c.devise, plateforme: c.plateforme }))}
       couts={couts.map((c) => ({ compte_id: c.compte_id, objectif: c.objectif, cout: c.cout }))}
       historique={historique}

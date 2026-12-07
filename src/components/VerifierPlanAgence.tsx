@@ -4,16 +4,23 @@ import { useActionState, useState, type ReactNode } from 'react'
 import { accepterPlanAgence, refuserPlanAgence } from '@/app/(app)/ads/actions'
 import { lienFinal, nomAd, nomAdSet, nomCout, trouverObjectif, utmAd } from '@/lib/ads'
 import { dateFr } from '@/lib/calculs'
-import { da, nombre, taux as ecrireTaux, usd } from '@/lib/format'
+import { da, lireMontant, nombre, taux as ecrireTaux, usd } from '@/lib/format'
+import { lireAudience, lirePlacements } from '@/lib/meta'
 import type { Controle } from '@/lib/controle-liens'
-import { MOTIFS_REFUS, calculCampagne, lienSur, sansUtm, typeDeLien, type CampagnePlan, type NiveauPlan } from '@/lib/plan-agence'
+import { MOTIFS_REFUS, budgetCampagne, calculCampagne, lienSur, nomPlan, sansUtm, typeDeLien, zoneDesAdsets, type CampagnePlan, type NiveauPlan } from '@/lib/plan-agence'
+import { ApercuCreatif } from './ApercuCreatif'
+import { ChoixObjectif } from './ChoixObjectif'
+import { ChoixZones } from './ChoixZones'
 import { Copier } from './Copier'
 import { Pastille } from './pastilles'
-import { ChampLu, Champ, Entete, Icone, Message, Tuiles, classeBouton } from './ui'
+import { ReglagesMeta } from './ReglagesMeta'
+import { ChampLu, Champ, Entete, Icone, Message, Segment, Tuiles, classeBouton } from './ui'
 
 // Je vérifie le plan média envoyé par une agence partenaire (écrans 22 et 22 bis) : l'objectif de chaque campagne d'abord,
 // puis ses liens et son créatif, avec le contrôle fait avant d'accepter. J'ajoute le compte pub et le coût prévu :
-// le budget pub en dollars et l'objectif calculé se font tout seuls. J'accepte, ou je refuse avec un motif.
+// le budget pub en dollars et l'objectif calculé se font tout seuls. Je corrige ce qu'il faut avant d'accepter : la campagne
+// (objectif, zone, dates, budget, mode), l'ad set (ciblage, budget en ABO), l'ad (texte, titre). Le nom suit, la plateforme
+// et les liens restent ceux de l'agence. J'accepte, ou je refuse avec un motif.
 
 export type ControleAd = { lien: Controle; drive: Controle }
 export type PropsVerifier = {
@@ -24,7 +31,9 @@ export type PropsVerifier = {
   envoyeLe: string | null
   niveau: NiveauPlan
   campagnes: CampagnePlan[]
-  noms: string[]
+  // Pour composer le nom de chaque campagne : le bon de commande et le jour de création du plan.
+  bcNom: string
+  jour: string
   comptes: { id: string; nom: string; devise: string; plateforme: string }[]
   couts: { compte_id: string; objectif: string; cout: number }[]
   historique: Record<string, { cout: number; reel: boolean; campagne: string }>
@@ -35,6 +44,15 @@ export type PropsVerifier = {
   bloque: string | null
 }
 
+// Le plan en cours de correction : chaque budget garde aussi ce qui est écrit dans son champ.
+type AdSetV = CampagnePlan['adsets'][number] & { saisie: string }
+type CampagneV = Omit<CampagnePlan, 'adsets'> & { saisie: string; adsets: AdSetV[] }
+const ecrireMontant = (n: number) => (n > 0 ? `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}.00` : '')
+const versPlan = (c: CampagneV): CampagnePlan => ({
+  ...c,
+  budget: budgetCampagne(c),
+  adsets: c.adsets.map((a) => ({ ciblage: a.ciblage, budget: a.budget, audience: a.audience, placements: a.placements, ads: a.ads })),
+})
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 const court = (url: string) => url.replace(/^https?:\/\//, '')
 
@@ -151,7 +169,14 @@ export function VerifierPlanAgence(p: PropsVerifier) {
   }))
   const [saisis, setSaisis] = useState<(string | null)[]>(() => p.campagnes.map(() => null))
   const [valides, setValides] = useState<Record<string, boolean>>({})
-  const reparti = p.campagnes.reduce((s, c) => s + c.budget, 0)
+  const [plan, setPlan] = useState<CampagneV[]>(() =>
+    p.campagnes.map((c) => ({ ...c, saisie: ecrireMontant(c.budget), adsets: c.adsets.map((a) => ({ ...a, saisie: ecrireMontant(a.budget) })) })),
+  )
+  const majC = (i: number, f: (c: CampagneV) => CampagneV) => setPlan((l) => l.map((c, n) => (n === i ? f(c) : c)))
+  const majA = (i: number, j: number, f: (a: AdSetV) => AdSetV) => majC(i, (c) => ({ ...c, adsets: c.adsets.map((a, n) => (n === j ? f(a) : a)) }))
+  const majX = (i: number, j: number, k: number, f: (x: AdSetV['ads'][number]) => AdSetV['ads'][number]) =>
+    majA(i, j, (a) => ({ ...a, ads: a.ads.map((x, n) => (n === k ? f(x) : x)) }))
+  const reparti = plan.reduce((s, c) => s + budgetCampagne(c), 0)
 
   // Les points à corriger, dans l'ordre du plan.
   const fautes: string[] = []
@@ -213,9 +238,12 @@ export function VerifierPlanAgence(p: PropsVerifier) {
 
       <form id="accepter" action={accepter} className="pile" style={{ gap: 'inherit' }}>
         <input type="hidden" name="plan_id" value={p.planId} />
-        {p.campagnes.map((c, i) => {
+        <input type="hidden" name="plan_corrige" value={JSON.stringify(plan.map(versPlan))} />
+        {plan.map((c, i) => {
           const o = trouverObjectif(c.objectif)
-          const nom = p.noms[i]
+          const nom = nomPlan(p.bcNom, p.jour, c, i + 1) || `Campagne ${i + 1}`
+          const pc = `v${i}-`
+          const meta = c.plateforme === 'Meta'
           const k = p.controles[i]
           const proposes = p.comptes.filter((x) => x.plateforme === c.plateforme)
           const compte = proposes.find((x) => x.id === comptes[i])
@@ -226,7 +254,7 @@ export function VerifierPlanAgence(p: PropsVerifier) {
           const saisi = saisis[i]
           const lu = saisi === null ? undefined : parseFloat(saisi.replace(',', '.').replace(/[^\d.]/g, ''))
           const cout = saisi === null ? propose : lu && lu > 0 ? lu : undefined
-          const calcul = calculCampagne(c, p.bc.budget, p.bc.dollars, cout ?? null, Boolean(o?.cpm))
+          const calcul = calculCampagne(versPlan(c), p.bc.budget, p.bc.dollars, cout ?? null, Boolean(o?.cpm))
           const origine = saisi !== null ? '' : connu ? `${connu.reel ? 'Dernier coût réel constaté' : 'Dernier coût saisi'} pour ce client, sur ${connu.campagne}.` : regle ? 'Ton coût de la période pour ce compte.' : ''
           const abo = c.mode === 'abo'
           const nbAds = c.adsets.reduce((s, a) => s + a.ads.length, 0)
@@ -238,18 +266,51 @@ export function VerifierPlanAgence(p: PropsVerifier) {
               </div>
               <div className="rangee">
                 <ChampLu label="Nom de la campagne">{nom}</ChampLu>
-                {tout && <ChampLu label="Mode de budget, choisi par l’agence">{abo ? 'ABO : budget par ad set' : 'CBO : budget sur la campagne'}</ChampLu>}
-              </div>
-              <div className="rangee">
-                <ChampLu label="Objectif">
-                  <span style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.01em' }}>{c.objectif}</span>
-                </ChampLu>
                 <ChampLu label="Plateforme">{c.plateforme}</ChampLu>
-                <ChampLu label="Zone">{c.zone || '—'}</ChampLu>
-                <ChampLu label="Date de début">{c.debut ? dateFr(c.debut) : 'À fixer'}</ChampLu>
-                <ChampLu label="Date de fin">{c.fin ? dateFr(c.fin) : 'À fixer'}</ChampLu>
-                <ChampLu label="Budget de l’agence">{da(c.budget)}</ChampLu>
               </div>
+              <ChoixObjectif prefixe={pc} objectif={c.objectif} lieu={c.lieu} onChange={(ob, l) => majC(i, (x) => ({ ...x, objectif: ob, lieu: l }))} />
+              <div className="rangee">
+                {tout && meta ? (
+                  <ChampLu label="Zone">{zoneDesAdsets(c.adsets) || <span className="sous">Elle reprend les lieux de ses ad sets.</span>}</ChampLu>
+                ) : null}
+                {abo ? (
+                  <ChampLu label="Budget, total des ad sets">{da(budgetCampagne(c))}</ChampLu>
+                ) : (
+                  <Champ
+                    id={`${pc}budget`}
+                    montant
+                    label="Budget de l’agence"
+                    droite
+                    unite="DA"
+                    inputMode="numeric"
+                    required
+                    value={c.saisie}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      majC(i, (x) => ({ ...x, saisie: v, budget: lireMontant(v) }))
+                    }}
+                  />
+                )}
+              </div>
+              {!(tout && meta) && <ChoixZones id={`${pc}zone`} defaultValue={c.zone} onChange={(z) => majC(i, (x) => ({ ...x, zone: z }))} />}
+              <div className="rangee" style={{ maxWidth: 440 }}>
+                <Champ id={`${pc}debut`} label="Date de début" type="date" value={c.debut} onChange={(e) => majC(i, (x) => ({ ...x, debut: e.target.value }))} />
+                <Champ id={`${pc}fin`} label="Date de fin" type="date" value={c.fin} min={c.debut || undefined} onChange={(e) => majC(i, (x) => ({ ...x, fin: e.target.value }))} />
+              </div>
+              {tout && (
+                <div style={{ maxWidth: 560 }}>
+                  <Segment
+                    nom={`${pc}mode`}
+                    label="Mode de budget, choisi par l’agence"
+                    options={[
+                      ['cbo', 'CBO : budget sur la campagne'],
+                      ['abo', 'ABO : budget par ad set'],
+                    ]}
+                    valeur={c.mode}
+                    surChoix={(v) => majC(i, (x) => ({ ...x, mode: v === 'abo' ? 'abo' : 'cbo' }))}
+                  />
+                </div>
+              )}
               {!tout && (
                 <>
                   <div className="rangee">
@@ -263,6 +324,7 @@ export function VerifierPlanAgence(p: PropsVerifier) {
                       <Creatif url={c.drive_url} valide={Boolean(valides[`valide_${i}`])} />
                     </ChampLu>
                   </div>
+                  <ApercuCreatif url={c.drive_url} />
                   {k && (
                     <Controles>
                       {k.lien === 'aucun' ? (
@@ -362,11 +424,36 @@ export function VerifierPlanAgence(p: PropsVerifier) {
                       </div>
                       <div className="rangee">
                         <ChampLu label="Nom de l’ad set">{nomAdSet(nom, j + 1)}</ChampLu>
-                        <ChampLu label="Ciblage">{a.ciblage || '—'}</ChampLu>
                       </div>
+                      {meta ? (
+                        <ReglagesMeta
+                          prefixe={`${pc}a${j}-`}
+                          lieu={c.lieu}
+                          audience={lireAudience(a.audience)}
+                          placements={lirePlacements(a.placements)}
+                          onChange={(au, pl) => majA(i, j, (x) => ({ ...x, audience: au, placements: pl }))}
+                        />
+                      ) : (
+                        <div className="rangee">
+                          <Champ id={`${pc}a${j}-ciblage`} label="Ciblage" maxLength={200} required value={a.ciblage} onChange={(e) => majA(i, j, (x) => ({ ...x, ciblage: e.target.value }))} />
+                        </div>
+                      )}
                       {abo && (
                         <div className="rangee">
-                          <ChampLu label="Budget de l’ad set">{da(a.budget)}</ChampLu>
+                          <Champ
+                            id={`${pc}a${j}-budget`}
+                            montant
+                            label="Budget de l’ad set"
+                            droite
+                            unite="DA"
+                            inputMode="numeric"
+                            required
+                            value={a.saisie}
+                            onChange={(e) => {
+                              const v = e.target.value
+                              majA(i, j, (x) => ({ ...x, saisie: v, budget: lireMontant(v) }))
+                            }}
+                          />
                           <ChampLu label="Budget pub">{usd(calcul.adsets[j]?.usd ?? 0)}</ChampLu>
                           <ChampLu label="Objectif calculé">{cout ? `${nombre(calcul.adsets[j]?.objectif ?? 0)} ${o?.resultats ?? ''}` : '—'}</ChampLu>
                         </div>
@@ -390,6 +477,14 @@ export function VerifierPlanAgence(p: PropsVerifier) {
                               <ChampLu label="Créatif dans Drive">
                                 <Creatif url={x.drive_url} valide={Boolean(valides[cle])} />
                               </ChampLu>
+                            </div>
+                            <ApercuCreatif url={x.drive_url} />
+                            <div className="champ">
+                              <label htmlFor={`${pc}a${j}x${n}-texte`}>Texte de la pub, écrit par l’agence</label>
+                              <textarea id={`${pc}a${j}x${n}-texte`} className="saisie" rows={3} maxLength={2000} value={x.texte} onChange={(e) => majX(i, j, n, (y) => ({ ...y, texte: e.target.value }))} />
+                            </div>
+                            <div className="rangee">
+                              <Champ id={`${pc}a${j}x${n}-titre`} label="Titre" maxLength={255} value={x.titre} onChange={(e) => majX(i, j, n, (y) => ({ ...y, titre: e.target.value }))} />
                             </div>
                             {kx && (
                               <Controles droite={<BoutonValider url={x.drive_url} valide={Boolean(valides[cle])} nomCase={cle} surValide={(v) => setValides((y) => ({ ...y, [cle]: v }))} />}>
@@ -445,6 +540,16 @@ export function VerifierPlanAgence(p: PropsVerifier) {
       <p className="remarque">
         <Icone nom="info" taille={16} />
         <span>Une campagne ne se lance pas sans créatif validé.</span>
+      </p>
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>
+          Tu peux corriger le plan de l’agence avant d’accepter : l’objectif, la zone, les dates, le budget{tout ? ' et le mode de budget de chaque campagne, le ciblage et le budget de chaque ad set, le texte et le titre de chaque ad' : ' de chaque campagne'}. La plateforme et les liens ne changent pas, et le total reste dans le budget du bon de commande.
+        </span>
+      </p>
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>Ta version est celle qui part à Meta. Chaque correction s’écrit dans l’historique du plan, vu par l’agence.</span>
       </p>
       {!tout && (
         <p className="remarque">

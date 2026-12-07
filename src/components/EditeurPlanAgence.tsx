@@ -8,6 +8,7 @@ import { dateFr } from '@/lib/calculs'
 import { da, lireMontant } from '@/lib/format'
 import { lireAudience, lirePlacements } from '@/lib/meta'
 import { budgetCampagne, nomPlan, nouvelAd, nouvelAdSet, nouvelleCampagne, sansUtm, typeDeLien, zoneDesAdsets, type AdPlan, type AdSetPlan, type CampagnePlan, type EtatPlan, type NiveauPlan } from '@/lib/plan-agence'
+import { ApercuCreatif } from './ApercuCreatif'
 import { ChoixObjectif } from './ChoixObjectif'
 import { ChoixZones } from './ChoixZones'
 import { Pastille } from './pastilles'
@@ -47,7 +48,7 @@ const versPlan = (c: CampagneE): CampagnePlan => ({
   mode: c.mode,
   lien_url: c.lien_url,
   drive_url: c.drive_url,
-  adsets: c.adsets.map((a) => ({ ciblage: a.ciblage, budget: a.budget, audience: a.audience, placements: a.placements, ads: a.ads.map((x) => ({ lien_url: x.lien_url, drive_url: x.drive_url })) })),
+  adsets: c.adsets.map((a) => ({ ciblage: a.ciblage, budget: a.budget, audience: a.audience, placements: a.placements, ads: a.ads.map((x) => ({ lien_url: x.lien_url, drive_url: x.drive_url, texte: x.texte, titre: x.titre })) })),
 })
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
@@ -280,6 +281,7 @@ export function EditeurPlanAgence(p: PropsEditeur) {
                     <div className="rangee">
                       <Champ id={`${pc}drive`} label="Lien du créatif dans Drive" type="url" placeholder="https://drive.google.com/…" maxLength={490} value={c.drive_url} onChange={(e) => majC(c.cle, (x) => ({ ...x, drive_url: e.target.value.trim() }))} />
                     </div>
+                    <ApercuCreatif url={c.drive_url} vous />
                   </>
                 )}
 
@@ -357,6 +359,14 @@ export function EditeurPlanAgence(p: PropsEditeur) {
                                   <Champ id={`${px}destination`} label="Lien de destination" type="url" placeholder="https://" maxLength={490} value={x.lien_url} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, lien_url: e.target.value.trim() }))} />
                                   <Champ id={`${px}drive`} label="Lien du créatif dans Drive" type="url" placeholder="https://drive.google.com/…" maxLength={490} value={x.drive_url} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, drive_url: e.target.value.trim() }))} />
                                 </div>
+                                <ApercuCreatif url={x.drive_url} vous />
+                                <div className="champ">
+                                  <label htmlFor={`${px}texte`}>Texte de la pub</label>
+                                  <textarea id={`${px}texte`} className="saisie" rows={4} maxLength={2000} placeholder="Le texte au-dessus du visuel" value={x.texte} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, texte: e.target.value }))} />
+                                </div>
+                                <div className="rangee">
+                                  <Champ id={`${px}titre`} label="Titre" maxLength={255} placeholder="Le titre sous le visuel" value={x.titre} onChange={(e) => majX(c.cle, a.cle, x.cle, (y) => ({ ...y, titre: e.target.value }))} />
+                                </div>
                                 {final ? (
                                   <div className="rangee" style={{ alignItems: 'flex-end' }}>
                                     <ChampLu label="Lien final, avec ses UTM">
@@ -425,7 +435,7 @@ export function EditeurPlanAgence(p: PropsEditeur) {
         <>
           <Note>Vous créez les ad sets et les ads de chaque campagne. Leurs noms se composent tout seuls, à partir du nom de la campagne.</Note>
           <Note>Mode de budget. CBO : le budget est sur la campagne. ABO : il est sur chaque ad set, et la campagne fait le total.</Note>
-          <Note>Le lien de destination, les UTM et le créatif sont sur chaque ad. Les UTM se remplissent tout seuls.</Note>
+          <Note>Le lien de destination, les UTM, le créatif, le texte et le titre de la pub sont sur chaque ad. Les UTM se remplissent tout seuls.</Note>
           <Note>
             Rubis compte vos ad sets et vos ads, et bloque au-dessus de la limite de la plateforme.
             {p.plateformes.includes('Meta') && maxAdsMeta !== null ? ` Pour Meta : ${maxAdsMeta} ads par ad set.` : ''}

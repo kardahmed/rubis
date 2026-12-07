@@ -1,3 +1,7 @@
+import { lienDrive } from './drive-lien'
+
+const ID = '[A-Za-z0-9_-]{10,}'
+
 // Les créatifs d'un ad, lus dans Drive : le lien d'un fichier, ou d'un dossier qui contient le visuel.
 // Rubis lit seulement ce qui est partagé avec « Tout le monde avec le lien » : il n'a aucun accès au Drive lui-même.
 
@@ -6,25 +10,9 @@ export type LectureDrive = { fichiers: FichierDrive[]; probleme: string | null }
 
 const IMAGES = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i
 const VIDEOS = /\.(mp4|mov|m4v|avi|mkv|webm|3gp|mpe?g|wmv)$/i
-const ID = '[A-Za-z0-9_-]{10,}'
 
 const genreDe = (nom: string, type = ''): FichierDrive['genre'] | null =>
   IMAGES.test(nom) || type.startsWith('image/') ? 'image' : VIDEOS.test(nom) || type.startsWith('video/') ? 'video' : null
-
-// Le fichier ou le dossier que désigne un lien de Drive.
-export function lienDrive(url: string): { dossier?: string; fichier?: string } | null {
-  let u: URL
-  try {
-    u = new URL(url)
-  } catch {
-    return null
-  }
-  if (!['drive.google.com', 'docs.google.com'].includes(u.hostname)) return null
-  const dossier = u.pathname.match(new RegExp(`/folders/(${ID})`))?.[1]
-  if (dossier) return { dossier }
-  const fichier = u.pathname.match(new RegExp(`/(?:file/)?d/(${ID})`))?.[1] ?? u.searchParams.get('id')
-  return fichier && new RegExp(`^${ID}$`).test(fichier) ? { fichier } : null
-}
 
 // L'adresse qui rend le fichier lui-même (pas la page de Drive). Meta peut aussi la lire pour une vidéo.
 export const adresseFichier = (id: string) => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`
@@ -43,7 +31,7 @@ export async function lireDrive(url: string): Promise<LectureDrive> {
   try {
     if (lien.dossier) {
       const r = await lireAdresse(`https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(lien.dossier)}`)
-      if (!r.ok) return { fichiers: [], probleme: 'Le dossier Drive ne s’ouvre pas : partage-le avec « Tout le monde avec le lien ».' }
+      if (!r.ok) return { fichiers: [], probleme: 'Le dossier Drive ne s’ouvre pas : il doit être partagé avec « Tout le monde avec le lien ».' }
       const html = await r.text()
       const fichiers: FichierDrive[] = []
       for (const m of html.matchAll(new RegExp(`id="entry-(${ID})"[\\s\\S]*?<a href="([^"]*)"[\\s\\S]*?class="flip-entry-title">([^<]*)<`, 'g'))) {
@@ -61,12 +49,12 @@ export async function lireDrive(url: string): Promise<LectureDrive> {
     const type = r.headers.get('content-type') ?? ''
     const nom = decoder(decodeURIComponent((r.headers.get('content-disposition') ?? '').match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1] ?? ''))
     await r.body?.cancel()
-    if (!r.ok || type.startsWith('text/html')) return { fichiers: [], probleme: 'Le fichier Drive ne s’ouvre pas : partage-le avec « Tout le monde avec le lien ».' }
+    if (!r.ok || type.startsWith('text/html')) return { fichiers: [], probleme: 'Le fichier Drive ne s’ouvre pas : il doit être partagé avec « Tout le monde avec le lien ».' }
     const genre = genreDe(nom, type)
     if (!genre) return { fichiers: [], probleme: 'Le fichier Drive n’est ni une image ni une vidéo.' }
     return { fichiers: [{ id, nom: nom || 'créatif', genre }], probleme: null }
   } catch {
-    return { fichiers: [], probleme: 'Drive ne répond pas. Réessaie.' }
+    return { fichiers: [], probleme: 'Drive ne répond pas pour l’instant.' }
   }
 }
 
@@ -76,14 +64,14 @@ export function visuelDe(fichiers: FichierDrive[]): { visuel: FichierDrive; aper
   const images = fichiers.filter((f) => f.genre === 'image')
   if (videos.length === 1 && images.length <= 1) return { visuel: videos[0], apercu: images[0] ?? null }
   if (videos.length === 0 && images.length === 1) return { visuel: images[0], apercu: null }
-  return `Le créatif contient ${videos.length ? `${videos.length} vidéo${videos.length > 1 ? 's' : ''}` : ''}${videos.length && images.length ? ' et ' : ''}${images.length ? `${images.length} image${images.length > 1 ? 's' : ''}` : ''} : une pub prend une image, ou une vidéo avec au plus une image d’aperçu. Mets un dossier par pub.`
+  return `Le créatif contient ${videos.length ? `${videos.length} vidéo${videos.length > 1 ? 's' : ''}` : ''}${videos.length && images.length ? ' et ' : ''}${images.length ? `${images.length} image${images.length > 1 ? 's' : ''}` : ''} : une pub prend une image, ou une vidéo avec au plus une image d’aperçu. Il faut un dossier par pub.`
 }
 
 // Une image, téléchargée pour être envoyée à Meta (30 Mo au plus).
 export async function telechargerImage(id: string): Promise<Buffer> {
   const r = await lireAdresse(adresseFichier(id), 60000)
   const type = r.headers.get('content-type') ?? ''
-  if (!r.ok || type.startsWith('text/html')) throw new Error('L’image ne s’ouvre pas dans Drive : partage-la avec « Tout le monde avec le lien ».')
+  if (!r.ok || type.startsWith('text/html')) throw new Error('L’image ne s’ouvre pas dans Drive : elle doit être partagée avec « Tout le monde avec le lien ».')
   const taille = Number(r.headers.get('content-length') ?? 0)
   if (taille > 30 * 1024 * 1024) throw new Error('L’image dépasse 30 Mo : Meta la refuse.')
   const octets = Buffer.from(await r.arrayBuffer())

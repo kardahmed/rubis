@@ -5,7 +5,8 @@ import { OBJECTIFS, PAYS, WILAYAS, ecrireZone, limiteDe, lireZone, nomCampagne, 
 // Réglée sur « Les campagnes », elle s'arrête à la campagne (avec son lien et son créatif) ; sur « Tout », elle crée aussi
 // les ad sets et les ads, et choisit CBO ou ABO. Elle ne voit ni les comptes pub, ni les coûts, ni les dollars.
 
-export type AdPlan = { lien_url: string; drive_url: string }
+// Le texte et le titre de la pub partent à Meta avec le créatif.
+export type AdPlan = { lien_url: string; drive_url: string; texte: string; titre: string }
 export type AdSetPlan = { ciblage: string; budget: number; audience: AudienceMeta | null; placements: PlacementsMeta | null; ads: AdPlan[] }
 export type CampagnePlan = {
   plateforme: string
@@ -40,7 +41,7 @@ export const ETATS_PLAN: Record<EtatPlan, string> = { brouillon: 'Brouillon', en
 // Les motifs de refus prêts, puis une précision.
 export const MOTIFS_REFUS = ['Objectif à corriger', 'Lien cassé', 'Créatif manquant', 'Budget trop bas', 'Autre motif']
 
-export const nouvelAd = (): AdPlan => ({ lien_url: '', drive_url: '' })
+export const nouvelAd = (): AdPlan => ({ lien_url: '', drive_url: '', texte: '', titre: '' })
 export const nouvelAdSet = (): AdSetPlan => ({ ciblage: '', budget: 0, audience: null, placements: null, ads: [nouvelAd()] })
 export const nouvelleCampagne = (plateforme = ''): CampagnePlan => ({
   plateforme,
@@ -109,6 +110,18 @@ export type ContextePlan = { niveau: NiveauPlan; plateformes: string[]; limites:
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const INVISIBLES = /[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g
+// Un texte sur plusieurs lignes : les retours à la ligne restent (trois au plus d'affilée), le reste est nettoyé.
+export const texteLong = (v: unknown, max: number) =>
+  typeof v === 'string'
+    ? v
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map((l) => l.replace(INVISIBLES, ' ').replace(/[ \t]+/g, ' ').trim())
+        .join('\n')
+        .replace(/\n{4,}/g, '\n\n\n')
+        .trim()
+        .slice(0, max)
+    : ''
 const chaine = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(INVISIBLES, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const montant = (v: unknown) => {
   const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(/[^\d]/g, '')) : 0
@@ -203,7 +216,7 @@ export function lirePlan(brut: unknown, ctx: ContextePlan, strict: boolean): Lu 
         if (typeof dest !== 'string') return dest
         const drive = lien(x.drive_url, 'le lien du créatif dans Drive', ou)
         if (typeof drive !== 'string') return drive
-        ads.push({ lien_url: dest, drive_url: drive })
+        ads.push({ lien_url: dest, drive_url: drive, texte: texteLong(x.texte, 2000), titre: chaine(x.titre, 255) })
       }
       const ciblage = audience ? resumeAudience(audience) : chaine(a.ciblage, 200)
       const budget = mode === 'abo' ? montant(a.budget) : 0
@@ -255,7 +268,7 @@ export function typerPlan(brut: unknown): CampagnePlan[] {
         placements: a.placements && typeof a.placements === 'object' ? lirePlacementsPlan(a.placements, lieu) : null,
         ads: (Array.isArray(a.ads) ? a.ads.slice(0, 200) : []).map((vx) => {
           const x = (vx && typeof vx === 'object' ? vx : {}) as Record<string, unknown>
-          return { lien_url: chaine(x.lien_url, 500), drive_url: chaine(x.drive_url, 500) }
+          return { lien_url: chaine(x.lien_url, 500), drive_url: chaine(x.drive_url, 500), texte: texteLong(x.texte, 2000), titre: chaine(x.titre, 255) }
         }),
       }
     })
@@ -275,4 +288,67 @@ export function typerPlan(brut: unknown): CampagnePlan[] {
     c.budget = budgetCampagne(c)
     return c
   })
+}
+
+// ---------- Mes corrections à la vérification ----------
+
+// Ma version corrigée d'un plan d'agence, posée sur l'original : même nombre de campagnes, d'ad sets et d'ads,
+// même plateforme, mêmes liens et créatifs. Seuls l'objectif, la zone, les dates, les budgets, le mode, les ciblages,
+// le texte et le titre peuvent changer. Le résultat repasse ensuite par lirePlan.
+export function poserCorrection(original: CampagnePlan[], brut: unknown): unknown[] | { erreur: string } {
+  if (!Array.isArray(brut) || brut.length !== original.length) return { erreur: 'Ta correction ne correspond plus au plan reçu. Recharge la page.' }
+  const objet = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
+  const sortie: unknown[] = []
+  for (const [i, c] of original.entries()) {
+    const o = objet(brut[i])
+    const adsets = Array.isArray(o.adsets) ? o.adsets : []
+    if (adsets.length !== c.adsets.length) return { erreur: 'Ta correction ne correspond plus au plan reçu. Recharge la page.' }
+    const sets = []
+    for (const [j, a] of c.adsets.entries()) {
+      const oa = objet(adsets[j])
+      const ads = Array.isArray(oa.ads) ? oa.ads : []
+      if (ads.length !== a.ads.length) return { erreur: 'Ta correction ne correspond plus au plan reçu. Recharge la page.' }
+      sets.push({
+        ciblage: oa.ciblage,
+        budget: oa.budget,
+        audience: oa.audience,
+        placements: oa.placements,
+        ads: a.ads.map((x, k) => ({ lien_url: x.lien_url, drive_url: x.drive_url, texte: objet(ads[k]).texte, titre: objet(ads[k]).titre })),
+      })
+    }
+    sortie.push({ plateforme: c.plateforme, objectif: o.objectif, lieu: o.lieu, zone: o.zone, budget: o.budget, debut: o.debut, fin: o.fin, mode: o.mode, lien_url: c.lien_url, drive_url: c.drive_url, adsets: sets })
+  }
+  return sortie
+}
+
+// Ce que j'ai changé, ligne par ligne, pour l'historique du plan (en dinars, comme l'agence le lit).
+export function changementsCorrection(original: CampagnePlan[], corrige: CampagnePlan[]) {
+  const lignes: { quoi: string; avant: string; apres: string }[] = []
+  const date = (d: string) => (d ? d.split('-').reverse().join('/') : 'À fixer')
+  const dinars = (n: number) => `${n.toLocaleString('fr-FR').replace(/\s/g, ' ')} DA`
+  const mode = (m: string) => (m === 'abo' ? 'ABO' : 'CBO')
+  const ajoute = (quoi: string, avant: string, apres: string) => {
+    if (avant !== apres) lignes.push({ quoi, avant: avant || '—', apres: apres || '—' })
+  }
+  original.forEach((c, i) => {
+    const d = corrige[i]
+    const n = `campagne ${i + 1}`
+    ajoute(`Objectif de la ${n}, corrigé à la vérification`, c.objectif, d.objectif)
+    ajoute(`Zone de la ${n}, corrigée à la vérification`, c.zone, d.zone)
+    ajoute(`Date de début de la ${n}, corrigée à la vérification`, date(c.debut), date(d.debut))
+    ajoute(`Date de fin de la ${n}, corrigée à la vérification`, date(c.fin), date(d.fin))
+    ajoute(`Mode de budget de la ${n}, corrigé à la vérification`, mode(c.mode), mode(d.mode))
+    ajoute(`Budget de la ${n}, corrigé à la vérification`, dinars(budgetCampagne(c)), dinars(budgetCampagne(d)))
+    c.adsets.forEach((a, j) => {
+      const b = d.adsets[j]
+      ajoute(`Ciblage de l’ad set ${j + 1} de la ${n}, corrigé à la vérification`, a.ciblage, b.ciblage)
+      if (d.mode === 'abo') ajoute(`Budget de l’ad set ${j + 1} de la ${n}, corrigé à la vérification`, dinars(c.mode === 'abo' ? a.budget : 0), dinars(b.budget))
+      a.ads.forEach((x, k) => {
+        const y = b.ads[k]
+        ajoute(`Texte de l’ad ${k + 1}, ad set ${j + 1}, ${n}, corrigé à la vérification`, x.texte, y.texte)
+        ajoute(`Titre de l’ad ${k + 1}, ad set ${j + 1}, ${n}, corrigé à la vérification`, x.titre, y.titre)
+      })
+    })
+  })
+  return lignes
 }
