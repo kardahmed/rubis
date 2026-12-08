@@ -11,7 +11,7 @@ export type CompteLlc = {
   nom: string
   banque: string
   devise: DeviseLlc
-  genre: 'banque' | 'stripe'
+  genre: 'banque' | 'stripe' | 'especes'
   depart: number
   solde_depart: number
   depart_le: string

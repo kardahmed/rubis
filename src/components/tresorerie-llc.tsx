@@ -21,7 +21,7 @@ function Ligne({ label, valeur, note }: { label: string; valeur: string; note?: 
   )
 }
 
-export const sousCompteLlc = (c: CompteLlc) => (c.genre === 'stripe' ? `Paiements par carte, ${c.devise === 'EUR' ? 'en euros' : 'en dollars'}` : [c.banque, c.devise === 'EUR' ? 'en euros' : 'en dollars'].filter(Boolean).join(', '))
+export const sousCompteLlc = (c: CompteLlc) => (c.genre === 'especes' ? `Liquide, ${c.devise === 'EUR' ? 'en euros' : 'en dollars'}` : c.genre === 'stripe' ? `Paiements par carte, ${c.devise === 'EUR' ? 'en euros' : 'en dollars'}` : [c.banque, c.devise === 'EUR' ? 'en euros' : 'en dollars'].filter(Boolean).join(', '))
 
 export function CarteCompteLlc({ compte, etat }: { compte: CompteLlc; etat: EtatCompte }) {
   const m = (n: number) => montantLlc(n, compte.devise)

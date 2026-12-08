@@ -4,7 +4,7 @@ import { usd } from './format'
 import { eur } from './tresorerie'
 
 export type DeviseLlc = 'USD' | 'EUR'
-export type PaiementLlc = 'stripe' | 'virement'
+export type PaiementLlc = 'stripe' | 'virement' | 'especes'
 
 export type Llc = {
   nom: string
@@ -41,11 +41,12 @@ export const DEVISES_LLC: [DeviseLlc, string][] = [
 export const PAIEMENTS_LLC: [PaiementLlc, string][] = [
   ['stripe', 'Stripe'],
   ['virement', 'Virement'],
+  ['especes', 'Espèces'],
 ]
 export const estDeviseLlc = (v: string): v is DeviseLlc => DEVISES_LLC.some(([d]) => d === v)
 export const estPaiementLlc = (v: string): v is PaiementLlc => PAIEMENTS_LLC.some(([p]) => p === v)
 export const nomDevise = (d: DeviseLlc) => (d === 'EUR' ? 'Euros' : 'Dollars')
-export const nomPaiement = (p: PaiementLlc) => (p === 'virement' ? 'Virement' : 'Stripe')
+export const nomPaiement = (p: PaiementLlc) => (p === 'virement' ? 'Virement' : p === 'especes' ? 'Espèces' : 'Stripe')
 
 // Ce qui ne change pas : l'argent de la LLC reste à part de l'auto-entreprise.
 export const HORS_CA = 'Ce que la LLC encaisse ne compte pas dans ton chiffre d’affaires d’auto-entrepreneur, ni dans son plafond, ni dans « Fiscalité ».'

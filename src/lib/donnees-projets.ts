@@ -70,7 +70,7 @@ export async function lireProjets(): Promise<{ projets: Projet[]; rentrees: Rent
   type FactureLlcBrute = { id: string; numero: string | null; projet_id: string | null; devise: 'USD' | 'EUR'; llc_clients: { nom: string } | null }
   const parFactureLlc = new Map((facturesLlc.data as unknown as FactureLlcBrute[]).map((f) => [f.id, f]))
   const parCompteLlc = new Map((comptesLlc.data as { id: string; nom: string; devise: 'USD' | 'EUR' }[]).map((c) => [c.id, c]))
-  for (const p of paiementsLlc.data as { id: string; facture_id: string; compte_id: string; mode: 'stripe' | 'virement'; date: string; montant: number | string; frais: number | string }[]) {
+  for (const p of paiementsLlc.data as { id: string; facture_id: string; compte_id: string; mode: 'stripe' | 'virement' | 'especes'; date: string; montant: number | string; frais: number | string }[]) {
     const f = parFactureLlc.get(p.facture_id)
     if (!f) continue
     const projet = projetOuAgence(f.projet_id, projets)

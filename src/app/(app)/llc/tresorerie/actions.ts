@@ -37,10 +37,11 @@ export async function ajouterCompteLlc(_: Etat, formData: FormData): Promise<Eta
   if (!nom) return { erreur: 'Donne un nom au compte.', valeurs }
   const devise = String(formData.get('devise') ?? '')
   if (!estDeviseLlc(devise)) return { erreur: 'Choisis la devise du compte.', valeurs }
-  const genre = formData.get('genre') === 'stripe' ? 'stripe' : 'banque'
+  const g = formData.get('genre')
+  const genre = g === 'stripe' ? 'stripe' : g === 'especes' ? 'especes' : 'banque'
   const { error } = await supabase.from('llc_comptes').insert({
     nom,
-    banque: genre === 'stripe' ? 'Stripe' : texte(formData.get('banque'), 80),
+    banque: genre === 'stripe' ? 'Stripe' : genre === 'especes' ? '' : texte(formData.get('banque'), 80),
     devise,
     genre,
     depart: lireCentimes(formData.get('travail')),
@@ -164,7 +165,8 @@ export async function enregistrerPaiementLlc(_: Etat, formData: FormData): Promi
   if (!moi) return { erreur: SESSION, valeurs }
   const facture = await lireFactureLlc(String(formData.get('facture_id') ?? ''))
   if (!facture || facture.statut !== 'validee') return { erreur: 'Cette facture est introuvable.', valeurs }
-  const mode = formData.get('mode') === 'virement' ? 'virement' : 'stripe'
+  const lu = formData.get('mode')
+  const mode = lu === 'virement' ? 'virement' : lu === 'especes' ? 'especes' : 'stripe'
   const date = lireDate(formData.get('date'))
   const montant = lireCentimes(formData.get('montant'))
   const frais = mode === 'stripe' ? lireCentimes(formData.get('frais')) : 0

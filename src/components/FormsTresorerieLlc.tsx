@@ -93,7 +93,7 @@ function Encart({ titre, lignes }: { titre: string; lignes: [string, string][] }
 function FormulaireCompte() {
   const [etat, action, enCours] = useActionState(ajouterCompteLlc, {})
   const v = etat.valeurs
-  const [genre, setGenre] = useState<'banque' | 'stripe'>(v?.genre === 'stripe' ? 'stripe' : 'banque')
+  const [genre, setGenre] = useState<'banque' | 'stripe' | 'especes'>(v?.genre === 'stripe' ? 'stripe' : v?.genre === 'especes' ? 'especes' : 'banque')
   const [devise, setDevise] = useState<DeviseLlc>(v?.devise === 'EUR' ? 'EUR' : 'USD')
   return (
     <>
@@ -105,12 +105,13 @@ function FormulaireCompte() {
           options={[
             ['banque', 'Banque'],
             ['stripe', 'Stripe'],
+            ['especes', 'Espèces'],
           ]}
           valeur={genre}
-          surChoix={(g) => setGenre(g === 'stripe' ? 'stripe' : 'banque')}
+          surChoix={(g) => setGenre(g === 'stripe' ? 'stripe' : g === 'especes' ? 'especes' : 'banque')}
         />
         <div className="rangee">
-          <Champ id="nom" label="Nom du compte" placeholder={genre === 'stripe' ? 'Stripe' : 'Banque LLC, compte en euros…'} defaultValue={v?.nom ?? (genre === 'stripe' ? 'Stripe' : '')} key={genre} maxLength={80} required />
+          <Champ id="nom" label="Nom du compte" placeholder={genre === 'stripe' ? 'Stripe' : genre === 'especes' ? 'Espèces' : 'Banque LLC, compte en euros…'} defaultValue={v?.nom ?? (genre === 'stripe' ? 'Stripe' : genre === 'especes' ? 'Espèces' : '')} key={genre} maxLength={80} required />
           {genre === 'banque' && <Champ id="banque" label="Banque" defaultValue={v?.banque} maxLength={80} />}
         </div>
         <Segment
@@ -125,7 +126,7 @@ function FormulaireCompte() {
         />
         <div className="rangee">
           <Champ id="travail" label="Argent de la LLC au départ" droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.travail ?? '0'} />
-          <Champ id="solde" label={genre === 'stripe' ? 'Solde chez Stripe au départ' : 'Solde de la banque au départ'} droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.solde ?? '0'} />
+          <Champ id="solde" label={genre === 'stripe' ? 'Solde chez Stripe au départ' : genre === 'especes' ? 'Liquide compté au départ' : 'Solde de la banque au départ'} droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.solde ?? '0'} />
         </div>
         <Remarque>Stripe est un compte comme les autres : le paiement y entre en entier, ses frais en sortent, puis Stripe verse le reste sur la banque de la LLC.</Remarque>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
@@ -383,7 +384,7 @@ export function FormVerse(props: PropsVerse) {
 // ---------- Le paiement d'une facture de la LLC ----------
 
 type PropsPaiement = {
-  facture: { id: string; numero: string; client_nom: string; devise: DeviseLlc; paiement: 'stripe' | 'virement'; reste: number }
+  facture: { id: string; numero: string; client_nom: string; devise: DeviseLlc; paiement: 'stripe' | 'virement' | 'especes'; reste: number }
   comptes: CompteLlc[]
   jour: string
 }
@@ -392,8 +393,8 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
   const [etat, action, enCours] = useActionState(enregistrerPaiementLlc, {})
   const v = etat.valeurs
   const dans = comptes.filter((c) => c.devise === facture.devise)
-  const defaut = (mode: 'stripe' | 'virement') => (dans.find((c) => c.genre === (mode === 'stripe' ? 'stripe' : 'banque')) ?? dans[0])?.id ?? ''
-  const [mode, setMode] = useState<'stripe' | 'virement'>(v?.mode === 'virement' ? 'virement' : v?.mode === 'stripe' ? 'stripe' : facture.paiement)
+  const defaut = (mode: 'stripe' | 'virement' | 'especes') => (dans.find((c) => c.genre === (mode === 'virement' ? 'banque' : mode)) ?? dans[0])?.id ?? ''
+  const [mode, setMode] = useState<'stripe' | 'virement' | 'especes'>(v?.mode === 'virement' ? 'virement' : v?.mode === 'stripe' ? 'stripe' : v?.mode === 'especes' ? 'especes' : facture.paiement)
   const [compte, setCompte] = useState(v?.compte_id ?? defaut(facture.paiement))
   const [montant, setMontant] = useState(v?.montant ?? pourChamp(facture.reste, facture.devise))
   const [frais, setFrais] = useState(v?.frais ?? '')
@@ -401,7 +402,7 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
   const f = mode === 'stripe' ? lireCentimes(frais) : 0
   const choisi = dans.find((c) => c.id === compte)
   const choisirMode = (x: string) => {
-    const nouveau = x === 'virement' ? 'virement' : 'stripe'
+    const nouveau = x === 'virement' ? 'virement' : x === 'especes' ? 'especes' : 'stripe'
     setMode(nouveau)
     setCompte(defaut(nouveau))
   }
@@ -421,6 +422,7 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
           options={[
             ['stripe', 'Stripe'],
             ['virement', 'Virement'],
+            ['especes', 'Espèces'],
           ]}
           valeur={mode}
           surChoix={choisirMode}
@@ -455,7 +457,9 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
         <Remarque>
           {mode === 'stripe'
             ? 'Le paiement entre en entier sur Stripe, puis ses frais en sortent. Plus tard, avec Stripe relié, ce paiement se notera tout seul.'
-            : 'Par virement, le paiement arrive sur le compte de la LLC que tu choisis, dans la devise de la facture.'}
+            : mode === 'especes'
+              ? 'En espèces, le paiement arrive sur le compte Espèces de la LLC que tu choisis, dans la devise de la facture.'
+              : 'Par virement, le paiement arrive sur le compte de la LLC que tu choisis, dans la devise de la facture.'}
         </Remarque>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={`/llc/factures/${facture.id}`} label="Enregistrer le paiement" enCours={enCours || !dans.length} />

@@ -113,7 +113,9 @@ export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null)
   // Comment payer : le lien Stripe, ou les coordonnées de la LLC pour un virement dans la devise de la facture.
   const coordonnees = (f.devise === 'EUR' ? llc.virement_eur : llc.virement_usd).split('\n').map((l) => l.trim()).filter(Boolean)
   const paiement =
-    f.paiement === 'stripe' && f.lien_stripe
+    f.paiement === 'especes'
+      ? h(View, { style: [s.encadre, s.bloc], wrap: false }, t(s.titre, 'Payment'), t({}, 'Payment method: cash.'))
+      : f.paiement === 'stripe' && f.lien_stripe
       ? h(View, { style: [s.encadre, s.bloc], wrap: false }, t(s.titre, 'Pay online'), t({}, 'Pay by card with Stripe:'), h(Link, { src: f.lien_stripe, style: s.lien }, f.lien_stripe))
       : h(
           View,
