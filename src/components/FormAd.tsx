@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerAd, supprimerDuPlan } from '@/app/(app)/ads/actions'
 import { CREATIFS, LIENS, nomAd, utmAd } from '@/lib/ads'
+import { CTAS } from '@/lib/meta'
 import type { Ad, Campagne, MediaMeta } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { BibliothequeMeta } from './BibliothequeMeta'
@@ -61,7 +62,22 @@ function Formulaire({ campagne, clientId, ad, adsetInitial, retour, apres }: Pro
         </div>
         <div className="rangee">
           <Champ id="titre" label="Titre" maxLength={255} placeholder="Le titre sous le visuel" defaultValue={etat.valeurs?.titre ?? ad?.titre ?? ''} />
+          {campagne.plateforme === 'Meta' && (
+            <div className="champ moyen">
+              <label htmlFor="cta">Bouton d’action</label>
+              <select id="cta" name="cta" className="choix" defaultValue={etat.valeurs?.cta ?? ad?.cta ?? ''}>
+                {CTAS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
+        {campagne.plateforme === 'Meta' && (
+          <Segment nom="format" label="Format" options={[['unique', 'Image ou vidéo unique'], ['carrousel', 'Carrousel (2 à 10 images du dossier)']]} valeur={etat.valeurs?.format ?? ad?.format ?? 'unique'} />
+        )}
         <Segment nom="creatif" label="Statut du créatif" options={CREATIFS} valeur={etat.valeurs?.creatif ?? ad?.creatif ?? 'afournir'} />
         <Segment nom="lien_type" label="Lien de destination" options={LIENS} valeur={type} surChoix={setType} />
         {type !== 'aucun' && (

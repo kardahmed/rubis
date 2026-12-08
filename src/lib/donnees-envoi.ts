@@ -9,7 +9,7 @@ import { createClient } from './supabase/server'
 // Ce qu'il faut pour envoyer une campagne du plan à Meta : la campagne et ses ad sets, son bon de commande,
 // le compte de Meta relié à son compte pub de Rubis, les pages données à Rubis, et le taux du jour de la devise du compte.
 
-export type AdDuPlan = { id: string; ordre: number; texte: string; titre: string; lien_type: string; lien_url: string; drive_url: string; meta_media?: import('./types').MediaMeta | null; creatif: string; meta_ad_id: string | null }
+export type AdDuPlan = { id: string; ordre: number; texte: string; titre: string; lien_type: string; lien_url: string; drive_url: string; meta_media?: import('./types').MediaMeta | null; cta?: string; format?: string; creatif: string; meta_ad_id: string | null }
 export type AdSetDuPlan = { id: string; ordre: number; ciblage: string; audience?: unknown; placements?: unknown; budget_usd: number | null; meta_adset_id: string | null; ads: AdDuPlan[] }
 export type CampagneDuPlan = {
   id: string
@@ -29,6 +29,9 @@ export type CampagneDuPlan = {
   meta_envoyee_le: string | null
   meta_publiee_le: string | null
   meta_page_id: string | null
+  // Ce qui a été choisi à l'envoi selon l'objectif (pixel, formulaire, application, catalogue), et l'enchère.
+  meta_objet?: import('./meta-envoi').ObjetPromu | null
+  enchere?: import('./meta-envoi').Enchere | null
   adsets: AdSetDuPlan[]
 }
 export type PageEnvoi = { id: string; nom: string; photo: string; instagram: string }
@@ -58,7 +61,7 @@ export async function lireContexteEnvoi(id: string): Promise<ContexteEnvoi | nul
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('campagnes')
-    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_campagne_id,meta_envoyee_le,meta_publiee_le,meta_page_id,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,meta_media,creatif,meta_ad_id))')
+    .select('id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,meta_objet,enchere,meta_campagne_id,meta_envoyee_le,meta_publiee_le,meta_page_id,adsets(id,ordre,ciblage,audience,placements,budget_usd,meta_adset_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,meta_media,cta,format,creatif,meta_ad_id))')
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error(`Lecture de la campagne : ${error.message}`)
@@ -133,5 +136,7 @@ export const adsAEnvoyer = (c: CampagneDuPlan): AdAEnvoyer[] =>
         drive_url: x.drive_url,
         meta_media: x.meta_media ?? null,
         creatif: x.creatif,
+        cta: x.cta ?? '',
+        format: x.format ?? 'unique',
       })),
   )

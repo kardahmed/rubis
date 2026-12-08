@@ -9,7 +9,7 @@ import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lir
 import { dateFr } from '@/lib/calculs'
 import { etiquette, libelleChangement, typerDemande } from '@/lib/demandes-plan'
 import { da, lireCentimes, lireMontant, saisies, texte, usd } from '@/lib/format'
-import { GENRES, lireAudience, placementsLibres, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
+import { CTAS, GENRES, lireAudience, placementsLibres, resumeAudience, type AudienceMeta, type PlacementsMeta } from '@/lib/meta'
 import { MOTIFS_REFUS, calculCampagne, changementsCorrection, lirePlan, poserCorrection, typeDeLien } from '@/lib/plan-agence'
 import { notifier } from '@/lib/notifier'
 import { jetonMeta } from '@/lib/donnees-meta'
@@ -431,7 +431,10 @@ export async function enregistrerAd(_: Etat, formData: FormData): Promise<Etat> 
   // Un créatif ne peut pas être reçu ni validé sans son fichier.
   if (creatif !== 'afournir' && !drive && !mediaMeta) return { erreur: 'Ajoute le créatif (fichier, lien Drive ou média de Meta) avant de le marquer reçu ou validé.', valeurs }
 
-  const fiche = { lien_type: type, lien_url: url, drive_url: mediaMeta ? '' : drive, meta_media: mediaMeta, texte: texteAd, titre, creatif }
+  const cta = CTAS.some(([v]) => v === formData.get('cta')) ? String(formData.get('cta')) : ''
+  const format = formData.get('format') === 'carrousel' ? 'carrousel' : 'unique'
+  if (format === 'carrousel' && mediaMeta) return { erreur: 'Un carrousel se fait avec un dossier Drive de 2 à 10 images, pas avec un média de Meta.', valeurs }
+  const fiche = { lien_type: type, lien_url: url, drive_url: mediaMeta ? '' : drive, meta_media: mediaMeta, texte: texteAd, titre, creatif, cta, format }
   const { error } =
     ancien && ancien.adset_id === adset.id
       ? await supabase.from('ads').update(fiche).eq('id', ancien.id)
@@ -1218,7 +1221,7 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
       .single()
     if (adset && a.ads.length)
       await supabase.from('ads').insert(
-        a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: x.creatif, texte: x.texte ?? '', titre: x.titre ?? '', ...(x.meta_media ? { meta_media: x.meta_media } : {}) })),
+        a.ads.map((x) => ({ adset_id: adset.id, ordre: x.ordre, lien_type: x.lien_type, lien_url: x.lien_url, drive_url: x.drive_url, creatif: x.creatif, texte: x.texte ?? '', titre: x.titre ?? '', cta: x.cta ?? '', format: x.format ?? 'unique', ...(x.meta_media ? { meta_media: x.meta_media } : {}) })),
       )
   }
   await noter(supabase, budget, [{ quoi: `Campagne relancée : ${etiquette(ancienne, campagnes)} → campagne ${ordre}`, apres: usd(montant) }])

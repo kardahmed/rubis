@@ -6,7 +6,7 @@ import { estIdentifiant } from '@/lib/donnees'
 import { adsAEnvoyer, lireContexteEnvoi } from '@/lib/donnees-envoi'
 import { jetonMeta, noterEchecMeta } from '@/lib/donnees-meta'
 import { appelerMeta, ErreurMeta } from '@/lib/meta-api'
-import { creerAdSets, creerPubs, envoyerCampagne, lireEtatSurMeta, preparerEnvoi, publierSurMeta, verifierPublication } from '@/lib/meta-envoi'
+import { EVENEMENTS, STRATEGIES, creerAdSets, creerPubs, envoyerCampagne, lireEtatSurMeta, manqueObjet, preparerEnvoi, publierSurMeta, verifierPublication, type Enchere, type ObjetPromu } from '@/lib/meta-envoi'
 import { aujourdhui } from '@/lib/calculs'
 import { nomBudget } from '@/lib/budgets'
 import { notifier } from '@/lib/notifier'
@@ -24,6 +24,32 @@ function retour(id: string, etat: string, message = ''): never {
 const montant = (v: FormDataEntryValue | null) => {
   const s = String(v ?? '').replace(/[\s  ]/g, '').replace(',', '.')
   return /^\d+(\.\d+)?$/.test(s) ? Number(s) : 0
+}
+
+// Ce qui se choisit à l'envoi selon l'objectif, et la stratégie d'enchère. Les identifiants de Meta ne sont que des chiffres.
+function lireObjetEtEnchere(formData: FormData): { objet: ObjetPromu; enchere: Enchere } {
+  const chiffres = (k: string) => {
+    const v = String(formData.get(k) ?? '').trim()
+    return /^\d{1,32}$/.test(v) ? v : undefined
+  }
+  const evenement = String(formData.get('evenement') ?? '')
+  const magasin = String(formData.get('magasin') ?? '').trim()
+  const strategie = String(formData.get('strategie') ?? '') as Enchere['strategie']
+  const objet: ObjetPromu = {
+    pixel: chiffres('pixel'),
+    evenement: EVENEMENTS.some(([v]) => v === evenement) ? evenement : undefined,
+    formulaire: chiffres('formulaire'),
+    app: chiffres('app'),
+    magasin: /^https:\/\/(play\.google\.com|apps\.apple\.com|itunes\.apple\.com)\//.test(magasin) ? magasin : undefined,
+    catalogue: chiffres('catalogue'),
+    ensemble: chiffres('ensemble'),
+  }
+  const enchere: Enchere = {
+    strategie: STRATEGIES.some(([v]) => v === strategie) ? strategie : 'LOWEST_COST_WITHOUT_CAP',
+    montant: montant(formData.get('enchere_montant')) || undefined,
+    roas: montant(formData.get('roas')) || undefined,
+  }
+  return { objet: Object.fromEntries(Object.entries(objet).filter(([, v]) => v)) as ObjetPromu, enchere }
 }
 
 // « Créer en brouillon sur Meta » : la campagne et ses ad sets y sont créés en pause. Ma confirmation, c'est ce bouton.
@@ -55,6 +81,12 @@ export async function envoyerAMeta(formData: FormData) {
   const budgetCampagne = montant(formData.get('budget_campagne'))
   const budgetsAdSets = Object.fromEntries(c.adsets.map((s) => [s.id, montant(formData.get(`budget_${s.id}`))]))
   if (c.mode === 'cbo' ? budgetCampagne <= 0 : Object.values(budgetsAdSets).some((b) => b <= 0)) retour(id, 'budget')
+  const { objet, enchere } = lireObjetEtEnchere(formData)
+  const manque = manqueObjet(prep.reglage, objet)
+  if (manque) retour(id, 'objet', manque)
+  if ((enchere.strategie === 'COST_CAP' || enchere.strategie === 'LOWEST_COST_WITH_BID_CAP') && !enchere.montant) retour(id, 'objet', 'Donne le coût visé ou le plafond d’enchère.')
+  if (enchere.strategie === 'LOWEST_COST_WITH_MIN_ROAS' && !enchere.roas) retour(id, 'objet', 'Donne le ROAS minimum.')
+  await supabase.from('campagnes').update({ meta_objet: objet, enchere }).eq('id', id)
 
   // Un seul envoi, même si le bouton est cliqué deux fois : la campagne est marquée avant d'appeler Meta.
   const { data: pris } = await supabase.from('campagnes').update({ meta_envoyee_le: new Date().toISOString() }).eq('id', id).is('meta_envoyee_le', null).is('meta_campagne_id', null).select('id')
@@ -62,7 +94,7 @@ export async function envoyerAMeta(formData: FormData) {
 
   let r: Awaited<ReturnType<typeof envoyerCampagne>> | null = null
   try {
-    r = await envoyerCampagne(jeton, c.nom, prep, { compte: compte.id, devise: compte.devise, page: pageFb, categorie, mode: c.mode, budgetCampagne, budgetsAdSets, debut: c.debut })
+    r = await envoyerCampagne(jeton, c.nom, prep, { compte: compte.id, devise: compte.devise, page: pageFb, categorie, mode: c.mode, budgetCampagne, budgetsAdSets, debut: c.debut, objet, enchere })
   } catch (e) {
     // Rien n'est resté chez Meta (une campagne sans ad set est retirée aussitôt) : la campagne peut être renvoyée.
     await supabase.from('campagnes').update({ meta_envoyee_le: null }).eq('id', id)
@@ -88,17 +120,17 @@ export async function envoyerAMeta(formData: FormData) {
   // Puis les pubs, en pause aussi : le créatif de Drive, le texte et le titre de chaque ad.
   const sets = new Map(r.adsets.map((x) => [x.id, x.meta]))
   const ads = adsAEnvoyer({ ...c, adsets: c.adsets.map((s) => ({ ...s, meta_adset_id: sets.get(s.id) ?? null })) })
-  const raison = await pubsVersMeta(moi, jeton, compte.id, pageFb, prep.reglage?.destination, ads)
+  const raison = await pubsVersMeta(moi, jeton, compte.id, pageFb, prep.reglage?.destination, ads, objet)
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
   if (raison) retour(id, 'pubs', raison)
   retour(id, 'envoye')
 }
 
 // Crée les pubs et relie chacune à son ad du plan. Rend la raison du premier ad qui n'a pas pu être créé.
-async function pubsVersMeta(moi: string, jeton: string, compte: string, page: string, destination: string | undefined, ads: ReturnType<typeof adsAEnvoyer>) {
+async function pubsVersMeta(moi: string, jeton: string, compte: string, page: string, destination: string | undefined, ads: ReturnType<typeof adsAEnvoyer>, objet: ObjetPromu = {}) {
   if (ads.length === 0) return null
   const { supabase } = await utilisateur()
-  const r = await creerPubs(jeton, compte, page, destination, ads, moi)
+  const r = await creerPubs(jeton, compte, page, destination, ads, moi, objet)
   for (const x of r.creees) await supabase.from('ads').update({ meta_ad_id: x.meta }).eq('id', x.ad).is('meta_ad_id', null)
   await adminClient()
     .from('meta_lectures')
@@ -125,7 +157,7 @@ export async function creerPubsAMeta(formData: FormData) {
   if (!jeton) retour(id, 'reconnecter')
   const prep = await preparerEnvoi(jeton, c, ctx.audiences)
   if (!c.meta_page_id) await supabase.from('campagnes').update({ meta_page_id: page }).eq('id', id)
-  const raison = await pubsVersMeta(moi, jeton, ctx.compte.id, page, prep.reglage?.destination, adsAEnvoyer(c))
+  const raison = await pubsVersMeta(moi, jeton, ctx.compte.id, page, prep.reglage?.destination, adsAEnvoyer(c), c.meta_objet ?? {})
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
   if (raison) retour(id, 'pubs', raison)
   retour(id, 'pubs_ok')
@@ -153,7 +185,7 @@ export async function creerAdSetsAMeta(formData: FormData) {
   const jeton = await jetonMeta(moi)
   if (!jeton) retour(id, 'reconnecter')
   const prep = await preparerEnvoi(jeton, c, ctx.audiences)
-  const r = await creerAdSets(jeton, c.meta_campagne_id, prep.adsets, { compte: compte.id, devise: compte.devise, page: pageFb, categorie: '', mode: c.mode, budgetCampagne: 0, budgetsAdSets, debut: c.debut }, manquants)
+  const r = await creerAdSets(jeton, c.meta_campagne_id, prep.adsets, { compte: compte.id, devise: compte.devise, page: pageFb, categorie: '', mode: c.mode, budgetCampagne: 0, budgetsAdSets, debut: c.debut, objet: c.meta_objet ?? {}, enchere: c.enchere ?? {} }, manquants)
   for (const x of r.adsets) await supabase.from('adsets').update({ meta_adset_id: x.meta }).eq('id', x.id)
   await supabase.from('campagnes').update({ meta_page_id: pageFb }).eq('id', id)
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
@@ -163,7 +195,7 @@ export async function creerAdSetsAMeta(formData: FormData) {
   }
   const sets = new Map(r.adsets.map((x) => [x.id, x.meta]))
   const ads = adsAEnvoyer({ ...c, adsets: c.adsets.map((s) => ({ ...s, meta_adset_id: s.meta_adset_id ?? sets.get(s.id) ?? null })) })
-  const raison = await pubsVersMeta(moi, jeton, compte.id, pageFb, prep.reglage?.destination, ads)
+  const raison = await pubsVersMeta(moi, jeton, compte.id, pageFb, prep.reglage?.destination, ads, c.meta_objet ?? {})
   if (raison) retour(id, 'pubs', raison)
   retour(id, 'envoye')
 }

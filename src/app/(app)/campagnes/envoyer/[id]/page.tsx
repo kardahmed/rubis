@@ -17,11 +17,15 @@ import { minimumJourMeta } from '@/lib/meta-api'
 import { lireEtatSurMeta, manqueAd, preparerEnvoi, verifierPublication, type EtatSurMeta } from '@/lib/meta-envoi'
 import { uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
+import { ReglagesObjet } from '@/components/ReglagesObjet'
+import { lirePixelsMeta } from '@/lib/meta-audiences'
+import { formulairesDeLaPage } from '@/lib/meta-medias'
 import { creerAdSetsAMeta, creerPubsAMeta, supprimerBrouillonMeta, envoyerAMeta, publierAMeta } from '../actions'
 
 export const metadata: Metadata = { title: 'Envoyer à Meta' }
 
 const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
+  objet: { genre: 'erreur', texte: 'Il manque un réglage de l’objectif, rien n’a été envoyé.' },
   brouillon_supprime: { genre: 'ok', texte: 'Le brouillon est supprimé sur Meta. La campagne repart du plan tel qu’il est : vérifie-la, puis renvoie-la.' },
   envoye: { genre: 'ok', texte: 'La campagne, ses ad sets et ses pubs sont créés sur Meta, en brouillon. Rien ne diffuse : vérifie-les dans Meta, puis publie.' },
   pubs_ok: { genre: 'ok', texte: 'Les pubs sont créées sur Meta, en brouillon. Rien ne diffuse tant que tu ne publies pas.' },
@@ -95,7 +99,7 @@ function PubsDuPlan({ ads, destination }: { ads: ReturnType<typeof adsAEnvoyer>;
         </thead>
         <tbody>
           {ads.map((x) => {
-            const manque = manqueAd({ ...x, adsetMeta: x.adsetMeta ?? 'a-creer' }, destination)
+            const manque = manqueAd({ ...x, adsetMeta: x.adsetMeta ?? 'a-creer' }, destination, { formulaire: 'a-choisir', magasin: 'a-choisir' })
             return (
               <tr key={x.id}>
                 <td style={{ overflowWrap: 'anywhere' }}>{x.nom}</td>
@@ -134,7 +138,7 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
   const bandeau = info && (
     <Message genre={info.genre}>
       {info.texte}
-      {message ? ` Réponse de Meta : ${message}` : ''}
+      {message ? (etat === 'objet' ? ` ${message}` : ` Réponse de Meta : ${message}`) : ''}
     </Message>
   )
 
@@ -319,6 +323,14 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
   const [prep, minimumJour] = await Promise.all([jeton ? preparerEnvoi(jeton, c, ctx.audiences) : null, jeton && compte ? minimumJourMeta(jeton, compte.id) : null])
   const unite = compte.devise === 'USD' ? 'dollars' : `${uniteDevise(compte.devise)}s`
   const proposeCampagne = budgetParJour(c.budget_usd, ctx.jours, ctx.valeur)
+  // Ce que l'objectif demande en plus : les pixels du compte, les formulaires des pages du client.
+  const besoin = prep?.reglage?.besoin
+  const [pixels, formulaires] = await Promise.all([
+    jeton && (besoin === 'pixel' || c.objectif.startsWith('Ventes')) ? lirePixelsMeta(jeton, compte.id).catch(() => []) : [],
+    jeton && besoin === 'formulaire'
+      ? Promise.all(ctx.pages.map((p) => formulairesDeLaPage(jeton, p.id).then((fs) => fs.map((f) => ({ ...f, page: p.nom }))).catch(() => []))).then((x) => x.flat())
+      : [],
+  ])
   // minimumJour : le budget par jour minimum du compte chez Meta, dans sa devise, vérifié avant l'envoi.
 
   return (
@@ -414,6 +426,8 @@ export default async function EnvoyerAMeta({ params, searchParams }: { params: P
               </ul>
             </section>
           )}
+
+          <ReglagesObjet reglage={prep.reglage} objectif={c.objectif} pixels={pixels} formulaires={formulaires} unite={unite} />
 
           <section className="pile">
             <h2>Réglages de l’envoi</h2>

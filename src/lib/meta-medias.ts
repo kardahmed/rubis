@@ -47,3 +47,10 @@ export async function publicationsInstagram(jeton: string, page: string): Promis
   const types: Record<string, string> = { VIDEO: 'Reel ou vidéo', IMAGE: 'Image', CAROUSEL_ALBUM: 'Carrousel' }
   return (r.data ?? []).map((m) => ({ genre: 'instagram' as const, id: m.id, apercu: m.thumbnail_url ?? m.media_url ?? '', nom: court(m.caption) || 'Publication sans légende', detail: `Instagram, ${types[m.media_type ?? ''] ?? 'publication'}, ${jour(m.timestamp)}` }))
 }
+
+// Les formulaires instantanés actifs d'une page (pour l'objectif Prospects).
+export async function formulairesDeLaPage(jeton: string, page: string): Promise<{ id: string; nom: string }[]> {
+  const { jetonPage: jp } = await jetonPage(jeton, page)
+  const r = await appelerMeta<{ data?: { id: string; name?: string; status?: string }[] }>(`${page}/leadgen_forms`, { fields: 'id,name,status', limit: '100' }, { jeton: jp })
+  return (r.data ?? []).filter((f) => !f.status || f.status === 'ACTIVE').map((f) => ({ id: f.id, nom: f.name || f.id }))
+}

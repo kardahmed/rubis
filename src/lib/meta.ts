@@ -94,3 +94,25 @@ export function resumeAudience(a: AudienceMeta) {
   const age = a.age_de > 18 || a.age_a < 65 ? `${a.age_de} à ${a.age_a === 65 ? '65+' : a.age_a} ans` : ''
   return [a.advantage ? 'Advantage+' : '', genre, age, a.lieux, ...a.interets, ...a.audiences].filter(Boolean).join(', ').slice(0, 200)
 }
+
+// Les boutons d'action proposés sur un ad, comme dans Meta.
+export const CTAS: [string, string][] = [
+  ['', 'Automatique (selon la destination)'],
+  ['LEARN_MORE', 'En savoir plus'],
+  ['SHOP_NOW', 'Acheter'],
+  ['ORDER_NOW', 'Commander'],
+  ['BUY_NOW', 'Acheter maintenant'],
+  ['SIGN_UP', 'S’inscrire'],
+  ['SUBSCRIBE', 'S’abonner'],
+  ['CONTACT_US', 'Nous contacter'],
+  ['GET_QUOTE', 'Demander un devis'],
+  ['APPLY_NOW', 'Postuler'],
+  ['BOOK_TRAVEL', 'Réserver'],
+  ['GET_OFFER', 'Voir l’offre'],
+  ['DOWNLOAD', 'Télécharger'],
+  ['INSTALL_MOBILE_APP', 'Installer'],
+  ['WATCH_MORE', 'Regarder plus'],
+  ['SEND_WHATSAPP_MESSAGE', 'Envoyer un message WhatsApp'],
+  ['CALL_NOW', 'Appeler'],
+]
+

@@ -19,15 +19,20 @@ const OBJECTIFS: Record<string, string> = {
   Ventes: 'OUTCOME_SALES',
 }
 
-// Ce que l'ad set optimise et où mène la pub, selon l'objectif de performance et le lieu de conversion.
-// « page » : Meta demande la page Facebook dans l'ad set. Les autres cas ne s'envoient pas encore (pixel, formulaire, application…).
-type Reglage = { optimisation: string; destination?: string; page?: boolean }
-function reglageDe(lieu: string, performance: string): Reglage | null {
+// Ce que l'ad set optimise et où mène la pub, selon l'objectif, le lieu de conversion et l'objectif de performance.
+// « page » : Meta demande la page Facebook dans l'ad set. « besoin » : ce qu'il faut choisir en plus à l'envoi
+// (le pixel et son évènement, le formulaire instantané, l'application, le catalogue).
+export type Besoin = 'pixel' | 'formulaire' | 'app' | 'app_evenement'
+export type Reglage = { optimisation: string; destination?: string; page?: boolean; besoin?: Besoin; evenement?: string }
+const EVENEMENT_DE: Record<string, string> = { Prospects: 'LEAD', Ventes: 'PURCHASE', Interactions: 'CONTENT_VIEW', Trafic: 'CONTENT_VIEW', 'Promotion de l’app': 'PURCHASE' }
+function reglageDe(lieu: string, performance: string, objectif = ''): Reglage | null {
   const messagerie: Record<string, string> = { WhatsApp: 'WHATSAPP', Messenger: 'MESSENGER', 'Instagram Direct': 'INSTAGRAM_DIRECT' }
   if (performance === 'Conversations WhatsApp' && lieu === 'WhatsApp') return { optimisation: 'CONVERSATIONS', destination: 'WHATSAPP', page: true }
   if (performance === 'Conversations Messenger' && lieu === 'Messenger') return { optimisation: 'CONVERSATIONS', destination: 'MESSENGER', page: true }
+  if (performance === 'Conversations Instagram' && lieu === 'Instagram Direct') return { optimisation: 'CONVERSATIONS', destination: 'INSTAGRAM_DIRECT', page: true }
   if (performance === 'Clics sur un lien' && messagerie[lieu]) return { optimisation: 'LINK_CLICKS', destination: messagerie[lieu], page: true }
   if (performance === 'Appels' && lieu === 'Appels') return { optimisation: 'QUALITY_CALL', destination: 'PHONE_CALL', page: true }
+  if (performance === 'Visites du profil' && lieu === 'Instagram ou Facebook') return { optimisation: 'VISIT_INSTAGRAM_PROFILE', destination: 'INSTAGRAM_PROFILE', page: true }
   if (lieu === 'Sur votre publicité') {
     const sur: Record<string, Reglage> = {
       Couverture: { optimisation: 'REACH' },
@@ -39,15 +44,76 @@ function reglageDe(lieu: string, performance: string): Reglage | null {
     }
     return sur[performance] ?? null
   }
+  // Formulaire instantané : le formulaire de la page est choisi à l'envoi.
+  if (lieu === 'Formulaires instantanés') {
+    if (performance === 'Prospects') return { optimisation: 'LEAD_GENERATION', destination: 'ON_AD', page: true, besoin: 'formulaire' }
+    if (performance === 'Prospects de conversion') return { optimisation: 'QUALITY_LEAD', destination: 'ON_AD', page: true, besoin: 'formulaire' }
+    return null
+  }
   if (lieu === 'Site Web') {
     const site: Record<string, Reglage> = {
       'Clics sur un lien': { optimisation: 'LINK_CLICKS', destination: 'WEBSITE' },
       'Vues de la page de destination': { optimisation: 'LANDING_PAGE_VIEWS', destination: 'WEBSITE' },
       Impressions: { optimisation: 'IMPRESSIONS', destination: 'WEBSITE' },
       'Couverture unique quotidienne': { optimisation: 'REACH', destination: 'WEBSITE' },
+      // Le pixel du site et son évènement sont choisis à l'envoi.
+      Conversions: { optimisation: 'OFFSITE_CONVERSIONS', destination: 'WEBSITE', besoin: 'pixel', evenement: EVENEMENT_DE[objectif] ?? 'LEAD' },
+      'Valeur des conversions': { optimisation: 'VALUE', destination: 'WEBSITE', besoin: 'pixel', evenement: 'PURCHASE' },
     }
     return site[performance] ?? null
   }
+  if (lieu === 'Application') {
+    if (performance === 'Installations') return { optimisation: 'APP_INSTALLS', destination: 'APP', besoin: 'app' }
+    if (performance === 'Évènements d’application') return { optimisation: 'OFFSITE_CONVERSIONS', destination: 'APP', besoin: 'app_evenement', evenement: EVENEMENT_DE[objectif] ?? 'PURCHASE' }
+    if (performance === 'Valeur des conversions') return { optimisation: 'VALUE', destination: 'APP', besoin: 'app_evenement', evenement: 'PURCHASE' }
+    if (objectif === 'Trafic' && (performance === 'Clics sur un lien' || performance === 'Vues de la page de destination')) return { optimisation: 'LINK_CLICKS', destination: 'APP', besoin: 'app' }
+    return null
+  }
+  return null
+}
+
+// Ce qui se choisit à l'envoi selon l'objectif (pixel, formulaire, application, catalogue) et la stratégie d'enchère.
+export type ObjetPromu = { pixel?: string; evenement?: string; formulaire?: string; app?: string; magasin?: string; catalogue?: string; ensemble?: string }
+export type Enchere = { strategie?: 'LOWEST_COST_WITHOUT_CAP' | 'COST_CAP' | 'LOWEST_COST_WITH_BID_CAP' | 'LOWEST_COST_WITH_MIN_ROAS'; montant?: number; roas?: number }
+export const STRATEGIES: [Enchere['strategie'], string, string][] = [
+  ['LOWEST_COST_WITHOUT_CAP', 'Volume le plus élevé', 'Meta dépense tout le budget au meilleur coût, sans plafond.'],
+  ['COST_CAP', 'Objectif de coût par résultat', 'Meta vise ce coût moyen par résultat.'],
+  ['LOWEST_COST_WITH_BID_CAP', 'Plafond d’enchère', 'Meta n’enchérit jamais au-dessus de ce montant.'],
+  ['LOWEST_COST_WITH_MIN_ROAS', 'ROAS minimum', 'Pour la valeur des conversions : Meta vise ce retour minimum.'],
+]
+export const EVENEMENTS: [string, string][] = [
+  ['LEAD', 'Prospect'],
+  ['COMPLETE_REGISTRATION', 'Inscription terminée'],
+  ['CONTACT', 'Contact'],
+  ['SUBMIT_APPLICATION', 'Envoi de candidature'],
+  ['SCHEDULE', 'Rendez-vous'],
+  ['PURCHASE', 'Achat'],
+  ['ADD_TO_CART', 'Ajout au panier'],
+  ['INITIATED_CHECKOUT', 'Paiement commencé'],
+  ['ADD_PAYMENT_INFO', 'Infos de paiement ajoutées'],
+  ['CONTENT_VIEW', 'Vue de contenu'],
+  ['SEARCH', 'Recherche'],
+  ['SUBSCRIBE', 'Abonnement'],
+  ['START_TRIAL', 'Essai commencé'],
+]
+export { CTAS } from './meta'
+
+// L'objet promu de l'ad set : la page, le pixel et son évènement, l'application, ou le catalogue.
+export function objetPromu(r: Reglage, page: string, o: ObjetPromu): Record<string, string> | null {
+  if (o.ensemble) return { product_set_id: o.ensemble, ...(o.pixel ? { pixel_id: o.pixel, custom_event_type: o.evenement || 'PURCHASE' } : {}) }
+  if (r.besoin === 'pixel') return { pixel_id: o.pixel ?? '', custom_event_type: o.evenement || r.evenement || 'LEAD' }
+  if (r.besoin === 'app') return { application_id: o.app ?? '', object_store_url: o.magasin ?? '' }
+  if (r.besoin === 'app_evenement') return { application_id: o.app ?? '', object_store_url: o.magasin ?? '', custom_event_type: o.evenement || r.evenement || 'PURCHASE' }
+  if (r.page || r.besoin === 'formulaire') return { page_id: page }
+  return null
+}
+// Ce qui manque au choix de l'envoi pour ce réglage : vide si tout est là.
+export function manqueObjet(r: Reglage | null, o: ObjetPromu): string | null {
+  if (!r) return null
+  if (r.besoin === 'pixel' && !o.pixel) return 'Choisis le pixel du site et l’évènement à optimiser.'
+  if (r.besoin === 'formulaire' && !o.formulaire) return 'Choisis le formulaire instantané de la page.'
+  if ((r.besoin === 'app' || r.besoin === 'app_evenement') && (!o.app || !o.magasin)) return 'Donne l’identifiant de l’application et son adresse dans le magasin (Google Play ou App Store).'
+  if (o.catalogue && !o.ensemble) return 'Donne l’ensemble de produits du catalogue.'
   return null
 }
 
@@ -235,7 +301,7 @@ type CampagneAEnvoyer = {
 export async function preparerEnvoi(jeton: string, c: CampagneAEnvoyer, audiences: Map<string, string> = new Map()): Promise<Preparation> {
   const { campagne: objectifCampagne, performance } = partiesObjectif(c.objectif)
   const objectif = OBJECTIFS[objectifCampagne] ?? ''
-  const reglage = reglageDe(c.lieu ?? '', performance)
+  const reglage = reglageDe(c.lieu ?? '', performance, objectifCampagne)
   const bloquants: string[] = []
   if (!objectif) bloquants.push(`L’objectif « ${objectifCampagne} » ne s’envoie pas encore à Meta.`)
   if (!reglage) bloquants.push(`« ${performance} » vers « ${c.lieu || 'sans lieu de conversion'} » ne s’envoie pas encore à Meta : crée cette campagne dans Meta, puis rattache-la.`)
@@ -264,6 +330,8 @@ export type Choix = {
   budgetCampagne: number
   budgetsAdSets: Record<string, number>
   debut: string | null
+  objet?: ObjetPromu
+  enchere?: Enchere
 }
 
 // Crée la campagne puis ses ad sets, en pause. Rend ce qui a été créé, et l'erreur de Meta s'il y en a une :
@@ -280,8 +348,10 @@ export async function envoyerCampagne(jeton: string, nom: string, p: Preparation
       special_ad_categories: JSON.stringify(choix.categorie ? [choix.categorie] : []),
       ...(choix.categorie ? { special_ad_category_country: JSON.stringify(['DZ']) } : {}),
       ...(choix.mode === 'cbo'
-        ? { daily_budget: versUnitesMeta(choix.budgetCampagne, choix.devise), bid_strategy: 'LOWEST_COST_WITHOUT_CAP' }
+        ? { daily_budget: versUnitesMeta(choix.budgetCampagne, choix.devise), bid_strategy: choix.enchere?.strategie || 'LOWEST_COST_WITHOUT_CAP' }
         : { is_adset_budget_sharing_enabled: false }),
+      // Ventes avec catalogue : la campagne porte le catalogue.
+      ...(choix.objet?.catalogue ? { promoted_object: JSON.stringify({ product_catalog_id: choix.objet.catalogue }) } : {}),
     },
     { jeton, methode: 'POST' },
   )
@@ -311,10 +381,13 @@ export async function creerAdSets(jeton: string, campagne: string, adsets: Prepa
           billing_event: 'IMPRESSIONS',
           optimization_goal: s.reglage.optimisation,
           ...(s.reglage.destination ? { destination_type: s.reglage.destination } : {}),
-          ...(s.reglage.page ? { promoted_object: JSON.stringify({ page_id: choix.page }) } : {}),
+          ...(objetPromu(s.reglage, choix.page, choix.objet ?? {}) ? { promoted_object: JSON.stringify(objetPromu(s.reglage, choix.page, choix.objet ?? {})) } : {}),
           targeting: JSON.stringify({ ...s.ciblage, ...s.placements }),
           ...(debut ? { start_time: debut } : {}),
-          ...(choix.mode === 'abo' ? { daily_budget: versUnitesMeta(choix.budgetsAdSets[s.id] ?? 0, choix.devise), bid_strategy: 'LOWEST_COST_WITHOUT_CAP' } : {}),
+          ...(choix.mode === 'abo' ? { daily_budget: versUnitesMeta(choix.budgetsAdSets[s.id] ?? 0, choix.devise), bid_strategy: choix.enchere?.strategie || 'LOWEST_COST_WITHOUT_CAP' } : {}),
+          // Un objectif de coût ou un plafond se donne sur chaque ad set ; un ROAS minimum aussi (en dix-millièmes).
+          ...((choix.enchere?.strategie === 'COST_CAP' || choix.enchere?.strategie === 'LOWEST_COST_WITH_BID_CAP') && choix.enchere.montant ? { bid_amount: versUnitesMeta(choix.enchere.montant, choix.devise) } : {}),
+          ...(choix.enchere?.strategie === 'LOWEST_COST_WITH_MIN_ROAS' && choix.enchere.roas ? { bid_constraints: JSON.stringify({ roas_average_floor: Math.round(choix.enchere.roas * 10000) }) } : {}),
         },
         { jeton, methode: 'POST' },
       )
@@ -393,27 +466,38 @@ export type AdAEnvoyer = {
   drive_url: string
   meta_media?: import('./types').MediaMeta | null
   creatif: string
+  // Le bouton d'action choisi (vide : selon la destination) et le format (carrousel : toutes les images du dossier).
+  cta?: string
+  format?: string
 }
 
 // Ce qui manque à un ad pour devenir une pub sur Meta, avant même d'ouvrir Drive.
-export function manqueAd(ad: AdAEnvoyer, destination: string | undefined): string | null {
+export function manqueAd(ad: AdAEnvoyer, destination: string | undefined, objet: ObjetPromu = {}): string | null {
   if (!ad.adsetMeta) return 'Son ad set n’est pas encore sur Meta.'
+  // Une pub de catalogue montre les produits du catalogue : pas de fichier à fournir.
+  if (objet.ensemble) return !ad.texte ? 'Il n’a pas de texte : écris-le sur l’ad.' : !ad.lien_final ? 'La pub mène au site : donne l’adresse du site sur l’ad.' : null
   if (ad.creatif !== 'valide') return 'Son créatif n’est pas validé.'
   if (!ad.drive_url && !ad.meta_media) return 'Il n’a pas de créatif : ajoute un fichier, un lien Drive ou un média de Meta.'
   const existante = ad.meta_media?.genre === 'publication' || ad.meta_media?.genre === 'instagram'
   if (!ad.texte && !existante) return 'Il n’a pas de texte : écris-le sur l’ad.'
   if (destination === 'PHONE_CALL' && ad.lien_type !== 'appel') return 'C’est une pub d’appel : choisis « Appel » sur l’ad et donne le numéro.'
   if (destination === 'WEBSITE' && !ad.lien_final) return 'La pub mène au site : donne l’adresse du site sur l’ad.'
+  if (destination === 'ON_AD' && !objet.formulaire) return 'Choisis le formulaire instantané à l’envoi.'
+  if (destination === 'APP' && !objet.magasin) return 'Donne l’adresse de l’application dans le magasin à l’envoi.'
+  if (destination === 'INSTAGRAM_PROFILE') return 'Les pubs vers le profil Instagram ne se créent pas encore depuis Rubis : ajoute-la dans Meta.'
   if (destination === 'INSTAGRAM_DIRECT') return 'Les pubs vers Instagram Direct ne se créent pas encore depuis Rubis : ajoute-la dans Meta.'
   return null
 }
 
 // L'appel à l'action et le lien de la pub, selon l'endroit où elle mène.
-function actionDe(ad: AdAEnvoyer, destination: string | undefined, page: string): { lien: string; cta: { type: string; value: Record<string, string> } } | null {
+function actionDe(ad: AdAEnvoyer, destination: string | undefined, page: string, objet: ObjetPromu = {}): { lien: string; cta: { type: string; value: Record<string, string> } } | null {
+  const type = (defaut: string) => ad.cta || defaut
+  if (destination === 'ON_AD' && objet.formulaire) return { lien: 'http://fb.me/', cta: { type: type('SIGN_UP'), value: { lead_gen_form_id: objet.formulaire } } }
+  if (destination === 'APP' && objet.magasin) return { lien: objet.magasin, cta: { type: type('INSTALL_MOBILE_APP'), value: { link: objet.magasin } } }
   if (destination === 'WHATSAPP') return { lien: 'https://api.whatsapp.com/send', cta: { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } } }
   if (destination === 'MESSENGER') return { lien: 'https://fb.com/messenger_doc/', cta: { type: 'MESSAGE_PAGE', value: { app_destination: 'MESSENGER' } } }
   if (destination === 'PHONE_CALL') return { lien: `https://www.facebook.com/${page}`, cta: { type: 'CALL_NOW', value: { link: `tel:${ad.lien_url}` } } }
-  if (ad.lien_final) return { lien: ad.lien_final, cta: { type: 'LEARN_MORE', value: { link: ad.lien_final } } }
+  if (ad.lien_final) return { lien: ad.lien_final, cta: { type: type('LEARN_MORE'), value: { link: ad.lien_final } } }
   return null
 }
 
@@ -488,9 +572,9 @@ export type PubRatee = { ad: string; nom: string; raison: string }
 // Crée les pubs en pause, une par ad du plan : le visuel, puis le créatif, puis la pub. Un ad qui échoue n'arrête pas les autres.
 // « proprio » : le compte dont le Drive connecté sert à lire les créatifs (moi).
 // Le créatif d'un ad dont le visuel vient de Meta : une image ou une vidéo du compte, ou une publication existante.
-async function creatifDepuisMeta(jeton: string, compte: string, page: string, destination: string | undefined, ad: AdAEnvoyer): Promise<string> {
+async function creatifDepuisMeta(jeton: string, compte: string, page: string, destination: string | undefined, ad: AdAEnvoyer, objet: ObjetPromu = {}): Promise<string> {
   const m = ad.meta_media!
-  const action = actionDe(ad, destination, page)
+  const action = actionDe(ad, destination, page, objet)
   const titre = ad.titre || undefined
   let corps: Record<string, string>
   if (m.genre === 'publication') {
@@ -529,19 +613,44 @@ async function creatifDepuisMeta(jeton: string, compte: string, page: string, de
   return creatif.id
 }
 
-export async function creerPubs(jeton: string, compte: string, page: string, destination: string | undefined, ads: AdAEnvoyer[], proprio: string | null = null) {
+export async function creerPubs(jeton: string, compte: string, page: string, destination: string | undefined, ads: AdAEnvoyer[], proprio: string | null = null, objet: ObjetPromu = {}) {
   const creees: PubCreee[] = []
   const ratees: PubRatee[] = []
   for (const ad of ads) {
-    const manque = manqueAd(ad, destination)
+    const manque = manqueAd(ad, destination, objet)
     if (manque) {
       ratees.push({ ad: ad.id, nom: ad.nom, raison: manque })
       continue
     }
     try {
+      const nouvellePub = async (creatifId: string) => {
+        const pub = await appelerMeta<{ id: string }>(
+          `act_${compte}/ads`,
+          { name: ad.nom, adset_id: ad.adsetMeta!, creative: JSON.stringify({ creative_id: creatifId }), status: 'PAUSED' },
+          { jeton, methode: 'POST', corps: true },
+        )
+        creees.push({ ad: ad.id, meta: pub.id })
+      }
+      // Pub de catalogue : les produits de l'ensemble, avec leur nom et leur prix.
+      if (objet.ensemble) {
+        const creatif = await appelerMeta<{ id: string }>(
+          `act_${compte}/adcreatives`,
+          {
+            name: ad.nom,
+            product_set_id: objet.ensemble,
+            object_story_spec: JSON.stringify({
+              page_id: page,
+              template_data: { link: ad.lien_final, message: ad.texte, name: '{{product.name}}', description: '{{product.price}}', call_to_action: { type: ad.cta || 'SHOP_NOW' } },
+            }),
+          },
+          { jeton, methode: 'POST', corps: true },
+        )
+        await nouvellePub(creatif.id)
+        continue
+      }
       // Créatif pris dans la bibliothèque de Meta : rien à téléverser.
       if (ad.meta_media) {
-        const creatifId = await creatifDepuisMeta(jeton, compte, page, destination, ad)
+        const creatifId = await creatifDepuisMeta(jeton, compte, page, destination, ad, objet)
         const pub = await appelerMeta<{ id: string }>(
           `act_${compte}/ads`,
           { name: ad.nom, adset_id: ad.adsetMeta!, creative: JSON.stringify({ creative_id: creatifId }), status: 'PAUSED' },
@@ -552,9 +661,25 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       }
       const drive = await lireDrive(ad.drive_url, proprio)
       if (drive.probleme) throw new Error(drive.probleme)
+      // Carrousel : chaque image du dossier devient une carte (2 à 10), avec le même lien.
+      if (ad.format === 'carrousel') {
+        const images = drive.fichiers.filter((f) => f.genre === 'image').sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true }))
+        if (images.length < 2 || images.length > 10) throw new Error(`Un carrousel prend de 2 à 10 images : le dossier en a ${images.length}.`)
+        const action = actionDe(ad, destination, page, objet)
+        if (!action) throw new Error('Un carrousel mène quelque part : donne l’adresse du site sur l’ad.')
+        const cartes = []
+        for (const f of images) cartes.push({ image_hash: await envoyerImage(jeton, compte, f, proprio), link: action.lien, call_to_action: action.cta, ...(ad.titre ? { name: ad.titre } : {}) })
+        const creatif = await appelerMeta<{ id: string }>(
+          `act_${compte}/adcreatives`,
+          { name: ad.nom, object_story_spec: JSON.stringify({ page_id: page, link_data: { link: action.lien, message: ad.texte, child_attachments: cartes, multi_share_optimized: true, call_to_action: action.cta } }) },
+          { jeton, methode: 'POST', corps: true },
+        )
+        await nouvellePub(creatif.id)
+        continue
+      }
       const choix = visuelDe(drive.fichiers)
       if (typeof choix === 'string') throw new Error(choix)
-      const action = actionDe(ad, destination, page)
+      const action = actionDe(ad, destination, page, objet)
       const titre = ad.titre || undefined
       let spec: Record<string, unknown>
       if (choix.visuel.genre === 'image') {

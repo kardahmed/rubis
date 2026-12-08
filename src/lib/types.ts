@@ -188,6 +188,9 @@ export type Ad = {
   creatif: 'afournir' | 'recu' | 'valide'
   // Le créatif pris dans Meta au lieu de Drive (média du compte, publication de la page ou d'Instagram).
   meta_media?: MediaMeta | null
+  // Bouton d'action choisi (vide : selon la destination) et format (« carrousel » : toutes les images du dossier).
+  cta?: string
+  format?: string
   // Résultats de l'import : cumul à la date du fichier. Le dépensé est dans la devise du compte, puis en dollars.
   resultat: number
   depense: number
