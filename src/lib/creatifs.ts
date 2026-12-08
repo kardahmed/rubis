@@ -65,16 +65,29 @@ async function apparences(jeton: string | null, ids: string[]) {
     return true
   })
   if (!jeton) return sortie
+  type Brut = { creative?: { thumbnail_url?: string; image_url?: string; body?: string; object_type?: string; video_id?: string } }
+  const champs = 'creative{thumbnail_url,image_url,body,object_type,video_id}'
+  const garder = (id: string, x: Brut) => {
+    const c = x.creative ?? {}
+    const v = { genre: (c.video_id || c.object_type === 'VIDEO' ? 'video' : 'image') as Pub['genre'], vignette: c.thumbnail_url ?? c.image_url ?? null, texte: c.body ?? '' }
+    vues.set(id, { quand: Date.now(), v })
+    sortie.set(id, v)
+  }
   for (let i = 0; i < aLire.length; i += 40) {
+    const lot = aLire.slice(i, i + 40)
     try {
-      const r = await appelerMeta<Record<string, { creative?: { thumbnail_url?: string; image_url?: string; body?: string; object_type?: string; video_id?: string } }>>('', { ids: aLire.slice(i, i + 40).join(','), fields: 'creative{thumbnail_url,image_url,body,object_type,video_id}' }, { jeton })
-      for (const [id, x] of Object.entries(r)) {
-        const c = x.creative ?? {}
-        const v = { genre: (c.video_id || c.object_type === 'VIDEO' ? 'video' : 'image') as Pub['genre'], vignette: c.thumbnail_url ?? c.image_url ?? null, texte: c.body ?? '' }
-        vues.set(id, { quand: Date.now(), v })
-        sortie.set(id, v)
-      }
-    } catch {}
+      const r = await appelerMeta<Record<string, Brut>>('', { ids: lot.join(','), fields: champs }, { jeton })
+      for (const [id, x] of Object.entries(r)) garder(id, x)
+    } catch {
+      // Une seule pub supprimée chez Meta fait refuser tout le lot : on relit alors pub par pub.
+      await Promise.all(
+        lot.map((id) =>
+          appelerMeta<Brut>(id, { fields: champs }, { jeton })
+            .then((x) => garder(id, x))
+            .catch(() => null),
+        ),
+      )
+    }
   }
   return sortie
 }
