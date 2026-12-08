@@ -159,6 +159,7 @@ export async function noterNegociation(_: Etat, formData: FormData): Promise<Eta
   const { error } = await supabase.rpc('noter_negociation_devis', { p_devis: id, p_jour: jour, p_demande: demande, p_montant: montant })
   if (error) {
     const envoye = error.message.includes('Seul un devis envoyé')
+    if (error.message.includes('déjà facturé')) return { erreur: 'Ce devis est déjà facturé : il ne peut plus changer.', valeurs }
     return { erreur: envoye ? 'Seul un devis envoyé peut être négocié.' : 'La demande n’a pas pu être enregistrée. Réessaie.', valeurs }
   }
   revalidatePath('/devis')

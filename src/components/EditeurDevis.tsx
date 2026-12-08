@@ -29,6 +29,8 @@ type Props = {
   facturation?: ReactNode
   // Bouton « Facturer ce devis » de l'en-tête, tant que le devis accepté n'est pas facturé.
   actionFacturer?: ReactNode
+  // Devis accepté mais pas encore facturé : le client peut encore demander des changements (ajouter des services).
+  rouvrable?: boolean
   // Versions envoyées, contenu de la dernière et historique (négociation, maquette validée le 06/12/2026).
   suivi?: SuiviDevis
 }
@@ -45,7 +47,7 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
   )
 }
 
-function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, suivi }: Props) {
+function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
   const fige = devis ? devis.statut === 'accepte' || devis.statut === 'refuse' : false
   // « Accepté » et « Refusé » passent par une confirmation. Elle se ferme d'elle-même dès que l'envoi a répondu (nouvel état).
@@ -252,6 +254,12 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                   Marquer comme accepté
                 </button>
               </>
+            )}
+            {statut === 'accepte' && devis && rouvrable && (
+              <Link href={`/devis/${devis.id}/negocier`} className={classeBouton()}>
+                <Icone nom="bulle" />
+                Le client demande des changements
+              </Link>
             )}
             {statut === 'accepte' && actionFacturer}
           </>

@@ -121,6 +121,7 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       jour={jour}
       facturation={facturation}
       actionFacturer={aFacturer && !factures.length ? boutonFacturer() : undefined}
+      rouvrable={devis.statut === 'accepte' && !factures.length}
       suivi={suivi}
     />
   )

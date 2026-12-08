@@ -12,11 +12,13 @@ type Props = {
   jour: string
   // La dernière version envoyée au client : son numéro, son jour et son total.
   version: { numero: number; date: string; total: number } | null
+  // Devis déjà accepté : le client demande des changements, le devis repasse « En négociation ».
+  accepte?: boolean
 }
 
 // Fenêtre « Le client négocie » (maquette validée le 06/12/2026) : la date, le montant qu'il propose s'il en donne un,
 // et ce qu'il demande. Le devis passe ensuite « En négociation ».
-export function FormNegociation({ devis, jour, version }: Props) {
+export function FormNegociation({ devis, jour, version, accepte }: Props) {
   const [etat, action, enCours] = useActionState(noterNegociation, {})
   const v = etat.valeurs
   const [montant, setMontant] = useState(v?.montant ?? '')
@@ -25,8 +27,12 @@ export function FormNegociation({ devis, jour, version }: Props) {
   return (
     <>
       <div className="pile" style={{ gap: 2 }}>
-        <h1 id="titre">Le client négocie</h1>
-        <p className="sous">Note sa demande sur le devis {devis.numero}.</p>
+        <h1 id="titre">{accepte ? 'Le client demande des changements' : 'Le client négocie'}</h1>
+        <p className="sous">
+          {accepte
+            ? `Le devis ${devis.numero} est accepté. Note ce qu’il demande : le devis repasse « En négociation », tu ajoutes les services, puis tu envoies la nouvelle version.`
+            : `Note sa demande sur le devis ${devis.numero}.`}
+        </p>
       </div>
       <form action={action}>
         <input type="hidden" name="devis_id" value={devis.id} />
