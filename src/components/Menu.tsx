@@ -26,6 +26,7 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
     entrees: [
       { href: '/media-planning', label: 'Media planning', icone: 'calendrier' },
       { href: '/media-buying', label: 'Media buying', icone: 'megaphone' },
+      { href: '/creatifs', label: 'Créatifs', icone: 'image' },
       { href: '/a-valider', label: 'À valider', icone: 'coche' },
       { href: '/nigrou', label: 'Nigrou', icone: 'bulle' },
     ],
@@ -211,6 +212,7 @@ const RUBRIQUES: Record<string, string> = {
   'media-planning': 'Media planning',
   'media-buying': 'Media buying',
   nigrou: 'Nigrou',
+  creatifs: 'Créatifs',
 }
 
 const RUBRIQUES_LLC: Record<string, string> = {

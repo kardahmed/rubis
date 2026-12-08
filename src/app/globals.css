@@ -4420,3 +4420,165 @@ a.buying-onglet.actif {
     grid-template-columns: 1fr;
   }
 }
+
+/* Créatifs : le mur et ses badges (07/12/2026). */
+.creatifs-mur {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.creatif {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--filet);
+  background: var(--surface);
+}
+.creatif-vignette {
+  position: relative;
+  flex: none;
+  width: 76px;
+  height: 96px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--remplissage);
+  color: var(--gris);
+}
+.creatif-vignette.video {
+  background: linear-gradient(180deg, #3a3a44, #1b1b1f);
+  color: #fff;
+}
+.creatif-vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.creatif-genre {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.creatif-rang {
+  flex: none;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  border-radius: 99px;
+  align-items: center;
+  justify-content: center;
+  background: var(--encre);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.creatif-etiquette {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--remplissage);
+  font-size: 11px;
+  font-weight: 700;
+}
+.creatif-verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  min-height: 96px;
+}
+.creatif-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--remplissage);
+  color: var(--gris);
+  white-space: nowrap;
+}
+.creatif-badge.ok {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.creatif-badge.noir {
+  background: var(--encre);
+  color: #fff;
+}
+.creatif-badge.attention {
+  background: var(--ambre-fond);
+  color: var(--ambre);
+}
+.creatif-badge.alerte {
+  background: var(--sombre-fond);
+  color: var(--sombre);
+}
+.creatif-chiffres {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.creatif-chiffres > div,
+.creatif-pastille {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.creatif-chiffres b {
+  font-size: 18px;
+}
+.creatif-pastilles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--filet);
+}
+.creatif-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.creatif-note .barres {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+.creatif-note .barres i {
+  width: 3px;
+  background: #d6d6dc;
+  border-radius: 1px;
+}
+.creatif-note .barres i:nth-child(1) {
+  height: 5px;
+}
+.creatif-note .barres i:nth-child(2) {
+  height: 8px;
+}
+.creatif-note .barres i:nth-child(3) {
+  height: 11px;
+}
+.creatif-note.faible .barres i:nth-child(1),
+.creatif-note.moyenne .barres i:nth-child(-n + 2) {
+  background: var(--encre);
+}
+.creatif-note.forte .barres i {
+  background: var(--vert);
+}
+.creatif-note.aucune {
+  color: var(--gris);
+}
