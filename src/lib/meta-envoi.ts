@@ -622,8 +622,10 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       ratees.push({ ad: ad.id, nom: ad.nom, raison: manque })
       continue
     }
+    let etape = 'visuel'
     try {
       const nouvellePub = async (creatifId: string) => {
+        etape = 'pub'
         const pub = await appelerMeta<{ id: string }>(
           `act_${compte}/ads`,
           { name: ad.nom, adset_id: ad.adsetMeta!, creative: JSON.stringify({ creative_id: creatifId }), status: 'PAUSED' },
@@ -634,7 +636,7 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       // Pub de catalogue : les produits de l'ensemble, avec leur nom et leur prix.
       if (objet.ensemble) {
         const creatif = await appelerMeta<{ id: string }>(
-          `act_${compte}/adcreatives`,
+          (etape = 'créatif', `act_${compte}/adcreatives`),
           {
             name: ad.nom,
             product_set_id: objet.ensemble,
@@ -670,7 +672,7 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
         const cartes = []
         for (const f of images) cartes.push({ image_hash: await envoyerImage(jeton, compte, f, proprio), link: action.lien, call_to_action: action.cta, ...(ad.titre ? { name: ad.titre } : {}) })
         const creatif = await appelerMeta<{ id: string }>(
-          `act_${compte}/adcreatives`,
+          (etape = 'créatif', `act_${compte}/adcreatives`),
           { name: ad.nom, object_story_spec: JSON.stringify({ page_id: page, link_data: { link: action.lien, message: ad.texte, child_attachments: cartes, multi_share_optimized: true, call_to_action: action.cta } }) },
           { jeton, methode: 'POST', corps: true },
         )
@@ -703,7 +705,8 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
           },
         }
       }
-      const creatif = await appelerMeta<{ id: string }>(`act_${compte}/adcreatives`, { name: ad.nom, object_story_spec: JSON.stringify(spec) }, { jeton, methode: 'POST', corps: true })
+      const creatif = await appelerMeta<{ id: string }>((etape = 'créatif', `act_${compte}/adcreatives`), { name: ad.nom, object_story_spec: JSON.stringify(spec) }, { jeton, methode: 'POST', corps: true })
+      etape = 'pub'
       const pub = await appelerMeta<{ id: string }>(
         `act_${compte}/ads`,
         { name: ad.nom, adset_id: ad.adsetMeta!, creative: JSON.stringify({ creative_id: creatif.id }), status: 'PAUSED' },
@@ -711,7 +714,7 @@ export async function creerPubs(jeton: string, compte: string, page: string, des
       )
       creees.push({ ad: ad.id, meta: pub.id })
     } catch (e) {
-      ratees.push({ ad: ad.id, nom: ad.nom, raison: e instanceof Error ? e.message : 'Meta ne répond pas.' })
+      ratees.push({ ad: ad.id, nom: ad.nom, raison: `${e instanceof Error ? e.message : 'Meta ne répond pas.'} (étape : ${etape}${e instanceof ErreurMeta ? `, code ${e.code}/${e.sous}` : ''})` })
     }
   }
   return { creees, ratees }
