@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
 import { jetonMeta, noterEchecMeta } from '@/lib/donnees-meta'
 import { lireAudience, type AudienceMeta } from '@/lib/meta'
-import { ciblageDepuisMeta, creerAudienceMeta, lireAudiencesMeta, lireEnregistreesMeta, type Creation } from '@/lib/meta-audiences'
+import { EVENEMENTS_VIDEO, ciblageDepuisMeta, creerAudienceMeta, lireAudiencesMeta, lireEnregistreesMeta, type Creation } from '@/lib/meta-audiences'
 import { texte } from '@/lib/format'
 import { adminClient } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
@@ -99,6 +99,13 @@ export async function creerAudience(_: Etat, formData: FormData): Promise<Etat> 
     const pays = String(formData.get('pays') ?? 'DZ')
     if (!/^[A-Z]{2}$/.test(pays)) return { erreur: 'Choisis le pays.', valeurs }
     creation = { type, nom, origine, pourcent, pays }
+  } else if (type === 'video') {
+    const videos = formData.getAll('videos').map(String).filter((x) => ID_META.test(x)).slice(0, 50)
+    if (videos.length === 0) return { erreur: 'Choisis au moins une vidéo.', valeurs }
+    const evenement = String(formData.get('evenement_video') ?? '')
+    if (!EVENEMENTS_VIDEO.some(([k]) => k === evenement)) return { erreur: 'Choisis ce que la personne a regardé.', valeurs }
+    if (!(jours >= 1 && jours <= 365)) return { erreur: 'Une audience de vidéo se garde de 1 à 365 jours.', valeurs }
+    creation = { type, nom, videos, evenement, jours }
   } else if (type === 'liste') {
     const fichier = formData.get('fichier')
     if (!(fichier instanceof File) || fichier.size === 0) return { erreur: 'Choisis le fichier de la liste.', valeurs }

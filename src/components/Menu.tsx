@@ -231,7 +231,7 @@ export function BarreHaut({ chemin = '' }: { chemin?: string }) {
   const [un, deux] = llc ? morceaux.slice(1) : morceaux
   const base = llc ? '/llc' : ''
   const rubrique = un ? (llc ? RUBRIQUES_LLC : RUBRIQUES)[un] : undefined
-  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : deux === 'releve' ? 'Relevé bancaire' : deux === 'groupe' ? 'Groupe' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : un === 'campagnes' && deux === 'meta' ? 'Campagne sur Meta' : un === 'campagnes' && deux === 'envoyer' ? 'Envoyer à Meta' : 'Détail'
+  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : deux === 'releve' ? 'Relevé bancaire' : deux === 'groupe' ? 'Groupe' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : un === 'campagnes' && deux === 'meta' ? 'Campagne sur Meta' : un === 'campagnes' && deux === 'envoyer' ? 'Envoyer à Meta' : un === 'media-buying' && deux === 'attribuer' ? 'Attribuer' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : 'Détail'
   const infos = llc ? 'Informations de la LLC' : 'Mes informations'
   return (
     <header className="barre-haut">

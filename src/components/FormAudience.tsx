@@ -9,6 +9,8 @@ import { Champ, Entete, Icone, Message, classeBouton } from './ui'
 type Props = {
   comptes: { id: string; nom: string }[]
   pixels: Record<string, { id: string; nom: string }[]>
+  videos: Record<string, { id: string; nom: string; apercu: string }[]>
+  evenementsVideo: [string, string][]
   pages: { id: string; nom: string }[]
   audiences: { id: string; compte_id: string; nom: string }[]
   clients: { id: string; nom: string }[]
@@ -17,6 +19,7 @@ type Props = {
 const TYPES: [string, string][] = [
   ['site', 'Visiteurs du site'],
   ['interactions', 'Interactions avec la page ou Instagram'],
+  ['video', 'Personnes qui ont regardé une vidéo'],
   ['liste', 'Liste de clients'],
   ['similaire', 'Similaire'],
 ]
@@ -132,6 +135,42 @@ export function FormAudience(p: Props) {
         </div>
       )}
 
+      {type === 'video' && (
+        <div className="pile" style={{ gap: 12 }}>
+          <div className="champ">
+            <span className="petit fort">Vidéos du compte</span>
+            {(p.videos[compte] ?? []).length === 0 ? (
+              <p className="sous">Aucune vidéo dans la bibliothèque de ce compte pub.</p>
+            ) : (
+              <div className="pile" style={{ gap: 6, maxHeight: 260, overflowY: 'auto' }}>
+                {(p.videos[compte] ?? []).map((x) => (
+                  <label key={x.id} className="ligne" style={{ gap: 10 }}>
+                    <input type="checkbox" name="videos" value={x.id} />
+                    {x.apercu && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={x.apercu} alt="" width={48} height={48} style={{ borderRadius: 6, objectFit: 'cover' }} />
+                    )}
+                    <span>{x.nom}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="rangee">
+            <div className="champ">
+              <label htmlFor="evenement_video">Ce qu’ils ont regardé</label>
+              <select id="evenement_video" name="evenement_video" className="choix" defaultValue={v.evenement_video ?? 'video_completed'}>
+                {p.evenementsVideo.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Champ id="jours" label="Pendant (jours)" taille="court" type="number" min={1} max={365} value={jours} onChange={(e) => setJours(e.target.value)} />
+          </div>
+        </div>
+      )}
       {type === 'liste' && (
         <div className="rangee">
           <div className="champ">

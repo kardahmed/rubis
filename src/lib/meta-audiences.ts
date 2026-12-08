@@ -64,6 +64,7 @@ export type Creation =
   | { type: 'interactions'; nom: string; source: 'page' | 'instagram'; page: string; jours: number }
   | { type: 'liste'; nom: string; lignes: string[] }
   | { type: 'similaire'; nom: string; origine: string; pourcent: number; pays: string }
+  | { type: 'video'; nom: string; videos: string[]; evenement: string; jours: number }
 
 // Un numéro au format international sans « + » (213… pour l'Algérie), ou un e-mail en minuscules, puis chiffré (SHA-256) :
 // Meta ne reçoit jamais le numéro ou l'e-mail en clair, et Rubis ne garde pas le fichier.
@@ -98,6 +99,13 @@ export async function creerAudienceMeta(jeton: string, compte: string, c: Creati
       evenement = 'ig_business_profile_all'
     }
     return (await poste({ name: c.nom, rule: regle(source, Math.min(365, c.jours), [{ field: 'event', operator: 'eq', value: evenement }]), prefill: 'true' })).id
+  }
+  // Personnes qui ont regardé une ou plusieurs vidéos du compte (3 s, ThruPlay, ou une part de la vidéo).
+  if (c.type === 'video') {
+    const rule = JSON.stringify({
+      inclusions: { operator: 'or', rules: [{ event_sources: c.videos.map((id) => ({ id, type: 'video' })), retention_seconds: Math.min(365, c.jours) * JOUR, filter: { operator: 'and', filters: [{ field: 'event', operator: 'eq', value: c.evenement }] } }] },
+    })
+    return (await poste({ name: c.nom, rule, prefill: 'true' })).id
   }
   if (c.type === 'similaire') {
     return (await poste({ name: c.nom, subtype: 'LOOKALIKE', origin_audience_id: c.origine, lookalike_spec: JSON.stringify({ ratio: c.pourcent / 100, country: c.pays }) })).id
@@ -140,3 +148,13 @@ export function ciblageDepuisMeta(t: Record<string, unknown>): AudienceMeta {
     audiences: liste(t.custom_audiences).map((x) => String(x.name ?? '')).filter(Boolean).slice(0, 30),
   }
 }
+
+// Ce qu'une personne a fait sur une vidéo pour entrer dans l'audience.
+export const EVENEMENTS_VIDEO: [string, string][] = [
+  ['video_watched', 'A regardé au moins 3 secondes'],
+  ['video_completed', 'ThruPlay (15 s, ou la vidéo entière si plus courte)'],
+  ['video_view_25_percent', 'A regardé au moins 25 %'],
+  ['video_view_50_percent', 'A regardé au moins 50 %'],
+  ['video_view_75_percent', 'A regardé au moins 75 %'],
+  ['video_view_95_percent', 'A regardé au moins 95 %'],
+]
