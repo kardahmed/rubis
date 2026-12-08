@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { BarreBas } from '@/components/BarreBas'
 import { RouvrirFenetre } from '@/components/FenetreDirecte'
+import { WidgetNigrou } from '@/components/WidgetNigrou'
 import { BarreHaut, BarreHautActive, Compte, CompteActif, MenuActif, MenuLiens } from '@/components/Menu'
 import { BaseAbsente, Logo } from '@/components/ui'
 import { compterAds, compterAValider, lireProfil } from '@/lib/donnees'
@@ -50,6 +51,11 @@ export default function AppLayout({ children, modale }: { children: ReactNode; m
       <Suspense fallback={null}>
         <RouvrirFenetre />
       </Suspense>
+        {basePrete() && (
+          <Suspense fallback={null}>
+            <WidgetNigrou />
+          </Suspense>
+        )}
     </div>
   )
 }

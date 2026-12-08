@@ -4125,3 +4125,298 @@ a.buying-onglet.actif {
   background: var(--rouge);
   border-color: var(--rouge);
 }
+
+/* Nigrou : le widget, la conversation et sa page (07/12/2026). */
+.nigrou-lanceur {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 60;
+  width: 58px;
+  height: 58px;
+  border-radius: 99px;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(22, 22, 30, 0.1), 0 14px 30px -12px rgba(22, 22, 30, 0.45);
+  cursor: pointer;
+}
+.nigrou-widget {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 60;
+  width: min(400px, calc(100vw - 24px));
+  height: min(620px, calc(100vh - 40px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  box-shadow: 0 1px 2px rgba(22, 22, 30, 0.08), 0 30px 60px -24px rgba(22, 22, 30, 0.45);
+  overflow: hidden;
+}
+.nigrou-tete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 12px 18px;
+  border-bottom: 1px solid var(--filet);
+}
+.nigrou-conversation {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.nigrou-conversation:not(.compacte) {
+  min-height: 420px;
+  max-height: 640px;
+}
+.nigrou-fil {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.nigrou-ecran {
+  align-self: center;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--gris);
+}
+.nigrou-moi {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--encre);
+  color: #fff;
+  white-space: pre-line;
+}
+.nigrou-lui {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 94%;
+}
+.nigrou-bulle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  min-width: 0;
+}
+.nigrou-bulle p {
+  margin: 0;
+}
+.nigrou-ok {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  border-radius: 99px;
+  align-items: center;
+  justify-content: center;
+  background: var(--vert);
+  color: #fff;
+}
+.nigrou-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--gris);
+}
+.nigrou-source {
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--filet);
+  background: var(--surface);
+}
+.nigrou-carte {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+}
+.nigrou-carte dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.nigrou-carte dt {
+  color: var(--gris);
+}
+.nigrou-carte dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nigrou-changement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--filet);
+}
+.nigrou-etat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--remplissage);
+  color: var(--gris);
+  font-size: 13px;
+  font-weight: 600;
+}
+.nigrou-etat .point {
+  width: 7px;
+  height: 7px;
+  border-radius: 9px;
+  background: currentColor;
+}
+.nigrou-etat.on {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.nigrou-bouton {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 99px;
+  border: 1px solid var(--bord);
+  background: var(--surface);
+  color: var(--encre);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.nigrou-bouton.noir {
+  background: var(--encre);
+  border-color: var(--encre);
+  color: #fff;
+}
+.nigrou-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 10px;
+}
+.nigrou-saisie {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--filet);
+}
+.nigrou-saisie input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 99px;
+  border: 0;
+  background: var(--surface-2);
+  font-size: 15px;
+}
+.nigrou-saisie button {
+  width: 46px;
+  height: 46px;
+  border-radius: 99px;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rouge);
+  color: #fff;
+  cursor: pointer;
+}
+.nigrou-saisie button:disabled {
+  opacity: 0.5;
+}
+.nigrou-point {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 20px;
+  border-top: 1px solid var(--filet);
+}
+.nigrou-propositions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+.nigrou-proposition {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--filet);
+}
+.nigrou-droit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--filet);
+}
+.nigrou-niveaux {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--remplissage);
+}
+.nigrou-niveaux label {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gris);
+  cursor: pointer;
+}
+.nigrou-niveaux input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.nigrou-niveaux label:has(input:checked) {
+  background: var(--surface);
+  color: var(--encre);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.nigrou-niveaux label.bloque:has(input:checked) {
+  color: var(--rouge-profond);
+}
+@media (max-width: 700px) {
+  .nigrou-point {
+    grid-template-columns: 1fr;
+  }
+}
