@@ -66,10 +66,10 @@ async function apparences(jeton: string | null, ids: string[]) {
   })
   if (!jeton) return sortie
   type Brut = { creative?: { thumbnail_url?: string; image_url?: string; body?: string; object_type?: string; video_id?: string } }
-  const champs = 'creative{thumbnail_url,image_url,body,object_type,video_id}'
+  const champs = 'creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url,body,object_type,video_id}'
   const garder = (id: string, x: Brut) => {
     const c = x.creative ?? {}
-    const v = { genre: (c.video_id || c.object_type === 'VIDEO' ? 'video' : 'image') as Pub['genre'], vignette: c.thumbnail_url ?? c.image_url ?? null, texte: c.body ?? '' }
+    const v = { genre: (c.video_id || c.object_type === 'VIDEO' ? 'video' : 'image') as Pub['genre'], vignette: c.image_url ?? c.thumbnail_url ?? null, texte: c.body ?? '' }
     vues.set(id, { quand: Date.now(), v })
     sortie.set(id, v)
   }
