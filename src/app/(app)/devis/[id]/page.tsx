@@ -122,6 +122,7 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       facturation={facturation}
       actionFacturer={aFacturer && !factures.length ? boutonFacturer() : undefined}
       rouvrable={devis.statut === 'accepte' && !factures.length}
+      paye={reste <= 0 && factures.some((f) => f.etat !== 'annulee') && factures.every((f) => f.etat === 'payee' || f.etat === 'annulee')}
       suivi={suivi}
     />
   )

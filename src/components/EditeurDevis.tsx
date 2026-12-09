@@ -2,8 +2,8 @@
 
 import { ApercuPdf } from './ApercuPdf'
 import Link from 'next/link'
-import { useActionState, useState, type ReactNode } from 'react'
-import { enregistrerDevis } from '@/app/(app)/devis/actions'
+import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
+import { autoEnregistrerDevis, enregistrerDevis } from '@/app/(app)/devis/actions'
 import { ajouterAns, ajouterJours, calculerLigne, dateFr, ecrireRemise, estDate, jourDe, lireRemise, montantRemiseGlobale, totaux } from '@/lib/calculs'
 import { da, lireEntier, lireMontant, nombre } from '@/lib/format'
 import { ETAPE_VIDE, lirePlan, nomsEtapes, type EtapePlan } from '@/lib/plan'
@@ -30,8 +30,10 @@ type Props = {
   facturation?: ReactNode
   // Bouton « Facturer ce devis » de l'en-tête, tant que le devis accepté n'est pas facturé.
   actionFacturer?: ReactNode
-  // Devis accepté mais pas encore facturé : le client peut encore demander des changements (ajouter des services).
+  // Devis accepté mais pas encore facturé : il reste modifiable ; un changement le remet « à renvoyer ».
   rouvrable?: boolean
+  // Où en est le devis sur la frise Devis › Envoyé › Accepté › Facturé › Payé.
+  paye?: boolean
   // Versions envoyées, contenu de la dernière et historique (négociation, maquette validée le 06/12/2026).
   suivi?: SuiviDevis
 }
@@ -48,9 +50,10 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
   )
 }
 
-function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi }: Props) {
+function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi, paye }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
-  const fige = devis ? devis.statut === 'accepte' || devis.statut === 'refuse' : false
+  // Modifiable tant que le devis n'est pas facturé (demandé le 09/12/2026) ; refusé, il est clos.
+  const fige = devis ? devis.statut === 'refuse' || (devis.statut === 'accepte' && !rouvrable) : false
   // « Accepté » et « Refusé » passent par une confirmation. Elle se ferme d'elle-même dès que l'envoi a répondu (nouvel état).
   const [confirmation, setConfirmation] = useState<{ reponse: Reponse; etat: typeof etat } | null>(null)
   const reponseAConfirmer = confirmation && confirmation.etat === etat ? confirmation.reponse : null
@@ -141,7 +144,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
   const ouvert = statut === 'envoye' || statut === 'negociation'
   const versions = suivi?.versions ?? []
   const historique = suivi?.historique ?? []
-  const derniere = ouvert ? (suivi?.derniere ?? null) : null
+  const derniere = ouvert || (statut === 'accepte' && rouvrable) ? (suivi?.derniere ?? null) : null
   const annuelsSaisis = annuels.map((a) => ({ nom: a.nom.trim().slice(0, 120), prix_an: lireMontant(a.prix) })).filter((a) => a.nom)
   const actuel: ContenuDevis = {
     date,
@@ -189,6 +192,30 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
     reponse: devis?.repondu_le ? (derniereVersion ? `Version ${derniereVersion.numero}, le ${dateFr(devis.repondu_le)}` : `Le ${dateFr(devis.repondu_le)}`) : undefined,
   }
 
+  // Enregistrement automatique, un instant après la dernière frappe. Un devis accepté ne s'enregistre
+  // que s'il a vraiment changé : il redevient alors « à renvoyer ».
+  const [sauve, setSauve] = useState<{ donnees: string; heure?: string; erreur?: string }>(() => ({ donnees }))
+  const enregistreAuto = useRef(sauve.donnees)
+  const aSauver = Boolean(devis) && !fige && donnees !== sauve.donnees && (statut !== 'accepte' || enPreparation)
+  useEffect(() => {
+    if (!devis || !aSauver) return
+    const minuteur = setTimeout(async () => {
+      enregistreAuto.current = donnees
+      const r = await autoEnregistrerDevis(devis.id, donnees)
+      setSauve((avant) => (enregistreAuto.current === donnees ? { donnees, heure: r.ok ?? avant.heure, erreur: r.erreur } : avant))
+    }, 1500)
+    return () => clearTimeout(minuteur)
+  }, [devis, aSauver, donnees])
+  const etatSauve = !devis
+    ? null
+    : sauve.erreur
+      ? sauve.erreur
+      : aSauver
+        ? 'Enregistrement…'
+        : sauve.heure
+          ? `Enregistré à ${sauve.heure}`
+          : null
+
   const bouton = (intention: string, label: string, genre: 'principal' | 'secondaire' | 'nu' = 'secondaire', icone?: 'coche' | 'envoi') => (
     <button type="submit" name="intention" value={intention} className={classeBouton(genre)} disabled={enCours}>
       {icone && <Icone nom={icone} />}
@@ -220,7 +247,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
         etiquette={statut && <PastilleDevis statut={statut} />}
         sous={
           devis
-            ? `${devis.client_nom}, créé le ${dateFr(jourDe(devis.created_at))}${enPreparation ? `, version ${numeroPrepare} en préparation` : ''}`
+            ? `${devis.client_nom}, créé le ${dateFr(jourDe(devis.created_at))}${enPreparation ? `, version ${numeroPrepare} à envoyer` : ''}${etatSauve ? ` · ${etatSauve}` : ''}`
             : 'Il prend son numéro au premier enregistrement.'
         }
         actions={
@@ -229,43 +256,38 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
               <ApercuPdf href={`/devis/${devis.id}/pdf`} nom={`Devis ${devis.numero}`} />
             )}
             {!devis && bouton('enregistrer', 'Enregistrer le devis', 'principal', 'coche')}
-            {statut === 'brouillon' && (
+            {devis && (statut === 'brouillon' || enPreparation) &&
+              bouton('envoyer', statut === 'brouillon' && !enPreparation ? 'Envoyer' : `Envoyer la version ${numeroPrepare}`, 'secondaire', 'envoi')}
+            {devis && (statut === 'brouillon' || ouvert || (statut === 'accepte' && enPreparation)) && (
               <>
-                {bouton('enregistrer', 'Enregistrer')}
-                {bouton('envoyer', 'Marquer comme envoyé', 'principal', 'envoi')}
-              </>
-            )}
-            {devis && ouvert && enPreparation && (
-              <>
-                {bouton('enregistrer', 'Enregistrer')}
-                {bouton('envoyer', 'Marquer comme envoyé', 'principal', 'envoi')}
-              </>
-            )}
-            {devis && ouvert && !enPreparation && (
-              <>
-                {bouton('enregistrer', 'Enregistrer')}
-                <Link href={`/devis/${devis.id}/negocier`} className={classeBouton()}>
-                  <Icone nom="bulle" />
-                  Le client négocie
-                </Link>
+                <button type="button" className={classeBouton()} onClick={() => confirmer('refuser')} disabled={enCours}>
+                  Refusé
+                </button>
                 <button type="button" className={classeBouton('principal')} onClick={() => confirmer('accepter')} disabled={enCours}>
                   <Icone nom="coche" />
-                  Marquer comme accepté
+                  Accepté
                 </button>
               </>
             )}
-            {statut === 'accepte' && devis && rouvrable && (
-              <Link href={`/devis/${devis.id}/negocier`} className={classeBouton()}>
-                <Icone nom="bulle" />
-                Le client demande des changements
-              </Link>
-            )}
-            {statut === 'accepte' && actionFacturer}
+            {statut === 'accepte' && !enPreparation && actionFacturer}
           </>
         }
       />
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
       {etat.ok && <Message genre="ok">{etat.ok}</Message>}
+      {devis && statut !== 'refuse' && (
+        <ol className="frise" aria-label="Où en est le devis">
+          {['Devis', 'Envoyé', 'Accepté', 'Facturé', 'Payé'].map((nom, i) => {
+            const rang = paye ? 4 : (devis.nb_validees ?? 0) > 0 ? 3 : statut === 'accepte' ? 2 : statut === 'brouillon' ? 0 : 1
+            return (
+              <li key={nom} className={i < rang ? 'faite' : i === rang ? 'encours' : undefined}>
+                {i < rang ? <Icone nom="coche" taille={14} /> : <span>{i + 1}</span>}
+                {nom}
+              </li>
+            )
+          })}
+        </ol>
+      )}
 
       <div className="colonnes">
         <div className="principal-col">
@@ -424,6 +446,16 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                   Un an après le devis par défaut. Chaque échéance apparaît ensuite dans Abonnements.
                 </p>
               </div>
+            </section>
+          )}
+
+          {devis && enPreparation && (statut === 'envoye' || statut === 'negociation' || statut === 'accepte') && (
+            <section className="pile">
+              <h2>
+                Demande du client <span className="petit">(facultatif)</span>
+              </h2>
+              <textarea name="demande" rows={3} maxLength={1000} aria-label="Demande du client" placeholder="Ce que le client a demandé, s’il y a lieu" />
+              <p className="petit">Si tu l’écris, elle part dans l’historique avec la version {numeroPrepare}.</p>
             </section>
           )}
 
@@ -589,20 +621,6 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                   </>
                 )}
               </ol>
-              {(statut === 'brouillon' || ouvert) && (
-                <div className="reponses-devis">
-                  {ouvert && !enPreparation && (
-                    <button type="button" className={classeBouton('secondaire', 'bas large')} onClick={() => confirmer('accepter')} disabled={enCours}>
-                      <Icone nom="coche" />
-                      Marquer comme accepté
-                    </button>
-                  )}
-                  {ouvert && enPreparation && <p className="petit">Pour l’accepter, marque d’abord la version {numeroPrepare} comme envoyée.</p>}
-                  <button type="button" className={classeBouton('nu', 'bas')} onClick={() => confirmer('refuser')} disabled={enCours}>
-                    Marquer comme refusé
-                  </button>
-                </div>
-              )}
             </div>
           )}
           {devis && facturation}

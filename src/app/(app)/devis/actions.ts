@@ -25,19 +25,17 @@ type Saisie = {
   plan?: unknown
 }
 
-// Enregistre un devis, puis applique l'action demandée : envoyé, accepté ou refusé.
-export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Etat> {
-  const { supabase, id: moi } = await utilisateur()
-  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.' }
+type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
 
+// Écrit le devis (lignes, annuels, plan, remise). Un devis accepté pas encore facturé se rouvre d'abord :
+// il redevient « à renvoyer » (demandé le 09/12/2026). Rend l'identifiant du devis, ou une erreur.
+async function ecrire(supabase: Base, id: string, donnees: string): Promise<{ devisId: string } | { erreur: string }> {
   let saisie: Saisie
   try {
-    saisie = JSON.parse(String(formData.get('donnees') ?? '')) as Saisie
+    saisie = JSON.parse(donnees) as Saisie
   } catch {
     return { erreur: 'Le devis n’a pas pu être lu. Recharge la page et réessaie.' }
   }
-  const id = String(formData.get('id') ?? '')
-  const intention = String(formData.get('intention') ?? 'enregistrer')
   if (id && !estIdentifiant(id)) return { erreur: 'Ce devis est introuvable.' }
 
   const clientId = String(saisie.client_id ?? '')
@@ -67,6 +65,14 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
     .filter((a) => a.nom)
     .map((a, position) => ({ ...a, position }))
 
+  if (id) {
+    const { data: present } = await supabase.from('devis').select('statut').eq('id', id).maybeSingle()
+    if (present?.statut === 'accepte') {
+      const { error: rouvert } = await supabase.rpc('noter_negociation_devis', { p_devis: id, p_jour: aujourdhui(), p_demande: 'Modifié après acceptation', p_montant: null })
+      if (rouvert) return { erreur: rouvert.message.includes('déjà facturé') ? 'Ce devis est déjà facturé : il ne se modifie plus. Corrige sa facture.' : 'Le devis n’a pas pu être rouvert. Réessaie.' }
+    }
+  }
+
   const valable = String(saisie.valable_jusqu ?? '')
   const echeance = String(saisie.premiere_echeance ?? '')
   const { data: enregistre, error } = await supabase.rpc('enregistrer_devis', {
@@ -93,9 +99,27 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
     .update({ plan: lirePlan(saisie.plan), remise_type: remise.type, remise_valeur: remise.valeur })
     .eq('id', devisId)
     .not('statut', 'in', '(accepte,refuse)')
-  if (erreurPlan) {
-    if (!id) redirect(`/devis/${devisId}`)
-    return { erreur: 'Le devis est enregistré, mais pas son plan ni sa remise. Enregistre de nouveau.' }
+  if (erreurPlan) return { erreur: 'Le devis est enregistré, mais pas son plan ni sa remise. Enregistre de nouveau.' }
+  return { devisId }
+}
+
+
+// Enregistre un devis, puis applique l'action demandée : envoyé, accepté ou refusé.
+export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.' }
+  const id = String(formData.get('id') ?? '')
+  const intention = String(formData.get('intention') ?? 'enregistrer')
+  const ecrit = await ecrire(supabase, id, String(formData.get('donnees') ?? ''))
+  if ('erreur' in ecrit) return { erreur: ecrit.erreur }
+  const devisId = ecrit.devisId
+
+  // La demande du client, facultative : elle part dans l'historique avec la version envoyée.
+  const demande = texte(formData.get('demande'), 1000)
+  if (demande && (intention === 'envoyer' || intention === 'accepter')) {
+    const { data: present } = await supabase.from('devis').select('statut').eq('id', devisId).maybeSingle()
+    if (present?.statut === 'envoye' || present?.statut === 'negociation')
+      await supabase.rpc('noter_negociation_devis', { p_devis: devisId, p_jour: aujourdhui(), p_demande: demande, p_montant: null })
   }
 
   const suite = await changerStatut(supabase, devisId, intention)
@@ -110,8 +134,6 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
   const fait: Record<string, string> = { accepter: 'Devis marqué comme accepté.', refuser: 'Devis marqué comme refusé.' }
   return { ok: fait[intention] ?? 'Devis enregistré.' }
 }
-
-type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
 
 async function changerStatut(supabase: Base, id: string, intention: string): Promise<string | null> {
   const jour = aujourdhui()
@@ -130,6 +152,9 @@ async function changerStatut(supabase: Base, id: string, intention: string): Pro
     return error ? 'Le devis est enregistré, mais il n’a pas pu être marqué comme envoyé.' : null
   }
   if (intention === 'accepter') {
+    // Des changements pas encore envoyés : la nouvelle version part d'abord (un seul clic, demandé le 09/12/2026).
+    const envoi = await changerStatut(supabase, id, 'envoyer')
+    if (envoi && !envoi.startsWith('Rien n’a changé')) return envoi
     // Accepte le devis et crée l'abonnement du client s'il y a des paiements annuels.
     const { error } = await supabase.rpc('accepter_devis', { p_id: id })
     if (!error) revalidatePath('/abonnements')
@@ -167,4 +192,16 @@ export async function noterNegociation(_: Etat, formData: FormData): Promise<Eta
   revalidatePath('/devis')
   revalidatePath(`/devis/${id}`)
   redirect(`/devis/${id}`)
+}
+
+// Enregistrement automatique pendant la saisie (demandé le 09/12/2026) : rien d'autre ne change.
+export async function autoEnregistrerDevis(id: string, donnees: string): Promise<{ ok?: string; erreur?: string }> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi.' }
+  if (!estIdentifiant(id)) return { erreur: 'Ce devis est introuvable.' }
+  const ecrit = await ecrire(supabase, id, donnees)
+  if ('erreur' in ecrit) return { erreur: ecrit.erreur }
+  revalidatePath('/devis')
+  revalidatePath(`/devis/${id}`)
+  return { ok: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Algiers' }) }
 }

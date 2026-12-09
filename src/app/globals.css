@@ -4722,3 +4722,33 @@ dialog.apercu-pdf > .dialogue {
 .dialogue:has(.facturer.etroit) {
   width: min(720px, 100%);
 }
+
+/* Frise du devis : Devis › Envoyé › Accepté › Facturé › Payé (09/12/2026). */
+.frise {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.frise li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--remplissage);
+  color: var(--gris);
+  font-size: 13px;
+  font-weight: 600;
+}
+.frise li.faite {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.frise li.encours {
+  background: var(--rouge-clair);
+  color: var(--rouge-profond);
+}
