@@ -68,6 +68,9 @@ export type FactureLlc = {
   paiement: PaiementLlc
   lien_stripe: string
   objet: string
+  // Remise sur le total : en % ou en montant dans la devise de la facture.
+  remise_type: RemiseLlc
+  remise_valeur: number
   projet_id: string | null
   created_at: string
   lignes: LigneLlc[]
@@ -84,6 +87,25 @@ const centimes = (n: number) => Math.round(n * 100)
 export const totalLigne = (l: { quantite: number; prix: number }) => centimes(l.quantite * l.prix) / 100
 export const totalFacture = (lignes: { quantite: number; prix: number }[]) => lignes.reduce((t, l) => t + centimes(totalLigne(l)), 0) / 100
 
+// ---------- Remise sur le total ----------
+export type RemiseLlc = 'pct' | 'montant' | null
+// « 10 % » ou « 150 » (dans la devise de la facture) ; vide : pas de remise.
+export const lireRemiseLlc = (saisie: string): { type: RemiseLlc; valeur: number } => {
+  const t = saisie.trim()
+  if (!t) return { type: null, valeur: 0 }
+  const n = parseFloat(t.replace(/[^\d,.]/g, '').replace(',', '.'))
+  if (!Number.isFinite(n) || n <= 0) return { type: null, valeur: 0 }
+  return t.includes('%') ? { type: 'pct', valeur: Math.min(n, 100) } : { type: 'montant', valeur: Math.round(n * 100) / 100 }
+}
+export const ecrireRemiseLlc = (type: RemiseLlc, valeur: number) => (type === 'pct' ? `${String(valeur).replace('.', ',')} %` : type === 'montant' ? String(valeur).replace('.', ',') : '')
+export const montantRemiseLlc = (sousTotal: number, type: RemiseLlc, valeur: number) =>
+  type === 'pct' ? centimes((sousTotal * Math.min(100, valeur)) / 100) / 100 : type === 'montant' ? Math.min(valeur, sousTotal) : 0
+// Ce que le client doit : les lignes, moins la remise sur le total.
+export const totalAPayer = (f: { lignes: { quantite: number; prix: number }[]; remise_type?: RemiseLlc; remise_valeur?: number }) => {
+  const sous = totalFacture(f.lignes)
+  return centimes(sous - montantRemiseLlc(sous, f.remise_type ?? null, Number(f.remise_valeur ?? 0))) / 100
+}
+
 // Montant dans la devise de la facture, en français : « 1 500,00 $ » ou « 1 200,00 € ».
 export const montantLlc = (n: number, devise: DeviseLlc) => (devise === 'EUR' ? eur(n) : usd(n))
 // Sur la facture en anglais : « $1,500.00 » ou « €1,200.00 ».
@@ -93,7 +115,7 @@ export const montantAnglais = (n: number, devise: DeviseLlc) =>
 // L'état d'une facture de la LLC, comme pour l'auto-entreprise : brouillon, non payée, en retard, partielle, payée.
 // `paye` : ce qui a déjà été reçu.
 export const etatFactureLlc = (f: FactureLlc, jour: string, paye = f.paye): { etat: 'brouillon' | 'nonpayee' | 'retard' | 'partielle' | 'payee'; retard: number; reste: number } => {
-  const total = totalFacture(f.lignes)
+  const total = totalAPayer(f)
   const reste = Math.max(0, Math.round((total - paye) * 100) / 100)
   if (f.statut === 'brouillon') return { etat: 'brouillon', retard: 0, reste: total }
   if (reste <= 0) return { etat: 'payee', retard: 0, reste: 0 }

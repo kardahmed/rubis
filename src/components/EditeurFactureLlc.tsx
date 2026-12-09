@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerFactureLlc, supprimerBrouillonLlc } from '@/app/(app)/llc/factures/actions'
 import { ajouterJours } from '@/lib/calculs'
-import { DEVISES_LLC, HORS_CA, PAIEMENTS_LLC, montantLlc, totalLigne, type ClientLlc, type DeviseLlc, type FactureLlc, type PaiementLlc } from '@/lib/llc'
+import { DEVISES_LLC, HORS_CA, PAIEMENTS_LLC, ecrireRemiseLlc, lireRemiseLlc, montantLlc, montantRemiseLlc, totalLigne, type ClientLlc, type DeviseLlc, type FactureLlc, type PaiementLlc } from '@/lib/llc'
 import type { Projet } from '@/lib/projets'
 import { ChoixProjet } from './FormsProjets'
 import { PastilleFacture } from './pastilles'
@@ -75,8 +75,12 @@ export function EditeurFactureLlc({
       setPaiement(c.paiement)
     }
   }
+  const [remise, setRemise] = useState(etat.valeurs?.remise ?? ecrireRemiseLlc(facture?.remise_type ?? null, facture?.remise_valeur ?? 0))
   const changer = (cle: number, champ: keyof Omit<Ligne, 'cle'>, valeur: string) => setLignes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)))
-  const total = lignes.reduce((t, l) => t + Math.round(totalLigne({ quantite: lu(l.quantite), prix: lu(l.prix) }) * 100), 0) / 100
+  const sousTotal = lignes.reduce((t, l) => t + Math.round(totalLigne({ quantite: lu(l.quantite), prix: lu(l.prix) }) * 100), 0) / 100
+  const saisieRemise = lireRemiseLlc(remise)
+  const montantRemise = montantRemiseLlc(sousTotal, saisieRemise.type, saisieRemise.valeur)
+  const total = Math.round((sousTotal - montantRemise) * 100) / 100
   const donnees = JSON.stringify(lignes.map(({ designation, detail, quantite, prix }) => ({ designation, detail, quantite, prix })))
   // Un brouillon déjà créé (même si l'envoi a échoué ensuite) est repris, pas recréé.
   const factureId = facture?.id ?? etat.valeurs?.id ?? ''
@@ -99,6 +103,7 @@ export function EditeurFactureLlc({
       <form action={action} className="pile" style={{ gap: 24 }}>
         {factureId && <input type="hidden" name="id" value={factureId} />}
         <input type="hidden" name="lignes" value={donnees} />
+        <input type="hidden" name="remise" value={remise} />
         <input type="hidden" name="client_id" value={clientId} />
         {projets.length > 1 && <input type="hidden" name="projet_id" value={projet} />}
         <Entete
@@ -276,6 +281,14 @@ export function EditeurFactureLlc({
                   <Icone nom="plus" />
                   Ajouter une ligne
                 </button>
+              </div>
+              <div className="rangee" style={{ alignItems: 'flex-end' }}>
+                <Champ id="remise_total" label="Remise sur le total" taille="court" droite placeholder={`% ou ${unite}`} value={remise} onChange={(e) => setRemise(e.target.value)} />
+                <p style={{ flex: '2 1 260px', marginBottom: 12 }}>
+                  {montantRemise > 0
+                    ? `${montantLlc(sousTotal, devise)}, moins ${montantLlc(montantRemise, devise)} de remise, soit ${montantLlc(total, devise)}.`
+                    : 'Écris « 10 % » ou un montant : la remise s’écrit à la fin de la facture.'}
+                </p>
               </div>
               <div className="totaux">
                 <div className="grand">

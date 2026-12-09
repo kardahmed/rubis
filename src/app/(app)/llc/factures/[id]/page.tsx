@@ -8,7 +8,7 @@ import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, joursEntre } from '@/lib/calculs'
 import { lireFactureLlc, lireLlc, listerClientsLlc, listerComptesLlc } from '@/lib/donnees-llc'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
-import { HORS_CA, etatFactureLlc, montantLlc, nomDevise, nomPaiement, numeroSuivant, totalFacture, totalLigne } from '@/lib/llc'
+import { HORS_CA, etatFactureLlc, montantLlc, nomDevise, nomPaiement, montantRemiseLlc, numeroSuivant, totalAPayer, totalFacture, totalLigne } from '@/lib/llc'
 
 export const metadata: Metadata = { title: 'Facture de la LLC' }
 
@@ -29,7 +29,9 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
   const projet = projets.length > 1 ? projets.find((p) => p.id === projetOuAgence(facture.projet_id, projets)) : undefined
   const jour = aujourdhui()
   const { etat, retard, reste } = etatFactureLlc(facture, jour)
-  const total = totalFacture(facture.lignes)
+  const sousTotal = totalFacture(facture.lignes)
+  const remise = montantRemiseLlc(sousTotal, facture.remise_type, facture.remise_valeur)
+  const total = totalAPayer(facture)
   const dans = joursEntre(jour, facture.echeance)
   const echeance = reste <= 0 ? '' : dans < 0 ? `En retard de ${-dans} jour${dans < -1 ? 's' : ''}` : dans === 0 ? 'Aujourd’hui' : dans === 1 ? 'Demain' : `Dans ${dans} jours`
 
@@ -146,6 +148,18 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
           </table>
         </div>
         <div className="totaux">
+          {remise > 0 && (
+            <>
+              <div className="cle-valeur">
+                <span>Sous-total</span>
+                <span>{montantLlc(sousTotal, facture.devise)}</span>
+              </div>
+              <div className="cle-valeur">
+                <span>Remise{facture.remise_type === 'pct' ? ` (${String(facture.remise_valeur).replace('.', ',')} %)` : ''}</span>
+                <span>− {montantLlc(remise, facture.devise)}</span>
+              </div>
+            </>
+          )}
           <div className="grand">
             <span>Total</span>
             <span className="chiffre">{montantLlc(total, facture.devise)}</span>

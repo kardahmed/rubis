@@ -3,7 +3,8 @@
 // et ce que le client prépare, un élément par ligne, avant une date.
 import { estDate } from './calculs'
 
-export type EtapePlan = { date: string | null; titre: string; precision: string; detail: string; appel: string }
+// `libelle` : le nom de cette étape seulement (vide : le nom commun du plan).
+export type EtapePlan = { date: string | null; titre: string; precision: string; detail: string; appel: string; libelle?: string }
 export type PlanDevis = {
   titre: string
   sous_titre: string
@@ -29,7 +30,8 @@ export function lirePlan(v: unknown): PlanDevis | null {
     .slice(0, 12)
     .map((e): EtapePlan => {
       const x = (e && typeof e === 'object' ? e : {}) as Record<string, unknown>
-      return { date: jour(x.date), titre: txt(x.titre, 80), precision: txt(x.precision, 40), detail: txt(x.detail, 400), appel: txt(x.appel, 160) }
+      const libelle = txt(x.libelle, 30)
+      return { date: jour(x.date), titre: txt(x.titre, 80), precision: txt(x.precision, 40), detail: txt(x.detail, 400), appel: txt(x.appel, 160), ...(libelle ? { libelle } : {}) }
     })
     .filter((e) => e.titre || e.detail)
   const preparer = (Array.isArray(o.preparer) ? o.preparer : typeof o.preparer === 'string' ? o.preparer.split('\n') : [])
@@ -62,4 +64,16 @@ export const jourEtMois = (iso: string) => {
   const d = enDate(iso)
   const n = d.getUTCDate()
   return `${n === 1 ? '1er' : n} ${MOIS[d.getUTCMonth()]}`
+}
+
+// Le nom affiché de chaque étape : son propre nom, sinon le nom commun ; numéroté dans son groupe
+// (« Reel 1 » à « Reel 5 », puis « Signalétique 1 » à « Signalétique 6 »).
+export function nomsEtapes(etapes: Pick<EtapePlan, 'libelle'>[], commun: string): string[] {
+  const vus = new Map<string, number>()
+  return etapes.map((e) => {
+    const nom = e.libelle?.trim() || commun.trim() || 'Étape'
+    const n = (vus.get(nom) ?? 0) + 1
+    vus.set(nom, n)
+    return `${nom} ${n}`
+  })
 }

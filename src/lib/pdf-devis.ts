@@ -7,7 +7,7 @@ import { ajouterAns, dateFr, ecrireQuantite, ecrireRemise, enDinars, montantRemi
 import { emetteur } from './documents'
 import { estSociete } from './espace'
 import { da } from './format'
-import { jourEtMois, pastilleJour, type EtapePlan, type PlanDevis } from './plan'
+import { jourEtMois, pastilleJour, type EtapePlan, type PlanDevis, nomsEtapes } from './plan'
 import type { Client, Devis, Profil } from './types'
 
 const FORT = '#9B2335'
@@ -291,7 +291,7 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
   )
 }
 
-function etape(e: EtapePlan, i: number, libelle: string) {
+function etape(e: EtapePlan, i: number, nom: string) {
   const jour = e.date ? pastilleJour(e.date) : null
   return h(
     View,
@@ -303,7 +303,7 @@ function etape(e: EtapePlan, i: number, libelle: string) {
       h(
         View,
         { style: s.etapeTete },
-        h(View, { style: s.libelle }, t(s.libelleTexte, `${libelle} ${i + 1}`)),
+        h(View, { style: s.libelle }, t(s.libelleTexte, nom)),
         e.titre ? t(s.etapeTitre, e.titre) : null,
         e.precision ? h(View, { style: s.precision }, t(s.precisionTexte, e.precision)) : null,
       ),
@@ -314,7 +314,7 @@ function etape(e: EtapePlan, i: number, libelle: string) {
 }
 
 function pagePlan(plan: PlanDevis, numero: string, em: Emetteur, page: string) {
-  const libelle = plan.libelle || 'Étape'
+  const noms = nomsEtapes(plan.etapes, plan.libelle)
   const titrePreparer = `À préparer de votre côté${plan.preparer_avant ? `, d’ici le ${jourEtMois(plan.preparer_avant)}` : ''}`
   return h(
     Page,
@@ -327,7 +327,7 @@ function pagePlan(plan: PlanDevis, numero: string, em: Emetteur, page: string) {
       plan.sous_titre ? t(s.planSous, plan.sous_titre) : null,
       plan.intro ? t(s.planIntro, plan.intro) : null,
       plan.etapes.length
-        ? h(View, { style: s.frise }, plan.etapes.length > 1 ? h(View, { style: s.friseTrait }) : null, ...plan.etapes.map((e, i) => etape(e, i, libelle)))
+        ? h(View, { style: s.frise }, plan.etapes.length > 1 ? h(View, { style: s.friseTrait }) : null, ...plan.etapes.map((e, i) => etape(e, i, noms[i])))
         : null,
       plan.preparer.length
         ? h(

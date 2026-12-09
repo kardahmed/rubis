@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
 import { lireCentimes, saisies, texte } from '@/lib/format'
-import { estDeviseLlc, estPaiementLlc } from '@/lib/llc'
+import { estDeviseLlc, estPaiementLlc, lireRemiseLlc } from '@/lib/llc'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -54,6 +54,7 @@ export async function enregistrerFactureLlc(_: Etat, formData: FormData): Promis
   if (lien && !/^https:\/\/\S+$/.test(lien)) return { erreur: 'Le lien de paiement Stripe doit commencer par https://.', valeurs }
 
   const lignes = lireLignes(formData.get('lignes'))
+  const remise = lireRemiseLlc(String(formData.get('remise') ?? ''))
   if (lignes.some((l) => !l.designation)) return { erreur: 'Chaque ligne a besoin d’une désignation.', valeurs }
   if (lignes.some((l) => l.quantite <= 0)) return { erreur: 'La quantité d’une ligne doit être plus grande que zéro.', valeurs }
   if (valider && !lignes.length) return { erreur: 'Ajoute au moins une ligne avant de valider.', valeurs }
@@ -71,6 +72,8 @@ export async function enregistrerFactureLlc(_: Etat, formData: FormData): Promis
     paiement,
     lien_stripe: paiement === 'stripe' ? lien : '',
     objet: texte(formData.get('objet'), 240),
+    remise_type: remise.type,
+    remise_valeur: remise.valeur,
     ...(projetId ? { projet_id: projetId } : {}),
   }
 

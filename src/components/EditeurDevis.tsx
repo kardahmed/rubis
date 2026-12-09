@@ -6,7 +6,7 @@ import { useActionState, useState, type ReactNode } from 'react'
 import { enregistrerDevis } from '@/app/(app)/devis/actions'
 import { ajouterAns, ajouterJours, calculerLigne, dateFr, ecrireRemise, estDate, jourDe, lireRemise, montantRemiseGlobale, totaux } from '@/lib/calculs'
 import { da, lireEntier, lireMontant, nombre } from '@/lib/format'
-import { ETAPE_VIDE, lirePlan, type EtapePlan } from '@/lib/plan'
+import { ETAPE_VIDE, lirePlan, nomsEtapes, type EtapePlan } from '@/lib/plan'
 import type { Client, Devis, Service } from '@/lib/types'
 import { comparerContenus, marquesLignes, type ContenuDevis, type MarqueLigne, type SuiviDevis, type VersionDevis } from '@/lib/versions'
 import { ANeuf } from './ANeuf'
@@ -81,6 +81,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
   const [preparer, setPreparer] = useState((plan0?.preparer ?? []).join('\n'))
   const [preparerAvant, setPreparerAvant] = useState(plan0?.preparer_avant ?? '')
   const nomEtape = planLibelle.trim() || 'Étape'
+  const noms = nomsEtapes(etapes, nomEtape)
   const ajouterEtape = () => {
     setEtapes((l) => [...l, { ...ETAPE_VIDE, cle: prochaineEtape }])
     setProchaineEtape((n) => n + 1)
@@ -115,7 +116,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
         sous_titre: planSous,
         intro: planIntro,
         libelle: planLibelle,
-        etapes: etapes.map(({ date, titre, precision, detail, appel }) => ({ date, titre, precision, detail, appel })),
+        etapes: etapes.map(({ date, titre, precision, detail, appel, libelle }) => ({ date, titre, precision, detail, appel, libelle })),
         preparer: preparer.split('\n'),
         preparer_avant: preparerAvant || null,
       }
@@ -471,7 +472,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 <div className="rangee" style={{ alignItems: 'flex-end' }}>
                   <Champ id="plan_libelle" label="Nom de chaque étape" taille="court" maxLength={30} placeholder="Étape" value={planLibelle} disabled={fige} onChange={(e) => setPlanLibelle(e.target.value)} />
                   <p className="petit" style={{ flex: '2 1 260px', marginBottom: 12 }}>
-                    Sur le PDF : « {nomEtape} 1 », « {nomEtape} 2 »…
+                    Sur le PDF : « {nomEtape} 1 », « {nomEtape} 2 »… Une étape peut avoir son propre nom.
                   </p>
                 </div>
                 <h3 className="titre-etapes">Étapes</h3>
@@ -479,16 +480,15 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                   {etapes.map((e, i) => (
                     <li key={e.cle} className="etape-plan">
                       <div className="tete">
-                        <span className="fort">
-                          {nomEtape} {i + 1}
-                        </span>
+                        <span className="fort">{noms[i]}</span>
                         {!fige && (
-                          <button type="button" className="btn-icone" aria-label={`Retirer ${nomEtape.toLowerCase()} ${i + 1}`} onClick={() => setEtapes((l) => l.filter((x) => x.cle !== e.cle))}>
+                          <button type="button" className="btn-icone" aria-label={`Retirer ${noms[i].toLowerCase()}`} onClick={() => setEtapes((l) => l.filter((x) => x.cle !== e.cle))}>
                             <Icone nom="croix" />
                           </button>
                         )}
                       </div>
                       <div className="rangee">
+                        <Champ id={`etape_libelle_${e.cle}`} label="Nom de l’étape" taille="court" maxLength={30} placeholder={nomEtape} value={e.libelle ?? ''} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'libelle', ev.target.value)} />
                         <Champ id={`etape_date_${e.cle}`} label="Date" type="date" taille="court" value={e.date ?? ''} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'date', ev.target.value)} />
                         <Champ id={`etape_titre_${e.cle}`} label="Titre" maxLength={80} value={e.titre} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'titre', ev.target.value)} />
                         <Champ id={`etape_precision_${e.cle}`} label="Durée ou précision" taille="court" maxLength={40} value={e.precision} disabled={fige} onChange={(ev) => changerEtape(e.cle, 'precision', ev.target.value)} />

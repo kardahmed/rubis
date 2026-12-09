@@ -2,7 +2,7 @@
 // Même mise en page sobre que les factures de l'auto-entreprise : noir sur blanc, sans le logo Rubis, sans droit de timbre.
 import { Document, Link, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
 import { createElement as h, type ComponentProps, type ReactElement } from 'react'
-import { dateAnglais, montantAnglais, paysEnAnglais, totalFacture, totalLigne, type ClientLlc, type FactureLlc, type Llc } from './llc'
+import { dateAnglais, montantAnglais, montantRemiseLlc, paysEnAnglais, totalAPayer, totalFacture, totalLigne, type ClientLlc, type FactureLlc, type Llc } from './llc'
 
 const ENCRE = '#1B1B1F'
 const GRIS = '#66666E'
@@ -46,7 +46,9 @@ type Style = NonNullable<ComponentProps<typeof View>['style']>
 const t = (style: Style, contenu: string, key?: string | number) => h(Text, { style, key } as never, contenu)
 
 export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null): ReactElement<DocumentProps> {
-  const total = totalFacture(f.lignes)
+  const sousTotal = totalFacture(f.lignes)
+  const remise = montantRemiseLlc(sousTotal, f.remise_type, f.remise_valeur)
+  const total = totalAPayer(f)
   const m = (n: number) => montantAnglais(n, f.devise)
   const pays = paysEnAnglais(llc.pays)
   const contact = [llc.email, llc.telephone].filter(Boolean).join(', ')
@@ -104,7 +106,8 @@ export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null)
     h(
       View,
       { style: { width: 260 } },
-      h(View, { style: s.total }, t({}, 'Subtotal'), t({}, m(total))),
+      h(View, { style: s.total }, t({}, 'Subtotal'), t({}, m(sousTotal))),
+      ...(remise > 0 ? [h(View, { style: s.total, key: 'remise' }, t({}, f.remise_type === 'pct' ? `Discount (${f.remise_valeur}%)` : 'Discount'), t({}, `− ${m(remise)}`))] : []),
       h(View, { style: s.regle }),
       h(View, { style: s.total }, t(s.gras, 'Total due'), t(s.grand, m(total))),
     ),

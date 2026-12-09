@@ -4,7 +4,7 @@ import { PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, LienBouton, Tuiles } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { listerFacturesLlc } from '@/lib/donnees-llc'
-import { HORS_CA, etatFactureLlc, montantLlc, nomPaiement, totalFacture, type DeviseLlc } from '@/lib/llc'
+import { HORS_CA, etatFactureLlc, montantLlc, nomPaiement, totalAPayer, type DeviseLlc } from '@/lib/llc'
 
 export const metadata: Metadata = { title: 'Factures de la LLC' }
 
@@ -24,7 +24,7 @@ export default async function FacturesLlc({ searchParams }: { searchParams: Prom
   const recherche = un(params.q)
   const filtre = un(params.etat)
   const jour = aujourdhui()
-  const liste = (await listerFacturesLlc()).map((f) => ({ ...f, ...etatFactureLlc(f, jour), total: totalFacture(f.lignes) }))
+  const liste = (await listerFacturesLlc()).map((f) => ({ ...f, ...etatFactureLlc(f, jour), total: totalAPayer(f) }))
   const factures = liste.filter((f) => f.etat !== 'brouillon')
   const brouillons = liste.length - factures.length
 
