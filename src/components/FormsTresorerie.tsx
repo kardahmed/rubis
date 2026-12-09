@@ -8,6 +8,7 @@ import { abonnementPaye, ajouterCompte, ajouterFraisFacture, enregistrerAchat, e
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes, lireMontant } from '@/lib/format'
 import type { Projet } from '@/lib/projets'
+import { CATEGORIES, type GroupeCategorie } from '@/lib/categories'
 import { enDeviseCompte, NOMS_DEVISE, pourChamp, prochainApresPaiement, tauxLisible, UNITE, type Compte, type DeviseCompte } from '@/lib/tresorerie'
 import { ANeuf } from './ANeuf'
 import { ChoixProjet } from './FormsProjets'
@@ -50,6 +51,28 @@ function ChoixCompte({ id, label, comptes, valeur, surChoix, vide }: { id: strin
           <option key={c.id} value={c.id}>
             {c.principal ? `${c.nom} (principal)` : c.nom}
           </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+// Catégorie d'une sortie (validées le 09/12/2026), par groupe.
+function ChoixCategorie({ valeur, groupes }: { valeur?: string | null; groupes?: GroupeCategorie[] }) {
+  const liste = CATEGORIES.filter((g) => !groupes || groupes.includes(g.groupe))
+  return (
+    <div className="champ plein">
+      <label htmlFor="categorie">Catégorie</label>
+      <select id="categorie" name="categorie" className="choix" defaultValue={valeur ?? ''}>
+        <option value="">À classer</option>
+        {liste.map((g) => (
+          <optgroup key={g.groupe} label={g.titre}>
+            {g.liste.map(([k, nom]) => (
+              <option key={k} value={k}>
+                {nom}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
     </div>
@@ -400,6 +423,11 @@ function FormulaireSortie({ comptes, bcs, jour, projets, factures }: PropsSortie
             <Champ id="libelle" label="Ce que c’est" taille="plein" placeholder="Matériel, prestataire, transport…" defaultValue={v?.libelle} maxLength={160} required />
           </div>
         )}
+        {genre !== 'pub' && (
+          <div className="rangee">
+            <ChoixCategorie key={genre} valeur={v?.categorie ?? (genre === 'pour_moi' ? 'pris_pour_moi' : '')} groupes={genre === 'pour_moi' ? ['toi'] : undefined} />
+          </div>
+        )}
         <div className="rangee">
           <Champ id="date" label="Date" type="date" defaultValue={v?.date ?? jour} required />
           <Champ id="montant" label="Montant" droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.montant} required />
@@ -472,7 +500,7 @@ type PropsFraisFacture = {
   comptes: Compte[]
   jour: string
   // Modifier un frais déjà saisi (demandé le 09/12/2026).
-  frais?: { id: string; libelle: string; date: string; montant: number; compte: string }
+  frais?: { id: string; libelle: string; date: string; montant: number; compte: string; categorie: string | null }
 }
 
 function FormulaireFraisFacture({ facture, comptes, jour, frais }: PropsFraisFacture) {
@@ -500,6 +528,9 @@ function FormulaireFraisFacture({ facture, comptes, jour, frais }: PropsFraisFac
         </div>
         <div className="rangee">
           <ChoixCompte id="compte" label="Payé depuis" comptes={comptes} valeur={compte} surChoix={setCompte} />
+        </div>
+        <div className="rangee">
+          <ChoixCategorie valeur={v?.categorie ?? frais?.categorie} groupes={['client', 'agence']} />
         </div>
         <Remarque>La dépense sort de l’argent du travail du compte choisi, comme une sortie de la trésorerie. Elle reste liée à cette facture.</Remarque>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}

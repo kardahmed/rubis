@@ -16,7 +16,7 @@ export default async function ModifierFrais({ params }: { params: Promise<{ id: 
   if (facture.statut !== 'validee' || !facture.numero || !estIdentifiant(depense)) redirect(`/factures/${facture.id}`)
   const supabase = await createClient()
   const [{ data }, comptes] = await Promise.all([
-    supabase.from('mouvements').select('id,date,libelle,montant,de').eq('id', depense).eq('facture_id', facture.id).eq('genre', 'depense').maybeSingle(),
+    supabase.from('mouvements').select('id,date,libelle,montant,de,categorie').eq('id', depense).eq('facture_id', facture.id).eq('genre', 'depense').maybeSingle(),
     listerComptes(),
   ])
   if (!data) redirect(`/factures/${facture.id}`)
@@ -25,7 +25,7 @@ export default async function ModifierFrais({ params }: { params: Promise<{ id: 
       facture={{ id: facture.id, numero: facture.numero, client_nom: facture.client_nom }}
       comptes={comptes}
       jour={aujourdhui()}
-      frais={{ id: data.id, libelle: data.libelle ?? '', date: data.date, montant: Number(data.montant), compte: data.de }}
+      frais={{ id: data.id, libelle: data.libelle ?? '', date: data.date, montant: Number(data.montant), compte: data.de, categorie: data.categorie ?? null }}
     />
   )
 }

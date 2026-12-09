@@ -142,7 +142,7 @@ export async function choixBC(): Promise<[string, string][]> {
 // Une dépense de la trésorerie peut viser une facture validée : ce que le client a payé, moins ces frais, dit ce que la facture rapporte.
 // Rien de tout cela n'est montré au client (ni PDF, ni espace).
 
-export type DepenseFacture = { id: string; date: string; libelle: string; montant: number; devise: DeviseCompte; compte_nom: string; montant_da: number | null }
+export type DepenseFacture = { id: string; date: string; libelle: string; montant: number; devise: DeviseCompte; compte_nom: string; montant_da: number | null; categorie: string | null }
 
 const tauxDuProfil = (p: { taux_dollar: number | null; taux_euro: number | null }): Taux => ({
   usd: p.taux_dollar ? Number(p.taux_dollar) : null,
@@ -151,7 +151,7 @@ const tauxDuProfil = (p: { taux_dollar: number | null; taux_euro: number | null 
 
 async function lireDepenses(factureId: string | null): Promise<DepenseFacture[]> {
   const supabase = await createClient()
-  const requete = supabase.from('mouvements').select('id,date,libelle,montant,de,created_at').eq('genre', 'depense')
+  const requete = supabase.from('mouvements').select('id,date,libelle,montant,de,created_at,categorie').eq('genre', 'depense')
   const triee = factureId
     ? requete.eq('facture_id', factureId).order('date').order('created_at')
     : requete.is('facture_id', null).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200)
@@ -159,11 +159,11 @@ async function lireDepenses(factureId: string | null): Promise<DepenseFacture[]>
   if (mouvements.error) throw new Error(`Lecture des dépenses : ${mouvements.error.message}`)
   const taux = tauxDuProfil(profil)
   const parCompte = new Map(comptes.map((c) => [c.id, c]))
-  return (mouvements.data as { id: string; date: string; libelle: string; montant: number | string; de: string }[]).map((m) => {
+  return (mouvements.data as { id: string; date: string; libelle: string; montant: number | string; de: string; categorie: string | null }[]).map((m) => {
     const compte = parCompte.get(m.de)
     const devise = compte?.devise ?? 'DZD'
     const montant = Number(m.montant)
-    return { id: m.id, date: m.date, libelle: m.libelle, montant, devise, compte_nom: compte?.nom ?? '', montant_da: enDa(montant, devise, taux) }
+    return { id: m.id, date: m.date, libelle: m.libelle, montant, devise, compte_nom: compte?.nom ?? '', montant_da: enDa(montant, devise, taux), categorie: m.categorie }
   })
 }
 
@@ -190,4 +190,35 @@ export async function choixFactures(): Promise<[string, string][]> {
     .limit(100)
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
   return (data as { id: string; numero: string; client_nom: string }[]).map((f) => [f.id, `${f.numero}, ${f.client_nom}`])
+}
+
+// Les sorties d'une année, rangées par catégorie (09/12/2026), en DA au taux du profil.
+// « sans » : les sorties pas encore classées.
+export type SortiesCategorie = { categorie: string | null; montant_da: number; nombre: number; sans_taux: number }
+export async function sortiesParCategorie(annee: number): Promise<SortiesCategorie[]> {
+  const supabase = await createClient()
+  const [mouvements, comptes, profil] = await Promise.all([
+    supabase
+      .from('mouvements')
+      .select('montant,de,categorie,genre')
+      .in('genre', ['depense', 'pub', 'pour_moi'])
+      .gte('date', `${annee}-01-01`)
+      .lte('date', `${annee}-12-31`),
+    listerComptes(),
+    lireProfil(),
+  ])
+  if (mouvements.error) throw new Error(`Lecture des sorties : ${mouvements.error.message}`)
+  const taux = tauxDuProfil(profil)
+  const parCompte = new Map(comptes.map((c) => [c.id, c]))
+  const total = new Map<string | null, SortiesCategorie>()
+  for (const m of mouvements.data as { montant: number | string; de: string; categorie: string | null; genre: string }[]) {
+    const cle = m.categorie ?? (m.genre === 'pub' ? 'pub' : m.genre === 'pour_moi' ? 'pris_pour_moi' : null)
+    const ligne = total.get(cle) ?? { categorie: cle, montant_da: 0, nombre: 0, sans_taux: 0 }
+    const da = enDa(Number(m.montant), parCompte.get(m.de)?.devise ?? 'DZD', taux)
+    ligne.nombre += 1
+    if (da === null) ligne.sans_taux += 1
+    else ligne.montant_da += da
+    total.set(cle, ligne)
+  }
+  return [...total.values()]
 }

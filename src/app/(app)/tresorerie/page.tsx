@@ -1,7 +1,10 @@
 import type { Metadata } from 'next'
+import { Fragment } from 'react'
 import { CarteCompte, TableMouvements } from '@/components/tresorerie'
 import { Entete, Icone, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
-import { compteEspeces, lireTresorerie } from '@/lib/donnees-tresorerie'
+import { CATEGORIES, nomCategorie } from '@/lib/categories'
+import { compteEspeces, lireTresorerie, sortiesParCategorie } from '@/lib/donnees-tresorerie'
+import { da } from '@/lib/format'
 import { enDeviseCompte, etatCompte, lignesTresorerie, type DeviseCompte } from '@/lib/tresorerie'
 
 export const metadata: Metadata = { title: 'Trésorerie' }
@@ -11,7 +14,11 @@ const AFFICHEES = 30
 // Trésorerie : ses comptes avec leurs deux chiffres, puis les derniers mouvements (décisions du 05/12/2026).
 export default async function Tresorerie() {
   await compteEspeces()
-  const t = await lireTresorerie()
+  const annee = new Date().getFullYear()
+  const [t, parCategorie] = await Promise.all([lireTresorerie(), sortiesParCategorie(annee)])
+  // Les sorties de l'année par groupe de catégories ; la Sadaka à part (règle du 09/12/2026).
+  const groupes = [...CATEGORIES.map((g) => ({ titre: g.titre, lignes: parCategorie.filter((c) => g.liste.some(([k]) => k === c.categorie)) })), { titre: 'À classer', lignes: parCategorie.filter((c) => !c.categorie) }].filter((g) => g.lignes.length)
+  const sadaka = parCategorie.filter((c) => c.categorie === 'sadaka').reduce((s, c) => s + c.montant_da, 0)
   const etats = t.comptes.map((c) => etatCompte(c, t.mouvements, t.paiements, t.soldes))
   const lignes = lignesTresorerie(t.comptes, t.mouvements, t.paiements, t.nomsBC)
 
@@ -68,6 +75,58 @@ export default async function Tresorerie() {
             <CarteCompte key={e.compte.id} etat={e} />
           ))}
         </div>
+      </section>
+      <section className="pile">
+        <h2>Sorties {annee} par catégorie</h2>
+        {groupes.length === 0 ? (
+          <p className="sous">Aucune sortie cette année.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Catégorie</th>
+                  <th scope="col" className="num">
+                    Sorties
+                  </th>
+                  <th scope="col" className="num">
+                    Montant
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {groupes.map((g) => (
+                  <Fragment key={g.titre}>
+                    <tr>
+                      <td className="fort" colSpan={2}>
+                        {g.titre}
+                      </td>
+                      <td className="num fort">{da(g.lignes.reduce((s, c) => s + c.montant_da, 0))}</td>
+                    </tr>
+                    {g.lignes
+                      .sort((a, b) => b.montant_da - a.montant_da)
+                      .map((c) => (
+                        <tr key={`${g.titre}-${c.categorie}`}>
+                          <td style={{ paddingLeft: 28 }}>{c.categorie ? nomCategorie(c.categorie) : 'Sans catégorie'}</td>
+                          <td className="num">{c.nombre}</td>
+                          <td className="num">
+                            {da(c.montant_da)}
+                            {c.sans_taux > 0 && <div className="petit">+ {c.sans_taux} sans taux</div>}
+                          </td>
+                        </tr>
+                      ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {sadaka > 0 && (
+          <p className="remarque">
+            <Icone nom="coche" taille={16} />
+            <span>Sadaka {annee} : {da(sadaka)}, la rémunération versée par la banque, comptée sur son montant brut.</span>
+          </p>
+        )}
       </section>
       <section className="pile">
         <h2>Derniers mouvements</h2>

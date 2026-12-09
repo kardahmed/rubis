@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { retirerFraisFacture } from '@/app/(app)/tresorerie/actions'
 import { dateFr } from '@/lib/calculs'
+import { nomCategorie } from '@/lib/categories'
 import type { DepenseFacture } from '@/lib/donnees-tresorerie'
 import { da } from '@/lib/format'
 import { enDeviseCompte } from '@/lib/tresorerie'
@@ -45,7 +46,12 @@ export function FraisFacture({ factureId, frais }: { factureId: string; frais: D
             <tbody>
               {frais.map((f) => (
                 <tr key={f.id}>
-                  <td className="fort">{f.libelle || 'Dépense'}</td>
+                  <td>
+                    <div className="deux-lignes">
+                      <span className="fort">{f.libelle || 'Dépense'}</span>
+                      <span className="petit">{nomCategorie(f.categorie) || 'À classer'}</span>
+                    </div>
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.date)}</td>
                   <td className="sous">{f.compte_nom}</td>
                   <td className="num">

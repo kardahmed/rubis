@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { aujourdhui, estDate } from '@/lib/calculs'
+import { estCategorie } from '@/lib/categories'
 import { estIdentifiant, listerFrais } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
 import { choixBC, listerComptes } from '@/lib/donnees-tresorerie'
@@ -149,9 +150,11 @@ export async function enregistrerSortie(_: Etat, formData: FormData): Promise<Et
   const facture = genre === 'depense' ? String(formData.get('facture_id') ?? '') : ''
   if (facture && !(await factureValidee(supabase, facture))) return { erreur: 'Cette facture est introuvable.', valeurs }
 
+  const lue = String(formData.get('categorie') ?? '')
+  const categorie = genre === 'pub' ? 'pub' : estCategorie(lue) ? lue : null
   const { error } = await supabase
     .from('mouvements')
-    .insert({ date, genre, de: compte.id, montant, libelle: genre === 'pour_moi' ? '' : libelle, budget_id: bc || null, projet_id: projet?.id ?? null, facture_id: facture || null })
+    .insert({ date, genre, de: compte.id, montant, libelle: genre === 'pour_moi' ? '' : libelle, budget_id: bc || null, projet_id: projet?.id ?? null, facture_id: facture || null, categorie })
   if (error) return { erreur: 'La sortie n’a pas pu être enregistrée. Réessaie.', valeurs }
   finir()
 }
@@ -234,13 +237,15 @@ export async function ajouterFraisFacture(_: Etat, formData: FormData): Promise<
   const montant = lireSelon(formData.get('montant'), compte.devise)
   if (montant <= 0) return { erreur: 'Saisis le montant.', valeurs }
 
+  const lue = String(formData.get('categorie') ?? '')
+  const categorie = estCategorie(lue) ? lue : null
   // Modifier un frais déjà saisi : la même dépense, sur cette facture.
   const depense = String(formData.get('depense_id') ?? '')
   if (depense) {
     if (!estIdentifiant(depense)) return { erreur: 'Ce frais est introuvable.', valeurs }
     const { data, error } = await supabase
       .from('mouvements')
-      .update({ date, de: compte.id, montant, libelle })
+      .update({ date, de: compte.id, montant, libelle, categorie })
       .eq('id', depense)
       .eq('facture_id', facture)
       .eq('genre', 'depense')
@@ -248,7 +253,7 @@ export async function ajouterFraisFacture(_: Etat, formData: FormData): Promise<
     if (error || !data?.length) return { erreur: 'Le frais n’a pas pu être modifié. Réessaie.', valeurs }
     finirFacture(facture)
   }
-  const { error } = await supabase.from('mouvements').insert({ date, genre: 'depense', de: compte.id, montant, libelle, facture_id: facture })
+  const { error } = await supabase.from('mouvements').insert({ date, genre: 'depense', de: compte.id, montant, libelle, facture_id: facture, categorie })
   if (error) return { erreur: 'Le frais n’a pas pu être ajouté. Réessaie.', valeurs }
   finirFacture(facture)
 }
