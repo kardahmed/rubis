@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { estDate, joursEntre } from '@/lib/calculs'
 import { estIdentifiant, listerClients, listerFactures, listerPaiements } from '@/lib/donnees'
 import { listerComptes } from '@/lib/donnees-tresorerie'
-import { CATEGORIES, categoriser, lireEntree, lireReleve, type Categorie } from '@/lib/releve'
+import { CATEGORIES, categoriser, estRemuneration, lireEntree, lireReleve, type Categorie } from '@/lib/releve'
 import { utilisateur } from '@/lib/supabase/server'
 
 export type Entree = {
@@ -40,8 +40,17 @@ export type Sortie = {
 
 export type FactureOuverte = { id: string; numero: string; client_nom: string; reste: number }
 
+// La rémunération versée par la banque : elle part en Sadaka, sur son montant brut (règle du 09/12/2026).
+export type Sadaka = { cle: string; date: string; libelle: string; montant: number; ref: string; deja: boolean }
+
 export type Analyse = {
   erreur?: string
+  // Lu sur le relevé : le numéro du compte, sa devise, le solde final ; et le compte de Rubis qui porte ce numéro.
+  numero?: string
+  devise?: 'DZD' | 'USD' | 'EUR'
+  solde?: number | null
+  compte?: { id: string; nom: string } | null
+  sadakas?: Sadaka[]
   debut?: string | null
   fin?: string | null
   entrees?: Entree[]
@@ -76,7 +85,7 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
   }
   if (!lecture.operations.length) return { erreur: 'Aucune opération trouvée dans ce relevé.' }
 
-  const [factures, paiements, clients, deja] = await Promise.all([
+  const [factures, paiements, clients, deja, comptes] = await Promise.all([
     listerFactures(),
     // Tous les paiements : un chèque reçu avant le début du relevé peut y être encaissé.
     listerPaiements('2000-01-01', '2999-12-31'),
@@ -86,14 +95,35 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
       .select('date,reference,libelle,montant')
       .gte('date', lecture.debut ?? '2000-01-01')
       .lte('date', lecture.fin ?? '2999-12-31'),
+    listerComptes(),
   ])
+  // Le compte : celui de Rubis qui porte le numéro lu sur le relevé.
+  const compte = lecture.numero ? (comptes.find((c) => c.numero === lecture.numero || c.banque.includes(lecture.numero)) ?? null) : null
+  const ref = (o: { date: string; reference: string; libelle: string; credit: number; debit: number }) => `${o.date}|${o.reference}|${o.libelle}|${(o.credit || o.debit).toFixed(2)}`
+  const remunerations = lecture.operations.filter(estRemuneration)
+  const dejaSadaka = new Set<string>()
+  if (compte && remunerations.length) {
+    const { data } = await supabase.from('mouvements').select('ref_releve').eq('de', compte.id).in('ref_releve', remunerations.map(ref))
+    for (const m of (data ?? []) as { ref_releve: string }[]) dejaSadaka.add(m.ref_releve)
+    // La Sadaka saisie à la main (sans ligne de relevé) couvre les rémunérations les plus anciennes, jusqu'à son total.
+    const { data: main } = await supabase.from('mouvements').select('montant').eq('de', compte.id).eq('categorie', 'sadaka').is('ref_releve', null)
+    let reste = Math.round(((main ?? []) as { montant: number }[]).reduce((a, m) => a + Number(m.montant), 0) * 100)
+    for (const o of [...remunerations].sort((a, b) => a.date.localeCompare(b.date))) {
+      const c = Math.round(o.credit * 100)
+      if (dejaSadaka.has(ref(o)) || c > reste) continue
+      reste -= c
+      dejaSadaka.add(ref(o))
+    }
+  }
+  const sadakas: Sadaka[] = remunerations.map((o, i) => ({ cle: `r${i}`, date: o.date, libelle: o.libelle, montant: o.credit, ref: ref(o), deja: dejaSadaka.has(ref(o)) }))
 
   // ---------- Entrées ----------
   const groupeDe = new Map(clients.map((c) => [c.id, c.groupe_id]))
   const ouvertes = factures.filter((f) => f.reste > 0)
   const resteParFacture = new Map(ouvertes.map((f) => [f.id, f.reste]))
+  // Un relevé en devises ne paie pas de facture en DA : ses entrées ne sont pas rapprochées.
   const entrees: Entree[] = lecture.operations
-    .filter((o) => o.credit > 0)
+    .filter((o) => o.credit > 0 && !estRemuneration(o) && lecture.devise === 'DZD')
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((o, i) => {
       const { mode, cheque, tireur } = lireEntree(o)
@@ -164,6 +194,11 @@ export async function analyserReleve(_: Analyse, formData: FormData): Promise<An
   return {
     debut: lecture.debut,
     fin: lecture.fin,
+    numero: lecture.numero,
+    devise: lecture.devise,
+    solde: lecture.solde,
+    compte: compte ? { id: compte.id, nom: compte.nom } : null,
+    sadakas,
     entrees,
     sorties,
     factures: ouvertes.map((f) => ({ id: f.id, numero: f.numero ?? '', client_nom: f.client_nom, reste: f.reste })),
@@ -177,6 +212,11 @@ type Envoi = {
   rejets?: { paiement_id?: string; date?: string }[]
   paiements?: { facture_id?: string; date?: string; montant?: number; mode?: string; cheque?: string }[]
   depenses?: { date?: string; libelle?: string; reference?: string; marchand?: string; montant?: number; categorie?: string }[]
+  // Relevé : sa devise, le compte reconnu, ses rémunérations (Sadaka) et son solde final.
+  devise?: string
+  compte_id?: string | null
+  sadakas?: { date?: string; libelle?: string; montant?: number; ref?: string }[]
+  solde?: { date?: string; montant?: number } | null
 }
 
 // Enregistre ce que tu as coché : les paiements sur leurs factures, les sorties dans Mes frais.
@@ -224,6 +264,8 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
     })
   }
 
+  const devise = (['DZD', 'USD', 'EUR'] as const).find((d) => d === envoi.devise) ?? 'DZD'
+  const compte = envoi.compte_id && estIdentifiant(envoi.compte_id) ? ((await listerComptes()).find((c) => c.id === envoi.compte_id) ?? null) : null
   const depenses = (envoi.depenses ?? []).slice(0, 1000).map((d) => ({
     date: String(d.date ?? ''),
     libelle: String(d.libelle ?? '').slice(0, 240),
@@ -231,6 +273,8 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
     marchand: String(d.marchand ?? '').slice(0, 80),
     montant: Math.round(Number(d.montant) * 100) / 100,
     categorie: (CATEGORIES as readonly string[]).includes(String(d.categorie)) ? String(d.categorie) : 'a_classer',
+    devise,
+    compte_id: compte?.id ?? null,
   }))
   if (depenses.some((d) => !estDate(d.date) || !(d.montant > 0))) return { erreur: 'Une sortie cochée est incomplète. Réessaie.' }
 
@@ -266,6 +310,37 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
     if (error) return { erreur: `${lignes.length ? 'Les paiements sont enregistrés, mais les' : 'Les'} frais n’ont pas pu l’être. Réessaie.`, paiements: lignes.length }
   }
 
+  // Sadaka : chaque rémunération de la banque devient une sortie du compte, sur son montant brut, une seule fois.
+  const sadakas = compte
+    ? (envoi.sadakas ?? [])
+        .filter((x) => estDate(String(x.date ?? '')) && Number(x.montant) > 0 && x.ref)
+        .slice(0, 100)
+        .map((x) => ({
+          date: String(x.date),
+          genre: 'depense',
+          de: compte.id,
+          montant: Math.round(Number(x.montant) * 100) / 100,
+          libelle: `Sadaka : ${String(x.libelle ?? '').slice(0, 120)} (brut)`,
+          categorie: 'sadaka',
+          ref_releve: String(x.ref).slice(0, 300),
+        }))
+    : []
+  // Celles déjà sorties (même ligne de relevé) ne sont pas reprises.
+  const { data: dejaLa } = sadakas.length ? await supabase.from('mouvements').select('ref_releve').eq('de', compte!.id).in('ref_releve', sadakas.map((x) => x.ref_releve)) : { data: [] }
+  const vues = new Set(((dejaLa ?? []) as { ref_releve: string }[]).map((m) => m.ref_releve))
+  const nouvelles = sadakas.filter((x) => !vues.has(x.ref_releve))
+  if (nouvelles.length) {
+    const { error } = await supabase.from('mouvements').insert(nouvelles)
+    if (error) return { erreur: 'La Sadaka n’a pas pu être ajoutée. Réessaie.' }
+  }
+  // Le solde de la banque : celui de la dernière opération du relevé.
+  const solde = envoi.solde && estDate(String(envoi.solde.date ?? '')) && Number.isFinite(Number(envoi.solde.montant)) ? envoi.solde : null
+  if (compte && solde) {
+    const { data: meme } = await supabase.from('soldes_banque').select('id').eq('compte_id', compte.id).eq('date', String(solde.date)).eq('montant', Number(solde.montant)).limit(1)
+    if (!meme?.length) await supabase.from('soldes_banque').insert({ compte_id: compte.id, date: String(solde.date), montant: Number(solde.montant) })
+  }
+
+  revalidatePath('/tresorerie', 'layout')
   revalidatePath('/factures', 'layout')
   revalidatePath('/frais')
   revalidatePath('/fiscalite')
@@ -275,6 +350,8 @@ export async function enregistrerReleve(_: Resultat, formData: FormData): Promis
     rejets.length ? `${rejets.length} chèque${rejets.length > 1 ? 's' : ''} rejeté${rejets.length > 1 ? 's' : ''}` : '',
     lignes.length ? `${lignes.length} paiement${lignes.length > 1 ? 's' : ''} enregistré${lignes.length > 1 ? 's' : ''}` : '',
     depenses.length ? `${depenses.length} frais ajouté${depenses.length > 1 ? 's' : ''} à Mes frais` : '',
+    nouvelles.length ? `Sadaka ajoutée (${nouvelles.length} rémunération${nouvelles.length > 1 ? 's' : ''})` : '',
+    compte && solde ? `solde de ${compte.nom} mis à jour` : '',
   ].filter(Boolean)
   return { ok: morceaux.length ? `${morceaux.join(', ')}.` : 'Rien à enregistrer.', paiements: lignes.length, depenses: depenses.length }
 }

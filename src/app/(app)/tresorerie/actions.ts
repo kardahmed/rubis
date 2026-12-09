@@ -37,6 +37,7 @@ export async function ajouterCompte(_: Etat, formData: FormData): Promise<Etat> 
   const { error } = await supabase.from('comptes').insert({
     nom,
     banque: texte(formData.get('banque'), 80),
+    numero: texte(formData.get('numero'), 20).replace(/\D/g, ''),
     devise,
     principal,
     depart: lireSelon(formData.get('travail'), devise),
@@ -68,6 +69,7 @@ export async function modifierCompte(_: Etat, formData: FormData): Promise<Etat>
     .update({
       nom,
       banque: banque ? texte(formData.get('banque'), 80) : '',
+      numero: banque ? texte(formData.get('numero'), 20).replace(/\D/g, '') : '',
       principal,
       depart: lireSelon(formData.get('travail'), compte.devise),
       solde_depart: lireSelon(formData.get('solde'), compte.devise),

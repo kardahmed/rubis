@@ -5,15 +5,25 @@ export type Operation = {
   date: string // AAAA-MM-JJ, date d'opération
   reference: string
   libelle: string
-  debit: number // positif, en DA (centimes compris)
-  credit: number // positif, en DA
+  debit: number // positif, dans la devise du compte (centimes compris)
+  credit: number // positif, dans la devise du compte
+  solde: number | null
 }
 
-export type Lecture = { operations: Operation[]; debut: string | null; fin: string | null }
+export type Lecture = {
+  operations: Operation[]
+  debut: string | null
+  fin: string | null
+  // Lus sur le relevé (09/12/2026) : le numéro du compte, sa devise, et le solde de la dernière opération.
+  numero: string
+  devise: 'DZD' | 'USD' | 'EUR'
+  solde: number | null
+}
 
 type Morceau = { ligne: number; colonne: number; texte: string; page: number }
 
 const DATE = /^(\d{2})\/(\d{2})\/(\d{4})$/
+const DEVISES = /^(DZD|USD|EUR)$/
 const MONTANT = /^-?\d{1,3}(?:[  ]?\d{3})*,\d{2}$/
 const versIso = (d: string) => {
   const m = DATE.exec(d.trim())
@@ -79,8 +89,9 @@ export async function lireReleve(pdf: Uint8Array): Promise<Lecture> {
     const debit = Math.abs(lireNombre(pres(colonnes.debit)?.texte ?? '0'))
     const credit = Math.abs(lireNombre(pres(colonnes.credit)?.texte ?? '0'))
     const dates = p.elements.filter((e) => DATE.test(e.texte))
-    const ref = p.elements.find((e) => !DATE.test(e.texte) && !MONTANT.test(e.texte) && e.texte !== 'DZD' && (!Number.isFinite(colonnes.reference) || Math.abs(e.colonne - colonnes.reference) < 50))
-    const surLaLigne = p.elements.filter((e) => e !== ref && !dates.includes(e) && !MONTANT.test(e.texte) && e.texte !== 'DZD').map((e) => e.texte)
+    const ref = p.elements.find((e) => !DATE.test(e.texte) && !MONTANT.test(e.texte) && !DEVISES.test(e.texte) && (!Number.isFinite(colonnes.reference) || Math.abs(e.colonne - colonnes.reference) < 50))
+    const surLaLigne = p.elements.filter((e) => e !== ref && !dates.includes(e) && !MONTANT.test(e.texte) && !DEVISES.test(e.texte)).map((e) => e.texte)
+    const solde = pres(colonnes.solde)
     // Ordre de lecture : le texte au-dessus, celui de la ligne, puis celui au-dessous.
     const autour = libelles.get(p)!.sort((u, v) => u.y - v.y)
     const morceauxLibelle = [...autour.filter((t) => t.y < p.y).map((t) => t.texte), ...surLaLigne, ...autour.filter((t) => t.y > p.y).map((t) => t.texte)]
@@ -90,11 +101,20 @@ export async function lireReleve(pdf: Uint8Array): Promise<Lecture> {
       libelle: morceauxLibelle.join(' ').replace(/\s+/g, ' ').trim().slice(0, 240),
       debit,
       credit,
+      solde: solde ? lireNombre(solde.texte) : null,
     }
   }).filter((o) => o.date && (o.debit > 0 || o.credit > 0))
 
   const dates = operations.map((o) => o.date).sort()
-  return { operations, debut: dates[0] ?? null, fin: dates[dates.length - 1] ?? null }
+  // Le numéro du compte : 10 chiffres au-dessus du tableau. La devise : celle écrite sur les opérations.
+  const dessus = lignes.filter((l) => l.page === 1 && l.y < entete.y).flatMap((l) => l.elements)
+  const numero = dessus.find((e) => /^\d{10}$/.test(e.texte))?.texte ?? ''
+  const vues = principales.flatMap((p) => p.elements.map((e) => e.texte)).filter((t) => DEVISES.test(t))
+  const devise = (['USD', 'EUR'] as const).find((d) => vues.includes(d)) ?? 'DZD'
+  // Le solde final : celui de l'opération la plus récente (le relevé les donne de la plus récente à la plus ancienne).
+  const recentes = operations.filter((o) => o.date === dates[dates.length - 1] && o.solde !== null)
+  const solde = recentes.length ? recentes[0].solde : null
+  return { operations, debut: dates[0] ?? null, fin: dates[dates.length - 1] ?? null, numero, devise, solde }
 }
 
 // ---------- Sorties : catégorie proposée ----------
@@ -149,3 +169,6 @@ export function lireEntree(o: Operation): { mode: 'cheque' | 'virement' | 'autre
   const tireur = (/donneur d.ordre\s*:?\s*(.+)$/i.exec(o.libelle) ?? /versement .*?de\s*:\s*(.+)$/i.exec(o.libelle))?.[1]?.trim() ?? ''
   return { mode: cheque ? 'cheque' : virement ? 'virement' : 'autre', cheque: numero, tireur }
 }
+
+// La rémunération versée par la banque sur un compte (règle du 09/12/2026 : elle part en Sadaka, sur son montant brut).
+export const estRemuneration = (o: Operation) => o.credit > 0 && /r[ée]mun[ée]ration/i.test(o.libelle) && !/^IRG/i.test(o.libelle)

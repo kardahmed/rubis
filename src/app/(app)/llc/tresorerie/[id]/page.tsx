@@ -20,7 +20,7 @@ export default async function CompteLlc({ params }: { params: Promise<{ id: stri
   const etat = etatCompteLlc(compte, t.mouvements, t.reglements, t.soldes)
   const m = (n: number) => montantLlc(n, compte.devise)
   const stripe = compte.genre === 'stripe'
-  const lignes = lignesDuCompte({ ...compte, genre: 'banque', principal: false }, lignesLlc(t.comptes, t.mouvements, t.reglements, t.tesComptes), etat.travail)
+  const lignes = lignesDuCompte({ ...compte, genre: 'banque', principal: false, numero: '' }, lignesLlc(t.comptes, t.mouvements, t.reglements, t.tesComptes), etat.travail)
   const soldes = t.soldes
     .filter((s) => s.compte_id === compte.id)
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))

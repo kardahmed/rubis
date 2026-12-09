@@ -51,7 +51,7 @@ export const typerMouvementLlc = (m: MouvementLlc): MouvementLlc => ({ ...m, mon
 
 // Mis à la forme de sa trésorerie : un versement passe d'un compte à l'autre ; une dépense, « La LLC te verse »
 // et les frais Stripe sortent du compte ; un paiement y entre en entier.
-const versCompte = (c: CompteLlc): Compte => ({ ...c, genre: 'banque', principal: false })
+const versCompte = (c: CompteLlc): Compte => ({ ...c, genre: 'banque', principal: false, numero: '' })
 const versMouvements = (mouvements: MouvementLlc[], reglements: ReglementLlc[]): Mouvement[] => [
   ...mouvements.map(
     (m): Mouvement => ({

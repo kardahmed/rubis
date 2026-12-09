@@ -428,6 +428,8 @@ export async function listerDepenses(annee: number): Promise<Depense[]> {
   const { data, error } = await supabase
     .from('depenses')
     .select('id,date,libelle,marchand,montant,categorie')
+    // Mes frais compte en DA : les frais d'un relevé en devises restent sur leur compte.
+    .eq('devise', 'DZD')
     .gte('date', `${annee}-01-01`)
     .lte('date', `${annee}-12-31`)
     .order('date', { ascending: false })

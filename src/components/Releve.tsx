@@ -9,14 +9,12 @@ import { CATEGORIES, NOMS_CATEGORIES, type Categorie } from '@/lib/releve'
 import { Pastille } from './pastilles'
 import { Entete, Icone, Message, Tuiles, classeBouton } from './ui'
 
-// Montant d'une sortie : centimes affichés seulement quand il y en a.
-const montantSortie = (m: number) =>
-  Number.isInteger(m)
-    ? da(m)
-    : `${m
-        .toFixed(2)
-        .replace('.', ',')
-        .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} DA`
+// Un montant dans la devise du relevé : centimes affichés seulement quand il y en a.
+const SIGNES = { DZD: 'DA', USD: '$', EUR: '€' } as const
+const enDeviseReleve = (m: number, devise: keyof typeof SIGNES = 'DZD') =>
+  `${(Number.isInteger(m) ? String(m) : m.toFixed(2))
+    .replace('.', ',')
+    .replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f')}\u00a0${SIGNES[devise]}`
 const RECONNUES: Categorie[] = ['outils', 'publicite', 'banque']
 const MODES = {
   cheque: 'Encaissement chèque',
@@ -60,6 +58,28 @@ export function Releve({ jour }: { jour: string }) {
   const [analyse, analyser, lecture] = useActionState<Analyse, FormData>(analyserReleve, {})
   if (!analyse.entrees || !analyse.sorties) return <Import analyser={analyser} lecture={lecture} erreur={analyse.erreur} />
   return <Rapprochement key={`${analyse.debut}-${analyse.fin}-${analyse.entrees.length}-${analyse.sorties.length}`} analyse={analyse} jour={jour} />
+}
+
+// Le compte reconnu par son numéro, et le solde lu sur le relevé.
+function Compte({ analyse }: { analyse: Analyse }) {
+  const devise = analyse.devise ?? 'DZD'
+  if (!analyse.compte)
+    return (
+      <Message genre="erreur">
+        {analyse.numero
+          ? `Le compte n° ${analyse.numero} (${devise}) n’est pas encore dans Rubis : ajoute-le dans Trésorerie avec ce numéro, puis réimporte le relevé. La Sadaka et le solde attendent ce compte.`
+          : 'Le numéro du compte n’a pas été lu sur ce relevé : la Sadaka et le solde ne peuvent pas être rangés.'}
+      </Message>
+    )
+  return (
+    <p className="remarque">
+      <Icone nom="coche" taille={16} />
+      <span>
+        Compte reconnu : <strong>{analyse.compte.nom}</strong> ({devise}).
+        {analyse.solde != null && ` Solde du relevé au ${dateFr(analyse.fin)} : ${enDeviseReleve(analyse.solde, devise)}, recopié dans la trésorerie à l’enregistrement.`} Les lignes déjà importées ne sont pas reprises.
+      </span>
+    </p>
+  )
 }
 
 // Étape 1 : déposer le PDF.
@@ -116,12 +136,18 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
       coche: e.etat === 'trouve' || e.etat === 'encaisser',
     })),
   )
+  const devise = analyse.devise ?? 'DZD'
+  const enDA = devise === 'DZD'
+  const montantSortie = (m: number) => enDeviseReleve(m, devise)
+  // Un relevé en devises : ses sorties sont montrées, pas cochées (elles restent sur leur compte, hors Mes frais en DA).
   const [sorties, setSorties] = useState<(Sortie & { coche: boolean })[]>(() =>
     analyse.sorties!.map((s) => ({
       ...s,
-      coche: !s.deja && (s.rejet !== null || RECONNUES.includes(s.categorie)),
+      coche: enDA && !s.deja && (s.rejet !== null || RECONNUES.includes(s.categorie)),
     })),
   )
+  const [sadakas, setSadakas] = useState(() => (analyse.sadakas ?? []).map((x) => ({ ...x, coche: !x.deja })))
+  const sadakasCochees = sadakas.filter((x) => x.coche && !x.deja)
   const factures = analyse.factures ?? []
 
   // Filtres
@@ -182,6 +208,10 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
       montant: s.montant,
       categorie: s.categorie,
     })),
+    devise,
+    compte_id: analyse.compte?.id ?? null,
+    sadakas: analyse.compte ? sadakasCochees.map((x) => ({ date: x.date, libelle: x.libelle, montant: x.montant, ref: x.ref })) : [],
+    solde: analyse.compte && analyse.solde != null && analyse.fin ? { date: analyse.fin, montant: analyse.solde } : null,
   })
   const sansFacture = paiements.some((e) => !e.facture_id)
 
@@ -191,6 +221,7 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
     setVu(resultat)
     setEntrees((l) => l.map((e) => (e.coche && e.etat !== 'deja' ? { ...e, etat: 'deja', coche: false } : e)))
     setSorties((l) => l.map((s) => (s.coche && !s.deja ? { ...s, deja: true, coche: false } : s)))
+    setSadakas((l) => l.map((x) => (x.coche && !x.deja ? { ...x, deja: true, coche: false } : x)))
   }
 
   const changerEntree = (cle: string, modif: Partial<Entree & { coche: boolean }>) => setEntrees((l) => l.map((e) => (e.cle === cle ? { ...e, ...modif } : e)))
@@ -202,6 +233,7 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
     encaissements.length ? `${encaissements.length} chèque${s_(encaissements.length)} encaissé${s_(encaissements.length)}` : '',
     rejets.length ? `${rejets.length} chèque${s_(rejets.length)} rejeté${s_(rejets.length)}` : '',
     frais.length ? `${frais.length} frais` : '',
+    analyse.compte && sadakasCochees.length ? 'la Sadaka' : '',
   ].filter(Boolean)
   const libelleBouton = morceaux.length
     ? `Enregistrer ${morceaux.length > 1 ? `${morceaux.slice(0, -1).join(', ')} et ${morceaux[morceaux.length - 1]}` : morceaux[0]}`
@@ -214,7 +246,7 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
       <Entete
         retour={{ href: '/factures', label: 'Factures' }}
         titre="Relevé bancaire"
-        sous={`Relevé de compte, du ${dateFr(analyse.debut)} au ${dateFr(analyse.fin)}`}
+        sous={`${analyse.compte ? analyse.compte.nom : 'Relevé de compte'}${analyse.numero ? ` (n° ${analyse.numero})` : ''}, du ${dateFr(analyse.debut)} au ${dateFr(analyse.fin)}`}
         actions={
           <>
             {/* Rechargement complet : on repart d'un écran d'import vide. */}
@@ -231,6 +263,49 @@ function Rapprochement({ analyse, jour }: { analyse: Analyse; jour: string }) {
       />
       {resultat.erreur && <Message genre="erreur">{resultat.erreur}</Message>}
       {resultat.ok && <Message genre="ok">{resultat.ok}</Message>}
+      <Compte analyse={analyse} />
+      {sadakas.length > 0 && (
+        <section className="pile carte" style={{ gap: 12 }}>
+          <h2>Sadaka</h2>
+          <p className="sous">La rémunération versée par la banque sort du compte en Sadaka, sur son montant brut.</p>
+          <div className="tableau bloc">
+            <table>
+              <tbody>
+                {sadakas.map((x) => (
+                  <tr key={x.cle}>
+                    <td style={{ width: 44 }}>
+                      {!x.deja && analyse.compte && (
+                        <input
+                          type="checkbox"
+                          className="coche"
+                          aria-label={`Sadaka du ${dateFr(x.date)}`}
+                          checked={x.coche}
+                          onChange={(e) => setSadakas((l) => l.map((y) => (y.cle === x.cle ? { ...y, coche: e.target.checked } : y)))}
+                        />
+                      )}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dateFr(x.date)}</td>
+                    <td>{x.libelle}</td>
+                    <td className="num fort">{montantSortie(x.montant)}</td>
+                    <td>
+                      {x.deja ? (
+                        <Pastille genre="discret" icone="coche">
+                          Déjà en Sadaka
+                        </Pastille>
+                      ) : (
+                        <Pastille genre="ok" icone="coche">
+                          À sortir en Sadaka
+                        </Pastille>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="fort">Total : {montantSortie(Math.round(sadakas.reduce((a, x) => a + x.montant, 0) * 100) / 100)}</p>
+        </section>
+      )}
       {sansFacture && <Message genre="erreur">Un paiement coché n’a pas encore de facture : choisis-la, ou décoche la ligne.</Message>}
 
       <nav className="onglets controle" aria-label="Relevé" style={{ alignSelf: 'flex-start' }}>

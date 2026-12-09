@@ -111,6 +111,7 @@ function FormulaireCompte() {
         <div className="rangee">
           <Champ id="nom" label="Nom du compte" placeholder="Compte entreprise, compte perso…" defaultValue={v?.nom} maxLength={80} required />
           <Champ id="banque" label="Banque" defaultValue={v?.banque} maxLength={80} />
+          <Champ id="numero" label="Numéro du compte (sur le relevé)" defaultValue={v?.numero} maxLength={20} inputMode="numeric" />
         </div>
         <Segment
           nom="devise"
@@ -168,6 +169,7 @@ export function FormModifierCompte({ compte }: { compte: Compte }) {
           <div className="rangee">
             <Champ id="nom" label="Nom du compte" defaultValue={v?.nom ?? compte.nom} maxLength={80} required />
             <Champ id="banque" label="Banque" defaultValue={v?.banque ?? compte.banque} maxLength={80} />
+            <Champ id="numero" label="Numéro du compte (sur le relevé)" defaultValue={v?.numero ?? compte.numero} maxLength={20} inputMode="numeric" />
           </div>
         )}
         <div className="rangee">

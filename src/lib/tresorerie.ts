@@ -16,6 +16,8 @@ export type Compte = {
   depart: number
   solde_depart: number
   depart_le: string
+  // Numéro du compte à la banque, lu sur ses relevés (09/12/2026).
+  numero: string
   created_at: string
 }
 export type GenreMouvement = 'versement' | 'retrait' | 'virement' | 'achat' | 'depense' | 'pub' | 'pour_moi' | 'frais'
@@ -48,7 +50,7 @@ export type PaiementRecu = {
   created_at: string
 }
 
-export const COLONNES_COMPTE = 'id,nom,banque,devise,genre,principal,depart,solde_depart,depart_le,created_at'
+export const COLONNES_COMPTE = 'id,nom,banque,devise,genre,principal,depart,solde_depart,depart_le,numero,created_at'
 export const COLONNES_MOUVEMENT = 'id,date,genre,de,vers,montant,recu,budget_id,frais_id,libelle,created_at'
 
 export const typerCompte = (c: Compte): Compte => ({ ...c, depart: Number(c.depart), solde_depart: Number(c.solde_depart) })
