@@ -62,6 +62,7 @@ export function TableLignes({
   changer,
   retirer,
   fige,
+  prixFige,
   libre,
   marques,
 }: {
@@ -69,9 +70,12 @@ export function TableLignes({
   changer: (cle: number, champ: 'quantite' | 'prix' | 'remise' | 'designation' | 'description', valeur: string) => void
   retirer: (cle: number) => void
   fige?: boolean
+  // Les textes se changent, pas les quantités, prix ni remises (facture issue d'un devis).
+  prixFige?: boolean
   libre?: boolean
   marques?: Record<number, MarqueLigne>
 }) {
+  const bloque = fige || prixFige
   if (!lignes.length)
     return <p className="sous">{libre ? 'Aucune ligne pour l’instant.' : 'Aucun service pour l’instant. Ajoute-en un depuis ton catalogue.'}</p>
   return (
@@ -92,7 +96,7 @@ export function TableLignes({
             <th scope="col" className="num" style={{ width: 116 }}>
               Total
             </th>
-            {!fige && <th scope="col" aria-label="Retirer" style={{ width: 60 }} />}
+            {!bloque && <th scope="col" aria-label="Retirer" style={{ width: 60 }} />}
           </tr>
         </thead>
         <tbody>
@@ -139,7 +143,7 @@ export function TableLignes({
                         aria-label={`Quantité, ${l.designation}`}
                         inputMode="decimal"
                         value={l.quantite}
-                        disabled={fige}
+                        disabled={bloque}
                         onChange={(e) => changer(l.cle, 'quantite', e.target.value)}
                       />
                       <span>{l.unite}</span>
@@ -150,7 +154,7 @@ export function TableLignes({
                       aria-label={`Quantité, ${l.designation}`}
                       inputMode="decimal"
                       value={l.quantite}
-                      disabled={fige}
+                      disabled={bloque}
                       onChange={(e) => changer(l.cle, 'quantite', e.target.value)}
                     />
                   )}
@@ -161,7 +165,7 @@ export function TableLignes({
                     aria-label={`Prix unitaire, ${l.designation}`}
                     inputMode="numeric"
                     value={l.prix}
-                    disabled={fige}
+                    disabled={bloque}
                     onChange={(e) => changer(l.cle, 'prix', e.target.value)}
                   />
                   {marque?.prixAvant !== undefined && <span className="avant">Avant : {nombre(marque.prixAvant)}</span>}
@@ -172,7 +176,7 @@ export function TableLignes({
                     aria-label={`Remise en % ou en DA, ${l.designation}`}
                     placeholder="% ou DA"
                     value={l.remise}
-                    disabled={fige}
+                    disabled={bloque}
                     onChange={(e) => changer(l.cle, 'remise', e.target.value)}
                   />
                 </td>
@@ -192,7 +196,7 @@ export function TableLignes({
                     <span className="fort">{da(c.net)}</span>
                   )}
                 </td>
-                {!fige && (
+                {!bloque && (
                   <td>
                     <button type="button" className="btn-icone" aria-label={`Retirer ${l.designation}`} onClick={() => retirer(l.cle)}>
                       <Icone nom="croix" />

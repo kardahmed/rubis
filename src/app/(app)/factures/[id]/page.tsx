@@ -402,7 +402,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
             )}
             {facture.reste > 0 && paiement}
           </div>
-          {frais.length > 0 && <RapporteFacture paye={payeClient} frais={frais} />}
+          {etat !== 'annulee' && <RapporteFacture facture={facture.total - facture.avoir} paye={payeClient} frais={frais} />}
         </aside>
       </div>
     </>

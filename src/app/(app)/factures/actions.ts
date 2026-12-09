@@ -50,7 +50,21 @@ export async function enregistrerFacture(_: Etat, formData: FormData): Promise<E
   if (!estDate(date)) return { erreur: 'Saisis la date de la facture.' }
   if (!estDate(echeance) || echeance < date) return { erreur: 'Saisis une échéance, le jour de la facture ou après.' }
 
-  const lignes = (Array.isArray(saisie.lignes) ? saisie.lignes : [])
+  // Une facture issue d'un devis garde les lignes et les prix du devis : seuls les textes changent.
+  const existante = id ? await lireFacture(id) : null
+  const saisies_ = (Array.isArray(saisie.lignes) ? saisie.lignes : [])
+  const lignes = (existante?.devis_id
+    ? existante.lignes.map((l, i) => ({
+        service_id: l.service_id,
+        designation: String(saisies_[i]?.designation ?? l.designation) || l.designation,
+        description: String(saisies_[i]?.description ?? l.description),
+        quantite: String(l.quantite),
+        unite: l.unite,
+        prix: String(l.prix_unitaire),
+        remise: l.remise_type === 'pct' ? `${l.remise_valeur} %` : l.remise_type === 'da' ? String(l.remise_valeur) : '',
+      }))
+    : saisies_
+  )
     .slice(0, 50)
     .map((l) =>
       calculerLigne({

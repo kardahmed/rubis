@@ -256,33 +256,44 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
 
             <section className="pile">
               <h2>Lignes</h2>
+              {deDevis && (
+                <p className="remarque">
+                  <Icone nom="info" taille={16} />
+                  <span>Les lignes et les prix viennent du devis : seuls leurs textes se changent ici. Pour un autre montant, change le devis.</span>
+                </p>
+              )}
               <TableLignes
                 libre
+                prixFige={deDevis}
                 lignes={lignes}
                 changer={(cle, champ, valeur) => setLignes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)))}
                 retirer={(cle) => setLignes((l) => l.filter((x) => x.cle !== cle))}
               />
+              {!deDevis && (
+                <>
               <div className="ajouts">
-                <button
-                  type="button"
-                  className={classeBouton('nu', 'bas')}
-                  onClick={() => {
-                    setLignes((l) => [...l, ligneLibre(suivante)])
+                  <button
+                    type="button"
+                    className={classeBouton('nu', 'bas')}
+                    onClick={() => {
+                      setLignes((l) => [...l, ligneLibre(suivante)])
+                      setSuivante((n) => n + 1)
+                    }}
+                  >
+                    <Icone nom="plus" />
+                    Ajouter une ligne
+                  </button>
+                </div>
+                <AjoutServices
+                  services={services}
+                  pris={lignes.map((l) => l.service_id)}
+                  ajouter={(s) => {
+                    setLignes((l) => [...l, depuisService(s, suivante)])
                     setSuivante((n) => n + 1)
                   }}
-                >
-                  <Icone nom="plus" />
-                  Ajouter une ligne
-                </button>
-              </div>
-              <AjoutServices
-                services={services}
-                pris={lignes.map((l) => l.service_id)}
-                ajouter={(s) => {
-                  setLignes((l) => [...l, depuisService(s, suivante)])
-                  setSuivante((n) => n + 1)
-                }}
-              />
+                />
+                </>
+              )}
               {!deDevis && (
                 <div className="rangee" style={{ alignItems: 'flex-end' }}>
                   <Champ

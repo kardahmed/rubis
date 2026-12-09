@@ -90,27 +90,39 @@ export function FraisFacture({ factureId, frais }: { factureId: string; frais: D
 }
 
 // Ce que la facture rapporte : ce que le client a payé (sans le droit de timbre ni les chèques rejetés), moins ses frais en DA.
-export function RapporteFacture({ paye, frais }: { paye: number; frais: DepenseFacture[] }) {
+// Le bénéfice de la facture : ce qu'elle facture (hors droit de timbre, avoirs ôtés), moins ses frais
+// (budget Ads dépensé, sous-traitance, impression…). Puis, à ce jour : ce que le client a payé, moins les frais.
+export function RapporteFacture({ facture, paye, frais }: { facture: number; paye: number; frais: DepenseFacture[] }) {
   const total = totalDa(frais)
-  const reste = paye - total
+  const benefice = facture - total
+  const aCeJour = paye - total
+  const couleur = (n: number) => (n > 0 ? 'var(--vert)' : n < 0 ? 'var(--sombre)' : undefined)
+  const montant = (n: number) => (n < 0 ? `− ${da(-n)}` : da(n))
+  const marge = facture > 0 ? Math.round((benefice / facture) * 100) : 0
   return (
     <div className="tuile">
       <div className="deux-lignes">
-        <span className="chiffre-titre">Ce qu’elle te rapporte</span>
-        <span className="chiffre-grand" style={{ color: reste > 0 ? 'var(--vert)' : reste < 0 ? 'var(--sombre)' : undefined }}>
-          {reste < 0 ? `− ${da(-reste)}` : da(reste)}
+        <span className="chiffre-titre">Bénéfice</span>
+        <span className="chiffre-grand" style={{ color: couleur(benefice) }}>
+          {montant(benefice)}
         </span>
-        <span className="petit">Ce que le client a payé, moins les frais</span>
+        <span className="petit">{frais.length ? `${marge} % de la facture, une fois ses frais ôtés` : 'Ajoute les frais de cette facture (budget Ads, sous-traitance…) pour voir ton bénéfice.'}</span>
       </div>
       <hr />
       <div className="cle-valeur">
-        <span>Payé par le client</span>
-        <span>{da(paye)}</span>
+        <span>Facturé</span>
+        <span>{da(facture)}</span>
       </div>
       <div className="cle-valeur">
         <span>Frais ({frais.length})</span>
         <span>− {da(total)}</span>
       </div>
+      {paye < facture && (
+        <div className="cle-valeur">
+          <span>À ce jour : payé moins les frais</span>
+          <span style={{ color: couleur(aCeJour) }}>{montant(aCeJour)}</span>
+        </div>
+      )}
     </div>
   )
 }
