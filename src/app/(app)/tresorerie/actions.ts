@@ -234,6 +234,20 @@ export async function ajouterFraisFacture(_: Etat, formData: FormData): Promise<
   const montant = lireSelon(formData.get('montant'), compte.devise)
   if (montant <= 0) return { erreur: 'Saisis le montant.', valeurs }
 
+  // Modifier un frais déjà saisi : la même dépense, sur cette facture.
+  const depense = String(formData.get('depense_id') ?? '')
+  if (depense) {
+    if (!estIdentifiant(depense)) return { erreur: 'Ce frais est introuvable.', valeurs }
+    const { data, error } = await supabase
+      .from('mouvements')
+      .update({ date, de: compte.id, montant, libelle })
+      .eq('id', depense)
+      .eq('facture_id', facture)
+      .eq('genre', 'depense')
+      .select('id')
+    if (error || !data?.length) return { erreur: 'Le frais n’a pas pu être modifié. Réessaie.', valeurs }
+    finirFacture(facture)
+  }
   const { error } = await supabase.from('mouvements').insert({ date, genre: 'depense', de: compte.id, montant, libelle, facture_id: facture })
   if (error) return { erreur: 'Le frais n’a pas pu être ajouté. Réessaie.', valeurs }
   finirFacture(facture)

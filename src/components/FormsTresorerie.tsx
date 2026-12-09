@@ -467,36 +467,43 @@ export function FormSortie(props: PropsSortie) {
 
 // ---------- Frais d'une facture : « Ajouter un frais » (maquette validée le 06/12/2026) ----------
 
-type PropsFraisFacture = { facture: { id: string; numero: string; client_nom: string }; comptes: Compte[]; jour: string }
+type PropsFraisFacture = {
+  facture: { id: string; numero: string; client_nom: string }
+  comptes: Compte[]
+  jour: string
+  // Modifier un frais déjà saisi (demandé le 09/12/2026).
+  frais?: { id: string; libelle: string; date: string; montant: number; compte: string }
+}
 
-function FormulaireFraisFacture({ facture, comptes, jour }: PropsFraisFacture) {
+function FormulaireFraisFacture({ facture, comptes, jour, frais }: PropsFraisFacture) {
   const [etat, action, enCours] = useActionState(ajouterFraisFacture, {})
   const v = etat.valeurs
-  const [compte, setCompte] = useState(v?.compte ?? principalOuPremier(comptes))
+  const [compte, setCompte] = useState(v?.compte ?? frais?.compte ?? principalOuPremier(comptes))
   const devise = comptes.find((c) => c.id === compte)?.devise ?? 'DZD'
   return (
     <>
       <div className="pile" style={{ gap: 2 }}>
-        <h1 id="titre">Ajouter un frais</h1>
+        <h1 id="titre">{frais ? 'Modifier le frais' : 'Ajouter un frais'}</h1>
         <p className="sous">
           Sur la facture {facture.numero}, {facture.client_nom}.
         </p>
       </div>
       <form action={action}>
         <input type="hidden" name="facture_id" value={facture.id} />
+        {frais && <input type="hidden" name="depense_id" value={frais.id} />}
         <div className="rangee">
-          <Champ id="libelle" label="Ce que c’est" taille="plein" placeholder="Matériel, prestataire, transport…" defaultValue={v?.libelle} maxLength={160} required />
+          <Champ id="libelle" label="Ce que c’est" taille="plein" placeholder="Matériel, prestataire, transport…" defaultValue={v?.libelle ?? frais?.libelle} maxLength={160} required />
         </div>
         <div className="rangee">
-          <Champ id="date" label="Date" type="date" defaultValue={v?.date ?? jour} required />
-          <Champ id="montant" label="Montant" droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.montant} required />
+          <Champ id="date" label="Date" type="date" defaultValue={v?.date ?? frais?.date ?? jour} required />
+          <Champ id="montant" label="Montant" droite inputMode="decimal" unite={UNITE[devise]} defaultValue={v?.montant ?? (frais ? pourChamp(frais.montant, devise) : undefined)} required />
         </div>
         <div className="rangee">
           <ChoixCompte id="compte" label="Payé depuis" comptes={comptes} valeur={compte} surChoix={setCompte} />
         </div>
         <Remarque>La dépense sort de l’argent du travail du compte choisi, comme une sortie de la trésorerie. Elle reste liée à cette facture.</Remarque>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
-        <Actions retour={`/factures/${facture.id}`} label="Ajouter le frais" enCours={enCours} />
+        <Actions retour={`/factures/${facture.id}`} label={frais ? 'Enregistrer' : 'Ajouter le frais'} enCours={enCours} />
       </form>
     </>
   )

@@ -39,7 +39,7 @@ export function FraisFacture({ factureId, frais }: { factureId: string; frais: D
                 <th scope="col" className="num">
                   Montant
                 </th>
-                <th scope="col" aria-label="Retirer de la facture" />
+                <th scope="col" aria-label="Modifier ou retirer" />
               </tr>
             </thead>
             <tbody>
@@ -53,6 +53,10 @@ export function FraisFacture({ factureId, frais }: { factureId: string; frais: D
                     {f.devise !== 'DZD' && f.montant_da !== null && <div className="petit">{da(f.montant_da)}</div>}
                   </td>
                   <td className="num">
+                    <div className="ligne" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                    <Link href={`/factures/${factureId}/frais/${f.id}`} className={classeBouton('nu', 'bas')} aria-label={`Modifier : ${f.libelle || 'dépense'}`}>
+                      Modifier
+                    </Link>
                     {/* La dépense reste dans la trésorerie, sans facture : elle peut se lier de nouveau. */}
                     <form action={retirerFraisFacture}>
                       <input type="hidden" name="facture_id" value={factureId} />
@@ -61,6 +65,7 @@ export function FraisFacture({ factureId, frais }: { factureId: string; frais: D
                         Retirer
                       </button>
                     </form>
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -10,6 +10,8 @@ import { Champ, Icone, Message, classeBouton } from './ui'
 
 type Props = {
   facture: { id: string; numero: string; client_nom: string; total: number; date: string; paye: number }
+  // Devis d'origine : son total suit l'écart de la facture corrigée.
+  devis: { numero: string; total: number } | null
   activites: Activite[]
   // Montant de départ de chaque activité (vide : non cochée).
   depart: string[]
@@ -19,7 +21,7 @@ type Props = {
 }
 
 // Corriger une facture émise : on saisit la facture juste ; Rubis l'annule par un avoir et émet la nouvelle, d'un coup.
-export function FormCorrigerFacture({ facture, activites, depart, defauts, prochainFacture, prochainAvoir }: Props) {
+export function FormCorrigerFacture({ facture, devis, activites, depart, defauts, prochainFacture, prochainAvoir }: Props) {
   const [etat, action, enCours] = useActionState(corrigerFacture, {})
   const [coches, setCoches] = useState<boolean[]>(() => depart.map((m) => m !== ''))
   const [sommes, setSommes] = useState<string[]>(depart)
@@ -91,6 +93,12 @@ export function FormCorrigerFacture({ facture, activites, depart, defauts, proch
             <span>Nouvelle facture {prochainFacture}</span>
             <span className="fort">{da(total)}</span>
           </div>
+          {devis && total > 0 && total !== facture.total && (
+            <div className="cle-valeur">
+              <span>Devis {devis.numero}</span>
+              <span>mis à jour : {da(devis.total + total - facture.total)}</span>
+            </div>
+          )}
           <div className="cle-valeur">
             <span>Paiements et frais</span>
             <span style={{ color: 'var(--vert)' }}>passent sur {prochainFacture}</span>
