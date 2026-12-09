@@ -51,7 +51,8 @@ const s = StyleSheet.create({
   page: {
     paddingTop: 33,
     paddingHorizontal: 39,
-    paddingBottom: 24,
+    // Place gardée en bas pour le pied, posé à part sur chaque page.
+    paddingBottom: 60,
     fontFamily: 'Helvetica',
     fontSize: 10.5,
     lineHeight: 1.45,
@@ -145,6 +146,10 @@ const s = StyleSheet.create({
     paddingHorizontal: 9,
   },
   pied: {
+    position: 'absolute',
+    left: 39,
+    right: 39,
+    bottom: 24,
     flexDirection: 'row',
     justifyContent: 'space-between',
     borderTopWidth: 0.75,
@@ -283,9 +288,10 @@ function pagePdf(d: DonneesPdf, key?: number) {
     ...d.signatures.map(([titre, sous], i) => h(View, { key: i, style: [s.signature, i === 0 ? { marginRight: 18 } : {}] }, t(s.gras, titre), t(s.petit, sous))),
   )
 
-  const pied = h(View, { style: s.pied, wrap: false }, t({ flexShrink: 1, paddingRight: 12 }, d.emetteur.pied), t({}, d.emetteur.telephone))
+  // Le pied est fixé en bas de chaque page : il ne pousse jamais le contenu sur une page vide.
+  const pied = h(View, { style: s.pied, wrap: false, fixed: true }, t({ flexShrink: 1, paddingRight: 12 }, d.emetteur.pied), t({}, d.emetteur.telephone))
 
-  return h(Page, { size: 'A4', style: s.page, key }, entete, parties, tableau, sousTableau, lettres, encadre, paiement, signatures, h(View, { style: { flexGrow: 1 } }), pied)
+  return h(Page, { size: 'A4', style: s.page, key }, entete, parties, tableau, sousTableau, lettres, encadre, paiement, signatures, pied)
 }
 
 export function documentPdf(d: DonneesPdf): ReactElement<DocumentProps> {

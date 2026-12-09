@@ -12,7 +12,7 @@ import { comparerContenus, marquesLignes, type ContenuDevis, type MarqueLigne, t
 import { ANeuf } from './ANeuf'
 import { ConfirmationDevis, type Reponse } from './ConfirmationDevis'
 import { HistoriqueDevis } from './HistoriqueDevis'
-import { AjoutServices, TableLignes, depuisService, versSaisie, type LigneSaisie } from './Lignes'
+import { AjoutServices, TableLignes, depuisService, ligneLibre, versSaisie, type LigneSaisie } from './Lignes'
 import { PastilleDevis } from './pastilles'
 import { Champ, Entete, Icone, Message, classeBouton } from './ui'
 
@@ -317,12 +317,28 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
           <section className="pile">
             <h2>Services</h2>
             <TableLignes
+              libre
               lignes={lignes}
               fige={fige}
               marques={marques}
               changer={(cle, champ, valeur) => setLignes((l) => l.map((x) => (x.cle === cle ? { ...x, [champ]: valeur } : x)))}
               retirer={(cle) => setLignes((l) => l.filter((x) => x.cle !== cle))}
             />
+            {!fige && (
+              <div className="ajouts">
+                <button
+                  type="button"
+                  className={classeBouton('nu', 'bas')}
+                  onClick={() => {
+                    setLignes((l) => [...l, ligneLibre(suivante)])
+                    setSuivante((n) => n + 1)
+                  }}
+                >
+                  <Icone nom="plus" />
+                  Ajouter une ligne
+                </button>
+              </div>
+            )}
             {!fige && <AjoutServices services={services} pris={lignes.map((l) => l.service_id)} ajouter={ajouterService} />}
             {lignesMarquees.length > 0 && (
               <p className="remarque">
