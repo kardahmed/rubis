@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux, repartirRemise } from '@/lib/calculs'
+import { aujourdhui, calculerLigne, estDate, lignesActivites, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
 import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
@@ -155,7 +155,9 @@ export async function supprimerBrouillon(formData: FormData) {
   redirect(facture.devis_id ? `/devis/${facture.devis_id}` : '/factures')
 }
 
-// Facture un devis accepté : un brouillon par tranche, avec une seule ligne ou le détail du devis.
+// Facture un devis accepté et émet les factures d'un coup (demandé le 09/12/2026) : une facture par tranche,
+// avec pour lignes les activités de la carte d'auto-entrepreneur, sans le détail du devis. Pas de brouillon :
+// chaque facture prend son numéro tout de suite. Pour la changer ensuite : « Corriger » (avoir + nouvelle facture).
 export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
@@ -164,52 +166,86 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   const [devis, profil] = await Promise.all([lireDevis(String(formData.get('devis_id') ?? '')), lireProfil()])
   if (!devis) return { erreur: 'Ce devis est introuvable.', valeurs }
   if (devis.statut !== 'accepte') return { erreur: 'Seul un devis accepté se facture.', valeurs }
-  // Ce qui reste à facturer : le devis, moins ce qui est déjà réparti en factures (brouillons compris).
-  const deja = devis.montant_facture ?? 0
-  const reste = devis.total - deja
+  // Ce qui reste à facturer : le devis, moins ce qui est déjà facturé.
+  const reste = devis.total - (devis.montant_facture ?? 0)
   // Déjà facturé (par exemple depuis un autre onglet) : retour au devis, qui montre sa facture.
   if (reste <= 0) redirect(`/devis/${devis.id}`)
 
   let montants: number[]
+  let choisies: { nom: string; code: string; montant: number }[]
   try {
     const lus: unknown = JSON.parse(String(formData.get('montants') ?? ''))
     montants = Array.isArray(lus) ? lus.map((m) => lireMontant(String(m))) : []
+    const acts: unknown = JSON.parse(String(formData.get('activites') ?? ''))
+    // Seules les activités de la carte comptent : un nom envoyé qui n'y est pas est écarté.
+    choisies = (Array.isArray(acts) ? acts : [])
+      .map((a) => {
+        const lu = a as { code?: string; montant?: unknown }
+        const carte = profil.activites.find((x) => x.code === String(lu.code ?? ''))
+        return carte ? { ...carte, montant: lireMontant(String(lu.montant ?? '')) } : null
+      })
+      .filter((a): a is { nom: string; code: string; montant: number } => Boolean(a && a.montant > 0))
   } catch {
-    return { erreur: 'Les tranches n’ont pas pu être lues. Recharge la page et réessaie.', valeurs }
+    return { erreur: 'La facture n’a pas pu être lue. Recharge la page et réessaie.', valeurs }
   }
-  if (montants.length < 1 || montants.length > 4) return { erreur: 'Choisis de 1 à 4 tranches.', valeurs }
-  if (montants.some((m) => m <= 0)) return { erreur: 'Chaque tranche doit dépasser 0 DA.', valeurs }
+  if (montants.length < 1 || montants.length > 4) return { erreur: 'Choisis de 1 à 4 factures.', valeurs }
+  if (montants.some((m) => m <= 0)) return { erreur: 'Chaque facture doit dépasser 0 DA.', valeurs }
   const somme = montants.reduce((a, m) => a + m, 0)
-  if (somme !== reste) return { erreur: `Les tranches font ${da(somme)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
+  if (somme !== reste) return { erreur: `Les factures font ${da(somme)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
+  if (!choisies.length) return { erreur: 'Coche au moins une activité de ta carte et saisis son montant.', valeurs }
+  const totalActivites = choisies.reduce((a, c) => a + c.montant, 0)
+  if (totalActivites !== reste) return { erreur: `Les activités font ${da(totalActivites)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
+  const parTranche = lignesActivites(choisies, montants)
+  if (!parTranche) return { erreur: 'Ces montants ne se partagent pas entre les factures. Change la répartition.', valeurs }
 
-  const mode = formData.get('mode') === 'detail' ? 'detail' : 'unique'
-  // Avec une remise sur le total, elle se répartit sur les lignes du devis : leur total redevient celui du devis.
-  const lignesDevis = mode === 'detail' ? repartirRemise(devis.lignes, devis.remise_globale ?? 0) : devis.lignes
-  const designation = texte(formData.get('designation'), 160)
-  const description = texte(formData.get('description'), 300)
-  if (mode === 'unique' && !designation) return { erreur: 'Saisis la désignation écrite sur la facture.', valeurs }
-  // En détail, la part déjà facturée compte comme une première tranche, puis elle est écartée.
-  const partage = lignesDesTranches(lignesDevis, deja > 0 ? [deja, ...montants] : montants, mode, { designation, description })
-  const parTranche = partage && deja > 0 ? partage.slice(1) : partage
-  if (!parTranche) return { erreur: 'Ces montants ne se partagent pas ligne par ligne. Choisis « Une seule ligne ».', valeurs }
+  const date = String(formData.get('date') ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date de la facture.', valeurs }
+  const echeance = String(formData.get('echeance') ?? '')
+  if (!estDate(echeance)) return { erreur: 'Saisis l’échéance de la facture.', valeurs }
+  if (echeance < date) return { erreur: 'L’échéance ne peut pas précéder la date de la facture.', valeurs }
+  const mode = MODES.find((m) => m === formData.get('mode_paiement')) ?? null
 
-  const jour = aujourdhui()
+  // Ce qui doit figurer sur toute facture : sans cela, rien n'est émis.
+  const client = await lireClient(devis.client_id)
+  const manque = bloquants(profil, client ?? undefined)
+  if (manque.length) return { erreur: `La facture ne peut pas être émise : ${manque.map((c) => c.titre.charAt(0).toLowerCase() + c.titre.slice(1)).join(', ')}.`, valeurs }
+
+  const objet = choisies.map((c) => c.nom).join(', ').slice(0, 160)
   const { error } = await supabase.rpc('facturer_devis', {
     p_id: devis.id,
     p_factures: parTranche.map((lignes) => ({
-      date: jour,
-      echeance: ajouterJours(jour, profil.delai_jours),
-      objet: mode === 'unique' ? designation : (lignes[0]?.designation ?? ''),
+      date,
+      echeance,
+      objet,
       mention_tva: devis.mention_tva || profil.mention_tva,
       lignes: lignes.map((l, position) => ({ ...l, position })),
     })),
   })
-  if (error) return { erreur: 'Les brouillons n’ont pas pu être créés. Réessaie.', valeurs }
+  if (error) return { erreur: 'La facture n’a pas pu être créée. Réessaie.', valeurs }
+
+  // Les factures qui viennent d'être créées : les dernières tranches du devis, dans l'ordre.
+  const { data: creees } = await supabase
+    .from('factures')
+    .select('id,tranche')
+    .eq('devis_id', devis.id)
+    .eq('statut', 'brouillon')
+    .order('tranche', { ascending: false })
+    .limit(montants.length)
+  const ids = (creees ?? []).sort((a, b) => (a.tranche ?? 0) - (b.tranche ?? 0)).map((f) => f.id as string)
+  if (mode && ids.length) await supabase.from('factures').update({ mode_paiement: mode }).in('id', ids).eq('statut', 'brouillon')
+  for (const fid of ids) {
+    const { error: refus } = await supabase.rpc('valider_facture', { p_id: fid })
+    if (refus) {
+      revalidatePath('/factures')
+      revalidatePath(`/devis/${devis.id}`)
+      return { erreur: 'La facture est créée mais n’a pas pu être émise. Ouvre-la depuis le devis pour la valider.', valeurs }
+    }
+  }
 
   revalidatePath('/factures')
   revalidatePath('/devis')
   revalidatePath(`/devis/${devis.id}`)
-  redirect(`/devis/${devis.id}`)
+  redirect(ids.length === 1 ? `/factures/${ids[0]}` : `/devis/${devis.id}`)
 }
 
 const MODES: ModePaiement[] = ['virement', 'cheque', 'especes']

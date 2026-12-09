@@ -102,8 +102,10 @@ export async function enregistrerDevis(_: Etat, formData: FormData): Promise<Eta
   if (suite) return { erreur: suite }
 
   revalidatePath('/devis')
-  if (!id) redirect(`/devis/${devisId}`)
   revalidatePath(`/devis/${devisId}`)
+  // Accepté : la fenêtre « Facturer » s'ouvre tout de suite (demandé le 09/12/2026).
+  if (intention === 'accepter') redirect(`/devis/${devisId}/facturer`)
+  if (!id) redirect(`/devis/${devisId}`)
   // Le message dit ce qui vient de se passer, comme le bouton confirmé.
   const fait: Record<string, string> = { accepter: 'Devis marqué comme accepté.', refuser: 'Devis marqué comme refusé.' }
   return { ok: fait[intention] ?? 'Devis enregistré.' }

@@ -309,3 +309,28 @@ export const prochainPaiement = (date: string | null, rythme: 'mensuel' | 'annue
 }
 
 export const parAn = (f: { rythme: 'mensuel' | 'annuel'; montant: number }) => (f.rythme === 'mensuel' ? f.montant * 12 : f.montant)
+
+// Facture d'un devis par activités de la carte (demandé le 09/12/2026) : une ligne par activité cochée, rien du détail du devis.
+// Chaque tranche reçoit sa part de chaque activité, au prorata de son montant ; l'activité qui a le plus à placer prend l'arrondi,
+// et la dernière tranche prend ce qui reste : chaque tranche tombe juste.
+export const lignesActivites = (activites: { nom: string; code: string; montant: number }[], tranches: number[]): LigneCalculee[][] | null => {
+  const actives = activites.filter((a) => a.montant > 0)
+  const total = actives.reduce((s, a) => s + a.montant, 0)
+  if (!actives.length || total !== tranches.reduce((s, t) => s + t, 0)) return null
+  const restes = actives.map((a) => a.montant)
+  const parts = tranches.map((t, i) => {
+    if (i === tranches.length - 1) return [...restes]
+    const p = actives.map((a) => Math.floor((a.montant * t) / total))
+    const ecart = t - p.reduce((s, x) => s + x, 0)
+    p[restes.indexOf(Math.max(...restes))] += ecart
+    p.forEach((x, k) => (restes[k] -= x))
+    return p
+  })
+  if (parts.some((p) => p.some((x) => x < 0))) return null
+  return parts.map((p) =>
+    actives
+      .map((a, k) => ({ a, m: p[k] }))
+      .filter(({ m }) => m > 0)
+      .map(({ a, m }) => calculerLigne({ designation: a.nom, description: a.code ? `Code activité ${a.code}` : '', quantite: 1, prix: m })),
+  )
+}

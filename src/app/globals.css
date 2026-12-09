@@ -4629,3 +4629,93 @@ dialog.apercu-pdf > .dialogue {
   border-radius: 12px;
   background: #fff;
 }
+
+/* ---------- Fenêtre « Devis accepté : facturer » (09/12/2026) ---------- */
+.dialogue:has(.facturer) {
+  width: min(1040px, 100%);
+}
+.facturer {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.facturer-corps {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.activite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--filet);
+  background: #fff;
+}
+.activite.choisie {
+  border-color: var(--rouge);
+  background: #fffbfb;
+}
+.activite-nom {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.activite-nom input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rouge);
+}
+.facturer-apercu {
+  flex: 0 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 260px;
+}
+.mini-facture {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 12px;
+  border: 1px solid var(--filet);
+  background: #fff;
+  font-size: 11px;
+  box-shadow: 0 10px 30px -20px rgba(0, 0, 0, 0.4);
+}
+.mini-facture .mini-titre {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--rouge);
+}
+.mini-client {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.mini-ligne {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mini-ligne > span:last-child {
+  white-space: nowrap;
+}
+.mini-ligne.entete {
+  border-bottom: 1px solid var(--filet);
+  padding-bottom: 4px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+.mini-ligne.total {
+  border-top: 1px solid var(--filet);
+  padding-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}

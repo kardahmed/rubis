@@ -42,7 +42,7 @@ type Props = {
 }
 
 // Une vérification : icône, titre, explication, lien pour corriger.
-function Verification({ c }: { c: Controle }) {
+export function Verification({ c }: { c: Controle }) {
   return (
     <div className={`verification ${c.genre}`}>
       <Icone nom={c.genre === 'ok' ? 'coche' : 'alerte'} />
