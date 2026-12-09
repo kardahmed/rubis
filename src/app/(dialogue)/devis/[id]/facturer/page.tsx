@@ -17,6 +17,11 @@ export default async function FacturerDevis({ params }: { params: Promise<{ id: 
     <FormFacturerDevis
       key={`${devis.id}-${reste}`}
       devis={{ id: devis.id, numero: devis.numero, client_nom: devis.client_nom, total: devis.total, acompte_pct: devis.acompte_pct }}
+      // Ce qui s'écrit par défaut sur la ligne unique : le devis et ses prestations.
+      ligne={{
+        designation: `Prestations selon le devis ${devis.numero}`,
+        description: devis.lignes.map((l) => l.designation).filter(Boolean).join(', ').slice(0, 300),
+      }}
       reste={reste}
     />
   )

@@ -9,6 +9,7 @@ import { Champ, Icone, Message, classeBouton } from './ui'
 
 type Props = {
   devis: { id: string; numero: string; client_nom: string; total: number; acompte_pct: number }
+  ligne?: { designation: string; description: string }
   // Ce qui reste à facturer : tout le devis, ou moins si des factures existent déjà.
   reste: number
 }
@@ -46,7 +47,7 @@ function Choix({
 }
 
 // Fenêtre « Facturer ce devis » : nombre de tranches, part de chacune, et ce qui est écrit sur chaque facture.
-export function FormFacturerDevis({ devis, reste }: Props) {
+export function FormFacturerDevis({ devis, ligne, reste }: Props) {
   const [etat, action, enCours] = useActionState(facturerDevis, {})
   const entier = reste === devis.total
   // Deux tranches reprennent l'acompte du devis ; le reste d'un devis déjà facturé en partie part en une fois.
@@ -58,8 +59,8 @@ export function FormFacturerDevis({ devis, reste }: Props) {
   const [montants, setMontants] = useState<string[]>(() => proposes(depart).map(nombre))
   const [parts, setParts] = useState<string[]>(() => proposes(depart).map((m) => pourcent(m, reste)))
   const [mode, setMode] = useState<'unique' | 'detail'>('unique')
-  const [designation, setDesignation] = useState(LIGNE_UNIQUE.designation)
-  const [description, setDescription] = useState(LIGNE_UNIQUE.description)
+  const [designation, setDesignation] = useState(ligne?.designation || LIGNE_UNIQUE.designation)
+  const [description, setDescription] = useState(ligne?.description || LIGNE_UNIQUE.description)
 
   const valeurs = montants.map(lireMontant)
   const somme = valeurs.reduce((a, m) => a + m, 0)

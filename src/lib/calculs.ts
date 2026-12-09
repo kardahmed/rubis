@@ -173,6 +173,23 @@ export const LIGNE_UNIQUE = {
   description: 'Conception, gestion et optimisation de campagnes publicitaires en ligne',
 }
 
+// Remise sur le total d'un devis, répartie sur ses lignes (au prorata de chaque ligne, la dernière prend l'arrondi) :
+// la facture garde le détail, et chaque ligne porte sa part de la remise dans sa colonne Remise.
+export const repartirRemise = (lignes: LigneCalculee[], remise: number): LigneCalculee[] => {
+  const total = lignes.reduce((a, l) => a + l.net, 0)
+  if (remise <= 0 || total <= 0) return lignes
+  const aRepartir = Math.min(remise, total)
+  let reste = aRepartir
+  const derniere = lignes.reduce((k, l, i) => (l.net > 0 ? i : k), -1)
+  return lignes.map((l, i) => {
+    if (l.net <= 0) return l
+    const part = i === derniere ? reste : Math.min(l.net, Math.round((l.net * aRepartir) / total))
+    reste -= part
+    const r = l.remise + part
+    return { ...l, remise_type: 'da', remise_valeur: r, remise: r, net: l.brut - r }
+  })
+}
+
 // Montants proposés : deux tranches suivent l'acompte du devis, sinon des parts égales. La dernière prend le reste.
 export const tranchesParDefaut = (total: number, nombre: number, acomptePct: number): number[] => {
   if (nombre <= 1) return [total]

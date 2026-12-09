@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux } from '@/lib/calculs'
+import { ajouterJours, aujourdhui, calculerLigne, estDate, lignesDesTranches, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux, repartirRemise } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
 import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
@@ -153,7 +153,8 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   // Ce qui reste à facturer : le devis, moins ce qui est déjà réparti en factures (brouillons compris).
   const deja = devis.montant_facture ?? 0
   const reste = devis.total - deja
-  if (reste <= 0) return { erreur: 'Ce devis est déjà facturé.', valeurs }
+  // Déjà facturé (par exemple depuis un autre onglet) : retour au devis, qui montre sa facture.
+  if (reste <= 0) redirect(`/devis/${devis.id}`)
 
   let montants: number[]
   try {
@@ -168,14 +169,13 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   if (somme !== reste) return { erreur: `Les tranches font ${da(somme)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
 
   const mode = formData.get('mode') === 'detail' ? 'detail' : 'unique'
-  // Avec une remise sur le total, les lignes du devis ne font plus le total : la facture se fait en une seule ligne.
-  if (mode === 'detail' && (devis.remise_globale ?? 0) > 0)
-    return { erreur: 'Ce devis a une remise sur le total : choisis « Une seule ligne » pour la facture.', valeurs }
+  // Avec une remise sur le total, elle se répartit sur les lignes du devis : leur total redevient celui du devis.
+  const lignesDevis = mode === 'detail' ? repartirRemise(devis.lignes, devis.remise_globale ?? 0) : devis.lignes
   const designation = texte(formData.get('designation'), 160)
   const description = texte(formData.get('description'), 300)
   if (mode === 'unique' && !designation) return { erreur: 'Saisis la désignation écrite sur la facture.', valeurs }
   // En détail, la part déjà facturée compte comme une première tranche, puis elle est écartée.
-  const partage = lignesDesTranches(devis.lignes, deja > 0 ? [deja, ...montants] : montants, mode, { designation, description })
+  const partage = lignesDesTranches(lignesDevis, deja > 0 ? [deja, ...montants] : montants, mode, { designation, description })
   const parTranche = partage && deja > 0 ? partage.slice(1) : partage
   if (!parTranche) return { erreur: 'Ces montants ne se partagent pas ligne par ligne. Choisis « Une seule ligne ».', valeurs }
 
