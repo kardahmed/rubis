@@ -14,6 +14,7 @@ import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
 import { lireFraisFacture } from '@/lib/donnees-tresorerie'
 import { da, taux } from '@/lib/format'
 import { MODES, PREUVES } from '@/lib/modes'
+import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Facture' }
 
@@ -51,7 +52,18 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
     )
   }
 
-  const [client, projets, frais] = await Promise.all([lireClient(facture.client_id), listerProjets(), lireFraisFacture(facture.id)])
+  const supabase = await createClient()
+  const [client, projets, frais, remplacement] = await Promise.all([
+    lireClient(facture.client_id),
+    listerProjets(),
+    lireFraisFacture(facture.id),
+    // Corriger : la facture qui remplace celle-ci, ou celle qu'elle remplace.
+    supabase.from('factures').select('id,numero,remplacee_par').or(`id.eq.${facture.id},remplacee_par.eq.${facture.id}`),
+  ])
+  const liens = (remplacement.data ?? []) as { id: string; numero: string | null; remplacee_par: string | null }[]
+  const remplaceePar = liens.find((f) => f.id === facture.id)?.remplacee_par ?? null
+  const nouvelle = remplaceePar ? (await supabase.from('factures').select('id,numero').eq('id', remplaceePar).maybeSingle()).data : null
+  const ancienne = liens.find((f) => f.remplacee_par === facture.id) ?? null
   // Ce que le client a payé (sans le droit de timbre ni les chèques rejetés), pour ce que la facture rapporte une fois ses frais ôtés.
   const payeClient = facture.paiements.filter((p) => p.cheque_statut !== 'rejete').reduce((a, p) => a + p.montant, 0)
   // Le projet de la facture (l'agence d'office), quand il y en a plusieurs.
@@ -84,7 +96,23 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
         retour={{ href: '/factures', label: 'Factures' }}
         titre={`Facture ${facture.numero}`}
         etiquette={<PastilleFacture etat={etat} retard={retard} />}
-        sous={`${facture.client_nom}, émise le ${dateFr(facture.date)}`}
+        sous={
+          <>
+            {facture.client_nom}, émise le {dateFr(facture.date)}
+            {nouvelle && (
+              <>
+                {' · remplacée par '}
+                <Link href={`/factures/${nouvelle.id}`}>{nouvelle.numero}</Link>
+              </>
+            )}
+            {ancienne && (
+              <>
+                {' · corrige '}
+                <Link href={`/factures/${ancienne.id}`}>{ancienne.numero}</Link>
+              </>
+            )}
+          </>
+        }
         actions={
           <>
             <BoutonPartager
@@ -93,6 +121,12 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               texte={`Facture ${facture.numero}, ${facture.client_nom} : ${da(aPayer)}.`}
             />
             <ApercuPdf href={`/factures/${facture.id}/pdf`} nom={`Facture ${facture.numero}`} />
+            {!remplaceePar && facture.avoir < facture.total && (
+              <Link href={`/factures/${facture.id}/corriger`} className={classeBouton()}>
+                <Icone nom="crayon" />
+                Corriger
+              </Link>
+            )}
             {facture.reste > 0 && (
               <Link href={`/factures/${facture.id}/avoir`} className={classeBouton()}>
                 <Icone nom="croix" />

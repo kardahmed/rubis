@@ -442,3 +442,62 @@ export async function rejeterCheque(_: Etat, formData: FormData): Promise<Etat> 
   revalidatePath('/', 'layout')
   redirect(`/factures/${cheque.facture_id}`)
 }
+
+// Corriger une facture émise (demandé le 09/12/2026) : un avoir l'annule et une nouvelle facture la remplace, d'un coup.
+// Les lignes sont les activités de la carte ; paiements et frais passent sur la nouvelle facture.
+export async function corrigerFacture(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
+
+  const [facture, profil] = await Promise.all([lireFacture(String(formData.get('facture_id') ?? '')), lireProfil()])
+  if (!facture) return { erreur: 'Cette facture est introuvable.', valeurs }
+  if (facture.statut !== 'validee') return { erreur: 'Seule une facture émise se corrige.', valeurs }
+
+  let choisies: { nom: string; code: string; montant: number }[]
+  try {
+    const acts: unknown = JSON.parse(String(formData.get('activites') ?? ''))
+    choisies = (Array.isArray(acts) ? acts : [])
+      .map((a) => {
+        const lu = a as { code?: string; montant?: unknown }
+        const carte = profil.activites.find((x) => x.code === String(lu.code ?? ''))
+        return carte ? { ...carte, montant: lireMontant(String(lu.montant ?? '')) } : null
+      })
+      .filter((a): a is { nom: string; code: string; montant: number } => Boolean(a && a.montant > 0))
+  } catch {
+    return { erreur: 'La facture n’a pas pu être lue. Recharge la page et réessaie.', valeurs }
+  }
+  if (!choisies.length) return { erreur: 'Coche au moins une activité de ta carte et saisis son montant.', valeurs }
+  const total = choisies.reduce((a, c) => a + c.montant, 0)
+  if (total < facture.paye) return { erreur: `Le client a déjà payé ${da(facture.paye)} : la facture corrigée ne peut pas faire moins.`, valeurs }
+  const lignes = lignesActivites(choisies, [total])?.[0]
+  if (!lignes) return { erreur: 'Les montants n’ont pas pu être lus. Corrige-les.', valeurs }
+
+  const date = String(formData.get('date') ?? '')
+  if (!estDate(date)) return { erreur: 'Saisis la date de la facture corrigée.', valeurs }
+  const echeance = String(formData.get('echeance') ?? '')
+  if (!estDate(echeance)) return { erreur: 'Saisis l’échéance.', valeurs }
+  if (echeance < date) return { erreur: 'L’échéance ne peut pas précéder la date de la facture.', valeurs }
+
+  const client = await lireClient(facture.client_id)
+  const manque = bloquants(profil, client ?? undefined)
+  if (manque.length) return { erreur: `La facture ne peut pas être émise : ${manque.map((c) => c.titre.charAt(0).toLowerCase() + c.titre.slice(1)).join(', ')}.`, valeurs }
+
+  const motif = texte(formData.get('motif'), 200)
+  const { data: nouvelle, error } = await supabase.rpc('corriger_facture', {
+    p_facture: facture.id,
+    p_date: date,
+    p_echeance: echeance,
+    p_motif: motif ? `Correction : ${motif}` : `Correction de la facture ${facture.numero}`,
+    p_lignes: lignes.map((l, position) => ({ ...l, position })),
+  })
+  if (error || !nouvelle) {
+    const m = error?.message ?? ''
+    if (m.includes('déjà corrigée')) return { erreur: 'Cette facture est déjà corrigée.', valeurs }
+    if (m.includes('budget payé')) return { erreur: 'Cette facture est liée à un budget payé d’avance : fais un avoir à la place.', valeurs }
+    return { erreur: 'La facture n’a pas pu être corrigée. Réessaie.', valeurs }
+  }
+
+  revalidatePath('/', 'layout')
+  redirect(`/factures/${nouvelle as string}`)
+}

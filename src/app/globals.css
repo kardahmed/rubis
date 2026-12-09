@@ -4719,3 +4719,6 @@ dialog.apercu-pdf > .dialogue {
   font-size: 12px;
   font-weight: 700;
 }
+.dialogue:has(.facturer.etroit) {
+  width: min(720px, 100%);
+}
