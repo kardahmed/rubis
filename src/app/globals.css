@@ -4752,3 +4752,16 @@ dialog.apercu-pdf > .dialogue {
   background: var(--rouge-clair);
   color: var(--rouge-profond);
 }
+.facture-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  margin: 0;
+  border: 1px solid var(--filet);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+.dialogue:has(.facture-part) {
+  width: min(820px, 100%);
+}

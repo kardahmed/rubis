@@ -1,7 +1,7 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { calculerLigne, estDate } from '@/lib/calculs'
 import { pdfFacture } from '@/lib/documents'
-import { lireClient, lireDevis, lireProfil } from '@/lib/donnees'
+import { lireDevis, lireProfil, societesDuGroupe } from '@/lib/donnees'
 import { logoPourPdf } from '@/lib/fichiers'
 import { lireMontant, texte } from '@/lib/format'
 import { documentPdf } from '@/lib/pdf'
@@ -61,7 +61,11 @@ export async function GET(requete: Request, { params }: { params: Promise<{ id: 
     paiements: [],
     avoirs: [],
   } as unknown as Facture
-  const [client, logo] = await Promise.all([lireClient(devis.client_id), logoPourPdf(profil.logo)])
+  // La société choisie dans la fenêtre, si elle est du groupe du client ; sinon celle du devis.
+  const [societes, logo] = await Promise.all([societesDuGroupe(devis.client_id), logoPourPdf(profil.logo)])
+  const client = societes.find((c) => c.id === q.get('client')) ?? societes[0] ?? null
+  facture.client_id = client?.id ?? devis.client_id
+  facture.client_nom = client?.nom ?? devis.client_nom
   const pdf = await renderToBuffer(documentPdf(pdfFacture(facture, client, profil, logo)))
   return new Response(new Uint8Array(pdf), {
     headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="Apercu facture.pdf"', 'Cache-Control': 'private, no-store' },

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { aujourdhui, calculerLigne, estDate, lignesActivites, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
-import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil, societesDuGroupe } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
 import { compteEspeces, listerComptes } from '@/lib/donnees-tresorerie'
 import { estAMoi, retirer } from '@/lib/fichiers'
@@ -171,32 +171,41 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   // Déjà facturé (par exemple depuis un autre onglet) : retour au devis, qui montre sa facture.
   if (reste <= 0) redirect(`/devis/${devis.id}`)
 
-  let montants: number[]
-  let choisies: { nom: string; code: string; montant: number }[]
+  // Les factures saisies : la société du groupe, le montant et les activités de chacune.
+  const societes = await societesDuGroupe(devis.client_id)
+  type Part = { client_id: string; montant: number; lignes: { nom: string; code: string; montant: number }[] }
+  let parts: Part[]
   try {
-    const lus: unknown = JSON.parse(String(formData.get('montants') ?? ''))
-    montants = Array.isArray(lus) ? lus.map((m) => lireMontant(String(m))) : []
-    const acts: unknown = JSON.parse(String(formData.get('activites') ?? ''))
-    // Seules les activités de la carte comptent : un nom envoyé qui n'y est pas est écarté.
-    choisies = (Array.isArray(acts) ? acts : [])
-      .map((a) => {
-        const lu = a as { code?: string; montant?: unknown }
-        const carte = profil.activites.find((x) => x.code === String(lu.code ?? ''))
-        return carte ? { ...carte, montant: lireMontant(String(lu.montant ?? '')) } : null
-      })
-      .filter((a): a is { nom: string; code: string; montant: number } => Boolean(a && a.montant > 0))
+    const lus: unknown = JSON.parse(String(formData.get('factures') ?? ''))
+    parts = (Array.isArray(lus) ? lus : []).map((x) => {
+      const f = x as { client_id?: string; montant?: unknown; activites?: unknown }
+      const acts = Array.isArray(f.activites) ? f.activites : []
+      return {
+        client_id: String(f.client_id ?? ''),
+        montant: lireMontant(String(f.montant ?? '')),
+        // Seules les activités de la carte comptent : un code envoyé qui n'y est pas est écarté.
+        lignes: acts
+          .map((a) => {
+            const lu = a as { code?: string; montant?: unknown }
+            const carte = profil.activites.find((c) => c.code === String(lu.code ?? ''))
+            return carte ? { ...carte, montant: lireMontant(String(lu.montant ?? '')) } : null
+          })
+          .filter((a): a is { nom: string; code: string; montant: number } => Boolean(a && a.montant > 0)),
+      }
+    })
   } catch {
-    return { erreur: 'La facture n’a pas pu être lue. Recharge la page et réessaie.', valeurs }
+    return { erreur: 'Les factures n’ont pas pu être lues. Recharge la page et réessaie.', valeurs }
   }
-  if (montants.length < 1 || montants.length > 4) return { erreur: 'Choisis de 1 à 4 factures.', valeurs }
-  if (montants.some((m) => m <= 0)) return { erreur: 'Chaque facture doit dépasser 0 DA.', valeurs }
-  const somme = montants.reduce((a, m) => a + m, 0)
+  if (parts.length < 1 || parts.length > 30) return { erreur: 'Prépare de 1 à 30 factures.', valeurs }
+  if (parts.some((p) => p.montant <= 0)) return { erreur: 'Chaque facture doit dépasser 0 DA.', valeurs }
+  if (parts.some((p) => !societes.some((c) => c.id === p.client_id))) return { erreur: 'Choisis une société du groupe du client pour chaque facture.', valeurs }
+  const somme = parts.reduce((a, p) => a + p.montant, 0)
   if (somme !== reste) return { erreur: `Les factures font ${da(somme)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
-  if (!choisies.length) return { erreur: 'Coche au moins une activité de ta carte et saisis son montant.', valeurs }
-  const totalActivites = choisies.reduce((a, c) => a + c.montant, 0)
-  if (totalActivites !== reste) return { erreur: `Les activités font ${da(totalActivites)}, il reste ${da(reste)} à facturer. Corrige les montants.`, valeurs }
-  const parTranche = lignesActivites(choisies, montants)
-  if (!parTranche) return { erreur: 'Ces montants ne se partagent pas entre les factures. Change la répartition.', valeurs }
+  const fausse = parts.findIndex((p) => !p.lignes.length || p.lignes.reduce((a, l) => a + l.montant, 0) !== p.montant)
+  if (fausse >= 0) return { erreur: `Facture ${fausse + 1} : les activités doivent faire ${da(parts[fausse].montant)}. Coche au moins une activité et corrige les montants.`, valeurs }
+  const parTranche = parts.map((p) => lignesActivites(p.lignes, [p.montant])?.[0] ?? [])
+  const montants = parts.map((p) => p.montant)
+  const choisies = parts.flatMap((p) => p.lignes)
 
   const date = String(formData.get('date') ?? '')
   if (!estDate(date)) return { erreur: 'Saisis la date de la facture.', valeurs }
@@ -206,14 +215,16 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
   const mode = MODES.find((m) => m === formData.get('mode_paiement')) ?? null
 
   // Ce qui doit figurer sur toute facture : sans cela, rien n'est émis.
-  const client = await lireClient(devis.client_id)
-  const manque = bloquants(profil, client ?? undefined)
-  if (manque.length) return { erreur: `La facture ne peut pas être émise : ${manque.map((c) => c.titre.charAt(0).toLowerCase() + c.titre.slice(1)).join(', ')}.`, valeurs }
+  for (const p of parts) {
+    const manque = bloquants(profil, societes.find((c) => c.id === p.client_id))
+    if (manque.length) return { erreur: `La facture ne peut pas être émise : ${manque.map((c) => c.titre.charAt(0).toLowerCase() + c.titre.slice(1)).join(', ')}.`, valeurs }
+  }
 
-  const objet = choisies.map((c) => c.nom).join(', ').slice(0, 160)
+  const objet = [...new Set(choisies.map((c) => c.nom))].join(', ').slice(0, 160)
   const { error } = await supabase.rpc('facturer_devis', {
     p_id: devis.id,
-    p_factures: parTranche.map((lignes) => ({
+    p_factures: parTranche.map((lignes, k) => ({
+      client_id: parts[k].client_id,
       date,
       echeance,
       objet,

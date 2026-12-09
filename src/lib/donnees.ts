@@ -111,6 +111,14 @@ export async function listerClientsDuGroupe(groupeId: string): Promise<Client[]>
   return data as Client[]
 }
 
+// Les sociétés qu'on peut facturer pour un client : lui d'abord, puis les autres sociétés de son groupe.
+export async function societesDuGroupe(clientId: string): Promise<Client[]> {
+  const client = await lireClient(clientId)
+  if (!client) return []
+  const autres = client.groupe_id ? (await listerClientsDuGroupe(client.groupe_id)).filter((c) => c.id !== client.id) : []
+  return [client, ...autres]
+}
+
 export async function listerServices(): Promise<Service[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('services').select(SERVICE).order('nom')
