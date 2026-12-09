@@ -1,3 +1,4 @@
+import { ApercuPdf } from '@/components/ApercuPdf'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -91,10 +92,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               nom={`Facture ${facture.numero}`}
               texte={`Facture ${facture.numero}, ${facture.client_nom} : ${da(aPayer)}.`}
             />
-            <a href={`/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
-              <Icone nom="telecharger" />
-              Télécharger le PDF
-            </a>
+            <ApercuPdf href={`/factures/${facture.id}/pdf`} nom={`Facture ${facture.numero}`} />
             {facture.reste > 0 && (
               <Link href={`/factures/${facture.id}/avoir`} className={classeBouton()}>
                 <Icone nom="croix" />

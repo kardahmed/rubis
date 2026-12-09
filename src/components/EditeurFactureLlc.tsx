@@ -2,6 +2,7 @@
 
 // L'éditeur d'une facture de la LLC (partie 3, lot 2, maquette du 05/12/2026) : son client, sa devise, Stripe ou virement,
 // le lien de paiement Stripe, son projet, ses lignes. Elle part en anglais, sans droit de timbre.
+import { ApercuPdf } from './ApercuPdf'
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerFactureLlc, supprimerBrouillonLlc } from '@/app/(app)/llc/factures/actions'
@@ -107,6 +108,7 @@ export function EditeurFactureLlc({
           sous="Facture de la LLC. Elle reste en brouillon tant que tu ne la valides pas."
           actions={
             <>
+              {factureId && <ApercuPdf href={`/llc/factures/${factureId}/pdf`} nom="Draft invoice" />}
               {factureId && (
                 <button type="submit" form="supprimer-brouillon-llc" className={classeBouton('nu')} disabled={enCours}>
                   <Icone nom="corbeille" />

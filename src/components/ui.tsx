@@ -92,6 +92,12 @@ const ICONES = {
     </>
   ),
   telecharger: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
+  oeil: (
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
   televerser: <path d="M12 20V9M7 13l5-5 5 5M5 4h14" />,
   horloge: (
     <>

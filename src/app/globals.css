@@ -4582,3 +4582,50 @@ a.buying-onglet.actif {
 .creatif-note.aucune {
   color: var(--gris);
 }
+
+/* Aperçu d'un PDF (devis, facture) dans une fenêtre par-dessus la page. */
+dialog.apercu-pdf {
+  width: min(960px, calc(100% - 32px));
+  max-width: none;
+  height: calc(100dvh - 48px);
+  max-height: none;
+  margin: 24px auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+dialog.apercu-pdf::backdrop {
+  background: rgba(20, 16, 18, 0.32);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+dialog.apercu-pdf > .dialogue {
+  width: 100%;
+  height: 100%;
+  gap: 14px;
+  padding: 18px 20px 20px;
+}
+.apercu-pdf-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.apercu-pdf-tete h1 {
+  font-size: 20px;
+}
+.apercu-pdf-actions {
+  display: flex;
+  gap: 8px;
+}
+.apercu-pdf-cadre {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+}

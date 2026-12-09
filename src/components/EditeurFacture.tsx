@@ -1,5 +1,6 @@
 'use client'
 
+import { ApercuPdf } from './ApercuPdf'
 import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -171,6 +172,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                   Supprimer le brouillon
                 </button>
               )}
+              {facture && <ApercuPdf href={`/factures/${facture.id}/pdf`} nom="Facture en brouillon" />}
               {bouton('enregistrer', facture ? 'Enregistrer' : 'Enregistrer le brouillon')}
               {boutonValider()}
             </>

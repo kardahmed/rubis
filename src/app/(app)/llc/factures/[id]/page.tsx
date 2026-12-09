@@ -1,3 +1,4 @@
+import { ApercuPdf } from '@/components/ApercuPdf'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -41,10 +42,7 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
         sous={`${facture.client_nom}, émise le ${dateFr(facture.date)}`}
         actions={
           <>
-            <a href={`/llc/factures/${facture.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
-              <Icone nom="telecharger" />
-              Télécharger le PDF
-            </a>
+            <ApercuPdf href={`/llc/factures/${facture.id}/pdf`} nom={`Invoice ${facture.numero}`} />
             {reste > 0 && (
               <Link href={`/llc/factures/${facture.id}/paiement`} className={classeBouton('principal')}>
                 <Icone nom="plus" />

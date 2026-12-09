@@ -7,10 +7,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const { id } = await params
   const [facture, llc] = await Promise.all([lireFactureLlc(id), lireLlc()])
   if (!facture) return new Response('Facture introuvable', { status: 404 })
-  if (facture.statut !== 'validee') return new Response('Un brouillon n’a pas de PDF : valide d’abord la facture.', { status: 404 })
   const client = await lireClientLlc(facture.client_id)
-  const pdf = await renderToBuffer(factureLlcPdf(facture, llc, client))
-  const nom = `Invoice ${facture.numero}`.replace(/[^\w\- ]+/g, ' ').trim()
+  const pdf = await renderToBuffer(factureLlcPdf(facture.statut === 'validee' ? facture : { ...facture, numero: 'DRAFT' }, llc, client))
+  const nom = `Invoice ${facture.numero ?? 'draft'}`.replace(/[^\w\- ]+/g, ' ').trim()
   return new Response(new Uint8Array(pdf), {
     headers: {
       'Content-Type': 'application/pdf',

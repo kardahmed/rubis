@@ -1,5 +1,6 @@
 'use client'
 
+import { ApercuPdf } from './ApercuPdf'
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
 import { enregistrerDevis } from '@/app/(app)/devis/actions'
@@ -224,10 +225,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
         actions={
           <>
             {devis && (
-              <a href={`/devis/${devis.id}/pdf`} target="_blank" rel="noreferrer" className={classeBouton()}>
-                <Icone nom="telecharger" />
-                Télécharger le PDF
-              </a>
+              <ApercuPdf href={`/devis/${devis.id}/pdf`} nom={`Devis ${devis.numero}`} />
             )}
             {!devis && bouton('enregistrer', 'Enregistrer le devis', 'principal', 'coche')}
             {statut === 'brouillon' && (
