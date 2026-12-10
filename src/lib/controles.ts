@@ -3,7 +3,6 @@
 // « attention » : la validation reste possible, après confirmation.
 import { dateFr } from './calculs'
 import { estSociete } from './espace'
-import { da } from './format'
 import type { Client, Profil } from './types'
 
 export type GenreControle = 'bloque' | 'attention' | 'ok'
@@ -42,17 +41,7 @@ export function bloquants(profil: Pick<Profil, 'nom' | 'nif'>, client: Pick<Clie
 export function controlerFacture(r: Reperes, client: Client | undefined, date: string, total: number, prochainNumero: string): Controle[] {
   const sortie = bloquants(r.profil, client)
 
-  // Plafond : factures validées de l'année de la facture, plus celle-ci.
-  const annee = date.slice(0, 4)
-  const chiffre = (r.parAnnee[annee] ?? 0) + total
-  if (r.plafond > 0 && chiffre > r.plafond)
-    sortie.push({
-      genre: 'attention',
-      titre: 'Plafond du statut dépassé',
-      texte: `Avec cette facture, ton chiffre d’affaires ${annee} passe à ${da(chiffre)}, au-dessus du plafond de ${da(r.plafond)} (${Math.round((chiffre / r.plafond) * 100)} %). Vois-le avec ton comptable avant d’émettre.`,
-      lien: { label: 'Voir la fiscalité', href: '/fiscalite' },
-    })
-
+  // Pas de plafond du statut : ton comptable le gère (demandé le 10/12/2026).
   if (r.derniere && date < r.derniere.date)
     sortie.push({
       genre: 'attention',

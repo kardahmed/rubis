@@ -1,7 +1,7 @@
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { csv } from '@/lib/csv'
 import { lireDeclarations, lireProfil, listerPaiements } from '@/lib/donnees'
-import { impot, limiteG12, limiteG12bis, partPlafond } from '@/lib/fiscal'
+import { impot, limiteG12, limiteG12bis } from '@/lib/fiscal'
 import { taux } from '@/lib/format'
 import { MODES } from '@/lib/modes'
 import { utilisateur } from '@/lib/supabase/server'
@@ -57,7 +57,6 @@ export async function GET(requete: Request) {
       ifu.auMinimum ? `Minimum annuel (à ${taux(tauxIfu)} % : ${ifu.calcule} DA)` : `${taux(tauxIfu)} % du chiffre d’affaires encaissé`,
     ],
     ['CASNOS', profil.casnos, 'Forfait annuel'],
-    ['Plafond du statut', profil.plafond, `${partPlafond(chiffre, profil.plafond)} % atteint`],
     [],
     ['Démarches', 'Date limite', 'État'],
     ['Déclaration prévisionnelle G12', dateFr(limiteG12(exercice)), etat('g12', 'Déposée', 'À déposer')],

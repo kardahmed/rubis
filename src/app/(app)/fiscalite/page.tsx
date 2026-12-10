@@ -6,7 +6,7 @@ import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
 import { dateFr, joursEntre } from '@/lib/calculs'
 import { lireDeclarations, lireProfil, listerPaiements, premierExercice } from '@/lib/donnees'
-import { impot, limiteG12, limiteG12bis, partPlafond, type Demarche } from '@/lib/fiscal'
+import { impot, limiteG12, limiteG12bis, type Demarche } from '@/lib/fiscal'
 import { da, taux } from '@/lib/format'
 import { jourCourant } from '@/lib/jour'
 import { MODES, PREUVES } from '@/lib/modes'
@@ -52,8 +52,6 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
   const chiffre = paiements.reduce((a, p) => a + p.montant, 0)
   const tauxIfu = Number(profil.ifu_taux)
   const ifu = impot(chiffre, tauxIfu, profil.ifu_minimum)
-  const part = partPlafond(chiffre, profil.plafond)
-  const depasse = chiffre > profil.plafond
   const activite = profil.activites[0]
   const intitule = activite ? `${activite.nom}${activite.code ? ` (${activite.code})` : ''}` : profil.activite
 
@@ -65,9 +63,6 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
       note: ifu.auMinimum ? `Minimum annuel. À ${taux(tauxIfu)} % : ${da(ifu.calcule)}` : `${taux(tauxIfu)} % du chiffre d’affaires encaissé`,
     },
     { label: 'CASNOS', valeur: da(profil.casnos), note: 'Forfait annuel' },
-    depasse
-      ? { label: 'Plafond du statut', valeur: `${part} %`, note: `Plafond de ${da(profil.plafond)} par an dépassé`, ton: 'alerte', icone: 'alerte' }
-      : { label: 'Plafond du statut', valeur: `${part} %`, note: `de ${da(profil.plafond)} par an` },
   ]
 
   const demarches: { type: Demarche; titre: string; texte: string; limite?: string; libelles: [string, string]; action: string }[] = [

@@ -173,7 +173,6 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <Champ id="ifu_taux" label="Taux de l’IFU" taille="moyen" unite="%" droite inputMode="decimal" defaultValue={v('ifu_taux', taux)} />
         <Champ id="ifu_minimum" montant label="Minimum de l’IFU par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('ifu_minimum', nombre)} />
         <Champ id="casnos" montant label="CASNOS par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('casnos', nombre)} />
-        <Champ id="plafond" montant label="Plafond du chiffre d’affaires par an" taille="moyen" unite="DA" droite inputMode="numeric" defaultValue={v('plafond', nombre)} />
       </Section>
     </form>
   )

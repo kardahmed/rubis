@@ -63,7 +63,6 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
     ifu_taux: lireDecimal(formData.get('ifu_taux'), 0.5),
     ifu_minimum: lireMontant(formData.get('ifu_minimum')),
     casnos: lireMontant(formData.get('casnos')),
-    plafond: lireMontant(formData.get('plafond')) || 5_000_000,
     taux_dollar: lireDecimal(formData.get('taux_dollar'), 0, 100000) || null,
     taux_euro: lireDecimal(formData.get('taux_euro'), 0, 100000) || null,
     cout_dollar: lireDecimal(formData.get('cout_dollar'), 0, 100000) || null,
