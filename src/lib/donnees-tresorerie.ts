@@ -222,3 +222,21 @@ export async function sortiesParCategorie(annee: number): Promise<SortiesCategor
   }
   return [...total.values()]
 }
+
+// Les budgets Ads des clients pour les lots de dollars : la part dépensée en pub, au taux facturé figé sur le budget.
+export async function budgetsPourLots(): Promise<import('./lots').BudgetPourLots[]> {
+  const supabase = await createClient()
+  const [budgets, clients] = await Promise.all([
+    supabase.from('budgets').select('id,client_id,numero,date,budget,part_pct,taux,etat').in('etat', ['ouvert', 'termine']).not('taux', 'is', null),
+    supabase.from('clients').select('id,nom'),
+  ])
+  if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  const noms = new Map(((clients.data ?? []) as { id: string; nom: string }[]).map((c) => [c.id, c.nom]))
+  return (budgets.data as { id: string; client_id: string; numero: string | null; date: string; budget: number; part_pct: number | null; taux: number }[]).map((b) => ({
+    id: b.id,
+    nom: `${noms.get(b.client_id) ?? 'Client'}${b.numero ? `, BC ${b.numero}` : ''}`,
+    date: b.date,
+    quantite: Math.round(Number(b.budget) * (b.part_pct === null ? 1 : Number(b.part_pct) / 100) * 100) / 100,
+    taux: Number(b.taux),
+  }))
+}
