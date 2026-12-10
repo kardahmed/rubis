@@ -149,12 +149,15 @@ const tauxDuProfil = (p: { taux_dollar: number | null; taux_euro: number | null 
   eur: p.taux_euro ? Number(p.taux_euro) : null,
 })
 
-async function lireDepenses(factureId: string | null): Promise<DepenseFacture[]> {
+async function lireDepenses(factureId: string | null, devis?: { id: string; factures: string[] }): Promise<DepenseFacture[]> {
   const supabase = await createClient()
-  const requete = supabase.from('mouvements').select('id,date,libelle,montant,de,created_at,categorie').eq('genre', 'depense')
-  const triee = factureId
-    ? requete.eq('facture_id', factureId).order('date').order('created_at')
-    : requete.is('facture_id', null).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200)
+  const requete = supabase.from('mouvements').select('id,date,libelle,montant,de,created_at,categorie,facture_id').eq('genre', 'depense')
+  // Les frais d'un devis : liés au devis lui-même, ou à une de ses factures (lot 5, 09/12/2026).
+  const triee = devis
+    ? requete.or([`devis_id.eq.${devis.id}`, ...(devis.factures.length ? [`facture_id.in.(${devis.factures.join(',')})`] : [])].join(',')).order('date').order('created_at')
+    : factureId
+      ? requete.eq('facture_id', factureId).order('date').order('created_at')
+      : requete.is('facture_id', null).is('devis_id', null).order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200)
   const [mouvements, comptes, profil] = await Promise.all([triee, listerComptes(), lireProfil()])
   if (mouvements.error) throw new Error(`Lecture des dépenses : ${mouvements.error.message}`)
   const taux = tauxDuProfil(profil)
@@ -174,6 +177,12 @@ export async function lireFraisFacture(factureId: string): Promise<DepenseFactur
 }
 
 // Les dépenses qui ne visent encore aucune facture, les plus récentes d'abord (200 au plus), pour en lier une après coup.
+// Les frais d'un devis et de ses factures, du plus ancien au plus récent.
+export async function lireFraisDevis(devisId: string, factures: string[]): Promise<DepenseFacture[]> {
+  if (!estIdentifiant(devisId)) return []
+  return lireDepenses(null, { id: devisId, factures: factures.filter(estIdentifiant) })
+}
+
 export async function listerDepensesSansFacture(): Promise<DepenseFacture[]> {
   return lireDepenses(null)
 }
@@ -227,13 +236,14 @@ export async function sortiesParCategorie(annee: number): Promise<SortiesCategor
 export async function budgetsPourLots(): Promise<import('./lots').BudgetPourLots[]> {
   const supabase = await createClient()
   const [budgets, clients] = await Promise.all([
-    supabase.from('budgets').select('id,client_id,numero,date,budget,part_pct,taux,etat').in('etat', ['ouvert', 'termine']).not('taux', 'is', null),
+    supabase.from('budgets').select('id,client_id,numero,date,budget,part_pct,taux,etat,facture_id,facture_fin_id').in('etat', ['ouvert', 'termine']).not('taux', 'is', null),
     supabase.from('clients').select('id,nom'),
   ])
   if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
   const noms = new Map(((clients.data ?? []) as { id: string; nom: string }[]).map((c) => [c.id, c.nom]))
-  return (budgets.data as { id: string; client_id: string; numero: string | null; date: string; budget: number; part_pct: number | null; taux: number }[]).map((b) => ({
+  return (budgets.data as { id: string; client_id: string; numero: string | null; date: string; budget: number; part_pct: number | null; taux: number; facture_id: string | null; facture_fin_id: string | null }[]).map((b) => ({
     id: b.id,
+    facture_id: b.facture_id ?? b.facture_fin_id,
     nom: `${noms.get(b.client_id) ?? 'Client'}${b.numero ? `, BC ${b.numero}` : ''}`,
     date: b.date,
     quantite: Math.round(Number(b.budget) * (b.part_pct === null ? 1 : Number(b.part_pct) / 100) * 100) / 100,

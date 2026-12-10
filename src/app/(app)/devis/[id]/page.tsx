@@ -4,9 +4,12 @@ import { notFound } from 'next/navigation'
 import { EditeurDevis } from '@/components/EditeurDevis'
 import { PastilleFacture } from '@/components/pastilles'
 import { Icone, classeBouton } from '@/components/ui'
-import { aujourdhui, etatFacture } from '@/lib/calculs'
+import { aujourdhui, dateFr, etatFacture } from '@/lib/calculs'
 import { estIdentifiant, lireDevis, lireProfil, lireSuiviDevis, listerClients, listerFactures, listerServices } from '@/lib/donnees'
+import { budgetsPourLots, lireFraisDevis, lireTresorerie } from '@/lib/donnees-tresorerie'
 import { da } from '@/lib/format'
+import { calculerLots } from '@/lib/lots'
+import { nomCategorie } from '@/lib/categories'
 
 export const metadata: Metadata = { title: 'Devis' }
 
@@ -25,6 +28,15 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
     lireSuiviDevis(id),
   ])
   if (!devis) notFound()
+
+  // Frais du projet et coût des dollars des budgets Ads de ses factures (lot 5, 09/12/2026).
+  const idsFactures = liees.map((f) => f.id)
+  const [frais, tresorerie, budgets] = await Promise.all([lireFraisDevis(devis.id, idsFactures), lireTresorerie(), budgetsPourLots()])
+  const compteUsd = tresorerie.comptes.find((c) => c.devise === 'USD')
+  const budgetsDevis = compteUsd ? calculerLots(compteUsd, tresorerie.mouvements, budgets).budgets.filter((b) => b.facture_id && idsFactures.includes(b.facture_id)) : []
+  const coutAds = budgetsDevis.reduce((s, b) => s + (b.coutTotal ?? 0), 0)
+  const totalFrais = frais.reduce((s, f) => s + (f.montant_da ?? 0), 0)
+  const benefice = devis.total - coutAds - totalFrais
 
   // Les factures du devis : une seule, ou une par tranche. Les brouillons comptent comme « à valider ».
   const jour = aujourdhui()
@@ -111,6 +123,60 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       </div>
     )
 
+  const blocFrais =
+    devis.statut === 'refuse' && !frais.length ? null : (
+      <div className="pile carte">
+        <div className="ligne" style={{ justifyContent: 'space-between' }}>
+          <h2>Frais du projet</h2>
+          <Link href={`/devis/${devis.id}/frais`} className={classeBouton('secondaire')}>
+            <Icone nom="plus" />
+            Ajouter un frais
+          </Link>
+        </div>
+        {frais.length === 0 ? (
+          <p className="sous">Aucun frais. Un frais se lie au devis, même avant la facture.</p>
+        ) : (
+          <div className="pile" style={{ gap: 6 }}>
+            {frais.map((f) => (
+              <div key={f.id} className="cle-valeur">
+                <span>
+                  {f.libelle || 'Frais'}
+                  <span className="petit"> · {[dateFr(f.date), f.categorie ? nomCategorie(f.categorie) : null, f.compte_nom].filter(Boolean).join(', ')}</span>
+                </span>
+                <span>{f.montant_da === null ? `${f.montant} ${f.devise}` : da(f.montant_da)}</span>
+              </div>
+            ))}
+            <div className="trait" />
+            <div className="cle-valeur fort">
+              <span>Total des frais</span>
+              <span>{da(totalFrais)}</span>
+            </div>
+          </div>
+        )}
+        <div className="trait" />
+        <h3 style={{ margin: 0 }}>Ce qu’il te reste sur ce devis</h3>
+        <div className="cle-valeur">
+          <span>Total du devis</span>
+          <span>{da(devis.total)}</span>
+        </div>
+        {budgetsDevis.length > 0 && (
+          <div className="cle-valeur">
+            <span>Budget Ads (coût de tes dollars)</span>
+            <span>− {da(coutAds)}</span>
+          </div>
+        )}
+        <div className="cle-valeur">
+          <span>Frais du projet</span>
+          <span>− {da(totalFrais)}</span>
+        </div>
+        <div className="cle-valeur fort">
+          <span>Bénéfice du projet</span>
+          <span>{da(benefice)}</span>
+        </div>
+        {devis.total > 0 && <span className="petit">Soit {Math.round((benefice / devis.total) * 100)} % du devis.</span>}
+      </div>
+    )
+
   return (
     <EditeurDevis
       key={devis.id}
@@ -119,7 +185,12 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       services={services}
       defauts={{ acompte_pct: profil.acompte_pct, validite_jours: profil.validite_jours, mention_tva: profil.mention_tva }}
       jour={jour}
-      facturation={facturation}
+      facturation={
+        <>
+          {facturation}
+          {blocFrais}
+        </>
+      }
       actionFacturer={aFacturer && !factures.length ? boutonFacturer() : undefined}
       rouvrable={devis.statut === 'accepte' && !factures.length}
       paye={reste <= 0 && factures.some((f) => f.etat !== 'annulee') && factures.every((f) => f.etat === 'payee' || f.etat === 'annulee')}

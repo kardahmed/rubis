@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { AvanceBudget } from '@/components/AvanceBudget'
 import { Pastille } from '@/components/pastilles'
 import { TableauPlanMeta, type LignePlan, type OngletPlan } from '@/components/TableauPlanMeta'
 import { lirePlanMeta, type ChiffresMeta } from '@/lib/donnees-plan-meta'
@@ -249,6 +250,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         </p>
       )}
       <Tuiles chiffres={chiffres} />
+      <AvanceBudget budgetId={budget.id} />
       <section className="pile">
         <div className="ligne entre">
           <h2>Campagnes liées à ce {avance ? 'budget' : 'bon de commande'}</h2>

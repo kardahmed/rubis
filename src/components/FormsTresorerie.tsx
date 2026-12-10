@@ -499,13 +499,15 @@ export function FormSortie(props: PropsSortie) {
 
 type PropsFraisFacture = {
   facture: { id: string; numero: string; client_nom: string }
+  // Un frais lié au devis plutôt qu'à une facture (lot 5, 09/12/2026) : facture.id est alors l'id du devis.
+  surDevis?: boolean
   comptes: Compte[]
   jour: string
   // Modifier un frais déjà saisi (demandé le 09/12/2026).
   frais?: { id: string; libelle: string; date: string; montant: number; compte: string; categorie: string | null }
 }
 
-function FormulaireFraisFacture({ facture, comptes, jour, frais }: PropsFraisFacture) {
+function FormulaireFraisFacture({ facture, comptes, jour, frais, surDevis }: PropsFraisFacture) {
   const [etat, action, enCours] = useActionState(ajouterFraisFacture, {})
   const v = etat.valeurs
   const [compte, setCompte] = useState(v?.compte ?? frais?.compte ?? principalOuPremier(comptes))
@@ -515,11 +517,11 @@ function FormulaireFraisFacture({ facture, comptes, jour, frais }: PropsFraisFac
       <div className="pile" style={{ gap: 2 }}>
         <h1 id="titre">{frais ? 'Modifier le frais' : 'Ajouter un frais'}</h1>
         <p className="sous">
-          Sur la facture {facture.numero}, {facture.client_nom}.
+          {surDevis ? 'Sur le devis' : 'Sur la facture'} {facture.numero}, {facture.client_nom}.
         </p>
       </div>
       <form action={action}>
-        <input type="hidden" name="facture_id" value={facture.id} />
+        <input type="hidden" name={surDevis ? 'devis_id' : 'facture_id'} value={facture.id} />
         {frais && <input type="hidden" name="depense_id" value={frais.id} />}
         <div className="rangee">
           <Champ id="libelle" label="Ce que c’est" taille="plein" placeholder="Matériel, prestataire, transport…" defaultValue={v?.libelle ?? frais?.libelle} maxLength={160} required />
@@ -534,9 +536,9 @@ function FormulaireFraisFacture({ facture, comptes, jour, frais }: PropsFraisFac
         <div className="rangee">
           <ChoixCategorie valeur={v?.categorie ?? frais?.categorie} groupes={['client', 'agence']} />
         </div>
-        <Remarque>La dépense sort de l’argent du travail du compte choisi, comme une sortie de la trésorerie. Elle reste liée à cette facture.</Remarque>
+        <Remarque>La dépense sort de l’argent du travail du compte choisi, comme une sortie de la trésorerie. Elle reste liée {surDevis ? 'à ce devis' : 'à cette facture'}.</Remarque>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
-        <Actions retour={`/factures/${facture.id}`} label={frais ? 'Enregistrer' : 'Ajouter le frais'} enCours={enCours} />
+        <Actions retour={surDevis ? `/devis/${facture.id}` : `/factures/${facture.id}`} label={frais ? 'Enregistrer' : 'Ajouter le frais'} enCours={enCours} />
       </form>
     </>
   )

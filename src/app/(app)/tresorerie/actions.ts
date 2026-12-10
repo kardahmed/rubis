@@ -217,6 +217,12 @@ async function factureValidee(supabase: Base, id: string): Promise<boolean> {
   return !error && Boolean(data)
 }
 
+function finirDevis(id: string): never {
+  revalidatePath('/tresorerie', 'layout')
+  revalidatePath(`/devis/${id}`)
+  redirect(`/devis/${id}`)
+}
+
 function finirFacture(id: string): never {
   revalidatePath('/tresorerie', 'layout')
   revalidatePath(`/factures/${id}`)
@@ -229,7 +235,13 @@ export async function ajouterFraisFacture(_: Etat, formData: FormData): Promise<
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
   const facture = String(formData.get('facture_id') ?? '')
-  if (!(await factureValidee(supabase, facture))) return { erreur: 'Cette facture est introuvable.', valeurs }
+  // Un frais lié au devis, même avant la facture (lot 5, 09/12/2026).
+  const devis = String(formData.get('devis_id') ?? '')
+  if (devis) {
+    if (!estIdentifiant(devis)) return { erreur: 'Ce devis est introuvable.', valeurs }
+    const { data } = await supabase.from('devis').select('id').eq('id', devis).maybeSingle()
+    if (!data) return { erreur: 'Ce devis est introuvable.', valeurs }
+  } else if (!(await factureValidee(supabase, facture))) return { erreur: 'Cette facture est introuvable.', valeurs }
   const libelle = texte(formData.get('libelle'), 160)
   if (!libelle) return { erreur: 'Dis ce que c’est.', valeurs }
   const date = String(formData.get('date') ?? '')
@@ -245,18 +257,17 @@ export async function ajouterFraisFacture(_: Etat, formData: FormData): Promise<
   const depense = String(formData.get('depense_id') ?? '')
   if (depense) {
     if (!estIdentifiant(depense)) return { erreur: 'Ce frais est introuvable.', valeurs }
-    const { data, error } = await supabase
-      .from('mouvements')
-      .update({ date, de: compte.id, montant, libelle, categorie })
-      .eq('id', depense)
-      .eq('facture_id', facture)
-      .eq('genre', 'depense')
-      .select('id')
+    const maj = supabase.from('mouvements').update({ date, de: compte.id, montant, libelle, categorie }).eq('id', depense).eq('genre', 'depense')
+    const { data, error } = await (devis ? maj.eq('devis_id', devis) : maj.eq('facture_id', facture)).select('id')
     if (error || !data?.length) return { erreur: 'Le frais n’a pas pu être modifié. Réessaie.', valeurs }
+    if (devis) finirDevis(devis)
     finirFacture(facture)
   }
-  const { error } = await supabase.from('mouvements').insert({ date, genre: 'depense', de: compte.id, montant, libelle, facture_id: facture, categorie })
+  const { error } = await supabase
+    .from('mouvements')
+    .insert({ date, genre: 'depense', de: compte.id, montant, libelle, facture_id: devis ? null : facture, devis_id: devis || null, categorie })
   if (error) return { erreur: 'Le frais n’a pas pu être ajouté. Réessaie.', valeurs }
+  if (devis) finirDevis(devis)
   finirFacture(facture)
 }
 
