@@ -3,9 +3,11 @@ import Link from 'next/link'
 import { ParMode } from '@/components/Encaissements'
 import { Installer } from '@/components/Installer'
 import { PastilleEcheance, PastilleFacture } from '@/components/pastilles'
-import { Entete, LienBouton, Tuiles, classeBouton } from '@/components/ui'
+import { Entete, Icone, LienBouton, Message, Tuiles, classeBouton } from '@/components/ui'
 import { MOIS_COURTS, dateFr, dateLongue, etatFacture, joursEntre, nomMois } from '@/lib/calculs'
-import { lireProfil, listerAbonnements, listerFactures, listerPaiements } from '@/lib/donnees'
+import { lireCaisse } from '@/lib/caisse'
+import { lireProfil, listerAbonnements, listerClients, listerFactures, listerPaiements } from '@/lib/donnees'
+import { impot, partPlafond } from '@/lib/fiscal'
 import { da } from '@/lib/format'
 import { jourCourant } from '@/lib/jour'
 
@@ -18,7 +20,15 @@ const milliers = (v: number) => String(Math.round(v / 100) / 10).replace('.', ',
 export default async function TableauDeBord() {
   const jour = await jourCourant()
   const annee = jour.slice(0, 4)
-  const [factures, paiements, abonnements, profil] = await Promise.all([listerFactures(), listerPaiements(`${annee}-01-01`, `${annee}-12-31`), listerAbonnements(), lireProfil()])
+  const [factures, paiements, abonnements, profil, caisse, clients] = await Promise.all([
+    listerFactures(),
+    listerPaiements(`${annee}-01-01`, `${annee}-12-31`),
+    listerAbonnements(),
+    lireProfil(),
+    lireCaisse(jour.slice(0, 7)),
+    listerClients(),
+  ])
+  const emails = new Map(clients.map((c) => [c.id, c.email]))
   const alerte = profil.alerte_jours
 
   const ouvertes = factures
@@ -42,6 +52,26 @@ export default async function TableauDeBord() {
   // Chèques reçus ou déposés, pas encore apparus sur le compte.
   const cheques = paiements.filter((p) => p.cheque_statut === 'recu' || p.cheque_statut === 'depose')
 
+  // Plafond de l'année (lot 6) : alerte dès 80 %, date de dépassement au rythme des 3 derniers mois, projection au 31 décembre.
+  const plafond = profil.plafond
+  const pctPlafond = partPlafond(encaisse, plafond)
+  const rythme = parMois.slice(Math.max(0, moisCourant - 2), moisCourant + 1).reduce((a, v) => a + v, 0) / Math.min(3, moisCourant + 1)
+  const joursAvant = rythme > 0 && plafond > encaisse ? Math.ceil(((plafond - encaisse) / rythme) * 30) : null
+  const depasse = (() => {
+    if (joursAvant === null) return null
+    const d = new Date(`${jour}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + joursAvant)
+    const iso = d.toISOString().slice(0, 10)
+    return iso.slice(0, 4) === annee ? iso : null
+  })()
+  const ifu = impot(encaisse, profil.ifu_taux, profil.ifu_minimum)
+  const relance = (f: (typeof ouvertes)[number]) => {
+    const email = emails.get(f.client_id) ?? ''
+    const sujet = `Facture ${f.numero ?? ''}`
+    const corps = `Bonjour,\n\nLa facture ${f.numero ?? ''} de ${da(f.total)}, arrivée à échéance le ${dateFr(f.echeance)}, reste à régler : ${da(f.reste)}.\n\nMerci d’avance.\n`
+    return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`
+  }
+
   return (
     <>
       <Installer />
@@ -50,6 +80,7 @@ export default async function TableauDeBord() {
         sous={dateLongue(jour)}
         actions={
           <>
+            <LienBouton href="/tresorerie/caisse">Point de caisse du mois</LienBouton>
             <LienBouton href="/factures/nouvelle" icone="plus">
               Nouvelle facture
             </LienBouton>
@@ -59,6 +90,13 @@ export default async function TableauDeBord() {
           </>
         }
       />
+      {plafond > 0 && pctPlafond >= 80 && (
+        <Message genre="erreur">
+          {pctPlafond >= 100
+            ? `Tu as dépassé le plafond de l’année : ${da(encaisse)} encaissés sur ${da(plafond)}. Vois-le avec ton comptable.`
+            : `Tu as atteint ${pctPlafond} % du plafond de l’année : ${da(encaisse)} encaissés sur ${da(plafond)}.${depasse ? ` Au rythme des 3 derniers mois, tu le dépasses vers le ${dateFr(depasse)}.` : ''} Vois-le avec ton comptable avant d’émettre la prochaine facture.`}
+        </Message>
+      )}
       <Tuiles
         chiffres={[
           { label: `Encaissé en ${nomMois(jour)}`, valeur: da(parMois[moisCourant]), note: `${da(encaisse)} depuis janvier` },
@@ -76,6 +114,31 @@ export default async function TableauDeBord() {
           },
         ]}
       />
+
+      <Tuiles
+        chiffres={[
+          { label: 'Chiffre d’affaires encaissé', valeur: da(encaisse), note: plafond > 0 ? `${pctPlafond} % du plafond` : 'depuis janvier' },
+          { label: 'IFU à mettre de côté', valeur: da(Math.max(0, ifu.du - caisse.impotsAnnee)), note: `${String(profil.ifu_taux).replace('.', ',')} % de l’encaissé, minimum ${da(profil.ifu_minimum)}` },
+          { label: 'Sadaka de l’année', valeur: da(caisse.sadakaAnnee), note: 'Rémunération de la banque, en DA' },
+          { label: 'Capital de l’agence', valeur: da(caisse.capitalFin), note: 'Après ce que tu as pris pour toi' },
+        ]}
+      />
+      {plafond > 0 && (
+        <section className="pile carte">
+          <h2>Plafond de l’année</h2>
+          <div className="jauge" role="img" aria-label={`${pctPlafond} % du plafond`}>
+            <div style={{ width: `${Math.min(100, pctPlafond)}%`, background: pctPlafond >= 80 ? 'var(--attention, #B45309)' : undefined }} />
+          </div>
+          <div className="ligne" style={{ justifyContent: 'space-between' }}>
+            <span className="petit">0 DA</span>
+            <span className="petit">Alerte à 80 %</span>
+            <span className="petit">{da(plafond)}</span>
+          </div>
+          <p className="petit">
+            Projection au 31 décembre : {da(encaisse)} si aucune nouvelle facture n’est payée, {da(encaisse + somme(ouvertes))} si les {pluriel(ouvertes.length, 'facture')} ouverte{ouvertes.length > 1 ? 's' : ''} sont payée{ouvertes.length > 1 ? 's' : ''}.
+          </p>
+        </section>
+      )}
 
       {cheques.length > 0 && (
         <section className="pile">
@@ -139,9 +202,17 @@ export default async function TableauDeBord() {
                         <PastilleFacture etat={f.etat} retard={f.retard} />
                       </td>
                       <td>
-                        <Link href={`/factures/${f.id}/paiement`} className={classeBouton('action', 'bas')}>
-                          Paiement reçu
-                        </Link>
+                        <div className="ligne" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                          <Link href={`/factures/${f.id}/paiement`} className={classeBouton('action', 'bas')}>
+                            Paiement reçu
+                          </Link>
+                          {f.etat === 'retard' && (
+                            <a href={relance(f)} className={classeBouton('secondaire', 'bas')} title="Prépare le message dans ta messagerie : rien ne part sans toi">
+                              <Icone nom="envoi" />
+                              Relancer
+                            </a>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -144,7 +144,7 @@ export async function choixBC(): Promise<[string, string][]> {
 
 export type DepenseFacture = { id: string; date: string; libelle: string; montant: number; devise: DeviseCompte; compte_nom: string; montant_da: number | null; categorie: string | null }
 
-const tauxDuProfil = (p: { taux_dollar: number | null; taux_euro: number | null }): Taux => ({
+export const tauxDuProfil = (p: { taux_dollar: number | null; taux_euro: number | null }): Taux => ({
   usd: p.taux_dollar ? Number(p.taux_dollar) : null,
   eur: p.taux_euro ? Number(p.taux_euro) : null,
 })
@@ -205,14 +205,19 @@ export async function choixFactures(): Promise<[string, string][]> {
 // « sans » : les sorties pas encore classées.
 export type SortiesCategorie = { categorie: string | null; montant_da: number; nombre: number; sans_taux: number }
 export async function sortiesParCategorie(annee: number): Promise<SortiesCategorie[]> {
+  return sortiesEntre(`${annee}-01-01`, `${annee}-12-31`)
+}
+
+// Les sorties d'une période par catégorie, en DA (point de caisse du mois, lot 6).
+export async function sortiesEntre(du: string, au: string): Promise<SortiesCategorie[]> {
   const supabase = await createClient()
   const [mouvements, comptes, profil] = await Promise.all([
     supabase
       .from('mouvements')
       .select('montant,de,categorie,genre')
       .in('genre', ['depense', 'pub', 'pour_moi'])
-      .gte('date', `${annee}-01-01`)
-      .lte('date', `${annee}-12-31`),
+      .gte('date', du)
+      .lte('date', au),
     listerComptes(),
     lireProfil(),
   ])

@@ -4765,3 +4765,21 @@ dialog.apercu-pdf > .dialogue {
 .dialogue:has(.facture-part) {
   width: min(820px, 100%);
 }
+
+/* Point de caisse (lot 6) : à l'impression, la page seule, sans menu ni boutons. */
+@media print {
+  .menu,
+  .entete .actions,
+  .entete-actions {
+    display: none !important;
+  }
+  .app,
+  .scene-app,
+  .panneau {
+    display: block !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
