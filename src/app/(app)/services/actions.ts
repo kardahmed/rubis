@@ -38,11 +38,13 @@ export async function enregistrerService(_: Etat, formData: FormData): Promise<E
 
   const fiche = {
     nom: texte(formData.get('nom'), 160),
+    code: texte(formData.get('code'), 20).replace(/[^0-9-]/g, ''),
     description: texte(formData.get('description'), 300),
     prix: lireMontant(formData.get('prix')),
     facturation: formData.get('facturation') === 'mois' ? 'mois' : 'forfait',
   }
   if (!fiche.nom) return { erreur: 'Saisis le nom du service.', valeurs }
+  if (!/^\d{6}-\d{2,3}$/.test(fiche.code)) return { erreur: 'Choisis l’activité du service : son code a la forme 020306-01.', valeurs }
   const elements = lireElements(formData.get('elements'))
 
   const echec = { erreur: 'Le service n’a pas pu être enregistré. Réessaie.', valeurs }

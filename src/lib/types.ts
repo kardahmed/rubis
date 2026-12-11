@@ -50,6 +50,8 @@ export type Element = { id?: string; nom: string; prix_an: number; cout_an: numb
 
 export type Service = {
   id: string
+  // Code activité + numéro, par ex. 020306-01 (10/12/2026).
+  code: string
   nom: string
   description: string
   prix: number

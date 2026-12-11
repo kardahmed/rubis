@@ -65,8 +65,11 @@ export function TableLignes({
   prixFige,
   libre,
   marques,
+  codes,
 }: {
   lignes: LigneSaisie[]
+  // Code du service de chaque ligne (service_id → 020306-01), affiché devant la ligne (10/12/2026).
+  codes?: Map<string, string>
   changer: (cle: number, champ: 'quantite' | 'prix' | 'remise' | 'designation' | 'description', valeur: string) => void
   retirer: (cle: number) => void
   fige?: boolean
@@ -106,6 +109,11 @@ export function TableLignes({
             return (
               <tr key={l.cle}>
                 <td>
+                  {codes && l.service_id && codes.get(l.service_id) && (
+                    <span className="petit" style={{ display: 'block', fontVariantNumeric: 'tabular-nums', marginBottom: 4 }}>
+                      {codes.get(l.service_id)}
+                    </span>
+                  )}
                   {libre && !fige ? (
                     <div className="pile" style={{ gap: 6 }}>
                       <input

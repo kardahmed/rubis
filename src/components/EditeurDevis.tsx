@@ -7,12 +7,14 @@ import { autoEnregistrerDevis, enregistrerDevis } from '@/app/(app)/devis/action
 import { ajouterAns, ajouterJours, calculerLigne, dateFr, ecrireRemise, estDate, jourDe, lireRemise, montantRemiseGlobale, totaux } from '@/lib/calculs'
 import { da, lireEntier, lireMontant, nombre } from '@/lib/format'
 import { ETAPE_VIDE, lirePlan, nomsEtapes, type EtapePlan } from '@/lib/plan'
-import type { Client, Devis, Service } from '@/lib/types'
+import { parActivite } from '@/lib/codes-services'
+import type { Activite, Client, Devis, Service } from '@/lib/types'
 import { comparerContenus, marquesLignes, type ContenuDevis, type MarqueLigne, type SuiviDevis, type VersionDevis } from '@/lib/versions'
 import { ANeuf } from './ANeuf'
 import { ConfirmationDevis, type Reponse } from './ConfirmationDevis'
 import { HistoriqueDevis } from './HistoriqueDevis'
-import { AjoutServices, TableLignes, depuisService, ligneLibre, versSaisie, type LigneSaisie } from './Lignes'
+import { ChoixServices } from './ChoixServices'
+import { TableLignes, depuisService, ligneLibre, versSaisie, type LigneSaisie } from './Lignes'
 import { PastilleDevis } from './pastilles'
 import { Champ, Entete, Icone, Message, classeBouton } from './ui'
 
@@ -23,6 +25,8 @@ type Props = {
   devis?: Devis
   clients: Client[]
   services: Service[]
+  // Les activités de la carte : le choix des services et le total par activité (10/12/2026).
+  activites: Activite[]
   defauts: { acompte_pct: number; validite_jours: number; mention_tva: string }
   jour: string
   clientInitial?: string
@@ -50,7 +54,7 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
   )
 }
 
-function Editeur({ devis, clients, services, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi, paye }: Props) {
+function Editeur({ devis, clients, services, activites, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi, paye }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
   // Modifiable tant que le devis n'est pas facturé (demandé le 09/12/2026) ; refusé, il est clos.
   const fige = devis ? devis.statut === 'refuse' || (devis.statut === 'accepte' && !rouvrable) : false
@@ -104,14 +108,27 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
   const partAcompte = Math.round((total * pct) / 100)
   const echeanceEffective = echeance || (estDate(date) ? ajouterAns(date, 1) : '')
 
-  const ajouterService = (s: Service) => {
-    setLignes((l) => [...l, depuisService(s, suivante)])
-    // Les éléments annuels du service suivent sur le devis.
+  // Plusieurs services d'un coup ; leurs éléments annuels suivent sur le devis.
+  const ajouterServices = (liste: Service[]) => {
+    let cle = suivante
+    const nouvellesLignes = liste.map((s) => depuisService(s, cle++))
     const noms = annuels.map((a) => a.nom)
-    const nouveaux = s.service_elements.filter((e) => !noms.includes(e.nom))
-    setAnnuels((a) => [...a, ...nouveaux.map((e, i) => ({ cle: suivante + 1 + i, nom: e.nom, prix: nombre(e.prix_an), cout: e.cout_an }))])
-    setSuivante((n) => n + 1 + nouveaux.length)
+    const nouveaux: { cle: number; nom: string; prix: string; cout: number }[] = []
+    for (const s of liste)
+      for (const e of s.service_elements)
+        if (!noms.includes(e.nom) && !nouveaux.some((x) => x.nom === e.nom)) nouveaux.push({ cle: cle++, nom: e.nom, prix: nombre(e.prix_an), cout: e.cout_an })
+    setLignes((l) => [...l, ...nouvellesLignes])
+    setAnnuels((a) => [...a, ...nouveaux])
+    setSuivante(cle)
   }
+  // Le code de chaque ligne vient de son service ; le total par activité suit le devis.
+  const codes = new Map(services.map((s) => [s.id, s.code]))
+  const lignesCodees = lignes.map((l, i) => ({ code: (l.service_id && codes.get(l.service_id)) || '', montant: lignesCalculees[i].net }))
+  const totalLignes = lignesCodees.reduce((s, l) => s + l.montant, 0)
+  const repartition = parActivite(
+    lignesCodees.map((l) => ({ ...l, montant: totalLignes ? Math.round((l.montant * total) / totalLignes) : 0 })),
+    activites,
+  )
 
   const planSaisi = avecPlan
     ? {
@@ -341,6 +358,7 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
             <h2>Services</h2>
             <TableLignes
               libre
+              codes={codes}
               lignes={lignes}
               fige={fige}
               marques={marques}
@@ -362,7 +380,19 @@ function Editeur({ devis, clients, services, defauts, jour, clientInitial, factu
                 </button>
               </div>
             )}
-            {!fige && <AjoutServices services={services} pris={lignes.map((l) => l.service_id)} ajouter={ajouterService} />}
+            {!fige && <ChoixServices services={services} activites={activites} ajouter={ajouterServices} />}
+            {lignes.length > 0 && [...repartition.keys()].some((k) => k) && (
+              <div className="pile carte" style={{ gap: 8, maxWidth: 620 }}>
+                <h3 style={{ margin: 0 }}>Par activité</h3>
+                {[...activites.filter((a) => repartition.has(a.code)).map((a) => [`${a.code} · ${a.nom}`, repartition.get(a.code)!] as const), ...(repartition.has('') ? [['Lignes sans activité', repartition.get('')!] as const] : [])].map(([nom, m]) => (
+                  <div key={nom} className="cle-valeur">
+                    <span>{nom}</span>
+                    <span>{da(m)}</span>
+                  </div>
+                ))}
+                <span className="petit">C’est cette répartition que la facture reprend.</span>
+              </div>
+            )}
             {lignesMarquees.length > 0 && (
               <p className="remarque">
                 <Icone nom="info" taille={16} />

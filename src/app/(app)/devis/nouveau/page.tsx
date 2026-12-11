@@ -13,6 +13,7 @@ export default async function NouveauDevis({ searchParams }: { searchParams: Pro
     <EditeurDevis
       clients={clients}
       services={services}
+      activites={profil.activites}
       defauts={{ acompte_pct: profil.acompte_pct, validite_jours: profil.validite_jours, mention_tva: profil.mention_tva }}
       jour={aujourdhui()}
       clientInitial={clientInitial}

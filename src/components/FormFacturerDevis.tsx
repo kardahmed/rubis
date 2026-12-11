@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { facturerDevis } from '@/app/(app)/factures/actions'
 import { enDinars } from '@/lib/calculs'
+import { repartir } from '@/lib/codes-services'
 import { controlerFacture, type Reperes } from '@/lib/controles'
 import { da, lireMontant, nombre } from '@/lib/format'
 import type { Activite, Client, ModePaiement } from '@/lib/types'
@@ -17,6 +18,8 @@ type Props = {
   reste: number
   // Les activités de la carte d'auto-entrepreneur : ce sont les lignes des factures.
   activites: Activite[]
+  // La part de chaque activité, depuis les codes des services du devis : les activités se remplissent seules (10/12/2026).
+  parts?: number[]
   // Les sociétés du groupe du client (la sienne d'abord) : le client choisit laquelle est facturée.
   societes: Client[]
   emetteur: string
@@ -25,7 +28,7 @@ type Props = {
   defauts: { date: string; echeance: string; mode: ModePaiement }
 }
 
-type FactureSaisie = { cle: number; client: string; montant: string; coches: boolean[]; sommes: string[] }
+type FactureSaisie = { cle: number; client: string; montant: string; coches: boolean[]; sommes: string[]; auto: boolean }
 
 const MODES: [ModePaiement, string][] = [
   ['virement', 'Virement'],
@@ -35,17 +38,23 @@ const MODES: [ModePaiement, string][] = [
 
 // Fenêtre « Devis accepté : facturer » (maquette « Diviser la facture » validée le 09/12/2026) : autant de factures
 // que tu veux, chacune avec sa société du groupe, son montant (la dernière prend la différence) et ses activités.
-export function FormFacturerDevis({ devis, reste, activites, societes, emetteur, reperes, prochainNumero, defauts }: Props) {
+export function FormFacturerDevis({ devis, reste, activites, parts, societes, emetteur, reperes, prochainNumero, defauts }: Props) {
   const [etat, action, enCours] = useActionState(facturerDevis, {})
   const entier = reste === devis.total
-  const nouvelle = (cle: number, montant: number, client = devis.client_id): FactureSaisie => ({
-    cle,
-    client,
-    montant: nombre(montant),
-    // Par défaut, tout sur la première activité de la carte (celle de la déclaration).
-    coches: activites.map((_, i) => i === 0),
-    sommes: activites.map((_, i) => (i === 0 ? nombre(montant) : '')),
-  })
+  const avecParts = !!parts && parts.some((p) => p > 0)
+  const nouvelle = (cle: number, montant: number, client = devis.client_id): FactureSaisie =>
+    avecParts
+      ? // Rempli depuis les codes du devis : chaque activité prend sa part du montant de la facture.
+        { cle, client, montant: nombre(montant), coches: parts!.map((p) => p > 0), sommes: activites.map(() => ''), auto: true }
+      : {
+          cle,
+          client,
+          montant: nombre(montant),
+          // Par défaut, tout sur la première activité de la carte (celle de la déclaration).
+          coches: activites.map((_, i) => i === 0),
+          sommes: activites.map((_, i) => (i === 0 ? nombre(montant) : '')),
+          auto: false,
+        }
   const [factures, setFactures] = useState<FactureSaisie[]>(() => [nouvelle(0, reste)])
   const [suivante, setSuivante] = useState(1)
   const [date, setDate] = useState(defauts.date)
@@ -56,12 +65,15 @@ export function FormFacturerDevis({ devis, reste, activites, societes, emetteur,
   const derniere = factures.length - 1
   const montants = factures.map((f, i) => (i === derniere ? reste - factures.slice(0, -1).reduce((s, x) => s + lireMontant(x.montant), 0) : lireMontant(f.montant)))
   // Une activité seule suit le montant de sa facture : rien à ressaisir quand la dernière change.
-  const lignes = factures.map((f, i) => {
+  const auto = (f: FactureSaisie, i: number) => repartir(Math.max(0, montants[i]), parts!.map((p, k) => (f.coches[k] ? p : 0)))
+  const valeurs = factures.map((f, i) => {
     const cochees = activites.map((a, k) => ({ ...a, k })).filter((a) => f.coches[a.k])
-    return activites
-      .map((a, k) => ({ ...a, montant: f.coches[k] ? (cochees.length === 1 ? montants[i] : lireMontant(f.sommes[k])) : 0 }))
-      .filter((a) => a.montant > 0)
+    if (f.auto && avecParts) return auto(f, i)
+    return activites.map((_, k) => (f.coches[k] ? (cochees.length === 1 ? montants[i] : lireMontant(f.sommes[k])) : 0))
   })
+  const lignes = factures.map((_, i) => activites.map((a, k) => ({ ...a, montant: valeurs[i][k] })).filter((a) => a.montant > 0))
+  // Toucher une activité à la main arrête le remplissage automatique de cette facture.
+  const manuel = (x: FactureSaisie, i: number): FactureSaisie => (x.auto ? { ...x, auto: false, sommes: valeurs[i].map((v, k) => (x.coches[k] ? nombre(v) : '')) } : x)
   const totauxActivites = lignes.map((l) => l.reduce((s, a) => s + a.montant, 0))
   const facturesJustes = montants.every((m, i) => m > 0 && totauxActivites[i] === m && lignes[i].length > 0)
 
@@ -147,7 +159,9 @@ export function FormFacturerDevis({ devis, reste, activites, societes, emetteur,
                   </div>
                 </div>
               </div>
-              <span className="petit">Activités sur cette facture</span>
+              <span className="petit">
+                Activités sur cette facture{f.auto && avecParts ? ' · remplies depuis les codes du devis' : ''}
+              </span>
               <div className="pile" style={{ gap: 6 }}>
                 {activites.map((a, k) => {
                   const seule = f.coches[k] && f.coches.filter(Boolean).length === 1
@@ -157,7 +171,7 @@ export function FormFacturerDevis({ devis, reste, activites, societes, emetteur,
                         <input
                           type="checkbox"
                           checked={f.coches[k]}
-                          onChange={(e) => changer(f.cle, (x) => ({ ...x, coches: x.coches.map((c, j) => (j === k ? e.target.checked : c)) }))}
+                          onChange={(e) => changer(f.cle, (x) => ({ ...manuel(x, i), coches: x.coches.map((c, j) => (j === k ? e.target.checked : c)) }))}
                         />
                         <span>
                           <span className="fort">{a.nom}</span>
@@ -169,11 +183,14 @@ export function FormFacturerDevis({ devis, reste, activites, societes, emetteur,
                           className="droite"
                           inputMode="numeric"
                           aria-label={`Montant pour ${a.nom}, facture ${i + 1}`}
-                          value={!f.coches[k] ? '' : seule ? nombre(montants[i]) : f.sommes[k]}
+                          value={!f.coches[k] ? '' : seule ? nombre(montants[i]) : f.auto ? nombre(valeurs[i][k]) : f.sommes[k]}
                           placeholder="—"
                           disabled={!f.coches[k]}
                           readOnly={seule}
-                          onChange={(e) => changer(f.cle, (x) => ({ ...x, sommes: x.sommes.map((s, j) => (j === k ? e.target.value : s)) }))}
+                          onChange={(e) => changer(f.cle, (x) => {
+                            const y = manuel(x, i)
+                            return { ...y, sommes: y.sommes.map((s, j) => (j === k ? e.target.value : s)) }
+                          })}
                         />
                         <span>DA</span>
                       </div>

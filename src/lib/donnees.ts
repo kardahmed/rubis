@@ -42,7 +42,7 @@ export const estIdentifiant = (id: string) => UUID.test(id)
 
 const CLIENT =
   'id,type,nom,nif,nis,rc,article_imposition,contact,adresse,telephone,email,groupe_id,mode_paiement,budget_ads,gestion,gestion_pct,plan_agence,voit_adsets,plateformes,tracking_ok_le,agence_id,ajoute_par_agence,drive_dossier_id,drive_partage,drive_erreur,created_at'
-const SERVICE = 'id,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
+const SERVICE = 'id,code,nom,description,prix,facturation,service_elements(id,nom,prix_an,cout_an,position)'
 
 type LigneService = Omit<Service, 'service_elements'> & {
   service_elements: (Service['service_elements'][number] & { position: number })[]
@@ -121,7 +121,7 @@ export async function societesDuGroupe(clientId: string): Promise<Client[]> {
 
 export async function listerServices(): Promise<Service[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('services').select(SERVICE).order('nom')
+  const { data, error } = await supabase.from('services').select(SERVICE).order('code').order('nom')
   if (error) throw new Error(`Lecture des services : ${error.message}`)
   return (data as LigneService[]).map(ranger)
 }

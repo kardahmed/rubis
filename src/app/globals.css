@@ -4783,3 +4783,52 @@ dialog.apercu-pdf > .dialogue {
     margin: 0 !important;
   }
 }
+
+/* Choisir les services d'un devis (10/12/2026) */
+dialog.choix-services {
+  width: min(860px, calc(100% - 32px));
+  margin: 6vh auto auto;
+}
+.choix-services .segment {
+  background: var(--remplissage);
+}
+.choix-services .segment button {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gris);
+  cursor: pointer;
+}
+.choix-services .segment button.actif {
+  background: var(--surface);
+  color: var(--encre);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.choix-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.choix-service {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.choix-service.choisi {
+  background: var(--rouge-clair);
+}
+.choix-service input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rouge);
+}

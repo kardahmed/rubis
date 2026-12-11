@@ -183,6 +183,7 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       devis={devis}
       clients={clients}
       services={services}
+      activites={profil.activites}
       defauts={{ acompte_pct: profil.acompte_pct, validite_jours: profil.validite_jours, mention_tva: profil.mention_tva }}
       jour={jour}
       facturation={

@@ -3,13 +3,20 @@
 import { useActionState, useState } from 'react'
 import { enregistrerService } from '@/app/(app)/services/actions'
 import { nombre } from '@/lib/format'
-import type { Service } from '@/lib/types'
+import { activiteDuCode, prochainCode } from '@/lib/codes-services'
+import type { Activite, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { TableElements, type ElementSaisi } from './Elements'
 import { Champ, Entete, Icone, Message, Segment, classeBouton } from './ui'
 
-function Formulaire({ service }: { service?: Service }) {
+type Props = { service?: Service; activites: Activite[]; codes: string[] }
+
+function Formulaire({ service, activites, codes }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerService, {})
+  // L'activité choisie donne le code : le prochain numéro libre, modifiable (maquette validée le 10/12/2026).
+  const codeInitial = etat.valeurs?.code ?? service?.code ?? (activites[0] ? prochainCode(activites[0].code, codes) : '')
+  const [code, setCode] = useState(codeInitial)
+  const activite = activiteDuCode(code)
   const [lignes, setLignes] = useState<ElementSaisi[]>(() =>
     (service?.service_elements ?? []).map((e, i) => ({
       cle: i,
@@ -51,6 +58,30 @@ function Formulaire({ service }: { service?: Service }) {
       <section className="section colonne">
         <h2>Service</h2>
         <div className="rangee">
+          <div className="champ" style={{ flex: '1 1 320px' }}>
+            <label htmlFor="activite">Activité</label>
+            <select
+              id="activite"
+              className="choix"
+              value={activite}
+              onChange={(e) => setCode(service && activiteDuCode(service.code) === e.target.value ? service.code : prochainCode(e.target.value, codes))}
+            >
+              {!activites.some((a) => a.code === activite) && <option value={activite}>Choisis une activité</option>}
+              {activites.map((a) => (
+                <option key={a.code} value={a.code}>
+                  {a.code} · {a.nom}
+                </option>
+              ))}
+            </select>
+            <span className="petit">Une seule activité par service.</span>
+          </div>
+          <div className="champ" style={{ flex: '0 1 180px' }}>
+            <label htmlFor="code">Code</label>
+            <input id="code" name="code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={20} inputMode="numeric" required />
+            <span className="petit">Le prochain numéro libre. Tu peux le changer.</span>
+          </div>
+        </div>
+        <div className="rangee">
           <Champ id="nom" label="Nom du service" taille="moyen" defaultValue={v('nom')} maxLength={160} required />
           <Champ id="prix" label="Prix (DA)" taille="court" inputMode="numeric" droite defaultValue={prix} />
           <Segment
@@ -89,11 +120,11 @@ function Formulaire({ service }: { service?: Service }) {
 }
 
 // Nouveau service : le formulaire repart de zéro après chaque enregistrement.
-export function FormService({ service }: { service?: Service }) {
-  if (service) return <Formulaire service={service} />
+export function FormService(props: Props) {
+  if (props.service) return <Formulaire {...props} />
   return (
     <ANeuf>
-      <Formulaire />
+      <Formulaire {...props} />
     </ANeuf>
   )
 }
