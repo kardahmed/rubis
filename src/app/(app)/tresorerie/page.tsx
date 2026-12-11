@@ -145,7 +145,7 @@ export default async function Tresorerie() {
       </p>
       <p className="remarque">
         <Icone nom="coche" taille={16} />
-        <span>Le chiffre d’affaires à déclarer ne change pas : il compte toujours tous les paiements, espèces comprises.</span>
+        <span>L’encaissé ne change pas : il compte tous les paiements, sur un compte ou en main.</span>
       </p>
     </>
   )

@@ -190,7 +190,7 @@ export function FormPaiement({ facture, bareme, jour, comptes = [], tresorerie =
             </div>
             <p className="remarque">
               <Icone nom="coche" taille={16} />
-              <span>Ce paiement en espèces est enregistré sur la facture et compté dans le chiffre d’affaires à déclarer.</span>
+              <span>Ce paiement en espèces est enregistré sur la facture et compté dans l’encaissé en main.</span>
             </p>
           </>
         )}

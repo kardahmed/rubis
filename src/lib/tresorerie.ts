@@ -1,7 +1,7 @@
 // Trésorerie (décisions du 05/12/2026) : ses comptes, l'argent qui passe de l'un à l'autre, et ses deux chiffres par compte.
 // L'argent du travail : ce que Rubis suit (paiements reçus, versements, retraits, achats de devises, sorties).
 // Le solde de la banque : le dernier qu'il a recopié, plus les mouvements datés après (sauf « Pour toi », qui ne touche pas la banque).
-// La différence entre les deux, c'est son argent à lui. Rien de tout cela ne change le chiffre d'affaires à déclarer.
+// La différence entre les deux, c'est son argent à lui. Rien de tout cela ne change l'encaissé.
 import { ajouterAns } from './calculs'
 import { da, nombre, usd } from './format'
 

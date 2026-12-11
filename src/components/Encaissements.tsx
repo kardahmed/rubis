@@ -1,23 +1,22 @@
 import { da } from '@/lib/format'
 import type { ModePaiement } from '@/lib/types'
 
-const NOMS: [ModePaiement, string][] = [
-  ['virement', 'Virement'],
-  ['cheque', 'Chèque'],
-  ['especes', 'Espèces'],
+// Encaissé sur un compte (virement, chèque) ou en main (espèces) : rien d'autre, le reste c'est le comptable (10/12/2026).
+const NOMS: [ModePaiement[], string][] = [
+  [['virement', 'cheque'], 'Encaissé sur un compte'],
+  [['especes'], 'Encaissé en main'],
 ]
 
-// Encaissé par mode de paiement : les trois modes entrent dans le chiffre d'affaires à déclarer.
 export function ParMode({ paiements }: { paiements: { mode: ModePaiement; montant: number; timbre: number }[] }) {
   const total = paiements.reduce((a, p) => a + p.montant, 0)
   const timbres = paiements.reduce((a, p) => a + p.timbre, 0)
   return (
     <>
-      {NOMS.map(([mode, nom]) => {
-        const liste = paiements.filter((p) => p.mode === mode)
+      {NOMS.map(([modes, nom]) => {
+        const liste = paiements.filter((p) => modes.includes(p.mode))
         const montant = liste.reduce((a, p) => a + p.montant, 0)
         return (
-          <div className="mode" key={mode}>
+          <div className="mode" key={nom}>
             <div className="cle-valeur">
               <div>
                 <span className="fort">{nom}</span>

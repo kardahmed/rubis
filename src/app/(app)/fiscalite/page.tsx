@@ -56,7 +56,7 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
   const intitule = activite ? `${activite.nom}${activite.code ? ` (${activite.code})` : ''}` : profil.activite
 
   const chiffres: Chiffre[] = [
-    { label: 'Chiffre d’affaires à déclarer', valeur: da(chiffre), note: 'Tout ce qui est encaissé, quel que soit le mode de paiement' },
+    { label: 'Encaissé', valeur: da(chiffre), note: 'Sur un compte ou en main' },
     {
       label: 'IFU estimé',
       valeur: da(ifu.du),
@@ -144,8 +144,8 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
 
         <section className="moitie-col" style={{ gap: 14 }}>
           <div className="pile" style={{ gap: 4 }}>
-            <h2>Encaissé par mode de paiement</h2>
-            <p className="note">Les trois modes entrent dans le chiffre d’affaires à déclarer.</p>
+            <h2>Encaissé</h2>
+            <p className="note">Sur un compte (virement, chèque) ou en main (espèces).</p>
           </div>
           <ParMode paiements={paiements} />
         </section>

@@ -46,7 +46,7 @@ export async function GET(requete: Request) {
       : []),
     [],
     ['Chiffres de l’exercice', 'Montant en DA', 'Détail'],
-    ['Chiffre d’affaires à déclarer', chiffre, 'Tout ce qui est encaissé, quel que soit le mode de paiement'],
+    ['Encaissé', chiffre, 'Sur un compte ou en main'],
     ['Encaissé par virement', ...parMode('virement')],
     ['Encaissé par chèque', ...parMode('cheque')],
     ['Encaissé en espèces', ...parMode('especes')],

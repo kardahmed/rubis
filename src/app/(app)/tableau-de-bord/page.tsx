@@ -249,10 +249,10 @@ export default async function TableauDeBord() {
         <section className="etroite-col" style={{ gap: 14 }}>
           <div className="pile" style={{ gap: 4 }}>
             <div className="titre-lien">
-              <h2>À déclarer en {annee}</h2>
+              <h2>Encaissé en {annee}</h2>
               <Link href="/fiscalite">Voir la fiscalité</Link>
             </div>
-            <p className="note">Tous les paiements reçus sont comptés, espèces comprises.</p>
+            <p className="note">Sur un compte ou en main.</p>
           </div>
           <div className="chiffre-moyen">{da(encaisse)}</div>
           <ParMode paiements={paiements} />

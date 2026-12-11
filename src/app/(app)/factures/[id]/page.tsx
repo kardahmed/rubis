@@ -344,7 +344,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               ))}
             <p className="remarque">
               <Icone nom="coche" taille={16} />
-              <span>Chaque paiement est compté dans le chiffre d’affaires à déclarer, espèces comprises. Le droit de timbre s’ajoute seulement aux paiements en espèces.</span>
+              <span>Chaque paiement est compté dans l’encaissé, sur un compte ou en main. Le droit de timbre s’ajoute seulement aux paiements en espèces.</span>
             </p>
           </section>
 
