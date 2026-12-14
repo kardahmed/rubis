@@ -301,14 +301,20 @@ export async function reperesFactures(): Promise<Pick<Reperes, 'parAnnee' | 'der
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('factures_vue')
-    .select('numero, date, total, avoir')
+    .select('id, numero, date, total, avoir')
     .eq('statut', 'validee')
     .order('date', { ascending: false })
     .order('numero', { ascending: false })
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
-  const lignes = data as { numero: string; date: string; total: number; avoir: number }[]
+  const lignes = data as { id: string; numero: string; date: string; total: number; avoir: number }[]
+  // Une facture rattachée à une autre année compte dans celle-là (14/12/2026).
+  const { data: rattachees } = await supabase.from('factures').select('id,exercice').not('exercice', 'is', null)
+  const exercices = new Map(((rattachees ?? []) as { id: string; exercice: number }[]).map((f) => [f.id, String(f.exercice)]))
   const parAnnee: Record<string, number> = {}
-  for (const f of lignes) parAnnee[f.date.slice(0, 4)] = (parAnnee[f.date.slice(0, 4)] ?? 0) + Number(f.total) - Number(f.avoir ?? 0)
+  for (const f of lignes) {
+    const annee = exercices.get(f.id) ?? f.date.slice(0, 4)
+    parAnnee[annee] = (parAnnee[annee] ?? 0) + Number(f.total) - Number(f.avoir ?? 0)
+  }
   return { parAnnee, derniere: lignes[0] ? { numero: lignes[0].numero, date: lignes[0].date } : null }
 }
 
@@ -342,16 +348,31 @@ export async function lireFacture(id: string): Promise<Facture | null> {
 // Paiements reçus entre deux dates, du plus récent au plus ancien, avec leur facture et leur client.
 export async function listerPaiements(depuis: string, jusqu: string): Promise<PaiementJournal[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('paiements_vue')
-    .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
-    .gte('date', depuis)
-    .lte('date', jusqu)
-    .order('date', { ascending: false })
-    .order('created_at', { ascending: false })
+  // Une facture rattachée à une autre année (14/12/2026) : ses paiements comptent le 31 décembre de cette année-là.
+  const { data: rattachees } = await supabase.from('factures').select('id,exercice').not('exercice', 'is', null)
+  const exercices = new Map(((rattachees ?? []) as { id: string; exercice: number }[]).map((f) => [f.id, f.exercice]))
+  const [{ data, error }, autres] = await Promise.all([
+    supabase
+      .from('paiements_vue')
+      .select(`${PAIEMENT},facture_numero,client_id,client_nom`)
+      .gte('date', depuis)
+      .lte('date', jusqu)
+      .order('date', { ascending: false })
+      .order('created_at', { ascending: false }),
+    exercices.size
+      ? supabase.from('paiements_vue').select(`${PAIEMENT},facture_numero,client_id,client_nom`).in('facture_id', [...exercices.keys()])
+      : Promise.resolve({ data: [] }),
+  ])
   if (error) throw new Error(`Lecture des paiements : ${error.message}`)
+  const compte = (p: PaiementJournal) => {
+    const annee = p.facture_id ? exercices.get(p.facture_id) : undefined
+    return annee ? { ...p, date: `${annee}-12-31` } : p
+  }
+  const tous = [...(data as PaiementJournal[]).filter((p) => !(p.facture_id && exercices.has(p.facture_id))), ...((autres.data ?? []) as PaiementJournal[]).map(compte)]
+    .filter((p) => p.date >= depuis && p.date <= jusqu)
+    .sort((x, y) => y.date.localeCompare(x.date))
   // Un chèque rejeté par la banque n'a pas été encaissé.
-  return (data as PaiementJournal[]).filter((p) => p.cheque_statut !== 'rejete')
+  return tous.filter((p) => p.cheque_statut !== 'rejete')
 }
 
 // Un paiement, avec sa facture et son client.
