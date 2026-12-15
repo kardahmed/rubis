@@ -6,10 +6,12 @@ import { Remarque } from '@/components/plan'
 import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr, jourDe } from '@/lib/calculs'
-import { lireBuying, lireNiveau, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
+import { lireBuying, lireNiveau, lireParents, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
+import { formatVisuel } from '@/lib/format-visuel'
 import { paramsPeriode } from '@/lib/periodes'
 import { BADGES_SEGMENT, REPARTITIONS, lireRepartition, type BadgeSegment, type Segment } from '@/lib/repartitions'
 import { ChoixDates } from '@/components/ChoixDates'
+import { VignettePub } from '@/components/VignettePub'
 import { aujourdhui } from '@/lib/calculs'
 import { nombre, usd } from '@/lib/format'
 import { coutParResultat, decimal, diffusionMeta, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
@@ -48,7 +50,7 @@ const ATTRIBUEE: Record<string, string> = {
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
 }
 
-export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[]; rep?: string | string[] }> }) {
+export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[]; selad?: string | string[]; rep?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const vue = VUES.some(([v]) => v === un(sp.vue)) ? un(sp.vue) : ''
@@ -64,6 +66,13 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   const sel = liste(un(sp.sel))
   const selas = liste(un(sp.selas))
   const toutes = await lireBuying(periode)
+  // Cocher une pub coche toute seule sa campagne et son ad set (maquette validée le 15/12/2026) : « sel » et « selas » gardent
+  // ce qui est coché à la main, et ce qui vient des pubs cochées s'y ajoute à l'affichage.
+  const pubsDemandees = liste(un(sp.selad))
+  const parentsCoches = pubsDemandees.length || selas.length ? await lireParents(pubsDemandees, selas) : { ads: new Map<string, { campagne: string; adset: string }>(), adsets: new Map<string, string>() }
+  const selad = pubsDemandees.filter((id) => parentsCoches.ads.has(id))
+  const campagnesCochees = [...new Set([...sel, ...selad.map((id) => parentsCoches.ads.get(id)!.campagne)])]
+  const adsetsCoches = [...new Set([...selas, ...selad.map((id) => parentsCoches.ads.get(id)!.adset)])]
   const comptes = [...new Map(toutes.flatMap((l) => (l.meta ? [[l.meta.compte.id, l.meta.compte] as const] : []))).values()]
   const duCompte = toutes.filter((l) => !compteChoisi || l.meta?.compte.id === compteChoisi)
   const cherchees = duCompte.filter((l) => {
@@ -80,12 +89,13 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   // À attribuer : créées directement chez Meta, et qui tournent ou ont dépensé ces 30 derniers jours.
   const aAttribuer = duCompte.filter((l) => nonAttribuee(l) && (l.statut === 'active' || (l.meta?.cree_le ?? '') >= periodeDe('30').depuis!))
   const brouillons = duCompte.filter((l) => l.statut === 'brouillon')
-  const adresse = (o: { vue?: string; niveau?: string; sel?: string[]; selas?: string[]; rep?: string }) => {
+  const adresse = (o: { vue?: string; niveau?: string; sel?: string[]; selas?: string[]; selad?: string[]; rep?: string }) => {
     const p = new URLSearchParams()
     const v = o.vue ?? vue
     const n = o.niveau ?? niveau
     const s1 = o.sel ?? sel
     const s2 = o.selas ?? selas
+    const s3 = o.selad ?? selad
     if (v) p.set('vue', v)
     for (const [k, x] of paramsPeriode(periode)) p.set(k, x)
     if (q) p.set('q', q)
@@ -93,15 +103,31 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
     if (n) p.set('niveau', n)
     if (s1.length) p.set('sel', s1.join(','))
     if (s2.length) p.set('selas', s2.join(','))
+    if (s3.length) p.set('selad', s3.join(','))
     const r = o.rep ?? repChoisie?.cle ?? ''
     if (r) p.set('rep', r)
     const s = p.toString()
     return `/media-buying${s ? `?${s}` : ''}`
   }
-  // Onglets Ad sets et Ads : ceux des campagnes cochées, sinon de toutes les campagnes affichées.
-  const base = (sel.length ? cherchees.filter((l) => l.meta && sel.includes(l.meta.id)) : affichees).flatMap((l) => (l.meta ? [l.meta] : []))
-  const lignesNiveau = niveau ? await lireNiveau(niveau === 'adsets' ? 'adset' : 'ad', base, periode, niveau === 'ads' ? selas : []) : []
+  // Onglet Ad sets : ceux des campagnes cochées (à la main ou par une pub), sinon de toutes les campagnes affichées.
+  // Onglet Ads : celles des ad sets cochés à la main, sinon des campagnes cochées à la main, sinon toutes. La liste ne se resserre
+  // donc pas quand on coche une pub, et une pub cochée reste toujours visible.
+  const metaDe = (source: LigneBuying[], ids: string[]) => source.flatMap((l) => (l.meta && ids.includes(l.meta.id) ? [l.meta] : []))
+  const toutesAffichees = affichees.flatMap((l) => (l.meta ? [l.meta] : []))
+  const baseAdsets = campagnesCochees.length ? metaDe(cherchees, campagnesCochees) : toutesAffichees
+  const baseAds = sel.length ? metaDe(cherchees, sel) : toutesAffichees
+  const dansBaseAds = new Set(baseAds.map((c) => c.id))
+  const campagnesDesPubs = metaDe(toutes, selad.map((id) => parentsCoches.ads.get(id)!.campagne)).filter((c) => !dansBaseAds.has(c.id))
+  const lues = niveau === 'adsets' ? await lireNiveau('adset', baseAdsets, periode) : niveau === 'ads' ? await lireNiveau('ad', [...baseAds, ...campagnesDesPubs], periode) : []
+  const lignesNiveau = niveau === 'ads' ? lues.filter((l) => selad.includes(l.id) || (dansBaseAds.has(l.campagne.id) && (selas.length === 0 || selas.includes(l.adset?.id ?? '')))) : lues
   const basculer = (liste: string[], id: string) => (liste.includes(id) ? liste.filter((x) => x !== id) : [...liste, id])
+  // Décocher une campagne décoche ses ad sets et ses pubs ; décocher un ad set décoche ses pubs.
+  const lienCampagne = (id: string) =>
+    campagnesCochees.includes(id)
+      ? adresse({ sel: sel.filter((x) => x !== id), selas: selas.filter((x) => parentsCoches.adsets.get(x) !== id), selad: selad.filter((x) => parentsCoches.ads.get(x)!.campagne !== id) })
+      : adresse({ sel: [...sel, id] })
+  const lienAdset = (id: string) => (adsetsCoches.includes(id) ? adresse({ selas: selas.filter((x) => x !== id), selad: selad.filter((x) => parentsCoches.ads.get(x)!.adset !== id) }) : adresse({ niveau: 'ads', selas: [...selas, id] }))
+  const lienAd = (id: string) => adresse({ selad: basculer(selad, id) })
   // Les segments de chaque ligne affichée. Peu de lignes : tous les segments ; sinon les plus gros, et le reste regroupé.
   const parents = niveau ? lignesNiveau.map((l) => ({ id: l.id, devise: l.devise })) : affichees.flatMap((l) => (l.meta ? [{ id: l.meta.id, devise: l.meta.compte.devise }] : []))
   const repartition = rep ? await lireRepartition(rep.cle, niveauRep, parents, periode, parents.length <= 3) : null
@@ -204,26 +230,36 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
           <Link href={adresse({ niveau: '' })} className={`buying-onglet${niveau === '' ? ' actif' : ''}`} scroll={false}>
             <Icone nom="megaphone" taille={16} />
             Campagnes
-            {sel.length > 0 ? (
+            {campagnesCochees.length > 0 ? (
               <span className="buying-selection">
-                {sel.length} sélectionnée{sel.length > 1 ? 's' : ''}
+                {campagnesCochees.length} sélectionnée{campagnesCochees.length > 1 ? 's' : ''}
               </span>
             ) : (
               <span className="sous">{affichees.length}</span>
             )}
           </Link>
-          {sel.length > 0 && (
-            <Link href={adresse({ sel: [], selas: [] })} className="lien petit" aria-label="Tout décocher" scroll={false}>
+          {(campagnesCochees.length > 0 || adsetsCoches.length > 0) && (
+            <Link href={adresse({ sel: [], selas: [], selad: [] })} className="lien petit" aria-label="Tout décocher" scroll={false}>
               ✕
             </Link>
           )}
           <Link href={adresse({ niveau: 'adsets' })} className={`buying-onglet${niveau === 'adsets' ? ' actif' : ''}`} scroll={false}>
             <Icone nom="tableau" taille={16} />
-            {sel.length ? `Ad sets pour ${sel.length} campagne${sel.length > 1 ? 's' : ''}` : 'Ad sets'}
+            {adsetsCoches.length === 0 && campagnesCochees.length ? `Ad sets pour ${campagnesCochees.length} campagne${campagnesCochees.length > 1 ? 's' : ''}` : 'Ad sets'}
+            {adsetsCoches.length > 0 && (
+              <span className="buying-selection">
+                {adsetsCoches.length} sélectionné{adsetsCoches.length > 1 ? 's' : ''}
+              </span>
+            )}
           </Link>
           <Link href={adresse({ niveau: 'ads' })} className={`buying-onglet${niveau === 'ads' ? ' actif' : ''}`} scroll={false}>
             <Icone nom="image" taille={16} />
-            {selas.length ? `Ads pour ${selas.length} ad set${selas.length > 1 ? 's' : ''}` : sel.length ? `Ads pour ${sel.length} campagne${sel.length > 1 ? 's' : ''}` : 'Ads'}
+            {selad.length ? 'Ads' : selas.length ? `Ads pour ${selas.length} ad set${selas.length > 1 ? 's' : ''}` : sel.length ? `Ads pour ${sel.length} campagne${sel.length > 1 ? 's' : ''}` : 'Ads'}
+            {selad.length > 0 && (
+              <span className="buying-selection">
+                {selad.length} sélectionnée{selad.length > 1 ? 's' : ''}
+              </span>
+            )}
           </Link>
           <span style={{ flex: 1 }} />
           <ChoixDates chemin="/media-buying" autres={adresse({}).split('?')[1] ?? ''} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={aujourdhui()} />
@@ -252,8 +288,13 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             ]}
           />
         </div>
+        {niveau === 'ads' && selad.length > 0 && (
+          <p className="buying-bandeau">
+            {selad.length === 1 ? 'Tu as coché 1 ad : sa campagne et son ad set sont cochés tout seuls.' : `Tu as coché ${selad.length} ads : leur campagne et leur ad set sont cochés tout seuls.`} Décocher la campagne décoche ses ad sets et ses ads.
+          </p>
+        )}
         {niveau ? (
-          <TableNiveau lignes={lignesNiveau} niveau={niveau} lienAdset={(id) => adresse({ niveau: 'ads', selas: basculer(selas, id) })} selas={selas} segmentsDe={segmentsDe} decision={decision} />
+          <TableNiveau lignes={lignesNiveau} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} />
         ) : affichees.length === 0 ? (
           <p className="sous" style={{ padding: 20 }}>
             {toutes.length === 0 ? 'Aucune campagne chez Meta pour l’instant. Relie un compte pub dans Mes informations, Meta.' : 'Aucune campagne ne correspond.'}
@@ -290,7 +331,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
               <tbody>
                 {affichees.map((l) => (
                   <Fragment key={l.id + (l.plan?.id ?? '')}>
-                    <Ligne l={l} coche={l.meta ? { on: sel.includes(l.meta.id), href: adresse({ sel: basculer(sel, l.meta.id), selas: [] }) } : null} decision={decision} />
+                    <Ligne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} decision={decision} />
                     {l.meta && <Segments segments={segmentsDe(l.meta.id)} devise={l.meta.compte.devise} decision={decision} fin={3} />}
                   </Fragment>
                 ))}
@@ -513,16 +554,20 @@ function Ligne({ l, coche, decision }: { l: LigneBuying; coche: { on: boolean; h
 }
 
 // Les ad sets ou les pubs, avec les mêmes colonnes que les campagnes (sans objectif : il vit sur la campagne du plan).
-function TableNiveau({ lignes, niveau, lienAdset, selas, segmentsDe, decision }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; lienAdset: (id: string) => string; selas: string[]; segmentsDe: (id: string) => Segment[]; decision: boolean }) {
+// « coche » : ce qui est coché à ce niveau, et l'adresse qui coche ou décoche une ligne. Onglet Ads : la vignette du créatif en plus.
+function TableNiveau({ lignes, niveau, coche, segmentsDe, decision }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean }) {
   if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
+  const ads = niveau === 'ads'
   return (
+    <>
     <div className="tableau buying-table">
-      <table style={{ minWidth: 1900 }}>
+      <table style={{ minWidth: ads ? 2020 : 1900 }}>
         <thead>
           <tr>
             <th scope="col" style={{ width: 44 }}><span className="hors-ecran">Cocher</span></th>
             <th scope="col" style={{ width: 60 }}><span className="hors-ecran">Allumé</span></th>
             <th scope="col" style={{ minWidth: 320 }}>{niveau === 'adsets' ? 'Ad set' : 'Ad'}</th>
+            {ads && <th scope="col">Créatif</th>}
             {decision && <th scope="col">Décision</th>}
             <th scope="col">Diffusion</th>
             <th scope="col" className="num">Coût par résultat</th>
@@ -546,10 +591,12 @@ function TableNiveau({ lignes, niveau, lienAdset, selas, segmentsDe, decision }:
             const cout = c ? coutParResultat(c.depense, c.dollars, c.resultats, c.resultat_type, l.devise) : null
             const b = l.budget?.jour ? { n: l.budget.jour, sous: 'Quotidien' } : l.budget?.total ? { n: l.budget.total, sous: 'Au total' } : null
             const on = l.etat === 'ACTIVE'
+            const cochee = coche.ids.includes(l.id)
+            const format = formatVisuel(l.creatif?.largeur ?? null, l.creatif?.hauteur ?? null)
             return (
               <Fragment key={l.id}>
-              <tr>
-                <td>{niveau === 'adsets' && <Case on={selas.includes(l.id)} href={lienAdset(l.id)} />}</td>
+              <tr className={ads && cochee ? 'ligne-cochee' : undefined}>
+                <td><Case on={cochee} href={coche.lien(l.id)} /></td>
                 <td>
                   <span className={`allume-meta${on ? ' on' : ''} inactif`} role="switch" aria-checked={on} aria-label={on ? 'Allumé' : 'En pause'} title="Se pilote depuis la campagne">
                     <span />
@@ -570,6 +617,24 @@ function TableNiveau({ lignes, niveau, lienAdset, selas, segmentsDe, decision }:
                     </span>
                   </div>
                 </td>
+                {ads && (
+                  <td>
+                    <div className="pub-creatif">
+                      <VignettePub ad={l.id} nom={l.nom} genre={l.creatif?.genre ?? ''} vignette={l.creatif?.vignette ?? ''} />
+                      {l.creatif?.genre && (
+                        <span className="petit">
+                          {l.creatif.genre === 'video' ? 'Vidéo' : 'Image'}
+                          {format && (
+                            <>
+                              <br />
+                              {format}
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                )}
                 {decision && <td />}
                 <td><span className="diffusion"><span className="point" style={{ background: d.ton === 'ok' ? 'var(--vert)' : d.ton === 'attention' ? '#c98a12' : d.ton === 'alerte' ? 'var(--sombre)' : '#c7c7cf' }} />{d.label}</span></td>
                 <td className="num">{cout ? <div className="deux-lignes"><span className="fort">{cout.dit}</span>{cout.dessous && <span className="petit">{cout.dessous}</span>}</div> : VIDE}</td>
@@ -584,19 +649,21 @@ function TableNiveau({ lignes, niveau, lienAdset, selas, segmentsDe, decision }:
                 <td className="num">{c?.clics_lien ? nombre(c.clics_lien) : VIDE}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{l.fin ? dateFr(jourDe(l.fin)) : 'Continue'}</td>
               </tr>
-              <Segments segments={segmentsDe(l.id)} devise={l.devise} decision={decision} fin={1} />
+              <Segments segments={segmentsDe(l.id)} devise={l.devise} decision={decision} fin={1} creatif={ads} />
               </Fragment>
             )
           })}
         </tbody>
       </table>
     </div>
+    {ads && <p className="petit buying-pied">Un clic sur la vignette ouvre le créatif en grand (vidéo ou image), comme dans Créatifs.</p>}
+    </>
   )
 }
 
 // Les segments d'une ligne (par âge, placement, wilaya, jour…) : les mêmes colonnes, et un badge de décision quand il y en a un.
 // « fin » : le nombre de colonnes vides après « Clics sur le lien » (Fin, et pour les campagnes Objectif calculé et Écart).
-function Segments({ segments, devise, decision, fin }: { segments: Segment[]; devise: string; decision: boolean; fin: number }) {
+function Segments({ segments, devise, decision, fin, creatif = false }: { segments: Segment[]; devise: string; decision: boolean; fin: number; creatif?: boolean }) {
   return (
     <>
       {segments.map((s) => {
@@ -609,6 +676,7 @@ function Segments({ segments, devise, decision, fin }: { segments: Segment[]; de
             <td>
               <span className="segment-nom">{s.nom}</span>
             </td>
+            {creatif && <td />}
             {decision && (
               <td>
                 {s.badge ? (

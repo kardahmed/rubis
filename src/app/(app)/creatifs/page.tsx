@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Remarque } from '@/components/plan'
-import { Entete, Icone, Tuiles, classeBouton } from '@/components/ui'
+import { Entete, Tuiles, classeBouton } from '@/components/ui'
 import { BADGES, comparerParNom, lireCreatifs, type Badge, type Note, type Pub } from '@/lib/creatifs'
 import { periodeDe } from '@/lib/donnees-buying'
 import { paramsPeriode } from '@/lib/periodes'
 import { ChoixDates } from '@/components/ChoixDates'
+import { VignettePub } from '@/components/VignettePub'
 import { aujourdhui } from '@/lib/calculs'
 import { listerCampagnesMeta } from '@/lib/donnees-campagnes-meta'
 import { jetonMeta } from '@/lib/donnees-meta'
@@ -40,16 +41,10 @@ function Tuile({ p, unite }: { p: Pub; unite: string }) {
   return (
     <article className="creatif">
       <div className="ligne" style={{ gap: 12, alignItems: 'flex-start' }}>
-        <div className={`creatif-vignette ${p.genre}`}>
-          {p.vignette ? (
-            // Vignette servie par Meta : pas par l'optimiseur d'images.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={p.vignette} alt="" />
-          ) : (
-            <Icone nom="image" />
-          )}
+        {/* Un clic ouvre le créatif en grand : l'aperçu de la pub, donné par Meta. */}
+        <VignettePub ad={p.id} nom={p.nom} genre={p.genre} vignette={p.vignette ?? ''} classe="creatif-vignette">
           {p.genre && <span className="creatif-genre">{p.genre === 'video' ? 'Vidéo' : 'Image'}</span>}
-        </div>
+        </VignettePub>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="ligne" style={{ gap: 6, alignItems: 'flex-start' }}>
             {p.rang && <span className="creatif-rang">{p.rang}</span>}

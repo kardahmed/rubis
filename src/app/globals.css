@@ -4123,16 +4123,17 @@ a.buying-onglet.actif {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border: 1.5px solid var(--bord);
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid #b9b9c2;
   background: var(--surface);
   color: #fff;
 }
 .buying-case.on {
-  background: var(--rouge);
-  border-color: var(--rouge);
+  background: var(--encre);
+  border-color: var(--encre);
 }
 
 /* Nigrou : le widget, la conversation et sa page (07/12/2026). */
@@ -5103,6 +5104,110 @@ dialog.choix-services {
 }
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
+}
+/* Media buying, onglet Ads (maquette validée le 15/12/2026) : la vignette du créatif, les pubs cochées, le créatif en grand. */
+.buying-bandeau {
+  margin: 0;
+  padding: 12px 18px;
+  font-size: 14px;
+  color: var(--gris);
+  background: #fafafb;
+  border-bottom: 1px solid var(--filet);
+}
+.buying-pied {
+  margin: 0;
+  padding: 14px 18px;
+  border-top: 1px solid var(--filet);
+}
+.buying-table tr.ligne-cochee td {
+  background: #fcf6f5;
+}
+.pub-creatif {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pub-creatif .petit {
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.pub-vignette {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--remplissage);
+  color: var(--gris);
+  cursor: pointer;
+}
+.pub-vignette.video {
+  background: linear-gradient(160deg, #3a3a44, #1b1b1f);
+  color: #fff;
+}
+.pub-vignette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pub-lecture {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1b1b1f;
+}
+.pub-vignette:focus-visible,
+button.creatif-vignette:focus-visible {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+/* L'écran Créatifs : sa vignette s'ouvre en grand elle aussi. */
+button.creatif-vignette {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.dialogue.pub-apercu {
+  width: min(440px, 100%);
+  gap: 14px;
+  padding: 20px;
+}
+.pub-cadre {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+}
+.pub-grande {
+  display: block;
+  width: 100%;
+  border-radius: 16px;
+}
+.pub-fermer {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--filet);
+  background: var(--surface);
+  color: var(--encre);
+  font: inherit;
+  cursor: pointer;
 }
 /* Media buying, répartition : les segments sous leur ligne, et la légende des badges. */
 .ligne-segment td {

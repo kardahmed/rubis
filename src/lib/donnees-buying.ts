@@ -158,6 +158,24 @@ export type LigneNiveau = {
   devise: string
   compte: string
   chiffres: ChiffresPeriode | null
+  // Une pub : son visuel, lu chez Meta chaque heure (vignette, vidéo ou image, taille d'origine quand Meta la donne).
+  creatif: { genre: 'video' | 'image' | ''; vignette: string; largeur: number | null; hauteur: number | null } | null
+}
+
+// De quelle campagne et de quel ad set sont ces pubs et ces ad sets : pour cocher tout seuls les niveaux du dessus,
+// et pour décocher ce qui est dessous quand on décoche une campagne ou un ad set.
+export async function lireParents(ads: string[], adsets: string[]) {
+  const supabase = await createClient()
+  const [a, s] = await Promise.all([
+    ads.length ? supabase.from('meta_ads').select('id,campagne_id,adset_id').in('id', ads.slice(0, 500)) : { data: [], error: null },
+    adsets.length ? supabase.from('meta_adsets').select('id,campagne_id').in('id', adsets.slice(0, 500)) : { data: [], error: null },
+  ])
+  if (a.error) throw new Error(`Lecture des pubs cochées : ${a.error.message}`)
+  if (s.error) throw new Error(`Lecture des ad sets cochés : ${s.error.message}`)
+  return {
+    ads: new Map(((a.data ?? []) as { id: string; campagne_id: string; adset_id: string }[]).map((x) => [x.id, { campagne: x.campagne_id, adset: x.adset_id }])),
+    adsets: new Map(((s.data ?? []) as { id: string; campagne_id: string }[]).map((x) => [x.id, x.campagne_id])),
+  }
 }
 
 // Les ad sets ou les pubs des campagnes données, avec leurs chiffres sur la période.
@@ -166,7 +184,7 @@ export async function lireNiveau(niveau: 'adset' | 'ad', campagnes: { id: string
   const ids = campagnes.map((c) => c.id)
   if (ids.length === 0) return []
   const parCampagne = new Map(campagnes.map((c) => [c.id, c]))
-  type Brut = { id: string; campagne_id: string; adset_id?: string; nom: string; etat: string; budget_jour?: number | null; budget_total?: number | null; fin?: string | null }
+  type Brut = { id: string; campagne_id: string; adset_id?: string; nom: string; etat: string; budget_jour?: number | null; budget_total?: number | null; fin?: string | null; genre?: string; vignette?: string; largeur?: number | null; hauteur?: number | null }
   const bruts: Brut[] = []
   const nomsAdsets = new Map<string, string>()
   for (let i = 0; i < ids.length; i += 100) {
@@ -174,7 +192,7 @@ export async function lireNiveau(niveau: 'adset' | 'ad', campagnes: { id: string
     const adsets = await toutes<Brut>('Lecture des ad sets de Meta', (de, a) => supabase.from('meta_adsets').select('id,campagne_id,nom,etat,budget_jour,budget_total,fin').in('campagne_id', paquet).order('id').range(de, a))
     for (const x of adsets) nomsAdsets.set(x.id, x.nom)
     if (niveau === 'adset') bruts.push(...adsets)
-    else bruts.push(...(await toutes<Brut>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,campagne_id,adset_id,nom,etat').in('campagne_id', paquet).order('id').range(de, a))))
+    else bruts.push(...(await toutes<Brut>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,campagne_id,adset_id,nom,etat,genre,vignette,largeur,hauteur').in('campagne_id', paquet).order('id').range(de, a))))
   }
   const gardes = niveau === 'ad' && adsetsChoisis.length ? bruts.filter((b) => b.adset_id && adsetsChoisis.includes(b.adset_id)) : bruts
   const cle = niveau === 'adset' ? 'adset_id' : 'ad_id'
@@ -222,6 +240,7 @@ export async function lireNiveau(niveau: 'adset' | 'ad', campagnes: { id: string
         devise: c.compte.devise,
         compte: c.compte.id,
         chiffres: ch && devise(c.compte.devise, ch),
+        creatif: niveau === 'ad' ? { genre: (b.genre === 'video' ? 'video' : b.genre === 'image' ? 'image' : '') as 'video' | 'image' | '', vignette: b.vignette ?? '', largeur: b.largeur ?? null, hauteur: b.hauteur ?? null } : null,
       }
     })
     .sort((a, b) => Number(b.etat === 'ACTIVE') - Number(a.etat === 'ACTIVE') || (b.chiffres?.depense ?? 0) - (a.chiffres?.depense ?? 0))
