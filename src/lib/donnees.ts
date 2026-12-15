@@ -349,8 +349,9 @@ export async function lireFacture(id: string): Promise<Facture | null> {
 export async function listerPaiements(depuis: string, jusqu: string): Promise<PaiementJournal[]> {
   const supabase = await createClient()
   // Une facture rattachée à une autre année (14/12/2026) : ses paiements comptent le 31 décembre de cette année-là.
-  const { data: rattachees } = await supabase.from('factures').select('id,exercice').not('exercice', 'is', null)
-  const exercices = new Map(((rattachees ?? []) as { id: string; exercice: number }[]).map((f) => [f.id, f.exercice]))
+  const { data: rattachees } = await supabase.from('factures').select('id,exercice,date').not('exercice', 'is', null)
+  // L'année de la facture : ses paiements comptent à la date de la facture ; une autre année : au 31 décembre de celle-là.
+  const exercices = new Map(((rattachees ?? []) as { id: string; exercice: number; date: string }[]).map((f) => [f.id, String(f.exercice) === f.date.slice(0, 4) ? f.date : `${f.exercice}-12-31`]))
   const [{ data, error }, autres] = await Promise.all([
     supabase
       .from('paiements_vue')
@@ -365,8 +366,8 @@ export async function listerPaiements(depuis: string, jusqu: string): Promise<Pa
   ])
   if (error) throw new Error(`Lecture des paiements : ${error.message}`)
   const compte = (p: PaiementJournal) => {
-    const annee = p.facture_id ? exercices.get(p.facture_id) : undefined
-    return annee ? { ...p, date: `${annee}-12-31` } : p
+    const jour = p.facture_id ? exercices.get(p.facture_id) : undefined
+    return jour && p.date < jour ? { ...p, date: jour } : jour && p.date.slice(0, 4) !== jour.slice(0, 4) ? { ...p, date: jour } : p
   }
   const tous = [...(data as PaiementJournal[]).filter((p) => !(p.facture_id && exercices.has(p.facture_id))), ...((autres.data ?? []) as PaiementJournal[]).map(compte)]
     .filter((p) => p.date >= depuis && p.date <= jusqu)

@@ -31,7 +31,7 @@ export async function lireFacturesFiltrees(p: ParamsFactures) {
   }
   // Une facture rattachée à une autre année compte au 31 décembre de cette année-là (14/12/2026).
   const exercices = new Map(((rattachees.data ?? []) as { id: string; exercice: number }[]).map((f) => [f.id, f.exercice]))
-  const dateCompte = (f: { id: string; date: string }) => (exercices.has(f.id) ? `${exercices.get(f.id)}-12-31` : f.date)
+  const dateCompte = (f: { id: string; date: string }) => (exercices.has(f.id) && String(exercices.get(f.id)) !== f.date.slice(0, 4) ? `${exercices.get(f.id)}-12-31` : f.date)
 
   const periode = periodeDe(p.periode ?? '', p.du, p.au, jour)
   const groupeDe = new Map(clients.map((c) => [c.id, c.groupe_id]))
