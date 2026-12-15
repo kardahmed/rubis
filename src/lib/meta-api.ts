@@ -310,6 +310,104 @@ export async function lireAdsMeta(jeton: string, compte: string): Promise<LigneB
     }))
 }
 
+// ---------- Les créatifs ----------
+
+// Une adresse d'image rendue par Meta : gardée seulement si elle est bien chez Meta, en https.
+const imageMeta = (v: unknown) => {
+  if (typeof v !== 'string' || v.length > 2000) return ''
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' && /(^|\.)(fbcdn\.net|facebook\.com|fbsbx\.com|cdninstagram\.com)$/.test(u.hostname) ? v : ''
+  } catch {
+    return ''
+  }
+}
+const stop = (e: unknown) => e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')
+
+export type CreatifAd = { id: string; genre: 'video' | 'image' | ''; vignette: string; video_id: string; image_hash: string; texte: string }
+// L'apparence de chaque pub du compte : vidéo ou image, sa vignette (480 px), son texte.
+export async function lireCreatifsAdsMeta(jeton: string, compte: string): Promise<CreatifAd[]> {
+  const bruts = await listeAvecArchives(`act_${compte}/ads`, { fields: 'id,creative.thumbnail_width(480).thumbnail_height(480){thumbnail_url,image_url,image_hash,object_type,video_id,body}', limit: 100 }, jeton)
+  return bruts
+    .filter((a) => numero(a.id))
+    .map((a) => {
+      const c = (a.creative ?? {}) as Record<string, unknown>
+      const video = numero(c.video_id)
+      const hash = String(c.image_hash ?? '')
+      return {
+        id: numero(a.id),
+        genre: video || c.object_type === 'VIDEO' ? 'video' : a.creative ? 'image' : '',
+        vignette: imageMeta(c.thumbnail_url) || imageMeta(c.image_url),
+        video_id: video,
+        image_hash: /^[a-f0-9]{16,64}$/i.test(hash) ? hash : '',
+        texte: mot(c.body, 2000),
+      }
+    })
+}
+
+export type FormatMedia = { largeur: number; hauteur: number; duree: number | null }
+// La taille et la durée des vidéos : elles ne changent pas, Rubis ne les lit qu'une fois. Une vidéo que Meta refuse de montrer garde 0.
+export async function lireFormatsVideosMeta(jeton: string, ids: string[]): Promise<Map<string, FormatMedia>> {
+  const sortie = new Map<string, FormatMedia>()
+  type Video = { format?: unknown; length?: unknown }
+  const garder = (id: string, v: Video | undefined) => {
+    const tailles = (Array.isArray(v?.format) ? (v.format as { width?: unknown; height?: unknown }[]) : []).map((x) => ({ l: Math.round(nombre(x?.width)), h: Math.round(nombre(x?.height)) })).filter((x) => x.l > 0 && x.h > 0)
+    const grande = tailles.sort((a, b) => b.l * b.h - a.l * a.h)[0]
+    const duree = nombre(v?.length)
+    sortie.set(id, { largeur: grande?.l ?? 0, hauteur: grande?.h ?? 0, duree: duree > 0 ? Math.round(duree * 100) / 100 : null })
+  }
+  for (let i = 0; i < ids.length; i += 25) {
+    const lot = ids.slice(i, i + 25)
+    try {
+      const r = await appelerMeta<Record<string, Video>>('', { ids: lot.join(','), fields: 'format,length' }, { jeton })
+      for (const id of lot) garder(id, r[id])
+    } catch (e) {
+      if (stop(e)) throw e
+      // Une seule vidéo refusée fait refuser tout le lot : on relit alors une par une.
+      for (const id of lot) {
+        const v = await appelerMeta<Video>(id, { fields: 'format,length' }, { jeton }).catch((e2) => {
+          if (stop(e2)) throw e2
+          return undefined
+        })
+        garder(id, v)
+      }
+    }
+  }
+  return sortie
+}
+
+// La taille des images du compte, par empreinte. Une image que Meta ne retrouve pas garde 0.
+export async function lireFormatsImagesMeta(jeton: string, compte: string, hashes: string[]): Promise<Map<string, FormatMedia>> {
+  const sortie = new Map<string, FormatMedia>()
+  for (let i = 0; i < hashes.length; i += 50) {
+    const lot = hashes.slice(i, i + 50)
+    const r = await appelerMeta<{ data?: { hash?: unknown; width?: unknown; height?: unknown }[] }>(`act_${compte}/adimages`, { hashes: JSON.stringify(lot), fields: 'hash,width,height', limit: 100 }, { jeton })
+    for (const x of r.data ?? []) if (typeof x.hash === 'string') sortie.set(x.hash, { largeur: Math.round(nombre(x.width)), hauteur: Math.round(nombre(x.height)), duree: null })
+    for (const h of lot) if (!sortie.has(h)) sortie.set(h, { largeur: 0, hauteur: 0, duree: null })
+  }
+  return sortie
+}
+
+// L'aperçu d'une pub, comme Meta la montre dans le fil d'un téléphone : l'adresse d'une page de Meta, à afficher dans un cadre.
+export async function apercuPubMeta(jeton: string, ad: string): Promise<{ src: string; largeur: number; hauteur: number } | null> {
+  const r = await appelerMeta<{ data?: { body?: unknown }[] }>(`${ad}/previews`, { ad_format: 'MOBILE_FEED_STANDARD' }, { jeton })
+  const corps = String(r.data?.[0]?.body ?? '')
+  const brut = /<iframe[^>]*\ssrc="([^"]+)"/i.exec(corps)?.[1]?.replace(/&amp;/g, '&')
+  if (!brut) return null
+  try {
+    const u = new URL(brut)
+    // Jamais autre chose qu'une page de Meta dans le cadre.
+    if (u.protocol !== 'https:' || !/(^|\.)facebook\.com$/.test(u.hostname)) return null
+    const cote = (nom: string, defaut: number) => {
+      const n = Number(new RegExp(`\\s${nom}="(\\d{2,4})"`, 'i').exec(corps)?.[1])
+      return Number.isFinite(n) && n >= 200 && n <= 1200 ? n : defaut
+    }
+    return { src: u.toString(), largeur: cote('width', 335), hauteur: cote('height', 600) }
+  } catch {
+    return null
+  }
+}
+
 // ---------- Les chiffres ----------
 
 const nombre = (v: unknown) => {

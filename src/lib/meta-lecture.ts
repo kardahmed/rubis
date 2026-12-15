@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
 import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
@@ -11,7 +11,7 @@ import { adminClient } from './supabase/admin'
 const MINUTE = 60_000
 const HEURE = 60 * MINUTE
 // À quel âge chaque chose se relit.
-const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, heures: 55 * MINUTE, journal: 55 * MINUTE, semaine: 20 * HEURE, repartitions: 20 * HEURE, totaux: 20 * HEURE, audiences: 5 * HEURE }
+const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, heures: 55 * MINUTE, journal: 55 * MINUTE, creatifs: 55 * MINUTE, semaine: 20 * HEURE, repartitions: 20 * HEURE, totaux: 20 * HEURE, audiences: 5 * HEURE }
 // Au-delà de cette part du plafond de Meta, la lecture s'arrête et reprend plus tard.
 const PLAFOND = 80
 
@@ -24,8 +24,9 @@ const PASSES: { nom: Passe; mois: number; depart: number; morceaux: number[] }[]
   { nom: 'heures', mois: 13, depart: -1, morceaux: [7, 1] },
   { nom: 'repartitions', mois: 13, depart: -9, morceaux: [31, 7, 1] },
   { nom: 'journal', mois: 13, depart: -3, morceaux: [31, 7] },
-  // Après les autres : le même passé, pub par pub, avec le pays et l'appareil en plus.
-  { nom: 'repartitions_ads', mois: 13, depart: -9, morceaux: [31, 7, 1] },
+  // Après les autres : le même passé, pub par pub, avec le pays et l'appareil en plus. Pub par pub, une semaine est déjà
+  // un gros morceau (les régions surtout) : pas de morceau d'un mois. Il part du jour où s'arrête la lecture de tous les jours des régions.
+  { nom: 'repartitions_ads', mois: 13, depart: -2, morceaux: [7, 1] },
 ]
 // Les trois répartitions d'un ad set : ce que Meta découpe, et le nom gardé dans Rubis.
 const REPARTITIONS: { genre: string; decoupe: Decoupe[] }[] = [
@@ -81,11 +82,12 @@ type Compte = Avancement & {
   semaine_lue_le: string | null
   repartitions_lues_le: string | null
   repartitions_ads_lues_le: string | null
+  creatifs_lus_le: string | null
   totaux_lus_le: string | null
   audiences_lues_le: string | null
 }
 const COLONNES =
-  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,audiences_lues_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini,repartitions_ads_lues_le,repartitions_ads_jusqua,repartitions_ads_fini'
+  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,audiences_lues_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini,repartitions_ads_lues_le,repartitions_ads_jusqua,repartitions_ads_fini,creatifs_lus_le'
 type Issue = 'ok' | 'erreur' | 'limite' | 'jeton'
 export type Bilan = { etat: 'ok' | 'reconnecter' | 'limite' | 'occupe'; etapes: number; erreurs: number }
 
@@ -119,6 +121,8 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     let issue: Issue = 'ok'
     let lignes = 0
     let message = ''
+    // Le verrou est daté du début de l'étape en cours : une longue lecture, faite d'étapes de quelques minutes, ne passe pas pour interrompue.
+    await admin.from('meta_connexions').update({ lecture_debut: new Date(debut).toISOString() }).eq('user_id', moi)
     try {
       lignes = await faire()
     } catch (e) {
@@ -170,6 +174,43 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     return campagnes.length + adsets.length + ads.length
   }
 
+  // L'apparence de chaque pub (vidéo ou image, vignette, texte) : les adresses des vignettes de Meta ne durent que quelques jours,
+  // elles sont donc relues à chaque fois. Puis la taille des vidéos et des images pas encore connues, lue une seule fois.
+  const lireCreatifs = async (compte: string) => {
+    const creatifs = await lireCreatifsAdsMeta(jeton, compte)
+    const { data: connus, error } = await admin.from('meta_ads').select('id,video_id,image_hash').eq('user_id', moi).eq('compte_id', compte).limit(20000)
+    if (error) throw new Error(`meta_ads : ${error.message}`)
+    const avant = new Map(((connus ?? []) as { id: string; video_id: string; image_hash: string }[]).map((a) => [a.id, a]))
+    const creatif_lu_le = maintenant()
+    const lignes = creatifs.map((c) => ({ user_id: moi, compte_id: compte, ...c, creatif_lu_le }))
+    // Le visuel d'une pub a changé : sa taille est à relire.
+    const change = (c: { id: string; video_id: string; image_hash: string }) => {
+      const a = avant.get(c.id)
+      return !!a && (a.video_id || a.image_hash) !== '' && (a.video_id !== c.video_id || a.image_hash !== c.image_hash)
+    }
+    await ranger('meta_ads', lignes.filter((l) => !change(l)), 'user_id,id')
+    await ranger('meta_ads', lignes.filter(change).map((l) => ({ ...l, largeur: null, hauteur: null, duree: null })), 'user_id,id')
+
+    // Les tailles : au plus 50 vidéos et 100 images par lecture, le reste à la suivante.
+    const { data: sans, error: e2 } = await admin.from('meta_ads').select('video_id,image_hash').eq('user_id', moi).eq('compte_id', compte).is('largeur', null).not('creatif_lu_le', 'is', null).limit(2000)
+    if (e2) throw new Error(`meta_ads : ${e2.message}`)
+    const aLire = (sans ?? []) as { video_id: string; image_hash: string }[]
+    const noterTailles = async (colonne: 'video_id' | 'image_hash', tailles: Map<string, FormatMedia>) => {
+      for (const [cle, f] of tailles) {
+        const { error: e3 } = await admin.from('meta_ads').update({ largeur: f.largeur, hauteur: f.hauteur, duree: f.duree }).eq('user_id', moi).eq('compte_id', compte).eq(colonne, cle)
+        if (e3) throw new Error(`meta_ads : ${e3.message}`)
+      }
+    }
+    const videos = [...new Set(aLire.map((a) => a.video_id).filter(Boolean))].slice(0, 50)
+    if (videos.length) await noterTailles('video_id', await lireFormatsVideosMeta(jeton, videos))
+    const images = [...new Set(aLire.filter((a) => !a.video_id && a.image_hash).map((a) => a.image_hash))].slice(0, 100)
+    if (images.length) await noterTailles('image_hash', await lireFormatsImagesMeta(jeton, compte, images))
+    // Ni vidéo ni image du compte (une publication de la page, par exemple) : pas de taille à chercher.
+    const { error: e4 } = await admin.from('meta_ads').update({ largeur: 0, hauteur: 0 }).eq('user_id', moi).eq('compte_id', compte).is('largeur', null).not('creatif_lu_le', 'is', null).eq('video_id', '').eq('image_hash', '')
+    if (e4) throw new Error(`meta_ads : ${e4.message}`)
+    return creatifs.length
+  }
+
   // Les chiffres jour par jour, pub par pub, entre deux jours (compris).
   const lireJours = async (compte: string, depuis: string, jusqua: string) => {
     const chiffres = (await lireChiffresMeta(jeton, compte, { niveau: 'ad', depuis, jusqua, parJour: true })).filter((c) => c.ad_id && /^\d{4}-\d{2}-\d{2}$/.test(c.debut))
@@ -215,10 +256,13 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
   }
 
   // Les mêmes répartitions pub par pub, avec le pays et l'appareil : ce que l'onglet Ads de Media buying découpe.
-  const lireRepartitionsAds = async (compte: string, depuis: string, jusqua: string) => {
+  // « regionsDepuis » : les régions sont de loin les plus longues à lire (dix jours du plus gros compte : trois minutes et demie),
+  // et Meta n'y compte que ce qui se fait chez lui, juste en deux jours : la lecture de tous les jours ne relit que leurs trois derniers jours.
+  const lireRepartitionsAds = async (compte: string, depuis: string, jusqua: string, regionsDepuis?: string) => {
     let total = 0
     for (const { genre, decoupe } of REPARTITIONS_ADS) {
-      const chiffres = await lireChiffresMeta(jeton, compte, { niveau: 'ad', depuis, jusqua, parJour: true, decoupe })
+      const du = genre === 'region' && regionsDepuis && regionsDepuis > depuis ? regionsDepuis : depuis
+      const chiffres = await lireChiffresMeta(jeton, compte, { niveau: 'ad', depuis: du, jusqua, parJour: true, decoupe })
       const lu_le = maintenant()
       const lignes = chiffres
         .filter((c) => c.ad_id && /^\d{4}-\d{2}-\d{2}$/.test(c.debut))
@@ -288,10 +332,11 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
         { quoi: 'recent', du: c.recent_lu_le, age: AGE.recent, faire: () => lireJours(c.id, decaler(jour, -2), jour), champs: () => ({ recent_lu_le: maintenant(), lu_le: maintenant() }) },
         { quoi: 'heures', du: c.heures_lues_le, age: AGE.heures, faire: () => lireHeures(c.id, decaler(jour, -1), jour), champs: () => ({ heures_lues_le: maintenant() }) },
         { quoi: 'journal', du: c.journal_lu_le, age: AGE.journal, faire: () => lireJournal(c.id, decaler(jour, -3), jour), champs: () => ({ journal_lu_le: maintenant() }) },
+        { quoi: 'creatifs', du: c.creatifs_lus_le, age: AGE.creatifs, faire: () => lireCreatifs(c.id), champs: () => ({ creatifs_lus_le: maintenant() }) },
         // Une fois par jour, la semaine d'avant : un résultat peut encore s'ajouter jusqu'à sept jours après le clic.
         { quoi: 'semaine', du: c.semaine_lue_le, age: AGE.semaine, faire: () => lireJours(c.id, decaler(jour, -9), decaler(jour, -3)), champs: () => ({ semaine_lue_le: maintenant() }) },
         { quoi: 'repartitions', du: c.repartitions_lues_le, age: AGE.repartitions, faire: () => lireRepartitions(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_lues_le: maintenant() }) },
-        { quoi: 'repartitions_ads', du: c.repartitions_ads_lues_le, age: AGE.repartitions, faire: () => lireRepartitionsAds(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_ads_lues_le: maintenant() }) },
+        { quoi: 'repartitions_ads', du: c.repartitions_ads_lues_le, age: AGE.repartitions, faire: () => lireRepartitionsAds(c.id, decaler(jour, -9), jour, decaler(jour, -2)), champs: () => ({ repartitions_ads_lues_le: maintenant() }) },
         { quoi: 'totaux', du: c.totaux_lus_le, age: AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
         { quoi: 'audiences', du: c.audiences_lues_le, age: AGE.audiences, faire: () => lireAudiences(c.id), champs: () => ({ audiences_lues_le: maintenant() }) },
       ]
