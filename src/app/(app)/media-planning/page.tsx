@@ -5,7 +5,9 @@ import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
 import { avancement, champsDemande } from '@/lib/ads'
 import { nomBudget } from '@/lib/budgets'
-import { dateFr, jourDe } from '@/lib/calculs'
+import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
+import { ChoixDates } from '@/components/ChoixDates'
+import { paramsPeriode, periodeDe } from '@/lib/periodes'
 import { listerAValider, listerDemandes, listerToutesCampagnes, type CampagneSuivie, type DemandeSuivie } from '@/lib/donnees'
 import { lirePlanMeta } from '@/lib/donnees-plan-meta'
 import { nombre, usd } from '@/lib/format'
@@ -42,13 +44,23 @@ function etapeDe(c: CampagneSuivie): Etape {
 
 // Media planning : les demandes de mes clients arrivent ici ; je prépare les campagnes de leurs bons de commande
 // et je crée le brouillon sur Meta. Une campagne publiée reste ici en gris pour le suivi : elle se pilote dans Media buying.
-export default async function MediaPlanning({ searchParams }: { searchParams: Promise<{ vue?: string | string[] }> }) {
-  const { vue: demandee } = await searchParams
+export default async function MediaPlanning({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[] }> }) {
+  const sp = await searchParams
+  const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
+  const demandee = un(sp.vue)
+  // La période (15/12/2026) : les campagnes dont les dates croisent la période choisie.
+  const jour = aujourdhui()
+  const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au), jour)
+  const avecPeriode = (v: string) => {
+    const s = new URLSearchParams([...(v ? [['vue', v]] : []), ...paramsPeriode(periode)]).toString()
+    return s ? `/media-planning?${s}` : '/media-planning'
+  }
   const [campagnes, demandes, { ouverts }] = await Promise.all([listerToutesCampagnes(), listerDemandes(), listerAValider()])
   const planMeta = await lirePlanMeta(campagnes)
   const vue = VUES.some(([v]) => v === demandee) ? (demandee as string) : ''
   const aTraiter = demandes.filter((d) => d.etat === 'envoyee')
-  const lignes = campagnes.map((c) => ({ c, etape: etapeDe(c), suivi: avancement(c), m: c.meta_campagne_id ? planMeta.campagnes.get(c.meta_campagne_id) : undefined }))
+  const croise = (c: CampagneSuivie) => !periode.depuis || ((c.debut ?? jour) <= periode.jusqua && (c.fin ?? jour) >= periode.depuis)
+  const lignes = campagnes.filter(croise).map((c) => ({ c, etape: etapeDe(c), suivi: avancement(c), m: c.meta_campagne_id ? planMeta.campagnes.get(c.meta_campagne_id) : undefined }))
   const dans = (v: string) => lignes.filter((l) => !v || l.etape === v)
   const rang: Record<Etape, number> = { prete: 0, apreparer: 1, brouillon: 2, suivie: 3 }
   const etatRang: Record<string, number> = { encours: 0, pause: 1, alancer: 2, terminee: 3 }
@@ -68,7 +80,11 @@ export default async function MediaPlanning({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <Entete titre="Media planning" sous="Tu prépares les campagnes de tes clients et tu crées le brouillon sur Meta. Une fois publiée, une campagne reste ici en gris pour le suivi : elle se pilote dans Media buying." />
+      <Entete
+        titre="Media planning"
+        sous="Tu prépares les campagnes de tes clients et tu crées le brouillon sur Meta. Une fois publiée, une campagne reste ici en gris pour le suivi : elle se pilote dans Media buying."
+        actions={<ChoixDates chemin="/media-planning" autres={new URLSearchParams(demandee ? [['vue', demandee]] : []).toString()} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />}
+      />
       <Tuiles chiffres={chiffres} />
 
       <section className="bloc pile" style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
@@ -114,7 +130,7 @@ export default async function MediaPlanning({ searchParams }: { searchParams: Pr
           <h2>Plan des campagnes</h2>
           <nav className="onglets controle" aria-label="Filtrer par étape">
             {VUES.map(([v, label]) => (
-              <Link key={v} href={v ? `/media-planning?vue=${v}` : '/media-planning'} aria-current={vue === v ? 'true' : undefined} scroll={false}>
+              <Link key={v} href={avecPeriode(v)} aria-current={vue === v ? 'true' : undefined} scroll={false}>
                 {label}
                 <span>{dans(v).length}</span>
               </Link>

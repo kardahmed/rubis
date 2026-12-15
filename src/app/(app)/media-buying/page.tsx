@@ -4,7 +4,10 @@ import { Remarque } from '@/components/plan'
 import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr, jourDe } from '@/lib/calculs'
-import { PERIODES, lireBuying, lireNiveau, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
+import { lireBuying, lireNiveau, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
+import { paramsPeriode } from '@/lib/periodes'
+import { ChoixDates } from '@/components/ChoixDates'
+import { aujourdhui } from '@/lib/calculs'
 import { nombre, usd } from '@/lib/format'
 import { coutParResultat, decimal, diffusionMeta, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
 
@@ -42,11 +45,11 @@ const ATTRIBUEE: Record<string, string> = {
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
 }
 
-export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[] }> }) {
+export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const vue = VUES.some(([v]) => v === un(sp.vue)) ? un(sp.vue) : ''
-  const periode = periodeDe(PERIODES.includes(un(sp.periode)) ? un(sp.periode) : '')
+  const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au))
   const q = un(sp.q).trim()
   const compteChoisi = un(sp.compte)
   const niveau = un(sp.niveau) === 'adsets' ? 'adsets' : un(sp.niveau) === 'ads' ? 'ads' : ''
@@ -70,15 +73,14 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   // À attribuer : créées directement chez Meta, et qui tournent ou ont dépensé ces 30 derniers jours.
   const aAttribuer = duCompte.filter((l) => nonAttribuee(l) && (l.statut === 'active' || (l.meta?.cree_le ?? '') >= periodeDe('30').depuis!))
   const brouillons = duCompte.filter((l) => l.statut === 'brouillon')
-  const adresse = (o: { vue?: string; periode?: string; niveau?: string; sel?: string[]; selas?: string[] }) => {
+  const adresse = (o: { vue?: string; niveau?: string; sel?: string[]; selas?: string[] }) => {
     const p = new URLSearchParams()
     const v = o.vue ?? vue
-    const pe = o.periode ?? periode.cle
     const n = o.niveau ?? niveau
     const s1 = o.sel ?? sel
     const s2 = o.selas ?? selas
     if (v) p.set('vue', v)
-    if (pe) p.set('periode', pe)
+    for (const [k, x] of paramsPeriode(periode)) p.set(k, x)
     if (q) p.set('q', q)
     if (compteChoisi) p.set('compte', compteChoisi)
     if (n) p.set('niveau', n)
@@ -110,7 +112,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
         {comptes.length > 1 && (
           <form action="/media-buying" className="ligne" style={{ gap: 8 }}>
             {vue && <input type="hidden" name="vue" value={vue} />}
-            {periode.cle && <input type="hidden" name="periode" value={periode.cle} />}
+            {paramsPeriode(periode).map(([k, x]) => (
+              <input key={k} type="hidden" name={k} value={x} />
+            ))}
             <select name="compte" className="choix" defaultValue={compteChoisi} aria-label="Compte pub">
               <option value="">Tous les comptes pub</option>
               {comptes.map((c) => (
@@ -154,7 +158,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
 
       <form action="/media-buying" className="buying-recherche">
         {vue && <input type="hidden" name="vue" value={vue} />}
-        {periode.cle && <input type="hidden" name="periode" value={periode.cle} />}
+        {paramsPeriode(periode).map(([k, x]) => (
+              <input key={k} type="hidden" name={k} value={x} />
+            ))}
         {compteChoisi && <input type="hidden" name="compte" value={compteChoisi} />}
         <Icone nom="recherche" />
         <input type="search" name="q" defaultValue={q} placeholder="Rechercher par nom, client, bon de commande ou objectif" aria-label="Rechercher" />
@@ -202,13 +208,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             {selas.length ? `Ads pour ${selas.length} ad set${selas.length > 1 ? 's' : ''}` : sel.length ? `Ads pour ${sel.length} campagne${sel.length > 1 ? 's' : ''}` : 'Ads'}
           </Link>
           <span style={{ flex: 1 }} />
-          <nav className="onglets controle" aria-label="Période">
-            {PERIODES.map((p) => (
-              <Link key={p} href={adresse({ periode: p })} aria-current={periode.cle === p ? 'true' : undefined} scroll={false}>
-                {periodeDe(p).label}
-              </Link>
-            ))}
-          </nav>
+          <ChoixDates chemin="/media-buying" autres={adresse({}).split('?')[1] ?? ''} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={aujourdhui()} />
         </div>
         <div className="ligne buying-outils">
           {comptes.length > 0 && (

@@ -3,7 +3,10 @@ import Link from 'next/link'
 import { Remarque } from '@/components/plan'
 import { Entete, Icone, Tuiles, classeBouton } from '@/components/ui'
 import { BADGES, comparerParNom, lireCreatifs, type Badge, type Note, type Pub } from '@/lib/creatifs'
-import { PERIODES, periodeDe } from '@/lib/donnees-buying'
+import { periodeDe } from '@/lib/donnees-buying'
+import { paramsPeriode } from '@/lib/periodes'
+import { ChoixDates } from '@/components/ChoixDates'
+import { aujourdhui } from '@/lib/calculs'
 import { listerCampagnesMeta } from '@/lib/donnees-campagnes-meta'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { nombre } from '@/lib/format'
@@ -109,12 +112,12 @@ function Tuile({ p, unite }: { p: Pub; unite: string }) {
 }
 
 // Créatifs : le mur des pubs d'une campagne, par ad set, avec leurs badges ; les comparaisons par nommage ; la rétention des vidéos.
-export default async function Creatifs({ searchParams }: { searchParams: Promise<{ campagne?: string | string[]; periode?: string | string[]; badge?: string | string[]; genre?: string | string[] }> }) {
+export default async function Creatifs({ searchParams }: { searchParams: Promise<{ campagne?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; badge?: string | string[]; genre?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const metas = (await listerCampagnesMeta()).filter((m) => (m.totaux?.depense ?? 0) > 0)
   const c = metas.find((m) => m.id === un(sp.campagne)) ?? metas[0]
-  const periode = periodeDe(PERIODES.includes(un(sp.periode)) ? un(sp.periode) : '')
+  const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au))
   const { id: moi } = await utilisateur()
   const jeton = moi ? await jetonMeta(moi) : null
   if (!c)
@@ -130,7 +133,7 @@ export default async function Creatifs({ searchParams }: { searchParams: Promise
   const filtreGenre = un(sp.genre) === 'video' || un(sp.genre) === 'image' ? un(sp.genre) : ''
   const garde = (p: Pub) => (!filtreBadge || p.badge === filtreBadge) && (!filtreGenre || p.genre === filtreGenre)
   const adresse = (o: Record<string, string>) => {
-    const p = new URLSearchParams({ campagne: c.id, ...(periode.cle ? { periode: periode.cle } : {}), ...(filtreBadge ? { badge: filtreBadge } : {}), ...(filtreGenre ? { genre: filtreGenre } : {}), ...o })
+    const p = new URLSearchParams({ campagne: c.id, ...Object.fromEntries(paramsPeriode(periode)), ...(filtreBadge ? { badge: filtreBadge } : {}), ...(filtreGenre ? { genre: filtreGenre } : {}), ...o })
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k)
     return `/creatifs?${p.toString()}`
   }
@@ -160,14 +163,8 @@ export default async function Creatifs({ searchParams }: { searchParams: Promise
           </select>
         </div>
         <div className="champ moyen">
-          <label htmlFor="periode">Période</label>
-          <select id="periode" name="periode" className="choix" defaultValue={periode.cle}>
-            {PERIODES.map((p) => (
-              <option key={p} value={p}>
-                {periodeDe(p).label}
-              </option>
-            ))}
-          </select>
+          <label>Période</label>
+          <ChoixDates chemin="/creatifs" autres={adresse({}).split('?')[1] ?? ''} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={aujourdhui()} />
         </div>
         <button type="submit" className={classeBouton()}>
           Afficher

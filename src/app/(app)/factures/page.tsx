@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { TableFactures } from '@/components/TableFactures'
-import { Entete, Icone, LienBouton, Tuiles } from '@/components/ui'
-import { aujourdhui, etatFacture, nomMois, type EtatFacture } from '@/lib/calculs'
-import { listerFactures, listerPaiements } from '@/lib/donnees'
+import { ChoixDates } from '@/components/ChoixDates'
+import { MenuFiltre } from '@/components/MenuFiltre'
+import { Entete, Icone, LienBouton, Tuiles, classeBouton } from '@/components/ui'
+import { type EtatFacture } from '@/lib/calculs'
+import { MODES, lireFacturesFiltrees } from '@/lib/filtres-factures'
 import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Factures' }
@@ -28,54 +30,41 @@ const affiches = (liste: { etat: EtatFacture }[]) => {
   return n ? `${pluriel(n)} et ${brouillons} affichés` : `${brouillons} affiché${b > 1 ? 's' : ''}`
 }
 
-export default async function Factures({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string | string[]; etat?: string | string[]; tout?: string | string[] }>
-}) {
-  const params = await searchParams
-  const recherche = un(params.q)
-  const etat = un(params.etat)
-  const tout = un(params.tout) === '1'
-  const jour = aujourdhui()
+export default async function Factures({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams
+  const p = { q: un(sp.q), client: un(sp.client), etat: un(sp.etat), activite: un(sp.activite), mode: un(sp.mode), periode: un(sp.periode), du: un(sp.du), au: un(sp.au) }
+  const tout = un(sp.tout) === '1'
+  const { jour, liste, toutes, totaux, periode, clients, groupes, activitesCarte, adresse, client } = await lireFacturesFiltrees(p)
   const annee = jour.slice(0, 4)
-  const [brutes, paiements] = await Promise.all([listerFactures({ brouillons: true }), listerPaiements(`${annee}-01-01`, `${annee}-12-31`)])
-  // Les brouillons passent en tête : ils attendent d'être validés. Ils ne comptent dans aucun total.
-  const toutes = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }))
-  const brouillons = toutes.filter((f) => f.etat === 'brouillon')
-  const factures = toutes.filter((f) => f.etat !== 'brouillon')
-  const liste = [...brouillons, ...factures]
-
-  const mot = recherche.trim().toLowerCase()
   const filtres = liste
-    .filter((f) => !etat || f.etat === etat)
-    .filter((f) => !mot || (f.numero ?? 'brouillon').toLowerCase().includes(mot) || f.client_nom.toLowerCase().includes(mot))
   const affichees = tout ? filtres : filtres.slice(0, PAGE)
-
-  const ouvertes = factures.filter((f) => f.reste > 0)
-  const enRetard = factures.filter((f) => f.etat === 'retard')
-  const somme = (liste: { reste: number }[]) => liste.reduce((a, f) => a + f.reste, 0)
-  const duMois = paiements.filter((p) => p.date.startsWith(jour.slice(0, 7))).reduce((a, p) => a + p.montant, 0)
-  const delAnnee = paiements.reduce((a, p) => a + p.montant, 0)
-  const lien = (e: string, extra = '') => {
-    const p = new URLSearchParams()
-    if (e) p.set('etat', e)
-    if (recherche) p.set('q', recherche)
-    const s = p.toString() + extra
-    return s ? `/factures?${s}` : '/factures'
-  }
+  const recherche = p.q
+  const etat = p.etat
+  const brouillons = toutes.filter((f) => f.etat === 'brouillon')
+  const filtre = !!(p.client || p.etat || p.activite || p.mode || p.q || periode.cle)
+  const lien = (e: string, extra = '') => adresse({ etat: e }) + (extra ? (adresse({ etat: e }).includes('?') ? '&' : '?') + extra.replace(/^&/, '') : '')
+  const nomClient = client.startsWith('g:') ? `Groupe ${groupes.find((g) => g.id === client.slice(2))?.nom ?? ''}` : clients.find((c) => c.id === client)?.nom ?? 'Tous'
+  const enCours = [periode.cle ? periode.label.toLowerCase() : '', p.client ? nomClient : '', p.etat ? ETATS.find(([c]) => c === p.etat)?.[1].toLowerCase() : '', p.activite ? `activité ${p.activite}` : '', p.mode ? MODES.find(([m]) => m === p.mode)?.[1].toLowerCase() : '']
+    .filter(Boolean)
+    .join(', ')
 
   return (
     <>
       <Entete
         titre="Factures"
         sous={
-          liste.length
-            ? `${pluriel(factures.filter((f) => f.date.startsWith(annee)).length)} en ${annee}${brouillons.length ? `, ${brouillons.length} brouillon${brouillons.length > 1 ? 's' : ''}` : ''}`
+          toutes.length
+            ? filtre
+              ? `Filtré : ${enCours || `« ${p.q} »`}.`
+              : `${pluriel(toutes.filter((f) => f.etat !== 'brouillon' && f.date.startsWith(annee)).length)} en ${annee}${brouillons.length ? `, ${brouillons.length} brouillon${brouillons.length > 1 ? 's' : ''}` : ''}`
             : 'Aucune facture pour l’instant'
         }
         actions={
           <>
+            <a href={adresse({}, '/factures/export')} className={classeBouton()}>
+              <Icone nom="telecharger" />
+              Exporter (Excel)
+            </a>
             <LienBouton href="/factures/releve" icone="televerser">
               Importer un relevé
             </LienBouton>
@@ -85,7 +74,7 @@ export default async function Factures({
           </>
         }
       />
-      {liste.length === 0 ? (
+      {toutes.length === 0 ? (
         <div className="bloc vide">
           <p>Crée ta première facture, directement ou à partir d’un devis accepté.</p>
           <LienBouton href="/factures/nouvelle" icone="plus">
@@ -94,30 +83,57 @@ export default async function Factures({
         </div>
       ) : (
         <>
+          <div className="barre-filtres">
+            <form role="search" className="recherche controle" action="/factures">
+              {[...new URL(adresse({ q: '' }), 'http://x').searchParams].map(([k, v]) => (
+                <input key={k} type="hidden" name={k} value={v} />
+              ))}
+              <Icone nom="recherche" />
+              <input type="search" name="q" defaultValue={recherche} aria-label="Rechercher une facture ou un client" placeholder="Facture ou client" />
+            </form>
+            <MenuFiltre
+              label="Client"
+              valeur={p.client ? nomClient : 'Tous'}
+              actif={!!p.client}
+              choix={[
+                { label: 'Tous', href: adresse({ client: '' }), on: !p.client },
+                ...groupes.map((g, i) => ({ label: `Groupe ${g.nom}`, href: adresse({ client: `g:${g.id}` }), on: client === `g:${g.id}`, groupe: i === 0 ? 'Groupes' : undefined })),
+                ...clients.map((c, i) => ({ label: c.nom, href: adresse({ client: c.id }), on: client === c.id, groupe: i === 0 ? 'Clients' : undefined })),
+              ]}
+            />
+            <ChoixDates chemin="/factures" autres={new URL(adresse(), 'http://x').searchParams.toString()} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />
+            <MenuFiltre
+              label="État"
+              valeur={ETATS.find(([c]) => c === etat)?.[1] ?? 'Tous'}
+              actif={!!etat}
+              choix={ETATS.map(([c, l]) => ({ label: c ? `${l} (${toutes.filter((f) => f.etat === c).length})` : 'Tous', href: adresse({ etat: c }), on: etat === c }))}
+            />
+            <MenuFiltre
+              label="Activité"
+              valeur={p.activite || 'Toutes'}
+              actif={!!p.activite}
+              choix={[{ label: 'Toutes', href: adresse({ activite: '' }), on: !p.activite }, ...activitesCarte.map((a) => ({ label: `${a.code} · ${a.nom}`, href: adresse({ activite: a.code }), on: p.activite === a.code }))]}
+            />
+            <MenuFiltre
+              label="Paiement"
+              valeur={MODES.find(([m]) => m === p.mode)?.[1] ?? 'Tous'}
+              actif={!!p.mode}
+              choix={[{ label: 'Tous', href: adresse({ mode: '' }), on: !p.mode }, ...MODES.map(([m, l]) => ({ label: l, href: adresse({ mode: m }), on: p.mode === m }))]}
+            />
+            {filtre && (
+              <Link href="/factures" className="lien-effacer">
+                Effacer
+              </Link>
+            )}
+          </div>
           <Tuiles
             chiffres={[
-              { label: 'À encaisser', valeur: da(somme(ouvertes)), note: `${pluriel(ouvertes.length)}${brouillons.length ? ', brouillons non comptés' : ''}` },
-              { label: 'En retard', valeur: da(somme(enRetard)), note: pluriel(enRetard.length), ...(enRetard.length ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}) },
-              { label: `Encaissé en ${nomMois(jour)}`, valeur: da(duMois), note: `${da(delAnnee)} depuis janvier` },
+              { label: 'Facturé', valeur: da(totaux.facture), note: `${pluriel(totaux.nb)}${brouillons.length ? ', brouillons non comptés' : ''}` },
+              { label: 'Encaissé', valeur: da(totaux.encaisse), note: totaux.facture ? `${Math.round((totaux.encaisse / totaux.facture) * 100)} %` : '—' },
+              { label: 'Reste à payer', valeur: da(totaux.reste), note: pluriel(totaux.nbOuvertes) },
+              { label: 'En retard', valeur: da(totaux.retard), note: totaux.nbRetard ? pluriel(totaux.nbRetard) : 'aucune', ...(totaux.nbRetard ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}) },
             ]}
           />
-          <div className="ligne entre">
-            <nav className="onglets controle" aria-label="Filtrer par état">
-              {ETATS.map(([cle, label, e]) => (
-                <Link key={cle} href={lien(cle)} aria-current={etat === cle ? 'true' : undefined}>
-                  {label}
-                  <span>{e ? liste.filter((f) => f.etat === e).length : liste.length}</span>
-                </Link>
-              ))}
-            </nav>
-            <form className="ligne" role="search" style={{ flex: '1 1 280px', justifyContent: 'flex-end' }}>
-              {etat && <input type="hidden" name="etat" value={etat} />}
-              <div className="recherche controle">
-                <Icone nom="recherche" />
-                <input type="search" name="q" defaultValue={recherche} aria-label="Rechercher une facture ou un client" placeholder="Rechercher une facture ou un client" />
-              </div>
-            </form>
-          </div>
           {filtres.length === 0 ? (
             <p className="sous">Aucune facture ne correspond.</p>
           ) : (

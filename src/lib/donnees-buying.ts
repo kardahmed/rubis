@@ -1,4 +1,3 @@
-import { aujourdhui } from './calculs'
 import { listerToutesCampagnes, type CampagneSuivie } from './donnees'
 import { listerCampagnesMeta, type CampagneMeta } from './donnees-campagnes-meta'
 import { createClient } from './supabase/server'
@@ -6,7 +5,8 @@ import { createClient } from './supabase/server'
 // Media buying : tout ce qui est chez Meta, avec la campagne du plan qui lui est attribuée, et les chiffres
 // sur la période choisie (depuis le début, ou les N derniers jours).
 
-export type Periode = { cle: string; label: string; depuis: string | null; jusqua: string }
+import type { Periode } from './periodes'
+export type { Periode }
 export type ChiffresPeriode = {
   depense: number
   dollars: number | null
@@ -30,15 +30,8 @@ export type LigneBuying = {
 }
 
 const decaler = (jour: string, n: number) => new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
-export function periodeDe(cle: string): Periode {
-  const jour = aujourdhui()
-  if (cle === '7') return { cle, label: '7 derniers jours', depuis: decaler(jour, -6), jusqua: jour }
-  if (cle === '30') return { cle, label: '30 derniers jours', depuis: decaler(jour, -29), jusqua: jour }
-  if (cle === 'mois') return { cle, label: 'Ce mois-ci', depuis: `${jour.slice(0, 8)}01`, jusqua: jour }
-  if (cle === 'hier') return { cle, label: 'Hier', depuis: decaler(jour, -1), jusqua: decaler(jour, -1) }
-  return { cle: '', label: 'Depuis le début', depuis: null, jusqua: jour }
-}
-export const PERIODES = ['', 'hier', '7', '30', 'mois']
+// Les périodes viennent de lib/periodes (raccourcis et dates choisies, 15/12/2026).
+export { periodeDe } from './periodes'
 
 type Jour = { campagne_id: string; adset_id: string; ad_id: string; compte_id: string; jour: string; depense: number; impressions: number; clics: number; clics_lien: number; resultats: number | null; resultat_type: string }
 

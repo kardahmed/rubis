@@ -4841,3 +4841,237 @@ dialog.choix-services {
   height: 18px;
   accent-color: var(--rouge);
 }
+
+/* Choix des dates (15/12/2026) : raccourcis et deux mois, tout en rond */
+.cd {
+  position: relative;
+}
+.cd-bouton {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--rouge);
+  border-radius: 999px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--encre);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cd-panneau {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  display: flex;
+  width: min(940px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+.cd-raccourcis {
+  width: 230px;
+  flex: none;
+  padding: 16px 18px;
+  border-right: 1px solid var(--filet);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 560px;
+  overflow-y: auto;
+}
+.cd-groupe {
+  padding: 4px 0;
+}
+.cd-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+.cd-option input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rouge);
+}
+.cd-droite {
+  flex: 1;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cd-calendriers {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 28px;
+}
+.cd-fleche {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 22px;
+  color: var(--gris);
+  cursor: pointer;
+}
+.cd-fleche:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.cd-mois {
+  width: 280px;
+}
+.cd-titre {
+  text-align: center;
+  font-weight: 700;
+  padding-bottom: 8px;
+}
+.cd-grille {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+.cd-jours span {
+  font-size: 12px;
+  color: var(--gris);
+  padding-bottom: 4px;
+}
+.cd-case {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cd-case button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: var(--encre);
+  cursor: pointer;
+}
+.cd-case button:disabled {
+  color: var(--gris);
+  opacity: 0.4;
+  cursor: default;
+}
+.cd-case button.cd-dans {
+  background: var(--rouge-clair);
+}
+.cd-case button.cd-bout {
+  background: var(--rouge);
+  color: #fff;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .cd-panneau {
+    flex-direction: column;
+    right: auto;
+    left: 0;
+  }
+  .cd-raccourcis {
+    width: auto;
+    max-height: 200px;
+    border-right: 0;
+    border-bottom: 1px solid var(--filet);
+  }
+  .cd-calendriers .cd-mois:nth-of-type(1) {
+    display: none;
+  }
+}
+
+/* Barre de filtres (15/12/2026) : pilules, noire quand le filtre est pris */
+.barre-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.barre-filtres .recherche {
+  flex: 0 1 280px;
+}
+.barre-filtres .cd-bouton {
+  height: 40px;
+  border-width: 1px;
+  border-color: var(--bord);
+}
+.fm {
+  position: relative;
+}
+.fm-pastille {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 16px;
+  border: 1px solid var(--bord);
+  border-radius: 999px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--encre);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fm-pastille > span:first-child {
+  color: var(--gris);
+}
+.fm-pastille.actif {
+  border-color: var(--encre);
+  background: var(--encre);
+  color: #fff;
+}
+.fm-pastille.actif > span {
+  color: rgba(255, 255, 255, 0.7);
+}
+.fm-chevron {
+  font-size: 11px;
+}
+.fm-liste {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 240px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fm-groupe {
+  display: block;
+  padding: 8px 12px 2px;
+}
+.fm-choix {
+  display: block;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--encre);
+  white-space: nowrap;
+}
+.fm-choix:hover {
+  background: var(--remplissage);
+}
+.fm-choix.on {
+  background: var(--encre);
+  color: #fff;
+}
+.lien-effacer {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rouge-profond);
+  padding: 0 6px;
+}
