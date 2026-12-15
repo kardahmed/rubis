@@ -33,6 +33,10 @@ export type Mouvement = {
   frais_id: string | null
   libelle: string
   created_at: string
+  // Pour les filtres (15/12/2026) : catégorie, facture ou devis lié.
+  categorie?: string | null
+  facture_id?: string | null
+  devis_id?: string | null
 }
 export type SoldeBanque = { id: string; compte_id: string; date: string; montant: number; created_at: string }
 // Un paiement de facture arrivé sur un compte. Pour un chèque, il compte le jour de son encaissement.
@@ -51,7 +55,7 @@ export type PaiementRecu = {
 }
 
 export const COLONNES_COMPTE = 'id,nom,banque,devise,genre,principal,depart,solde_depart,depart_le,numero,created_at'
-export const COLONNES_MOUVEMENT = 'id,date,genre,de,vers,montant,recu,budget_id,frais_id,libelle,created_at'
+export const COLONNES_MOUVEMENT = 'id,date,genre,de,vers,montant,recu,budget_id,frais_id,libelle,created_at,categorie,facture_id,devis_id'
 
 export const typerCompte = (c: Compte): Compte => ({ ...c, depart: Number(c.depart), solde_depart: Number(c.solde_depart) })
 export const typerMouvement = (m: Mouvement): Mouvement => ({ ...m, montant: Number(m.montant), recu: m.recu === null ? null : Number(m.recu) })

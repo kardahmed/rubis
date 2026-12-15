@@ -65,6 +65,9 @@ export default async function Factures({ searchParams }: { searchParams: Promise
               <Icone nom="telecharger" />
               Exporter (Excel)
             </a>
+            <LienBouton href="/factures/paiements" icone="banque">
+              Paiements et chèques
+            </LienBouton>
             <LienBouton href="/factures/releve" icone="televerser">
               Importer un relevé
             </LienBouton>
@@ -101,7 +104,6 @@ export default async function Factures({ searchParams }: { searchParams: Promise
                 ...clients.map((c, i) => ({ label: c.nom, href: adresse({ client: c.id }), on: client === c.id, groupe: i === 0 ? 'Clients' : undefined })),
               ]}
             />
-            <ChoixDates chemin="/factures" autres={new URL(adresse(), 'http://x').searchParams.toString()} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />
             <MenuFiltre
               label="État"
               valeur={ETATS.find(([c]) => c === etat)?.[1] ?? 'Tous'}
@@ -125,6 +127,7 @@ export default async function Factures({ searchParams }: { searchParams: Promise
                 Effacer
               </Link>
             )}
+            <ChoixDates chemin="/factures" autres={new URL(adresse(), 'http://x').searchParams.toString()} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />
           </div>
           <Tuiles
             chiffres={[
