@@ -2921,22 +2921,31 @@ label.case {
   font-size: 15px;
   cursor: pointer;
 }
-label.case input {
+label.case input,
+input.coche,
+.choix-service input,
+table input[type='checkbox'] {
   appearance: none;
   flex: none;
   width: 20px;
   height: 20px;
   margin: 0;
   border: 1.5px solid var(--bord);
-  border-radius: 6px;
+  border-radius: 50%;
   background: var(--surface);
   cursor: pointer;
 }
-label.case input:checked {
+label.case input:checked,
+input.coche:checked,
+.choix-service input:checked,
+table input[type='checkbox']:checked {
   border-color: var(--rouge);
   background: var(--rouge) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 14px no-repeat;
 }
-label.case input:focus-visible {
+label.case input:focus-visible,
+input.coche:focus-visible,
+.choix-service input:focus-visible,
+table input[type='checkbox']:focus-visible {
   outline: 2px solid var(--rubis);
   outline-offset: 2px;
 }
