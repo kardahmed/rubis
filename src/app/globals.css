@@ -4900,7 +4900,8 @@ dialog.choix-services {
 }
 .cd-droite {
   flex: 1;
-  padding: 18px 22px;
+  min-width: 0;
+  padding: 18px 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -4909,7 +4910,7 @@ dialog.choix-services {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 28px;
+  gap: 16px;
 }
 .cd-fleche {
   width: 36px;
@@ -4926,7 +4927,7 @@ dialog.choix-services {
   cursor: default;
 }
 .cd-mois {
-  width: 280px;
+  width: 252px;
 }
 .cd-titre {
   text-align: center;
@@ -4950,8 +4951,8 @@ dialog.choix-services {
   justify-content: center;
 }
 .cd-case button {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 0;
   border-radius: 50%;
   background: transparent;
