@@ -45,7 +45,7 @@ export type Pub = {
 export type AdSetCreatifs = { id: string; nom: string; pubs: Pub[]; dollars: number; resultats: number; cout: number | null; accroche: number | null }
 
 // Un écart « sûr » : le nombre de résultats observé est loin de ce que la moyenne de l'ad set donnerait pour la même dépense.
-const ecartSur = (obs: number, attendu: number) => attendu > 0 && Math.abs(obs - attendu) / Math.sqrt(attendu) > 1.96
+export const ecartSur = (obs: number, attendu: number) => attendu > 0 && Math.abs(obs - attendu) / Math.sqrt(attendu) > 1.96
 
 const decouper = (nom: string) => {
   const [concept, ...reste] = nom.split(/\s+-\s+/)

@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
 // Un filtre de la barre (maquette validée le 15/12/2026) : une pilule, noire quand le filtre est pris ; un menu de choix dessous.
-export function MenuFiltre({ label, valeur, actif, choix }: { label: string; valeur: string; actif: boolean; choix: { label: string; href: string; on: boolean; groupe?: string }[] }) {
+// « radio » : un rond devant chaque choix, celui qui est pris en gris clair (menus de Media buying, maquette du 15/12/2026).
+// « droite » : le menu s'ouvre aligné à droite, pour une pilule au bord droit de l'écran.
+export function MenuFiltre({ label, valeur, actif, choix, radio = false, droite = false }: { label: string; valeur: string; actif: boolean; choix: { label: string; href: string; on: boolean; groupe?: string }[]; radio?: boolean; droite?: boolean }) {
   const [ouvert, setOuvert] = useState(false)
   const boite = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -19,7 +21,7 @@ export function MenuFiltre({ label, valeur, actif, choix }: { label: string; val
     }
   }, [ouvert])
   return (
-    <div className="fm" ref={boite}>
+    <div className={`fm${radio ? ' radio' : ''}${droite ? ' droite' : ''}`} ref={boite}>
       <button type="button" className={`fm-pastille${actif ? ' actif' : ''}`} aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>
         <span>{label}</span>
         <b>{valeur}</b>

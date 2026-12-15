@@ -35,7 +35,7 @@ export { periodeDe } from './periodes'
 
 type Jour = { campagne_id: string; adset_id: string; ad_id: string; compte_id: string; jour: string; depense: number; impressions: number; clics: number; clics_lien: number; resultats: number | null; resultat_type: string }
 
-async function toutes<T>(quoi: string, lire: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+export async function toutes<T>(quoi: string, lire: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const lignes: T[] = []
   for (let de = 0; ; de += 1000) {
     const { data, error } = await lire(de, de + 999)
@@ -46,6 +46,26 @@ async function toutes<T>(quoi: string, lire: (de: number, a: number) => PromiseL
   }
 }
 
+// Le taux d'un jour, pour chaque devise : mon taux de la période s'il existe, sinon celui du marché, le dernier connu à ce jour.
+// Sans date de départ : tout ce qui est connu.
+export async function lireTauxDuJour(devises: string[], depuis: string | null, jusqua: string): Promise<(devise: string, jour: string) => number | null> {
+  if (devises.length === 0) return () => null
+  const supabase = await createClient()
+  const [miens, marche] = await Promise.all([
+    toutes<{ devise: string; depuis: string; valeur_dollar: number }>('Lecture de mes taux', (de, a) => supabase.from('meta_taux_periodes').select('devise,depuis,valeur_dollar').in('devise', devises).lte('depuis', jusqua).order('depuis').range(de, a)),
+    toutes<{ devise: string; jour: string; valeur_dollar: number }>('Lecture des taux du marché', (de, a) => {
+      const q = supabase.from('meta_taux').select('devise,jour,valeur_dollar').in('devise', devises).lte('jour', jusqua)
+      return (depuis ? q.gte('jour', decaler(depuis, -15)) : q).order('jour').range(de, a)
+    }),
+  ])
+  return (devise, jour) => {
+    const p = miens.filter((t) => t.devise === devise && t.depuis <= jour).pop()
+    if (p) return Number(p.valeur_dollar)
+    const m = marche.filter((t) => t.devise === devise && t.jour <= jour).pop()
+    return m ? Number(m.valeur_dollar) : null
+  }
+}
+
 // Les chiffres de chaque campagne sur une période, jour par jour, convertis en dollars au taux de chaque jour
 // (mon taux de la période s'il existe, sinon celui du marché), comme partout dans Rubis.
 async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, jusqua: string, cle: 'campagne_id' | 'adset_id' | 'ad_id' = 'campagne_id', campagnes?: string[]): Promise<Map<string, ChiffresPeriode>> {
@@ -53,21 +73,13 @@ async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, 
   const ids = [...comptes.keys()]
   if (ids.length === 0) return new Map()
   const devises = [...new Set([...comptes.values()].filter((d) => d !== 'USD'))]
-  const [jours, miens, marche] = await Promise.all([
+  const [jours, tauxDu] = await Promise.all([
     toutes<Jour>('Lecture des chiffres par jour', (de, a) => {
       const q = supabase.from('meta_jours').select('campagne_id,adset_id,ad_id,compte_id,jour,depense,impressions,clics,clics_lien,resultats,resultat_type').in('compte_id', ids).gte('jour', depuis).lte('jour', jusqua)
       return (campagnes ? q.in('campagne_id', campagnes) : q).order('ad_id').order('jour').range(de, a)
     }),
-    devises.length ? toutes<{ devise: string; depuis: string; valeur_dollar: number }>('Lecture de mes taux', (de, a) => supabase.from('meta_taux_periodes').select('devise,depuis,valeur_dollar').in('devise', devises).lte('depuis', jusqua).order('depuis').range(de, a)) : Promise.resolve([]),
-    devises.length ? toutes<{ devise: string; jour: string; valeur_dollar: number }>('Lecture des taux du marché', (de, a) => supabase.from('meta_taux').select('devise,jour,valeur_dollar').in('devise', devises).gte('jour', decaler(depuis, -15)).lte('jour', jusqua).order('jour').range(de, a)) : Promise.resolve([]),
+    lireTauxDuJour(devises, depuis, jusqua),
   ])
-  // Le taux d'un jour : le dernier connu à ce jour.
-  const tauxDu = (devise: string, jour: string): number | null => {
-    const p = miens.filter((t) => t.devise === devise && t.depuis <= jour).pop()
-    if (p) return Number(p.valeur_dollar)
-    const m = marche.filter((t) => t.devise === devise && t.jour <= jour).pop()
-    return m ? Number(m.valeur_dollar) : null
-  }
   const parCampagne = new Map<string, ChiffresPeriode>()
   for (const j of jours) {
     const c = parCampagne.get(j[cle]) ?? { depense: 0, dollars: 0, impressions: 0, couverture: null, clics: 0, clics_lien: 0, resultats: null, resultat_type: j.resultat_type }

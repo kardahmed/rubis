@@ -5070,6 +5070,80 @@ dialog.choix-services {
   background: var(--encre);
   color: #fff;
 }
+.fm.droite .fm-liste {
+  left: auto;
+  right: 0;
+}
+.fm.radio .fm-liste {
+  max-height: 520px;
+  border-radius: 22px;
+}
+.fm.radio .fm-choix {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fm.radio .fm-choix::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid #b9b9c2;
+  background: #fff;
+}
+.fm.radio .fm-choix.on {
+  background: var(--remplissage);
+  color: var(--encre);
+  font-weight: 700;
+}
+.fm.radio .fm-choix.on::before {
+  border: 5px solid var(--encre);
+}
+/* Media buying, répartition : les segments sous leur ligne, et la légende des badges. */
+.ligne-segment td {
+  background: #fafafb;
+}
+.segment-nom {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 4px;
+  white-space: nowrap;
+}
+.segment-nom::before {
+  content: '';
+  width: 12px;
+  height: 1.5px;
+  background: #b9b9c2;
+}
+.segment-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.segment-decision .petit {
+  white-space: nowrap;
+}
+.badges-legende {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px 22px;
+  padding: 16px 18px;
+}
+.badges-legende > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+}
+@media (max-width: 900px) {
+  .badges-legende {
+    grid-template-columns: 1fr;
+  }
+}
 .lien-effacer {
   font-size: 14px;
   font-weight: 600;
