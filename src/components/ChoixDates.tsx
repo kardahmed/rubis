@@ -9,9 +9,10 @@ import { Icone, classeBouton } from './ui'
 const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
 const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 const iso = (a: number, m: number, j: number) => `${a}-${String(m + 1).padStart(2, '0')}-${String(j).padStart(2, '0')}`
+const COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 const court = (d: string) => {
   const [a, m, j] = d.split('-').map(Number)
-  return `${j} ${MOIS[m - 1].slice(0, 4).toLowerCase()}${MOIS[m - 1].length > 4 ? '.' : ''} ${a}`
+  return `${j} ${COURTS[m - 1]} ${a}`
 }
 
 type Props = {

@@ -47,7 +47,8 @@ export function periodeDe(cle: string, du?: string, au?: string, jour = aujourdh
       return { cle, label: 'Mois dernier', depuis: `${fin.slice(0, 8)}01`, jusqua: fin }
     }
     case 'annee':
-      return { cle, label: 'Cette année', depuis: `${jour.slice(0, 4)}-01-01`, jusqua: jour }
+      // Toute l'année, jusqu'au 31 décembre : une facture rattachée à l'année y compte (14/12/2026).
+      return { cle, label: 'Cette année', depuis: `${jour.slice(0, 4)}-01-01`, jusqua: `${jour.slice(0, 4)}-12-31` }
     default:
       return { cle: '', label: 'Maximum', depuis: null, jusqua: jour }
   }
