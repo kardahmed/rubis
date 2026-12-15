@@ -62,7 +62,7 @@ export default async function MesDemandes() {
                       </details>
                     </td>
                     <td>
-                      <span className="petit fort" style={{ ...STATUTS[d.etat]?.style, padding: '4px 10px', borderRadius: 12, whiteSpace: 'nowrap' }}>
+                      <span className="petit fort" style={{ ...STATUTS[d.etat]?.style, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap' }}>
                         {STATUTS[d.etat]?.label ?? d.etat}
                       </span>
                       {d.etat === 'preparee' && (

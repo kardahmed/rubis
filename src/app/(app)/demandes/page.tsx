@@ -107,7 +107,7 @@ export default async function Demandes({ searchParams }: { searchParams: Promise
                       </details>
                     </td>
                     <td>
-                      <span className="petit fort" style={{ ...STATUTS[d.etat]?.style, padding: '4px 10px', borderRadius: 12, whiteSpace: 'nowrap' }}>
+                      <span className="petit fort" style={{ ...STATUTS[d.etat]?.style, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap' }}>
                         {STATUTS[d.etat]?.label ?? d.etat}
                       </span>
                       {d.traitee_le && <span className="petit" style={{ display: 'block', marginTop: 6 }}>le {dateFr(d.traitee_le)}</span>}

@@ -87,7 +87,7 @@ export function BudgetJourMeta({
           (modif ? (
             <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               1 {unite} =
-              <input aria-label={`Ton taux : 1 ${unite} en dollars`} inputMode="decimal" value={taux} onChange={(e) => setTaux(e.target.value)} style={{ width: 110, height: 30, padding: '0 8px', borderRadius: 8, fontSize: 12 }} />$
+              <input aria-label={`Ton taux : 1 ${unite} en dollars`} inputMode="decimal" value={taux} onChange={(e) => setTaux(e.target.value)} style={{ width: 110, height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12 }} />$
               <button type="button" style={enLigne} disabled={enCours} onClick={enregistrer}>
                 {enCours ? 'Enregistrement…' : 'Enregistrer'}
               </button>

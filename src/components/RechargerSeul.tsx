@@ -20,7 +20,7 @@ export function RechargerSeul() {
       <div>
         <p style={{ fontWeight: 600, fontSize: 18, margin: 0 }}>Cette page n’a pas pu s’afficher.</p>
         <p style={{ margin: '8px 0 16px', opacity: 0.7 }}>Elle se recharge seule (souvent juste après une mise à jour de Rubis). Si elle reste là, clique ci-dessous.</p>
-        <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 18px', borderRadius: 10, border: 0, background: 'var(--rubis, #e45c5f)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
+        <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 18px', borderRadius: 999, border: 0, background: 'var(--rubis, #e45c5f)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
           Recharger la page
         </button>
       </div>

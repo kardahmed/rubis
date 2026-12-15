@@ -244,7 +244,7 @@ table {
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: 50%;
   overflow: hidden;
   background: var(--rouge-clair);
   box-shadow: inset 0 0 0 1px rgba(194, 52, 59, 0.14);
@@ -498,7 +498,7 @@ h2 {
   height: 44px;
   padding: 0 14px;
   border: 1px solid var(--bord);
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--surface);
   font-size: 15px;
   color: var(--encre);
@@ -522,7 +522,7 @@ h2 {
   align-items: center;
   height: 44px;
   border: 1px solid var(--bord);
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--surface);
 }
 .unite:focus-within {
@@ -558,7 +558,7 @@ fieldset.champ {
   gap: 8px;
   height: 44px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 999px;
   color: var(--gris);
 }
 /* Champ de recherche : blanc et bordé, comme les autres champs. */
@@ -590,7 +590,7 @@ fieldset.champ {
   gap: 2px;
   height: 44px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: 999px;
 }
 .segment label {
   position: relative;
@@ -600,7 +600,7 @@ fieldset.champ {
   align-items: center;
   justify-content: center;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   color: var(--encre);
@@ -696,7 +696,7 @@ fieldset.champ {
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: 50%;
   color: var(--gris);
 }
 .puces {
@@ -709,7 +709,7 @@ fieldset.champ {
   align-items: center;
   height: 28px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--remplissage);
   font-size: 13px;
   font-weight: 500;
@@ -920,7 +920,7 @@ textarea[aria-invalid='true'],
 }
 .acces-form input {
   height: 50px;
-  border-radius: 12px;
+  border-radius: 999px;
 }
 .acces-form .btn.principal {
   height: 52px;
@@ -1024,7 +1024,7 @@ textarea[aria-invalid='true'],
   font-size: 10px;
   color: var(--gris);
   background: var(--surface);
-  border-radius: 8px;
+  border-radius: 999px;
   padding: 4px 8px;
 }
 .ecran-grille {
@@ -1077,7 +1077,7 @@ textarea[aria-invalid='true'],
   flex: none;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 50%;
   background: var(--surface-2);
   display: flex;
   align-items: center;
@@ -1104,13 +1104,13 @@ textarea[aria-invalid='true'],
 .jauge {
   margin-top: 8px;
   height: 4px;
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--filet);
 }
 .jauge i {
   display: block;
   height: 100%;
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--rouge-profond);
 }
 .ecran-budget {
@@ -1273,7 +1273,7 @@ textarea[aria-invalid='true'],
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: 999px;
 }
 .onglets a {
   display: inline-flex;
@@ -1281,7 +1281,7 @@ textarea[aria-invalid='true'],
   gap: 7px;
   height: 38px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   color: var(--encre);
@@ -1403,7 +1403,7 @@ textarea[aria-invalid='true'],
   height: 44px;
   padding: 0 14px;
   border: 1px solid var(--bord);
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--surface);
   font-size: 15px;
   color: var(--encre);
@@ -2641,7 +2641,7 @@ dialog.confirmation > .dialogue {
   gap: 4px 12px;
   padding: 12px 14px;
   border: 1px solid var(--filet);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--surface);
   cursor: pointer;
 }
@@ -2712,7 +2712,7 @@ textarea.saisie {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--rouge);
   color: #fff;
   font-size: 12px;
@@ -2740,7 +2740,7 @@ textarea.saisie {
   gap: 6px;
   height: 32px;
   padding: 0 6px 0 10px;
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--vert-fond);
   color: var(--vert);
   font-size: 14px;
@@ -2759,7 +2759,7 @@ textarea.saisie {
   width: 22px;
   height: 22px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 999px;
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -2800,7 +2800,7 @@ textarea.saisie {
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   font-size: 15px;
   color: var(--encre);
@@ -3092,7 +3092,7 @@ label.case input:focus-visible {
   height: 42px;
   margin: -6px 0 18px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: 999px;
 }
 .bascule a {
   flex: 1 1 auto;
@@ -3101,7 +3101,7 @@ label.case input:focus-visible {
   align-items: center;
   justify-content: center;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   color: var(--encre);
@@ -3541,7 +3541,7 @@ textarea.saisie.basse {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--filet);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--surface);
   cursor: pointer;
 }
@@ -3891,7 +3891,7 @@ textarea.saisie.basse {
   margin-right: 10px;
   padding: 4px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   background: var(--rouge-profond);
   color: #fff;
   font-size: 12px;
@@ -3964,7 +3964,7 @@ textarea.saisie.basse {
   gap: 8px;
   height: 40px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--filet);
   font-size: 14px;
@@ -3987,7 +3987,7 @@ textarea.saisie.basse {
   gap: 10px;
   height: 44px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--filet);
   color: var(--gris);
@@ -4032,7 +4032,7 @@ textarea.saisie.basse {
   gap: 8px;
   height: 40px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 999px;
   font-weight: 700;
 }
 .buying-onglet.actif {
@@ -4088,7 +4088,7 @@ textarea.saisie.basse {
   gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--filet);
-  border-radius: 14px;
+  border-radius: 18px;
 }
 .attribuer-choix h2 {
   font-size: 16px;
@@ -4388,7 +4388,7 @@ a.buying-onglet.actif {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--remplissage);
 }
 .nigrou-niveaux label {
@@ -4396,7 +4396,7 @@ a.buying-onglet.actif {
   align-items: center;
   height: 34px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   color: var(--gris);
@@ -4482,7 +4482,7 @@ a.buying-onglet.actif {
 }
 .creatif-etiquette {
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--remplissage);
   font-size: 11px;
   font-weight: 700;
@@ -4696,7 +4696,7 @@ dialog.apercu-pdf > .dialogue {
 }
 .mini-client {
   padding: 8px;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--surface-2);
 }
 .mini-ligne {
@@ -4797,7 +4797,7 @@ dialog.choix-services {
   min-width: 0;
   border: 0;
   background: transparent;
-  border-radius: 9px;
+  border-radius: 999px;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -4821,7 +4821,7 @@ dialog.choix-services {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 999px;
   cursor: pointer;
 }
 .choix-service.choisi {

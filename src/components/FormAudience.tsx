@@ -148,7 +148,7 @@ export function FormAudience(p: Props) {
                     <input type="checkbox" name="videos" value={x.id} />
                     {x.apercu && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={x.apercu} alt="" width={48} height={48} style={{ borderRadius: 6, objectFit: 'cover' }} />
+                      <img src={x.apercu} alt="" width={48} height={48} style={{ borderRadius: 12, objectFit: 'cover' }} />
                     )}
                     <span>{x.nom}</span>
                   </label>
