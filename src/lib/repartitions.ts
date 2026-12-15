@@ -8,17 +8,21 @@ import { createClient } from './supabase/server'
 // comme dans le gestionnaire de Meta. Les chiffres sont ceux que Rubis lit chaque heure et range par ad set et par jour.
 // En plus de Meta : un badge de décision sur chaque segment, avec les règles de l'écran Créatifs.
 
-export type CleRepartition = 'age' | 'genre' | 'age_genre' | 'plateforme' | 'placement' | 'wilaya' | 'jour' | 'heure'
+export type CleRepartition = 'age' | 'genre' | 'age_genre' | 'plateforme' | 'placement' | 'appareil' | 'pays' | 'wilaya' | 'jour' | 'heure'
 export type NiveauRepartition = 'campagne' | 'adset' | 'ad'
-// « niveaux » : où Rubis a déjà ces chiffres. Les heures sont lues par campagne, les autres répartitions par ad set.
+// « niveaux » : où Rubis a ces chiffres. Par ad set : meta_repartitions (lu depuis le début). Par pub, et pour le pays et l'appareil :
+// meta_repartitions_ads (lu depuis le 15/12/2026, le passé se remplit à chaque lecture). Les heures sont lues par campagne.
+const TOUS: NiveauRepartition[] = ['campagne', 'adset', 'ad']
 export const REPARTITIONS: { cle: CleRepartition; nom: string; groupe: string; badges: boolean; niveaux: NiveauRepartition[] }[] = [
-  { cle: 'age', nom: 'Âge', groupe: 'Qui', badges: true, niveaux: ['campagne', 'adset'] },
-  { cle: 'genre', nom: 'Genre', groupe: 'Qui', badges: true, niveaux: ['campagne', 'adset'] },
-  { cle: 'age_genre', nom: 'Âge et genre', groupe: 'Qui', badges: true, niveaux: ['campagne', 'adset'] },
-  { cle: 'plateforme', nom: 'Plateforme', groupe: 'Où', badges: true, niveaux: ['campagne', 'adset'] },
-  { cle: 'placement', nom: 'Placement', groupe: 'Où', badges: true, niveaux: ['campagne', 'adset'] },
-  { cle: 'wilaya', nom: 'Wilaya', groupe: 'Où', badges: true, niveaux: ['campagne', 'adset'] },
-  { cle: 'jour', nom: 'Jour', groupe: 'Quand', badges: false, niveaux: ['campagne', 'adset', 'ad'] },
+  { cle: 'age', nom: 'Âge', groupe: 'Qui', badges: true, niveaux: TOUS },
+  { cle: 'genre', nom: 'Genre', groupe: 'Qui', badges: true, niveaux: TOUS },
+  { cle: 'age_genre', nom: 'Âge et genre', groupe: 'Qui', badges: true, niveaux: TOUS },
+  { cle: 'plateforme', nom: 'Plateforme', groupe: 'Où', badges: true, niveaux: TOUS },
+  { cle: 'placement', nom: 'Placement', groupe: 'Où', badges: true, niveaux: TOUS },
+  { cle: 'appareil', nom: 'Appareil', groupe: 'Où', badges: true, niveaux: TOUS },
+  { cle: 'pays', nom: 'Pays', groupe: 'Où', badges: true, niveaux: TOUS },
+  { cle: 'wilaya', nom: 'Wilaya', groupe: 'Où', badges: true, niveaux: TOUS },
+  { cle: 'jour', nom: 'Jour', groupe: 'Quand', badges: false, niveaux: TOUS },
   { cle: 'heure', nom: 'Heure', groupe: 'Quand', badges: false, niveaux: ['campagne'] },
 ]
 
@@ -78,6 +82,16 @@ const POSITIONS: Record<string, string> = {
 }
 const lisible = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 const age = (a: string) => (a === 'Unknown' || a === 'unknown' ? 'Âge inconnu' : a === '65+' ? '65 ans et plus' : `${a} ans`)
+const APPAREILS: Record<string, string> = { iphone: 'iPhone', ipad: 'iPad', ipod: 'iPod', android_smartphone: 'Téléphone Android', android_tablet: 'Tablette Android', desktop: 'Ordinateur', other: 'Autre' }
+const nomsPays = new Intl.DisplayNames(['fr'], { type: 'region' })
+const pays = (c: string) => {
+  if (!/^[A-Za-z]{2}$/.test(c)) return c === 'unknown' || c === 'Unknown' ? 'Inconnu' : c
+  try {
+    return nomsPays.of(c.toUpperCase()) ?? c
+  } catch {
+    return c
+  }
+}
 const wilaya = (r: string) => (r === 'Unknown' ? 'Inconnue' : r.replace(/ Province$/, '').replace(/^Algiers$/, 'Alger'))
 
 // La clé gardée en base (« 25-34|male », « facebook|feed ») devient la clé et le nom du segment demandé.
@@ -87,6 +101,8 @@ const LIRE: Record<Exclude<CleRepartition, 'jour' | 'heure'>, { genre: string; c
   age_genre: { genre: 'age_genre', cle: (c) => c, nom: (k) => { const [a, g] = k.split('|'); return `${GENRES[g] ?? lisible(g ?? '')}, ${age(a)}` } },
   plateforme: { genre: 'emplacement', cle: (c) => c.split('|')[0], nom: (k) => PLATEFORMES[k] ?? lisible(k) },
   placement: { genre: 'emplacement', cle: (c) => c, nom: (k) => { const [p, e] = k.split('|'); return `${PLATEFORMES[p] ?? lisible(p)} · ${POSITIONS[e] ?? lisible(e ?? '')}` } },
+  appareil: { genre: 'appareil', cle: (c) => c, nom: (k) => APPAREILS[k] ?? lisible(k) },
+  pays: { genre: 'pays', cle: (c) => c, nom: pays },
   wilaya: { genre: 'region', cle: (c) => c, nom: wilaya },
 }
 
@@ -107,12 +123,14 @@ export async function lireRepartition(rep: CleRepartition, niveau: NiveauReparti
     const paquet = ids.slice(i, i + 100)
     type Ligne = Omit<Brut, 'parent' | 'cle'> & { campagne_id?: string; adset_id?: string; ad_id?: string; cle?: string; heure?: number }
     const lignes = await toutes<Ligne>('Lecture des répartitions', (de, a) => {
-      const table = rep === 'jour' ? 'meta_jours' : rep === 'heure' ? 'meta_heures' : 'meta_repartitions'
+      // Par pub, et pour le pays et l'appareil : la table lue pub par pub. Sinon celle des ad sets, complète depuis le début.
+      const parPub = niveau === 'ad' || rep === 'pays' || rep === 'appareil'
+      const table = rep === 'jour' ? 'meta_jours' : rep === 'heure' ? 'meta_heures' : parPub ? 'meta_repartitions_ads' : 'meta_repartitions'
       let q = supabase.from(table).select(`${col},${CHAMPS}${rep === 'jour' ? '' : rep === 'heure' ? ',heure' : ',cle'}`).in(col, paquet).lte('jour', periode.jusqua)
       if (periode.depuis) q = q.gte('jour', periode.depuis)
       if (rep !== 'jour' && rep !== 'heure') q = q.eq('genre', LIRE[rep].genre)
       // Un ordre complet (la clé de chaque table), pour que les pages de 1 000 lignes ne se chevauchent pas.
-      const ordonne = rep === 'jour' ? q.order('ad_id').order('jour') : rep === 'heure' ? q.order('campagne_id').order('jour').order('heure') : q.order('adset_id').order('jour').order('cle')
+      const ordonne = rep === 'jour' ? q.order('ad_id').order('jour') : rep === 'heure' ? q.order('campagne_id').order('jour').order('heure') : parPub ? q.order('ad_id').order('jour').order('cle') : q.order('adset_id').order('jour').order('cle')
       return ordonne.range(de, a) as unknown as PromiseLike<{ data: unknown; error: { message: string } | null }>
     })
     for (const l of lignes) bruts.push({ ...l, parent: String(l[col] ?? ''), cle: rep === 'jour' ? l.jour : rep === 'heure' ? String(l.heure ?? 0).padStart(2, '0') : LIRE[rep].cle(l.cle ?? '') })

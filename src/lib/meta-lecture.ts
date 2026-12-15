@@ -18,12 +18,14 @@ const PLAFOND = 80
 // Le passé se lit par morceaux, du plus récent au plus ancien. « mois » : jusqu'où Meta garde (37 mois jour par jour,
 // 13 mois heure par heure). « depart » : le jour le plus ancien que la lecture de tous les jours couvre déjà.
 // « morceaux » : les tailles essayées, en jours ; si Meta trouve un morceau trop gros, Rubis le recoupe.
-type Passe = 'historique' | 'heures' | 'repartitions' | 'journal'
+type Passe = 'historique' | 'heures' | 'repartitions' | 'journal' | 'repartitions_ads'
 const PASSES: { nom: Passe; mois: number; depart: number; morceaux: number[] }[] = [
   { nom: 'historique', mois: 37, depart: -9, morceaux: [31, 7, 1] },
   { nom: 'heures', mois: 13, depart: -1, morceaux: [7, 1] },
   { nom: 'repartitions', mois: 13, depart: -9, morceaux: [31, 7, 1] },
   { nom: 'journal', mois: 13, depart: -3, morceaux: [31, 7] },
+  // Après les autres : le même passé, pub par pub, avec le pays et l'appareil en plus.
+  { nom: 'repartitions_ads', mois: 13, depart: -9, morceaux: [31, 7, 1] },
 ]
 // Les trois répartitions d'un ad set : ce que Meta découpe, et le nom gardé dans Rubis.
 const REPARTITIONS: { genre: string; decoupe: Decoupe[] }[] = [
@@ -31,6 +33,8 @@ const REPARTITIONS: { genre: string; decoupe: Decoupe[] }[] = [
   { genre: 'emplacement', decoupe: ['publisher_platform', 'platform_position'] },
   { genre: 'region', decoupe: ['region'] },
 ]
+// Pub par pub (15/12/2026) : les mêmes, plus le pays et l'appareil.
+const REPARTITIONS_ADS: { genre: string; decoupe: Decoupe[] }[] = [...REPARTITIONS, { genre: 'pays', decoupe: ['country'] }, { genre: 'appareil', decoupe: ['impression_device'] }]
 
 export async function lireListeMeta(moi: string, jeton: string) {
   const comptes = await lireComptesMeta(jeton)
@@ -76,11 +80,12 @@ type Compte = Avancement & {
   journal_lu_le: string | null
   semaine_lue_le: string | null
   repartitions_lues_le: string | null
+  repartitions_ads_lues_le: string | null
   totaux_lus_le: string | null
   audiences_lues_le: string | null
 }
 const COLONNES =
-  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,audiences_lues_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini'
+  'id,fuseau,cree_le,structure_lue_le,recent_lu_le,heures_lues_le,journal_lu_le,semaine_lue_le,repartitions_lues_le,totaux_lus_le,audiences_lues_le,historique_jusqua,historique_fini,heures_jusqua,heures_fini,repartitions_jusqua,repartitions_fini,journal_jusqua,journal_fini,repartitions_ads_lues_le,repartitions_ads_jusqua,repartitions_ads_fini'
 type Issue = 'ok' | 'erreur' | 'limite' | 'jeton'
 export type Bilan = { etat: 'ok' | 'reconnecter' | 'limite' | 'occupe'; etapes: number; erreurs: number }
 
@@ -209,6 +214,21 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     return total
   }
 
+  // Les mêmes répartitions pub par pub, avec le pays et l'appareil : ce que l'onglet Ads de Media buying découpe.
+  const lireRepartitionsAds = async (compte: string, depuis: string, jusqua: string) => {
+    let total = 0
+    for (const { genre, decoupe } of REPARTITIONS_ADS) {
+      const chiffres = await lireChiffresMeta(jeton, compte, { niveau: 'ad', depuis, jusqua, parJour: true, decoupe })
+      const lu_le = maintenant()
+      const lignes = chiffres
+        .filter((c) => c.ad_id && /^\d{4}-\d{2}-\d{2}$/.test(c.debut))
+        .map((c) => ({ user_id: moi, ad_id: c.ad_id, jour: c.debut, genre, cle: c.cles.join('|').slice(0, 240), compte_id: compte, campagne_id: c.campagne_id, adset_id: c.adset_id, ...repartis(c), lu_le }))
+      await ranger('meta_repartitions_ads', lignes, 'user_id,ad_id,jour,genre,cle')
+      total += lignes.length
+    }
+    return total
+  }
+
   // Ce qui a été modifié dans le compte : le journal de Meta.
   const lireJournal = async (compte: string, depuis: string, jusqua: string) => {
     const modifications = await lireJournalMeta(jeton, compte, depuis, jusqua)
@@ -244,7 +264,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     return audiences.length + enregistrees.length
   }
 
-  const LIRE: Record<Passe, (compte: string, depuis: string, jusqua: string) => Promise<number>> = { historique: lireJours, heures: lireHeures, repartitions: lireRepartitions, journal: lireJournal }
+  const LIRE: Record<Passe, (compte: string, depuis: string, jusqua: string) => Promise<number>> = { historique: lireJours, heures: lireHeures, repartitions: lireRepartitions, journal: lireJournal, repartitions_ads: lireRepartitionsAds }
 
   try {
     // La liste des comptes et des pages, une fois par jour.
@@ -271,6 +291,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
         // Une fois par jour, la semaine d'avant : un résultat peut encore s'ajouter jusqu'à sept jours après le clic.
         { quoi: 'semaine', du: c.semaine_lue_le, age: AGE.semaine, faire: () => lireJours(c.id, decaler(jour, -9), decaler(jour, -3)), champs: () => ({ semaine_lue_le: maintenant() }) },
         { quoi: 'repartitions', du: c.repartitions_lues_le, age: AGE.repartitions, faire: () => lireRepartitions(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_lues_le: maintenant() }) },
+        { quoi: 'repartitions_ads', du: c.repartitions_ads_lues_le, age: AGE.repartitions, faire: () => lireRepartitionsAds(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_ads_lues_le: maintenant() }) },
         { quoi: 'totaux', du: c.totaux_lus_le, age: AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
         { quoi: 'audiences', du: c.audiences_lues_le, age: AGE.audiences, faire: () => lireAudiences(c.id), champs: () => ({ audiences_lues_le: maintenant() }) },
       ]

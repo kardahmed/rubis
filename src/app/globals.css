@@ -5070,6 +5070,9 @@ dialog.choix-services {
   background: var(--encre);
   color: #fff;
 }
+.fm-liste {
+  text-align: left;
+}
 .fm.droite .fm-liste {
   left: auto;
   right: 0;

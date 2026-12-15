@@ -363,7 +363,7 @@ export type Chiffres = {
 }
 
 // Les découpes que Rubis demande à Meta.
-export type Decoupe = 'hourly_stats_aggregated_by_advertiser_time_zone' | 'age' | 'gender' | 'publisher_platform' | 'platform_position' | 'region'
+export type Decoupe = 'hourly_stats_aggregated_by_advertiser_time_zone' | 'age' | 'gender' | 'publisher_platform' | 'platform_position' | 'region' | 'country' | 'impression_device'
 
 const CHAMPS = 'spend,impressions,reach,clicks,inline_link_clicks,actions,video_play_actions,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions,video_avg_time_watched_actions'
 const NOMS: Record<'ad' | 'adset' | 'campaign', string> = {

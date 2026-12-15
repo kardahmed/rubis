@@ -107,6 +107,8 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   const repartition = rep ? await lireRepartition(rep.cle, niveauRep, parents, periode, parents.length <= 3) : null
   const segmentsDe = (id: string) => repartition?.segments.get(id) ?? []
   const decision = !!rep?.badges
+  // Le premier jour dont Meta garde encore les répartitions.
+  const treizeMois = new Date(Date.parse(`${aujourdhui()}T00:00:00Z`) - 395 * 86400000).toISOString().slice(0, 10)
   // Les totaux de la vue, en dollars quand toutes les lignes ont leur conversion.
   const avecChiffres = affichees.filter((l) => l.chiffres)
   const enDollarsPartout = avecChiffres.every((l) => l.chiffres!.dollars !== null || l.chiffres!.depense === 0)
@@ -335,9 +337,10 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
           </div>
         </div>
       )}
+      {rep && repartition && repartition.segments.size === 0 && parents.length > 0 && <Remarque>Pas encore de chiffres pour « {rep.nom} » ici : Rubis lit le passé de cette répartition petit à petit, elle se remplit à chaque lecture de Meta.</Remarque>}
       {repChoisie && !rep && <Remarque>« {repChoisie.nom} » n’est pas encore lu à ce niveau : {repChoisie.cle === 'heure' ? 'les heures se voient dans l’onglet Campagnes' : 'cette répartition se voit dans les onglets Campagnes et Ad sets'}.</Remarque>}
       {rep && (rep.cle === 'wilaya' || rep.cle === 'heure') && <Remarque>Par wilaya et par heure, Meta ne donne pas les résultats faits sur le site : ces lignes montrent la dépense, les impressions, les clics et les résultats faits dans Meta.</Remarque>}
-      {rep && rep.cle !== 'jour' && repartition?.premier && (!periode.depuis || periode.depuis < repartition.premier) && <Remarque>Les répartitions commencent le {dateFr(repartition.premier)} : Meta n’en garde que 13 mois. Leur somme peut être sous le total d’une campagne plus ancienne.</Remarque>}
+      {rep && rep.cle !== 'jour' && (!periode.depuis || periode.depuis < treizeMois) && <Remarque>Meta ne garde que 13 mois de répartitions : pour une campagne plus ancienne, leur somme est sous son total.</Remarque>}
       <Remarque>Interrupteur : pause ou reprise chez Meta, après confirmation ; le budget reste réservé dans le planning. Arrêter : la campagne passe « Terminée » dans le planning et ce qu’elle n’a pas dépensé revient au reste à répartir.</Remarque>
       {periode.depuis && <Remarque>Sur une période, la couverture et la répétition ne se calculent pas (Meta ne les additionne pas jour après jour) : choisis « Depuis le début » pour les voir.</Remarque>}
     </>
