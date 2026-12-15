@@ -5075,3 +5075,11 @@ dialog.choix-services {
   color: var(--rouge-profond);
   padding: 0 6px;
 }
+.barre-filtres .cd-panneau {
+  left: 0;
+  right: auto;
+}
+.cd-panneau {
+  width: 900px;
+  max-width: calc(100vw - 32px);
+}
