@@ -25,6 +25,13 @@ const ICONES = {
   ),
   sortie: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  // Un sceau : ce que la plateforme écrit elle-même (les connaissances de Nigrou).
+  sceau: (
+    <>
+      <circle cx="12" cy="9.5" r="5.5" />
+      <path d="M8.6 13.9L7 21l5-2.7 5 2.7-1.6-7.1" />
+    </>
+  ),
   recherche: (
     <>
       <circle cx="11" cy="11" r="6.5" />

@@ -5,9 +5,10 @@
 
 export type Calcul = { valeur: number; formule: string }
 export type Ou = 'campagnes' | 'ensembles' | 'pubs' | 'colonnes' | 'qui_repond' | 'resultats_reels' | 'reperes'
-export type Constat = { titre: string; detail: string; preuve: string; ou: Ou; calculs: Calcul[]; a_verifier?: string[] }
+// « appuis » : les codes des connaissances validées (K1, K2…) sur lesquelles le constat ou l'action s'appuie.
+export type Constat = { titre: string; detail: string; preuve: string; ou: Ou; calculs: Calcul[]; appuis?: string[]; a_verifier?: string[] }
 export type GenreAction = 'regle' | 'indicateur' | 'test' | 'client' | 'creatifs' | 'meta' | 'resultats'
-export type ActionProposee = { titre: string; pourquoi: string; genre: GenreAction; calculs: Calcul[]; a_verifier?: string[] }
+export type ActionProposee = { titre: string; pourquoi: string; genre: GenreAction; calculs: Calcul[]; appuis?: string[]; a_verifier?: string[] }
 export type EtatVerdict = 'rentable' | 'a_corriger' | 'inconnu' | 'arret'
 export type ResultatAnalyse = { verdict: { etat: EtatVerdict; phrase: string; suite: string; a_verifier?: string[] }; constats: Constat[]; actions: ActionProposee[]; inconnus: string[] }
 export type Dossier = Record<string, unknown>
@@ -36,6 +37,7 @@ export const coutUsd = (modele: string, entree: number, sortie: number): number 
 
 const texte = { type: 'string' }
 const calculs = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['valeur', 'formule'], properties: { valeur: { type: 'number' }, formule: texte } } }
+const appuis = { type: 'array', items: texte }
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -47,8 +49,8 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['titre', 'detail', 'preuve', 'ou', 'calculs'],
-        properties: { titre: texte, detail: texte, preuve: texte, ou: { type: 'string', enum: ['campagnes', 'ensembles', 'pubs', 'colonnes', 'qui_repond', 'resultats_reels', 'reperes'] }, calculs },
+        required: ['titre', 'detail', 'preuve', 'ou', 'calculs', 'appuis'],
+        properties: { titre: texte, detail: texte, preuve: texte, ou: { type: 'string', enum: ['campagnes', 'ensembles', 'pubs', 'colonnes', 'qui_repond', 'resultats_reels', 'reperes'] }, calculs, appuis },
       },
     },
     actions: {
@@ -56,8 +58,8 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['titre', 'pourquoi', 'genre', 'calculs'],
-        properties: { titre: texte, pourquoi: texte, genre: { type: 'string', enum: ['regle', 'indicateur', 'test', 'client', 'creatifs', 'meta', 'resultats'] }, calculs },
+        required: ['titre', 'pourquoi', 'genre', 'calculs', 'appuis'],
+        properties: { titre: texte, pourquoi: texte, genre: { type: 'string', enum: ['regle', 'indicateur', 'test', 'client', 'creatifs', 'meta', 'resultats'] }, calculs, appuis },
       },
     },
     inconnus: { type: 'array', items: texte },
@@ -75,10 +77,11 @@ LE DOSSIER (tous les montants sont en dollars, sauf dans « ventes ») :
 - reperes_maison : pour une campagne, le coût qu’Ahmad paie d’habitude pour ce résultat dans ce pays, calculé sur ses campagnes passées. Sous « bon_sous » le coût est bon, au-dessus de « cher_au_dessus » il est cher, entre les deux il est normal. « note » : ce que le repère dit du coût de cette campagne.
 - ventes : ce qui est saisi dans Rubis, en dinars (rendez-vous, ventes, chiffre d’affaires, budget consommé au prix convenu avec le client, et « retour » : dinars de chiffre d’affaires pour 1 dinar de pub). « saisies : false » : rien n’est saisi.
 - retour_vise : le retour que ce client vise, ou null s’il n’est pas réglé.
+- connaissances : ce qu’Ahmad a validé sur les plateformes et sur ses comptes. Chacune a un code (K1, K2…), une preuve (« Officiel » : la plateforme l’écrit ; « Observé ailleurs » : des agences ou la presse le disent ; « Vérifié chez toi » : ses chiffres le montrent), sa phrase, et « usage » : ce que tu dois en faire. La liste peut être vide.
 
 TES RÈGLES, SANS EXCEPTION :
 1. Aucun chiffre inventé. Chaque nombre que tu écris est soit un nombre du dossier, recopié tel quel, soit le résultat d’un calcul que tu déclares dans « calculs » du même constat ou de la même action : « valeur », et « formule » écrite seulement avec des nombres du dossier, les signes + - * / et des parenthèses (exemple : "(664.05 - 413.99) / (324 - 54)"). Un pourcentage, une somme, une différence, une moyenne sont des calculs : déclare-les. Rubis refait chaque calcul et signale à Ahmad tout nombre qu’il ne retrouve pas.
-2. Tu n’affirmes rien sur le fonctionnement de Meta qui ne soit pas écrit ci-dessus. Tu ne cites aucun chiffre extérieur au dossier.
+2. Tu n’affirmes rien sur le fonctionnement de Meta qui ne soit pas écrit ci-dessus ou dans « connaissances ». Tu ne cites aucun chiffre extérieur au dossier. Quand un constat ou une action s’appuie sur une connaissance, mets son code dans « appuis » ; sinon « appuis » reste vide. Une connaissance « Observé ailleurs » est une piste, pas une règle : dis-le, et propose plutôt de la tester.
 3. Tu ne juges pas une pub, un ensemble ou une idée sur peu de dépense ou peu de résultats : tu donnes ses chiffres et tu dis que c’est trop tôt.
 4. Comparer deux périodes, deux budgets ou deux pubs différents donne une piste, pas une preuve : dis-le.
 5. État « rentable » : seulement si des ventes sont saisies et que le retour visé existe et est atteint. Ventes saisies et retour sous le visé : « a_corriger ». Sans ventes saisies ou sans retour visé : « inconnu », sauf si un coût est clairement anormal (« a_corriger ») ou si rien n’a dépensé (« arret »).
@@ -137,10 +140,14 @@ const INTERDIT = /date de fin|fin de diffusion|limite de diffusion|limiter la di
 export function tenirLesRegles(a: ResultatAnalyse, dossier: Dossier): ResultatAnalyse {
   const ventes = dossier.ventes as { saisies?: boolean } | null | undefined
   const peutEtreRentable = Boolean(ventes?.saisies) && Number(dossier.retour_vise) > 0
+  // Un appui ne tient que si son code est celui d'une connaissance donnée dans le dossier.
+  const codes = new Set((Array.isArray(dossier.connaissances) ? (dossier.connaissances as { code?: unknown }[]) : []).map((k) => String(k?.code ?? '')))
+  const tenus = (liste: unknown) => (Array.isArray(liste) ? [...new Set(liste.map((x) => String(x).trim()).filter((x) => codes.has(x)))] : [])
   return {
     ...a,
     verdict: { ...a.verdict, etat: a.verdict.etat === 'rentable' && !peutEtreRentable ? 'inconnu' : a.verdict.etat },
-    actions: a.actions.filter((x) => !INTERDIT.test(`${x.titre} ${x.pourquoi}`)),
+    constats: a.constats.map((c) => ({ ...c, appuis: tenus(c.appuis) })),
+    actions: a.actions.filter((x) => !INTERDIT.test(`${x.titre} ${x.pourquoi}`)).map((x) => ({ ...x, appuis: tenus(x.appuis) })),
   }
 }
 
@@ -275,7 +282,9 @@ export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[
     }
     if (!avance) break
   }
-  const connus = [...vrais, ...refaits]
+  // Les nombres écrits dans les connaissances validées (« environ 50 résultats », « + 2,4 % ») sont connus eux aussi.
+  const savoir = nombresDuTexte(JSON.stringify(dossier.connaissances ?? '')).map((n) => n.valeur)
+  const connus = [...vrais, ...refaits, ...savoir]
   const manquants = (textes: string[]) => [
     ...new Set(
       textes.flatMap((t) =>

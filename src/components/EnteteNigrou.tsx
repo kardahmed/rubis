@@ -9,6 +9,7 @@ import { Icone } from './ui'
 const ONGLETS: [string, string, string][] = [
   ['aujourdhui', 'Aujourd’hui', '/nigrou'],
   ['analyses', 'Analyses', '/nigrou/analyses'],
+  ['connaissances', 'Connaissances', '/nigrou/connaissances'],
 ]
 export function EnteteNigrou({
   onglet,
@@ -18,7 +19,7 @@ export function EnteteNigrou({
   actions,
   retour,
 }: {
-  onglet: 'aujourdhui' | 'analyses'
+  onglet: 'aujourdhui' | 'analyses' | 'connaissances'
   titre?: string
   sous?: ReactNode
   droite?: ReactNode

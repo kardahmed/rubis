@@ -1,7 +1,9 @@
 import { direBc, lireCampagne } from './attribution-lot'
 import { nomBudget } from './budgets'
+import { versAppuis } from './connaissances'
 import { listerClients } from './donnees'
 import { lireBuying, periodeDe, type LigneBuying } from './donnees-buying'
+import { connaissancesValidees } from './donnees-connaissances'
 import type { CampagneMeta } from './donnees-campagnes-meta'
 import { lireReperes, type Reperes } from './donnees-reperes'
 import { lireResultatsReels } from './donnees-resultats'
@@ -132,6 +134,8 @@ async function assembler(p: Perimetre, miennes: CampagneMeta[], reperes: Reperes
     reperes_maison,
     ventes,
     retour_vise,
+    // Ce que Nigrou sait des plateformes : seulement ce qu'Ahmad a validé.
+    connaissances: versAppuis(await connaissancesValidees().catch(() => [])),
   }
 }
 

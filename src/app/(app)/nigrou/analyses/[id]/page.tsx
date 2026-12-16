@@ -3,9 +3,11 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BoutonAnalyse, RelireBientot } from '@/components/Analyse'
 import { EnteteNigrou } from '@/components/EnteteNigrou'
+import { PastillePreuve } from '@/components/Preuve'
 import { Icone, Message, Tuiles } from '@/components/ui'
 import { dateFr, jourDe } from '@/lib/calculs'
 import { lireAnalyse, type AnalyseLue } from '@/lib/donnees-analyses'
+import type { Appui } from '@/lib/connaissances'
 import { iaActive } from '@/lib/nigrou'
 import { GENRES_ACTION, OU_LE_VOIR, type Ou } from '@/lib/nigrou-analyse'
 import { periodeDite, tuilesDe } from '@/lib/nigrou-lecture'
@@ -23,6 +25,22 @@ function lienVers(ou: Ou, a: AnalyseLue): string | null {
   if (ou === 'reperes') return '/mes-informations/comptes-pub/reperes'
   return a.client_id && a.budget_id ? `/clients/${a.client_id}/budgets/${a.budget_id}/bilan` : null
 }
+
+// Les connaissances validées sur lesquelles un constat ou une action s'appuie : la pastille de leur preuve, la phrase au survol.
+const Appuis = ({ codes, savoir }: { codes?: string[]; savoir: Map<string, Appui> }) => (
+  <>
+    {(codes ?? []).flatMap((c) => {
+      const k = savoir.get(c)
+      return k
+        ? [
+            <span key={c} title={k.phrase}>
+              <PastillePreuve preuve={k.preuve} />
+            </span>,
+          ]
+        : []
+    })}
+  </>
+)
 
 const Doute = ({ nombres }: { nombres?: string[] }) =>
   nombres && nombres.length > 0 ? (
@@ -43,6 +61,7 @@ export default async function PageAnalyse({ params }: { params: Promise<{ id: st
   const campagnes = Array.isArray(d.campagnes) ? d.campagnes : []
   const periode = (d.periode ?? {}) as { du?: string | null; au?: string | null }
   const jour = dateFr(jourDe(a.cree_le))
+  const savoir = new Map((Array.isArray(d.connaissances) ? (d.connaissances as Appui[]) : []).map((k) => [k.code, k]))
   const doutes = r ? [...(r.verdict.a_verifier ?? []), ...r.constats.flatMap((c) => c.a_verifier ?? []), ...r.actions.flatMap((x) => x.a_verifier ?? [])].length : 0
   return (
     <>
@@ -128,6 +147,7 @@ export default async function PageAnalyse({ params }: { params: Promise<{ id: st
                           <div className="analyse-constat">
                             <b>{c.titre}</b>
                             <span>{c.detail}</span>
+                            <Appuis codes={c.appuis} savoir={savoir} />
                             <Doute nombres={c.a_verifier} />
                           </div>
                         </td>
@@ -171,6 +191,7 @@ export default async function PageAnalyse({ params }: { params: Promise<{ id: st
                       <div className="ligne" style={{ flexWrap: 'wrap', gap: '6px 10px' }}>
                         <b>{x.titre}</b>
                         <span className="analyse-genre">{GENRES_ACTION[x.genre] ?? x.genre}</span>
+                        <Appuis codes={x.appuis} savoir={savoir} />
                       </div>
                       <span className="petit">{x.pourquoi}</span>
                       <Doute nombres={x.a_verifier} />
