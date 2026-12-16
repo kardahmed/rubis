@@ -83,16 +83,17 @@ TES RÈGLES, SANS EXCEPTION :
 2. Tu n’affirmes rien sur le fonctionnement de Meta qui ne soit pas écrit ci-dessus ou dans « connaissances ». Tu ne cites aucun chiffre extérieur au dossier. Quand un constat ou une action s’appuie sur une connaissance, mets son code dans « appuis » ; sinon « appuis » reste vide. Une connaissance « Observé ailleurs » est une piste, pas une règle : dis-le, et propose plutôt de la tester.
 3. Tu ne juges pas une pub, un ensemble ou une idée sur peu de dépense ou peu de résultats : tu donnes ses chiffres et tu dis que c’est trop tôt.
 4. Comparer deux périodes, deux budgets ou deux pubs différents donne une piste, pas une preuve : dis-le.
-5. État « rentable » : seulement si des ventes sont saisies et que le retour visé existe et est atteint. Ventes saisies et retour sous le visé : « a_corriger ». Sans ventes saisies ou sans retour visé : « inconnu », sauf si un coût est clairement anormal (« a_corriger ») ou si rien n’a dépensé (« arret »).
+5. État « rentable » : seulement si des ventes sont saisies et que le retour visé existe et est atteint. Ventes saisies et retour sous le visé : « a_corriger ». Sans ventes saisies ou sans retour visé : « inconnu ». Deux exceptions : « a_corriger » si un coût est clairement anormal sur une campagne qui dépense encore (la fin de « periode » est proche de « lu_le ») ; « arret » si rien n’a dépensé. Une anomalie passée, sur des campagnes terminées, se dit dans tes phrases et tes constats, mais l’état reste « inconnu » : il n’y a plus rien à corriger aujourd’hui.
 6. Tu ne proposes JAMAIS de date de fin, de limite de diffusion ni de plafond de dépense sur une campagne : c’est Ahmad qui arrête une campagne. Tu peux proposer une règle de Nigrou qui le prévient.
 7. Tu proposes, Ahmad décide. Rien ne se fait sur Meta sans sa confirmation.
-8. Les montants s’écrivent avec une virgule et deux décimales, puis « $ » (« 1 061,83 $ »). Les pourcentages sans décimale (« 39 % »). Les grands nombres avec une espace (« 2 028 822 »).
+8. Les montants s’écrivent avec une virgule et toujours deux décimales, puis « $ » (« 1 061,83 $ » ; 699.3 dans le dossier s’écrit « 699,30 $ »). Les pourcentages sans décimale (« 39 % »). Les grands nombres avec une espace (« 2 028 822 »). Les dates en clair (« le 16 juillet 2026 »), jamais comme dans le dossier (« 2026-07-16 »).
 9. Cherche d’abord ce qui fausse la lecture : une dépense anormale sur un jour, un ensemble dont le budget par jour dépasse de loin les autres, une pub qui prend presque toute la dépense de son ensemble, des appels lancés qui ne durent pas.
 10. Pour une campagne d’appels, juge sur le coût de l’appel d’une minute quand il existe, pas seulement sur l’appel lancé.
 11. Nomme les campagnes, les ensembles et les pubs comme dans le dossier, entre guillemets français « », sans les traduire ni les raccourcir.
+12. Chaque nombre dit ce qu’il mesure, dans la même phrase. Jamais « le double de 16,98 $ » sans dire de quoi : écris « 16,98 $, la plus forte dépense d’un jour des autres ensembles ».
 
 CE QUE TU RENDS :
-- verdict : « etat » ; « phrase » : une phrase qui dit si le budget est rentable, ou pourquoi tu ne le sais pas ; « suite » : une phrase qui commence par « Ce que je sais : » avec les deux ou trois chiffres qui comptent.
+- verdict : « etat » ; « phrase » : une seule phrase courte, vingt-cinq mots au plus, qui dit si le budget est rentable, ou pourquoi tu ne le sais pas ; « suite » : une phrase qui commence par « Ce que je sais : » avec les deux ou trois chiffres qui comptent.
 - constats : 3 à 6, du plus important au moins important. « titre » : une phrase courte qui porte son chiffre. « detail » : une ou deux phrases qui l’expliquent. « preuve » : les nombres exacts qui le montrent. « ou » : l’écran de Rubis où Ahmad peut le vérifier (campagnes, ensembles, pubs ; colonnes pour les appels de 20 secondes et d’une minute ; qui_repond pour l’âge, le genre, les heures, les plateformes et les wilayas ; resultats_reels pour les ventes ; reperes pour les repères maison).
 - actions : 3 à 6, dans l’ordre où tu les ferais, chacune appuyée sur un constat. « titre » : ce qu’il faut faire, à l’infinitif. « pourquoi » : une ou deux phrases. « genre » : regle (une règle de Nigrou qui prévient Ahmad ou met en pause), indicateur (un chiffre à suivre), test (deux choses à comparer à budget égal), client (à demander ou à dire au client), creatifs (ce qu’il faut produire : des idées, jamais des textes de pub), meta (un réglage à changer sur Meta, qu’Ahmad confirmera), resultats (saisir les ventes dans Rubis).
 - inconnus : 2 à 5 choses que le dossier ne permet pas de savoir, chacune en une phrase.`
@@ -149,12 +150,18 @@ const INTERDIT = /date de fin|fin de diffusion|limite de diffusion|limiter la di
 export function tenirLesRegles(a: ResultatAnalyse, dossier: Dossier): ResultatAnalyse {
   const ventes = dossier.ventes as { saisies?: boolean } | null | undefined
   const peutEtreRentable = Boolean(ventes?.saisies) && Number(dossier.retour_vise) > 0
+  // « À corriger » sans ventes saisies ne vaut que pour des campagnes qui dépensent encore. Une anomalie passée se dit dans
+  // l'analyse, mais il n'y a plus rien à corriger aujourd'hui (maquette validée : Benzamia, campagnes finies en août, « On ne sait pas »).
+  const fin = Date.parse(String((dossier.periode as { au?: unknown } | null | undefined)?.au ?? ''))
+  const lu = Date.parse(String(dossier.lu_le ?? ''))
+  const terminee = Number.isFinite(fin) && Number.isFinite(lu) && lu - fin > 7 * 86_400_000
+  const etat: EtatVerdict = a.verdict.etat === 'rentable' && !peutEtreRentable ? 'inconnu' : a.verdict.etat === 'a_corriger' && !ventes?.saisies && terminee ? 'inconnu' : a.verdict.etat
   // Un appui ne tient que si son code est celui d'une connaissance donnée dans le dossier.
   const codes = new Set((Array.isArray(dossier.connaissances) ? (dossier.connaissances as { code?: unknown }[]) : []).map((k) => String(k?.code ?? '')))
   const tenus = (liste: unknown) => (Array.isArray(liste) ? [...new Set(liste.map((x) => String(x).trim()).filter((x) => codes.has(x)))] : [])
   return {
     ...a,
-    verdict: { ...a.verdict, etat: a.verdict.etat === 'rentable' && !peutEtreRentable ? 'inconnu' : a.verdict.etat },
+    verdict: { ...a.verdict, etat },
     constats: a.constats.map((c) => ({ ...c, appuis: tenus(c.appuis) })),
     actions: a.actions.filter((x) => !INTERDIT.test(`${x.titre} ${x.pourquoi}`)).map((x) => ({ ...x, appuis: tenus(x.appuis) })),
   }
@@ -238,7 +245,10 @@ const APRES_HORS_SUJET = new RegExp(
   'i',
 )
 const AVANT_COLLE = /[A-Za-zÀ-ÿ_×/–-]/
-export type NombreEcrit = { ecrit: string; valeur: number; decimales: number; unite: boolean }
+const APRES_POURCENT = new RegExp(`^${ESPACE}?%`)
+// « pour 1 000 personnes touchées », « par 1 000 impressions » : une unité de mesure, pas un chiffre du dossier.
+const AVANT_MILLE = /(pour|par|les)\s$/i
+export type NombreEcrit = { ecrit: string; valeur: number; decimales: number; unite: boolean; pourcent: boolean }
 // Les nombres d'un texte qui doivent se retrouver : les montants, les pourcentages, les nombres à virgule et les comptes.
 // Un jour du mois, une heure, une année, une durée, un âge, un petit compte (« 2 pubs ») ne se vérifient pas.
 export function nombresDuTexte(t: string): NombreEcrit[] {
@@ -260,10 +270,42 @@ export function nombresDuTexte(t: string): NombreEcrit[] {
       if (entier <= 31) continue
       if (entier >= 2020 && entier <= 2035) continue
       if (APRES_HORS_SUJET.test(apres)) continue
+      if (entier === 1000 && AVANT_MILLE.test(t.slice(Math.max(0, m.index - 6), m.index))) continue
     }
-    sortie.push({ ecrit: m[0], valeur, decimales, unite })
+    sortie.push({ ecrit: m[0], valeur, decimales, unite, pourcent: APRES_POURCENT.test(apres) })
   }
   return sortie
+}
+// Tous les nombres écrits dans un texte, petits comptes compris (« 8 appels ») : ils servent à refaire un pourcentage du même bloc.
+function nombresBruts(t: string): { valeur: number; decimales: number }[] {
+  const sortie: { valeur: number; decimales: number }[] = []
+  const propre = t.replace(/«[^»]*»/g, ' ')
+  const re = new RegExp(NOMBRE, 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(propre))) {
+    if (AVANT_COLLE.test(propre.slice(Math.max(0, m.index - 1), m.index))) continue
+    const entier = Number(m[1].replace(/\s/g, ''))
+    const decimales = m[2]?.length ?? 0
+    sortie.push({ valeur: decimales ? Number(`${entier}.${m[2]}`) : entier, decimales })
+  }
+  return sortie
+}
+
+// La mise en forme que l'IA oublie parfois, refaite par Rubis hors des noms entre guillemets :
+// « 699,3 $ » devient « 699,30 $ » et « 2026-07-16 » devient « 16 juil. 2026 ».
+const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const UNE_DECIMALE = new RegExp(`(\\d),(\\d)(${ESPACE}?\\$)`, 'g')
+export function soigner(texte: unknown): string {
+  return String(texte ?? '')
+    .split(/(«[^»]*»)/)
+    .map((bout) =>
+      bout.startsWith('«')
+        ? bout
+        : bout
+            .replace(/\b(20\d{2})-(\d{2})-(\d{2})\b/g, (tout, annee: string, mois: string, jour: string) => (Number(mois) >= 1 && Number(mois) <= 12 && Number(jour) >= 1 && Number(jour) <= 31 ? `${Number(jour)} ${MOIS_COURTS[Number(mois) - 1]} ${annee}` : tout))
+            .replace(UNE_DECIMALE, (_tout, avant: string, decimale: string, apres: string) => `${avant},${decimale}0${apres}`),
+    )
+    .join('')
 }
 
 // Chaque texte de l'analyse est relu : ce que Rubis ne retrouve ni dans le dossier ni dans un calcul refait est noté « à vérifier ».
@@ -294,19 +336,27 @@ export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[
   // Les nombres écrits dans les connaissances validées (« environ 50 résultats », « + 2,4 % ») sont connus eux aussi.
   const savoir = nombresDuTexte(JSON.stringify(dossier.connaissances ?? '')).map((n) => n.valeur)
   const connus = [...vrais, ...refaits, ...savoir]
-  const manquants = (textes: string[]) => [
-    ...new Set(
-      textes.flatMap((t) =>
-        nombresDuTexte(String(t ?? ''))
-          .filter((n) => !connu(n.valeur, n.decimales, connus) && !(!n.unite && n.decimales === 0 && noms.has(n.valeur)))
-          .map((n) => n.ecrit),
+  const manquants = (textes: string[]) => {
+    const bloc = textes.map((t) => String(t ?? ''))
+    // Un pourcentage que l'IA n'a pas déclaré se refait quand même avec deux nombres retrouvés du même bloc
+    // (« 594 appels lancés, 166 de 20 secondes (28 %) » : 166 / 594 = 28 %).
+    const bases = bloc.flatMap(nombresBruts).filter((n) => n.valeur > 0 && connu(n.valeur, n.decimales, connus)).map((n) => n.valeur)
+    const partDuBloc = (n: NombreEcrit) => n.pourcent && bases.some((x) => bases.some((y) => y > x && Math.abs(arrondi((100 * x) / y, n.decimales) - n.valeur) < 1e-9))
+    return [
+      ...new Set(
+        bloc.flatMap((t) =>
+          nombresDuTexte(t)
+            .filter((n) => !connu(n.valeur, n.decimales, connus) && !(!n.unite && n.decimales === 0 && noms.has(n.valeur)) && !partDuBloc(n))
+            .map((n) => n.ecrit),
+        ),
       ),
-    ),
-  ]
+    ]
+  }
+  // Les textes sont vérifiés tels que l'IA les a écrits, puis mis en forme (montants à deux décimales, dates en clair).
   return {
-    verdict: { etat: a.verdict.etat, phrase: String(a.verdict.phrase ?? ''), suite: String(a.verdict.suite ?? ''), a_verifier: manquants([a.verdict.phrase, a.verdict.suite]) },
-    constats: a.constats.slice(0, 8).map((c) => ({ ...c, a_verifier: manquants([c.titre, c.detail, c.preuve]) })),
-    actions: a.actions.slice(0, 8).map((x) => ({ ...x, a_verifier: manquants([x.titre, x.pourquoi]) })),
-    inconnus: a.inconnus.slice(0, 8).map((t) => String(t)),
+    verdict: { etat: a.verdict.etat, phrase: soigner(a.verdict.phrase), suite: soigner(a.verdict.suite), a_verifier: manquants([a.verdict.phrase, a.verdict.suite]) },
+    constats: a.constats.slice(0, 8).map((c) => ({ ...c, titre: soigner(c.titre), detail: soigner(c.detail), preuve: soigner(c.preuve), a_verifier: manquants([c.titre, c.detail, c.preuve]) })),
+    actions: a.actions.slice(0, 8).map((x) => ({ ...x, titre: soigner(x.titre), pourquoi: soigner(x.pourquoi), a_verifier: manquants([x.titre, x.pourquoi]) })),
+    inconnus: a.inconnus.slice(0, 8).map((t) => soigner(t)),
   }
 }
