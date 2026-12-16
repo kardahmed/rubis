@@ -61,6 +61,10 @@ export const COLONNES: Colonne[] = [
   { cle: 'enregistrements', nom: 'Enregistrements', famille: 'interactions', droite: true, plus: true },
   { cle: 'conversations', nom: 'Conversations', famille: 'interactions', droite: true, plus: true },
   { cle: 'appels', nom: 'Appels', famille: 'interactions', droite: true, plus: true },
+  // Les appels qui durent (16/12/2026) : Meta compte l'appel dès qu'il est lancé ; ces deux-là disent si quelqu'un a parlé.
+  { cle: 'appels_20s', nom: 'Appels de 20 s', famille: 'interactions', droite: true, plus: true },
+  { cle: 'appels_60s', nom: 'Appels d’une minute', famille: 'interactions', droite: true, plus: true },
+  { cle: 'cout_appel_60s', nom: 'Coût par appel d’une minute', famille: 'interactions', droite: true, plus: true },
   { cle: 'client', nom: 'Client', famille: 'rubis', droite: false },
   { cle: 'bc', nom: 'Bon de commande', famille: 'rubis', droite: false },
   { cle: 'objectif', nom: 'Objectif', famille: 'rubis', droite: false },
@@ -73,6 +77,7 @@ export const PREREGLAGES: { cle: string; nom: string; colonnes: string[] }[] = [
   { cle: 'performance', nom: 'Performance', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'ctr', 'clics_lien', 'fin', 'objectif_calcule', 'ecart'] },
   { cle: 'performance_clics', nom: 'Performance et clics', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'clics_lien', 'cpc_lien', 'ctr_lien', 'clics', 'ctr', 'fin'] },
   { cle: 'interactions', nom: 'Interactions', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'clics_lien', 'ctr'] },
+  { cle: 'appels', nom: 'Appels', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s', 'clics_lien', 'ctr'] },
   { cle: 'video', nom: 'Vidéo', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'vues_3s', 'accroche', 'thruplays', 'cout_thruplay', 'tenue', 'video_pct'] },
 ]
 export const PREREGLAGE_DEFAUT = 'performance'
@@ -100,6 +105,8 @@ export const MESURES: [string, string, boolean][] = [
   ['enregistrements', 'Enregistrements', true],
   ['conversations', 'Conversations', true],
   ['appels', 'Appels', true],
+  ['appels_20s', 'Appels de 20 s', true],
+  ['appels_60s', 'Appels d’une minute', true],
 ]
 const NOM_MESURE = new Map(MESURES.map(([c, n]) => [c, n]))
 const MESURE_PLUS = new Set(MESURES.filter(([, , p]) => p).map(([c]) => c))

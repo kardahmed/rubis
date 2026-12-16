@@ -6,7 +6,7 @@ import { nomBudget } from '@/lib/budgets'
 import { dateFr, jourDe } from '@/lib/calculs'
 import { calculer, direIndicateur, type ColonneTableau } from '@/lib/colonnes'
 import type { ChiffresPeriode, LigneBuying, LigneNiveau } from '@/lib/donnees-buying'
-import type { Plus } from '@/lib/donnees-colonnes'
+import { plusVide, type Plus } from '@/lib/donnees-colonnes'
 import { nombre, usd } from '@/lib/format'
 import { formatVisuel } from '@/lib/format-visuel'
 import { coutParResultat, decimal, diffusionMeta, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
@@ -47,7 +47,7 @@ export function valeurMesure(s: Sac, m: string): number | null {
   return s.plus ? (s.plus[m as keyof Plus] ?? null) : null
 }
 
-const DE_PLUS = new Set(['vues_3s', 'thruplays', 'cout_thruplay', 'p25', 'p50', 'p75', 'p95', 'p100', 'accroche', 'tenue', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels'])
+const DE_PLUS = new Set(['vues_3s', 'thruplays', 'cout_thruplay', 'p25', 'p50', 'p75', 'p95', 'p100', 'accroche', 'tenue', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s'])
 const CHIFFRES = new Set(['cout_resultat', 'resultats', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'ctr', 'clics_lien', 'clics', 'ctr_lien', 'cpc_lien', ...DE_PLUS])
 
 // Une colonne de chiffres, pour n'importe quelle ligne. « undefined » : la colonne n'est pas une colonne de chiffres.
@@ -122,6 +122,8 @@ function mesure(col: ColonneTableau, s: Sac | null, o: { segment?: boolean; part
       return par(s.clics_lien, true)
     case 'cout_thruplay':
       return p ? par(p.thruplays, true) : VIDE
+    case 'cout_appel_60s':
+      return p ? par(p.appels_60s, true) : VIDE
     case 'accroche':
       return p ? taux(p.vues_3s, s.impressions) : VIDE
     case 'tenue':
@@ -163,6 +165,8 @@ function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number 
       return div(argent, s.clics_lien)
     case 'cout_thruplay':
       return p ? div(argent, p.thruplays) : null
+    case 'cout_appel_60s':
+      return p ? div(argent, p.appels_60s) : null
     case 'accroche':
       return p ? div(p.vues_3s, s.impressions) : null
     case 'tenue':
@@ -172,7 +176,7 @@ function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number 
   }
 }
 // Un coût qui monte se dégrade ; un résultat qui monte s'améliore ; la dépense et les impressions ne sont ni bonnes ni mauvaises.
-const COUTS = new Set(['cout_resultat', 'cpm', 'cpc_lien', 'cout_thruplay'])
+const COUTS = new Set(['cout_resultat', 'cpm', 'cpc_lien', 'cout_thruplay', 'cout_appel_60s'])
 const NEUTRES = new Set(['depense', 'impressions'])
 // Le chiffre, et dessous son écart avec la période d'avant. « pourquoi » : l'adresse de l'explication, sous un coût qui a bougé.
 // « note » : la note du coût d'après mes repères maison (ligne 7), posée sous le chiffre.
@@ -458,7 +462,7 @@ export function LigneTotal({ lignes, decision, cols, plusDe }: { lignes: LigneBu
   const dollars = somme((c) => c.dollars ?? 0)
   let plus: Plus | null = null
   if (plusDe) {
-    plus = { lectures: 0, vues_3s: 0, thruplays: 0, p25: 0, p50: 0, p75: 0, p95: 0, p100: 0, reactions: 0, commentaires: 0, partages: 0, enregistrements: 0, conversations: 0, appels: 0 }
+    plus = plusVide()
     for (const l of lignes) {
       const x = l.meta ? plusDe.get(l.meta.id) : undefined
       if (x) for (const k of Object.keys(plus) as (keyof Plus)[]) plus[k] += x[k]
@@ -520,7 +524,7 @@ function sommer(sacs: (Sac | null)[]): { sac: Sac; enDollarsPartout: boolean } {
   let plus: Plus | null = null
   for (const s of avec) {
     if (!s.plus) continue
-    plus ??= { lectures: 0, vues_3s: 0, thruplays: 0, p25: 0, p50: 0, p75: 0, p95: 0, p100: 0, reactions: 0, commentaires: 0, partages: 0, enregistrements: 0, conversations: 0, appels: 0 }
+    plus ??= plusVide()
     for (const k of Object.keys(plus) as (keyof Plus)[]) plus[k] += s.plus[k]
   }
   const somme = (lire: (s: Sac) => number) => avec.reduce((n, s) => n + lire(s), 0)

@@ -312,6 +312,8 @@ const UNITES: Record<string, string> = {
   enregistrements: 'enregistrements',
   conversations: 'conversations',
   appels: 'appels',
+  appels_20s: 'appels de 20 s',
+  appels_60s: 'appels d’une minute',
 }
 const FORMATS: [FormatIndicateur, string][] = [
   ['nombre', 'Nombre'],
