@@ -3,8 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { COLONNES, PREREGLAGES, colonnesValables, formuleComplete, lireFormule, type FormatIndicateur, type Indicateur } from '@/lib/colonnes'
 import { jetonMeta } from '@/lib/donnees-meta'
-import { apercuPubMeta, phraseErreurMeta } from '@/lib/meta-api'
+import { ErreurMeta, apercuPubMeta, phraseErreurMeta } from '@/lib/meta-api'
 import { metaPret } from '@/lib/meta-cle'
+import { diffusionMeta } from '@/lib/meta-libelles'
+import { TABLE_PILOTE, basculerChezMeta, rangerEtat, type NiveauPilote } from '@/lib/piloter-meta'
 import { adminPret } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
 
@@ -107,4 +109,57 @@ export async function enregistrerIndicateur(v: { nom: string; formule: unknown; 
   if (error || !data) return { probleme: REFUS }
   revalidatePath('/media-buying')
   return { indicateur: { id: (data as { id: string }).id, nom, formule, format, description } }
+}
+
+// ---------- Allumer ou mettre en pause un ad set ou une pub (16/12/2026) ----------
+
+// « fait » : ce que Meta a répondu à la relecture, et l'heure de cette relecture. « erreur » : rien n'a changé.
+export type EtatPilote = { fait?: { vers: 'PAUSED' | 'ACTIVE'; etat: string; diffusion: string; heure: string }; erreur?: string }
+
+// L'ordre part chez Meta, puis Rubis relit Meta : c'est la relecture qui est montrée, et rangée dans la liste.
+// Chaque clic laisse une ligne dans le journal de Nigrou.
+export async function piloterMeta(_: EtatPilote, formData: FormData): Promise<EtatPilote> {
+  const niveau: NiveauPilote = formData.get('niveau') === 'adset' ? 'adset' : 'ad'
+  const id = String(formData.get('id') ?? '')
+  const vers = formData.get('vers') === 'ACTIVE' ? 'ACTIVE' : 'PAUSED'
+  if (!/^\d{1,32}$/.test(id)) return { erreur: 'Objet inconnu.' }
+  const m = await moi()
+  if (!m) return { erreur: 'Reconnecte-toi à Rubis.' }
+  // C'est bien un des miens : la base ne montre que mes lignes.
+  const { data } = await m.supabase.from(TABLE_PILOTE[niveau]).select('id,nom,statut,etat').eq('id', id).maybeSingle()
+  const ligne = data as { id: string; nom: string; statut: string; etat: string } | null
+  if (!ligne) return { erreur: niveau === 'ad' ? 'Pub inconnue.' : 'Ad set inconnu.' }
+  if (!metaPret() || !adminPret()) return { erreur: 'Meta n’est pas relié à Rubis.' }
+  const jeton = await jetonMeta(m.id)
+  if (!jeton) return { erreur: 'Meta a fermé la connexion. Reconnecte Meta dans Mes informations.' }
+  const masculin = niveau === 'adset'
+  const demande = `Interrupteur de Media buying : ${vers === 'PAUSED' ? 'mettre en pause' : 'allumer'} ${niveau === 'ad' ? 'la pub' : 'l’ad set'}`
+  const avant = diffusionMeta(ligne.etat, { masculin }).label
+  const noter = (resultat: 'fait' | 'erreur', apres: string, detail: string) =>
+    m.supabase.from('nigrou_journal').insert({ origine: 'ordre', demande, cible: (ligne.nom || id).slice(0, 300), avant, apres, resultat, detail: detail.slice(0, 500) })
+  try {
+    const lu = await basculerChezMeta(jeton, id, vers)
+    await rangerEtat(m.id, niveau, id, lu, jeton)
+    revalidatePath('/media-buying')
+    const diffusion = diffusionMeta(lu.etat, { masculin }).label
+    if (lu.statut !== vers) {
+      await noter('erreur', avant, `Meta dit encore « ${diffusion} ».`)
+      return { erreur: `Meta n’a pas appliqué le changement : il dit encore « ${diffusion} ». Rien n’a changé.` }
+    }
+    await noter('fait', diffusion, 'Vérifié sur Meta.')
+    const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Algiers' }).format(new Date())
+    return { fait: { vers, etat: lu.etat, diffusion, heure } }
+  } catch (e) {
+    const dit = !(e instanceof ErreurMeta)
+      ? 'Meta n’a pas répondu.'
+      : e.genre === 'jeton'
+        ? 'Meta a fermé la connexion. Reconnecte Meta dans Mes informations.'
+        : e.genre === 'limite'
+          ? 'Meta demande d’attendre un peu. Réessaie dans quelques minutes.'
+          : e.genre === 'droit'
+            ? 'Meta refuse : il manque la permission de modifier les pubs. Reconnecte Meta et accepte tout ce qui est demandé.'
+            : `Meta a refusé : ${e.message.replace(/[.\s]+$/, '')}.`
+    await noter('erreur', avant, dit)
+    return { erreur: `${dit} Rien n’a changé.` }
+  }
 }

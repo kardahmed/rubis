@@ -240,12 +240,44 @@ export function Case({ on, href }: { on: boolean; href: string }) {
   )
 }
 
-export function EnTetes({ cols }: { cols: ColonneTableau[] }) {
+// Le tri d'une colonne (16/12/2026, demandé par Ahmad : « les flèches pour classer par descente ou augmentation », comme dans Meta).
+// Un clic : du plus grand au plus petit. Un deuxième : du plus petit au plus grand. Un troisième : retour à l'ordre de Rubis.
+export type Tri = { cle: string; sens: 'asc' | 'desc'; lien: (cle: string) => string }
+// Se trient : les colonnes de chiffres, mes indicateurs, la diffusion et la date de fin. Le budget ne se trie pas (comme dans Meta).
+export const estTriable = (col: ColonneTableau) => Boolean(col.indicateur) || CHIFFRES.has(col.cle) || col.cle === 'diffusion' || col.cle === 'fin'
+// Le nombre derrière une colonne de chiffres, en dollars quand la ligne se convertit. Vide : la ligne se range en bas, dans les deux sens.
+export const valeurTri = (col: ColonneTableau, s: Sac | null): number | null => (s ? valeurColonne(col, s, true) : null)
+
+function Fleches({ sens }: { sens: 'asc' | 'desc' | null }) {
+  return (
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
+      {sens === 'asc' ? <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" /> : sens === 'desc' ? <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" /> : <path d="M8 19V5M4 9l4-4 4 4M16 5v14M12 15l4 4 4-4" />}
+    </svg>
+  )
+}
+// Le titre d'une colonne qui se trie : son nom, et la flèche qui dit le sens en cours.
+export function TitreTri({ cle, nom, tri, texte = false }: { cle: string; nom: string; tri?: Tri; texte?: boolean }) {
+  if (!tri) return <>{nom}</>
+  const actif = tri.cle === cle
+  const grand = texte ? 'de Z à A' : 'du plus grand au plus petit'
+  const petit = texte ? 'de A à Z' : 'du plus petit au plus grand'
+  const premier = texte ? petit : grand
+  const second = texte ? grand : petit
+  const enCours = actif ? (tri.sens === 'desc' ? grand : petit) : ''
+  const suivant = !actif ? `Classer ${premier}` : enCours === premier ? `Classé ${premier}. Cliquer : ${second}` : `Classé ${second}. Cliquer : revenir à l’ordre de Rubis`
+  return (
+    <Link href={tri.lien(cle)} scroll={false} className={`tri${actif ? ' actif' : ''}`} title={suivant}>
+      <span>{nom}</span>
+      <Fleches sens={actif ? tri.sens : null} />
+    </Link>
+  )
+}
+export function EnTetes({ cols, tri }: { cols: ColonneTableau[]; tri?: Tri }) {
   return (
     <>
       {cols.map((c) => (
-        <th key={c.cle} scope="col" className={c.droite ? 'num' : undefined}>
-          {c.nom}
+        <th key={c.cle} scope="col" className={c.droite ? 'num' : undefined} aria-sort={tri && tri.cle === c.cle ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
+          {estTriable(c) ? <TitreTri cle={c.cle} nom={c.nom} tri={tri} /> : c.nom}
         </th>
       ))}
     </>
@@ -537,7 +569,7 @@ export function LigneSomme({ titre, detail, sacs, cols, decision, creatif = fals
 // Les mêmes colonnes que les campagnes (sans celles qui ne vivent que sur la campagne du plan).
 // « coche » : ce qui est coché à ce niveau, et l'adresse qui coche ou décoche une ligne. Onglet Ads : la vignette du créatif en plus.
 // « groupes » : les lignes rangées par groupe (regroupement), avec ceux qui sont repliés et l'adresse qui replie ou déplie.
-export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi, repereDe }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string; repereDe?: (campagneId: string, resultatType: string) => Repere | undefined }) {
+export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi, repereDe, tri, pilote }: { tri?: Tri; pilote?: (l: LigneNiveau) => string; lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string; repereDe?: (campagneId: string, resultatType: string) => Repere | undefined }) {
   if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
   const ads = niveau === 'ads'
   const sacs = (l: LigneNiveau[]) => l.map((x) => sacDe(x.chiffres, x.devise, plusDe?.get(x.id) ?? null))
@@ -550,10 +582,12 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
             <tr>
               <th scope="col" style={{ width: 44 }}><span className="hors-ecran">Cocher</span></th>
               <th scope="col" style={{ width: 60 }}><span className="hors-ecran">Allumé</span></th>
-              <th scope="col" style={{ minWidth: 320 }}>{niveau === 'adsets' ? 'Ad set' : 'Ad'}</th>
+              <th scope="col" style={{ minWidth: 320 }} aria-sort={tri && tri.cle === 'nom' ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
+                <TitreTri cle="nom" nom={niveau === 'adsets' ? 'Ad set' : 'Ad'} tri={tri} texte />
+              </th>
               {ads && <th scope="col">Créatif</th>}
               {decision && <th scope="col">Décision</th>}
-              <EnTetes cols={cols} />
+              <EnTetes cols={cols} tri={tri} />
             </tr>
           </thead>
           <tbody>
@@ -563,7 +597,9 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
                 {!(groupes && groupes.plies.includes(g.cle)) && g.lignes.map((l) => {
               const d = diffusionMeta(l.etat, { masculin: niveau === 'adsets' })
               const b = l.budget?.jour ? { n: l.budget.jour, sous: 'Quotidien' } : l.budget?.total ? { n: l.budget.total, sous: 'Au total' } : null
-              const on = l.etat === 'ACTIVE'
+              // L'interrupteur montre celui de l'objet lui-même (comme dans Meta) ; la colonne Diffusion dit s'il diffuse vraiment.
+              const on = l.statut ? l.statut === 'ACTIVE' : l.etat === 'ACTIVE'
+              const fini = ['ARCHIVED', 'DELETED'].includes(l.etat) || ['ARCHIVED', 'DELETED'].includes(l.statut)
               const cochee = coche.ids.includes(l.id)
               const format = formatVisuel(l.creatif?.largeur ?? null, l.creatif?.hauteur ?? null)
               const sac = sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)
@@ -602,9 +638,15 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
                   <tr className={ads && cochee ? 'ligne-cochee' : undefined}>
                     <td><Case on={cochee} href={coche.lien(l.id)} /></td>
                     <td>
-                      <span className={`allume-meta${on ? ' on' : ''} inactif`} role="switch" aria-checked={on} aria-label={on ? 'Allumé' : 'En pause'} title="Se pilote depuis la campagne">
-                        <span />
-                      </span>
+                      {pilote && !fini ? (
+                        <Link href={pilote(l)} scroll={false} className={`allume-meta${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={on ? 'Allumé : mettre en pause chez Meta' : 'En pause : allumer chez Meta'} title={on ? 'Mettre en pause chez Meta' : 'Allumer chez Meta'}>
+                          <span />
+                        </Link>
+                      ) : (
+                        <span className={`allume-meta${on ? ' on' : ''} inactif`} role="switch" aria-checked={on} aria-disabled="true" aria-label={on ? 'Allumé' : 'En pause'} title={fini ? 'Archivé ou supprimé chez Meta : ne se rallume pas d’ici' : 'Meta n’est pas relié'}>
+                          <span />
+                        </span>
+                      )}
                     </td>
                     <td>
                       <div className="deux-lignes" style={{ gap: 4 }}>

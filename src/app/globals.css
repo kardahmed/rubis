@@ -3772,6 +3772,39 @@ textarea.saisie.basse {
 .allume-meta.inactif {
   opacity: 0.45;
 }
+/* L'interrupteur d'un ad set ou d'une pub : un lien vers la fenêtre qui envoie l'ordre à Meta, puis relit Meta. */
+a.allume-meta:hover {
+  box-shadow: inset 0 0 0 1px rgba(22, 22, 30, 0.12), 0 0 0 4px rgba(22, 22, 30, 0.06);
+}
+a.allume-meta.on:hover {
+  box-shadow: inset 0 0 0 1px var(--rouge-profond), 0 0 0 4px rgba(194, 52, 59, 0.14);
+}
+
+/* Le titre d'une colonne qui se trie (16/12/2026) : son nom et sa flèche. La flèche pleine dit le sens en cours. */
+.tableau th .tri {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  border-radius: 6px;
+}
+.tableau th .tri svg {
+  opacity: 0.45;
+}
+.tableau th .tri:hover {
+  color: var(--encre);
+}
+.tableau th .tri:hover svg {
+  opacity: 0.85;
+}
+.tableau th .tri.actif {
+  color: var(--encre);
+  font-weight: 600;
+}
+.tableau th .tri.actif svg {
+  opacity: 1;
+  color: var(--rouge-profond);
+}
 
 /* ---------- Éditeur du plan, comme l'édition du gestionnaire de pubs ---------- */
 .editeur {

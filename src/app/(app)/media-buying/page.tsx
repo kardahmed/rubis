@@ -16,7 +16,7 @@ import { BADGES_SEGMENT, REPARTITIONS, lireRepartition, type BadgeSegment } from
 import { ChoixDates } from '@/components/ChoixDates'
 import { aujourdhui } from '@/lib/calculs'
 import { diffusionMeta, objectifMeta } from '@/lib/meta-libelles'
-import { EnTetes, LigneCampagne, LigneSomme, LigneTotal, Segments, TableNiveau, gestionnaire, largeurTableau, sacDe, valeurMesure, type Groupe } from './tableau'
+import { EnTetes, LigneCampagne, LigneSomme, LigneTotal, Segments, TableNiveau, TitreTri, estTriable, gestionnaire, largeurTableau, sacDe, valeurMesure, valeurTri, type Groupe, type Tri } from './tableau'
 
 export const metadata: Metadata = { title: 'Media buying' }
 
@@ -48,7 +48,7 @@ const ATTRIBUEE: Record<string, string> = {
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
 }
 
-export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[]; selad?: string | string[]; rep?: string | string[]; grp?: string | string[]; plie?: string | string[]; comparer?: string | string[] }> }) {
+export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[]; selad?: string | string[]; rep?: string | string[]; grp?: string | string[]; plie?: string | string[]; comparer?: string | string[]; tri?: string | string[]; sens?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const vue = VUES.some(([v]) => v === un(sp.vue)) ? un(sp.vue) : ''
@@ -66,6 +66,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   const comparer = un(sp.comparer) === '1'
   const avantPeriode = comparer ? periodeAvant(periode) : null
   const plies = grp ? un(sp.plie).split(',').filter((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x)) : []
+  // Le tri d'une colonne (16/12/2026) : la clé est vérifiée plus bas, contre les colonnes affichées.
+  const triDemande = /^[A-Za-z0-9_:-]{1,80}$/.test(un(sp.tri)) ? un(sp.tri) : ''
+  const sensDemande: 'asc' | 'desc' = un(sp.sens) === 'asc' ? 'asc' : 'desc'
   const sel = liste(un(sp.sel))
   const selas = liste(un(sp.selas))
   const toutes = await lireBuying(periode)
@@ -94,7 +97,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   // À attribuer : créées directement chez Meta, et qui tournent ou ont dépensé ces 30 derniers jours.
   const aAttribuer = duCompte.filter((l) => nonAttribuee(l) && (l.statut === 'active' || (l.meta?.cree_le ?? '') >= periodeDe('30').depuis!))
   const brouillons = duCompte.filter((l) => l.statut === 'brouillon')
-  const adresse = (o: { vue?: string; niveau?: string; sel?: string[]; selas?: string[]; selad?: string[]; rep?: string; grp?: string; plie?: string[] }) => {
+  const adresse = (o: { vue?: string; niveau?: string; sel?: string[]; selas?: string[]; selad?: string[]; rep?: string; grp?: string; plie?: string[]; tri?: string; sens?: 'asc' | 'desc' }) => {
     const p = new URLSearchParams()
     const v = o.vue ?? vue
     const n = o.niveau ?? niveau
@@ -117,6 +120,11 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
     // Changer de regroupement déplie tout.
     const pl = o.plie ?? (o.grp === undefined ? plies : [])
     if (g && pl.length) p.set('plie', pl.join(','))
+    const t = o.tri ?? triDemande
+    if (t) {
+      p.set('tri', t)
+      p.set('sens', o.sens ?? sensDemande)
+    }
     const s = p.toString()
     return `/media-buying${s ? `?${s}` : ''}`
   }
@@ -195,10 +203,40 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
     }
     return [...parCle.values()].sort((a, b) => a.rang - b.rang || b.total - a.total || a.nom.localeCompare(b.nom))
   }
-  const groupesCampagnes = grp && !niveau ? grouper(affichees, (l) => groupeDe(l, { cle: `d-${l.statut}`, nom: STATUTS[l.statut] }), (l) => l.chiffres?.dollars ?? 0) : null
-  const groupesNiveau = grp && niveau ? grouper<LigneNiveau>(lignesNiveau, (l) => groupeDe(ligneDe.get(l.campagne.id), { cle: `d-${l.etat || 'aucun'}`, nom: diffusionMeta(l.etat, { masculin: niveau === 'adsets' }).label }), (l) => l.chiffres?.dollars ?? 0) : null
-  const lienGroupe = (cle: string) => adresse({ plie: basculer(plies, cle) })
   const sacCampagne = (l: LigneBuying) => sacDe(l.chiffres, l.meta?.compte.devise ?? 'USD', l.meta ? (plusDe?.get(l.meta.id) ?? null) : null)
+  // Le tri d'une colonne : les lignes se rangent par ce chiffre, dans leur groupe s'il y en a. Une ligne sans chiffre va en bas,
+  // dans les deux sens. Sans tri : l'ordre de Rubis (ce qui diffuse d'abord, puis la plus grosse dépense).
+  const colTri = triDemande === 'nom' ? null : (cols.find((c) => c.cle === triDemande && estTriable(c)) ?? null)
+  const triCle = triDemande === 'nom' ? 'nom' : (colTri?.cle ?? '')
+  const classer = <T,>(lignes: T[], valeur: (l: T) => number | string | null): T[] => {
+    if (!triCle) return lignes
+    const signe = sensDemande === 'asc' ? 1 : -1
+    return lignes
+      .map((l) => ({ l, v: valeur(l) }))
+      .sort((a, b) => {
+        if (a.v === null || b.v === null) return Number(a.v === null) - Number(b.v === null)
+        return (typeof a.v === 'string' || typeof b.v === 'string' ? String(a.v).localeCompare(String(b.v), 'fr', { numeric: true, sensitivity: 'base' }) : a.v - b.v) * signe
+      })
+      .map((x) => x.l)
+  }
+  const RANG_STATUT = { active: 3, pause: 2, brouillon: 1, terminee: 0 }
+  const rangEtat = (e: string) => (e === 'ACTIVE' ? 5 : ['PENDING_REVIEW', 'IN_PROCESS', 'PREAPPROVED'].includes(e) ? 4 : ['WITH_ISSUES', 'DISAPPROVED', 'PENDING_BILLING_INFO'].includes(e) ? 3 : e.endsWith('PAUSED') ? 2 : e === 'ARCHIVED' ? 1 : 0)
+  const campagnesTriees = classer(affichees, (l) =>
+    triCle === 'nom' ? l.meta?.nom || l.plan?.nom || null : triCle === 'diffusion' ? RANG_STATUT[l.statut] : triCle === 'fin' ? (l.meta?.fin ?? (l.plan?.etat === 'terminee' ? (l.plan.arretee_le ?? null) : null)) : colTri ? valeurTri(colTri, sacCampagne(l)) : null,
+  )
+  const niveauTrie = classer<LigneNiveau>(lignesNiveau, (l) => (triCle === 'nom' ? l.nom || null : triCle === 'diffusion' ? rangEtat(l.etat) : triCle === 'fin' ? l.fin : colTri ? valeurTri(colTri, sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)) : null))
+  // Un clic sur un titre : du plus grand au plus petit (un nom : de A à Z), puis l'inverse, puis retour à l'ordre de Rubis.
+  const lienTri = (cle: string) => {
+    const premier: 'asc' | 'desc' = cle === 'nom' ? 'asc' : 'desc'
+    if (triCle !== cle) return adresse({ tri: cle, sens: premier })
+    return sensDemande === premier ? adresse({ tri: cle, sens: premier === 'asc' ? 'desc' : 'asc' }) : adresse({ tri: '' })
+  }
+  const tri: Tri = { cle: triCle, sens: sensDemande, lien: lienTri }
+  // L'interrupteur d'un ad set ou d'une pub : la fenêtre qui envoie l'ordre à Meta, puis relit Meta.
+  const lienPilote = (l: LigneNiveau) => `/media-buying/piloter?${new URLSearchParams([['niveau', niveau === 'adsets' ? 'adset' : 'ad'], ['id', l.id], ['retour', adresse({}).split('?')[1] ?? '']]).toString()}`
+  const groupesCampagnes = grp && !niveau ? grouper(campagnesTriees, (l) => groupeDe(l, { cle: `d-${l.statut}`, nom: STATUTS[l.statut] }), (l) => l.chiffres?.dollars ?? 0) : null
+  const groupesNiveau = grp && niveau ? grouper<LigneNiveau>(niveauTrie, (l) => groupeDe(ligneDe.get(l.campagne.id), { cle: `d-${l.etat || 'aucun'}`, nom: diffusionMeta(l.etat, { masculin: niveau === 'adsets' }).label }), (l) => l.chiffres?.dollars ?? 0) : null
+  const lienGroupe = (cle: string) => adresse({ plie: basculer(plies, cle) })
   // Le premier jour dont Meta garde encore les répartitions.
   const treizeMois = new Date(Date.parse(`${aujourdhui()}T00:00:00Z`) - 395 * 86400000).toISOString().slice(0, 10)
   return (
@@ -213,6 +251,8 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
             {grp && <input type="hidden" name="grp" value={grp} />}
             {comparer && <input type="hidden" name="comparer" value="1" />}
+            {triDemande && <input type="hidden" name="tri" value={triDemande} />}
+            {triDemande && <input type="hidden" name="sens" value={sensDemande} />}
             {paramsPeriode(periode).map(([k, x]) => (
               <input key={k} type="hidden" name={k} value={x} />
             ))}
@@ -266,6 +306,8 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
         {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
         {grp && <input type="hidden" name="grp" value={grp} />}
         {comparer && <input type="hidden" name="comparer" value="1" />}
+        {triDemande && <input type="hidden" name="tri" value={triDemande} />}
+        {triDemande && <input type="hidden" name="sens" value={sensDemande} />}
         <Icone nom="recherche" />
         <input type="search" name="q" defaultValue={q} placeholder="Rechercher par nom, client, bon de commande ou objectif" aria-label="Rechercher" />
       </form>
@@ -369,7 +411,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
           </p>
         )}
         {niveau ? (
-          <TableNiveau lignes={lignesNiveau} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} repereDe={reperes.de} />
+          <TableNiveau tri={tri} pilote={lienPilote} lignes={niveauTrie} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} repereDe={reperes.de} />
         ) : affichees.length === 0 ? (
           <p className="sous" style={{ padding: 20 }}>
             {toutes.length === 0 ? 'Aucune campagne chez Meta pour l’instant. Relie un compte pub dans Mes informations, Meta.' : 'Aucune campagne ne correspond.'}
@@ -385,13 +427,15 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
                   <th scope="col" style={{ width: 60 }}>
                     <span className="hors-ecran">Allumée</span>
                   </th>
-                  <th scope="col" style={{ minWidth: 320 }}>Campagne</th>
+                  <th scope="col" style={{ minWidth: 320 }} aria-sort={tri.cle === 'nom' ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
+                    <TitreTri cle="nom" nom="Campagne" tri={tri} texte />
+                  </th>
                   {decision && <th scope="col">Décision</th>}
-                  <EnTetes cols={cols} />
+                  <EnTetes cols={cols} tri={tri} />
                 </tr>
               </thead>
               <tbody>
-                {(groupesCampagnes ?? [{ cle: '', nom: '', lignes: affichees } as Groupe<LigneBuying>]).map((g) => (
+                {(groupesCampagnes ?? [{ cle: '', nom: '', lignes: campagnesTriees } as Groupe<LigneBuying>]).map((g) => (
                   <Fragment key={g.cle}>
                     {groupesCampagnes && <LigneSomme titre={g.nom} detail={`${g.lignes.length} campagne${g.lignes.length > 1 ? 's' : ''}`} sacs={g.lignes.map(sacCampagne)} cols={cols} decision={decision} href={lienGroupe(g.cle)} plie={plies.includes(g.cle)} classe={`ligne-groupe${g.ton ? ' attention' : ''}`} />}
                     {!(groupesCampagnes && plies.includes(g.cle)) &&

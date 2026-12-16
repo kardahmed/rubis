@@ -166,6 +166,8 @@ export type LigneNiveau = {
   campagne: { id: string; nom: string }
   adset: { id: string; nom: string } | null
   etat: string
+  // L'interrupteur de l'objet lui-même (ACTIVE ou PAUSED). « etat » dit s'il diffuse vraiment (sa campagne peut être en pause).
+  statut: string
   budget: { jour: number | null; total: number | null } | null
   fin: string | null
   devise: string
@@ -197,15 +199,15 @@ export async function lireNiveau(niveau: 'adset' | 'ad', campagnes: { id: string
   const ids = campagnes.map((c) => c.id)
   if (ids.length === 0) return []
   const parCampagne = new Map(campagnes.map((c) => [c.id, c]))
-  type Brut = { id: string; campagne_id: string; adset_id?: string; nom: string; etat: string; budget_jour?: number | null; budget_total?: number | null; fin?: string | null; genre?: string; vignette?: string; largeur?: number | null; hauteur?: number | null }
+  type Brut = { id: string; campagne_id: string; adset_id?: string; nom: string; etat: string; statut?: string; budget_jour?: number | null; budget_total?: number | null; fin?: string | null; genre?: string; vignette?: string; largeur?: number | null; hauteur?: number | null }
   const bruts: Brut[] = []
   const nomsAdsets = new Map<string, string>()
   for (let i = 0; i < ids.length; i += 100) {
     const paquet = ids.slice(i, i + 100)
-    const adsets = await toutes<Brut>('Lecture des ad sets de Meta', (de, a) => supabase.from('meta_adsets').select('id,campagne_id,nom,etat,budget_jour,budget_total,fin').in('campagne_id', paquet).order('id').range(de, a))
+    const adsets = await toutes<Brut>('Lecture des ad sets de Meta', (de, a) => supabase.from('meta_adsets').select('id,campagne_id,nom,etat,statut,budget_jour,budget_total,fin').in('campagne_id', paquet).order('id').range(de, a))
     for (const x of adsets) nomsAdsets.set(x.id, x.nom)
     if (niveau === 'adset') bruts.push(...adsets)
-    else bruts.push(...(await toutes<Brut>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,campagne_id,adset_id,nom,etat,genre,vignette,largeur,hauteur').in('campagne_id', paquet).order('id').range(de, a))))
+    else bruts.push(...(await toutes<Brut>('Lecture des pubs de Meta', (de, a) => supabase.from('meta_ads').select('id,campagne_id,adset_id,nom,etat,statut,genre,vignette,largeur,hauteur').in('campagne_id', paquet).order('id').range(de, a))))
   }
   const gardes = niveau === 'ad' && adsetsChoisis.length ? bruts.filter((b) => b.adset_id && adsetsChoisis.includes(b.adset_id)) : bruts
   const cle = niveau === 'adset' ? 'adset_id' : 'ad_id'
@@ -248,6 +250,7 @@ export async function lireNiveau(niveau: 'adset' | 'ad', campagnes: { id: string
         campagne: { id: c.id, nom: c.nom },
         adset: b.adset_id ? { id: b.adset_id, nom: nomsAdsets.get(b.adset_id) ?? '' } : null,
         etat: b.etat,
+        statut: b.statut ?? '',
         budget: niveau === 'adset' ? { jour: b.budget_jour ? Number(b.budget_jour) / 100 : null, total: b.budget_total ? Number(b.budget_total) / 100 : null } : null,
         fin: b.fin ?? null,
         devise: c.compte.devise,
