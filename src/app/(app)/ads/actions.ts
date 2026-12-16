@@ -1383,3 +1383,29 @@ export async function retirerInterne(formData: FormData) {
   revalidatePath('/', 'layout')
   redirect(`/media-buying/attribuer?meta=${meta}`)
 }
+
+// ---------- Résultats réels (ligne 8) : les rendez-vous, les ventes et le chiffre d'affaires d'un mois ----------
+
+// Un nombre entier saisi (« 38 000 000 »), sans plafond de montant : un chiffre d'affaires dépasse vite deux milliards.
+const entierSaisi = (v: FormDataEntryValue | null) => {
+  const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 10)
+  return Number.isFinite(n) ? n : 0
+}
+
+// Je saisis les résultats d'un mois pour un budget. La base vérifie que le budget est à moi.
+export async function saisirResultats(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const budget = String(formData.get('budget') ?? '')
+  const client = String(formData.get('client') ?? '')
+  const mois = String(formData.get('mois') ?? '')
+  if (!estIdentifiant(budget) || !estIdentifiant(client)) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  if (!/^\d{4}-\d{2}-01$/.test(mois)) return { erreur: 'Choisis le mois.', valeurs }
+  const chiffre = entierSaisi(formData.get('chiffre'))
+  if (chiffre > 100_000_000_000_000) return { erreur: 'Ce chiffre d’affaires est trop grand.', valeurs }
+  const { error } = await supabase.rpc('saisir_resultats', { p_budget: budget, p_mois: mois, p_rendez_vous: Math.min(entierSaisi(formData.get('rendez_vous')), 10_000_000), p_ventes: Math.min(entierSaisi(formData.get('ventes')), 10_000_000), p_chiffre: chiffre })
+  if (error) return { erreur: 'Les résultats n’ont pas pu être enregistrés. Réessaie.', valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`/clients/${client}/budgets/${budget}`)
+}

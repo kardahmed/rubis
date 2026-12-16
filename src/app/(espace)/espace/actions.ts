@@ -301,3 +301,25 @@ export async function toutMarquerLu() {
   await supabase.rpc('espace_notification_lue', { p_id: null })
   revalidatePath('/espace', 'layout')
 }
+
+// Résultats réels (ligne 8) : le client saisit ses rendez-vous, ses ventes et son chiffre d'affaires du mois.
+// La base vérifie que le bon de commande est bien le sien (ou celui d'un client de son agence).
+export async function saisirMesResultats(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const budget = String(formData.get('budget') ?? '')
+  const mois = String(formData.get('mois') ?? '')
+  if (!estIdentifiant(budget)) return { erreur: 'Ce bon de commande est introuvable.', valeurs }
+  if (!/^\d{4}-\d{2}-01$/.test(mois)) return { erreur: 'Choisissez le mois.', valeurs }
+  const entier = (v: FormDataEntryValue | null) => {
+    const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 10)
+    return Number.isFinite(n) ? n : 0
+  }
+  const chiffre = entier(formData.get('chiffre'))
+  if (chiffre > 100_000_000_000_000) return { erreur: 'Ce chiffre d’affaires est trop grand.', valeurs }
+  const { error } = await supabase.rpc('saisir_resultats', { p_budget: budget, p_mois: mois, p_rendez_vous: Math.min(entier(formData.get('rendez_vous')), 10_000_000), p_ventes: Math.min(entier(formData.get('ventes')), 10_000_000), p_chiffre: chiffre })
+  if (error) return { erreur: 'Vos résultats n’ont pas pu être enregistrés. Réessayez.', valeurs }
+  revalidatePath('/espace', 'layout')
+  redirect('/espace/ads')
+}

@@ -5105,6 +5105,54 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* Résultats réels (ligne 8, maquettes validées le 15/12/2026) : le plan média d'un budget, et la fenêtre de saisie. */
+.reels-tuiles {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.reels-tuile {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px;
+  border: 1px solid var(--filet);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.reels-valeur {
+  font-size: 22px;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reels-fleche {
+  align-self: center;
+  color: var(--gris);
+  font-size: 18px;
+}
+.bloc.reels {
+  padding: 0;
+  overflow: hidden;
+}
+.reels td {
+  font-size: 14px;
+}
+.reels tfoot td {
+  border-top: 1.5px solid var(--encre);
+}
+.reels-recap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  font-size: 14px;
+}
+
 /* Repères maison (ligne 7, maquette validée le 15/12/2026) : Mes informations, Comptes pub. */
 .bloc.reperes {
   padding: 0;

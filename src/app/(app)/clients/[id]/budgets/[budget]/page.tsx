@@ -4,6 +4,8 @@ import { AvanceBudget } from '@/components/AvanceBudget'
 import { Pastille } from '@/components/pastilles'
 import { TableauPlanMeta, type LignePlan, type OngletPlan } from '@/components/TableauPlanMeta'
 import { lirePlanMeta, type ChiffresMeta } from '@/lib/donnees-plan-meta'
+import { lireResultatsReels } from '@/lib/donnees-resultats'
+import { ResultatsReels } from '@/components/ResultatsReels'
 import { decimal } from '@/lib/meta-libelles'
 import { nomAd, nomAdSet } from '@/lib/ads'
 import { Ecart, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
@@ -27,6 +29,9 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const metaDe = (compteId: string) => comptesMeta.find((m) => m.compte_pub_id === compteId)
   const planMeta = await lirePlanMeta(campagnes)
   if (!client || !budget || budget.client_id !== client.id) notFound()
+  // Les résultats réels (ligne 8) : dès que le budget a une campagne, ou qu'un mois est saisi.
+  const reels = campagnes.length > 0 ? await lireResultatsReels(budget.id) : null
+  const saisir = `/clients/${client.id}/budgets/${budget.id}/resultats`
   // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
   if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
   const avance = budget.genre === 'avance'
@@ -225,6 +230,11 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
                 </button>
               </form>
             )}
+            {reels && (
+              <LienBouton href={saisir} icone="plus">
+                Saisir les résultats du mois
+              </LienBouton>
+            )}
             <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/rentabilite`}>Rentabilité</LienBouton>
             {client.agence_id && <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/historique`}>Historique</LienBouton>}
             {campagnes.length > 0 && (
@@ -262,6 +272,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
           <TableauPlanMeta onglets={onglets} note="Chiffres lus chez Meta toutes les heures." />
         )}
       </section>
+      {reels && <ResultatsReels r={reels} saisir={saisir} />}
       <Remarque>
         Tu lies les campagnes après la création du {avance ? 'budget' : 'bon de commande'}, une par une. L’objectif et les dates se fixent ici, campagne par campagne.
       </Remarque>
