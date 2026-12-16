@@ -216,7 +216,6 @@ export default async function PageAnalyse({ params }: { params: Promise<{ id: st
                                 <input type="hidden" name="id" value={decision.id} />
                                 <input type="hidden" name="vers" value="retirer" />
                                 <input type="hidden" name="analyse" value={a.id} />
-                                <input type="hidden" name="ancre" value="conseils" />
                                 <BoutonDecision discret>{decision.etat === 'ecarte' ? 'Remettre' : 'Retirer du plan'}</BoutonDecision>
                               </form>
                             )}

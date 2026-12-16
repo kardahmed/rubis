@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { refresh, revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { aujourdhui } from '@/lib/calculs'
@@ -124,8 +124,10 @@ export async function deciderConseil(formData: FormData) {
         .from('nigrou_plan')
         .upsert({ cle: l.cle, client_id: l.client_id, budget_id: l.budget_id, analyse_id: l.id, rang, campagnes: l.campagnes ?? [], titre, pourquoi: String(x.pourquoi ?? '').slice(0, 1500), genre: x.genre, etat: choix, fait_le: null }, { onConflict: 'analyse_id,rang' })
   }
+  // Pas de redirection : la page de l'analyse se relit sur place, sans bouger, avec la décision à la place des boutons.
+  // (Une redirection vers la même page avec une ancre ne rafraîchissait pas l'écran : vu en production le 16/12/2026.)
   revalidatePath(`/nigrou/analyses/${analyse}`)
-  redirect(`/nigrou/analyses/${analyse}#conseils`)
+  refresh()
 }
 
 // Le plan du client : « C'est fait », « Pas encore fait », « Retirer », ou « Remettre » un conseil écarté.
@@ -140,7 +142,7 @@ export async function changerPlan(formData: FormData) {
     else if (vers === 'plan') await supabase.from('nigrou_plan').update({ etat: 'plan', fait_le: null }).eq('id', id).eq('etat', 'fait')
     else if (vers === 'retirer') await supabase.from('nigrou_plan').delete().eq('id', id)
   }
-  const retour = UUID.test(analyse) ? `/nigrou/analyses/${analyse}` : '/nigrou/analyses'
-  revalidatePath(retour)
-  redirect(UUID.test(analyse) ? `${retour}#${String(formData.get('ancre') ?? '') === 'conseils' ? 'conseils' : 'plan'}` : retour)
+  if (!UUID.test(analyse)) redirect('/nigrou/analyses')
+  revalidatePath(`/nigrou/analyses/${analyse}`)
+  refresh()
 }
