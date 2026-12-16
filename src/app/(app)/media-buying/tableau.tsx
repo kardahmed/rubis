@@ -246,7 +246,16 @@ export type Tri = { cle: string; sens: 'asc' | 'desc'; lien: (cle: string) => st
 // Se trient : les colonnes de chiffres, mes indicateurs, la diffusion et la date de fin. Le budget ne se trie pas (comme dans Meta).
 export const estTriable = (col: ColonneTableau) => Boolean(col.indicateur) || CHIFFRES.has(col.cle) || col.cle === 'diffusion' || col.cle === 'fin'
 // Le nombre derrière une colonne de chiffres, en dollars quand la ligne se convertit. Vide : la ligne se range en bas, dans les deux sens.
-export const valeurTri = (col: ColonneTableau, s: Sac | null): number | null => (s ? valeurColonne(col, s, true) : null)
+// Ce que l'écran montre « — » est vide aussi : zéro dépense, zéro impression, un coût sans dépense. Un taux à 0 % et « 0 résultat » restent des chiffres.
+const ZERO_EST_UN_CHIFFRE = new Set(['resultats', 'ctr', 'ctr_lien', 'accroche', 'tenue'])
+export function valeurTri(col: ColonneTableau, s: Sac | null): number | null {
+  if (!s) return null
+  if (col.cle === 'couverture') return s.couverture || null
+  if (col.cle === 'repetition') return s.couverture ? s.impressions / s.couverture : null
+  const v = valeurColonne(col, s, true)
+  if (v === null || !Number.isFinite(v)) return null
+  return v === 0 && !col.indicateur && !ZERO_EST_UN_CHIFFRE.has(col.cle) ? null : v
+}
 
 function Fleches({ sens }: { sens: 'asc' | 'desc' | null }) {
   return (
