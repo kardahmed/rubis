@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
 import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
@@ -212,11 +212,53 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     await lireEtiquettes(compte).catch((e) => {
       if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
     })
+    // La page de chaque pub (filtre des Créatifs), lue à part elle aussi.
+    await lirePages(compte).catch((e) => {
+      if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+    })
     return creatifs.length
   }
 
   // Les tags de chaque campagne (ses « étiquettes » chez Meta) : l'attribution en lot y lit le client quand le nom ne le dit pas.
   // Seules les campagnes déjà lues, et dont les tags ont changé, sont réécrites.
+  // La page de chaque pub : seules les pubs dont la page a changé sont réécrites. Puis le nom des pages que mes comptes ne
+  // listent pas, demandé une seule fois par page.
+  const lirePages = async (compte: string) => {
+    const lues = await lirePagesAdsMeta(jeton, compte)
+    if (lues.length === 0) return
+    const avant = new Map<string, { page_id: string; page_nom: string }>()
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await admin.from('meta_ads').select('id,page_id,page_nom').eq('user_id', moi).eq('compte_id', compte).order('id').range(de, de + 999)
+      if (error) throw new Error(`meta_ads : ${error.message}`)
+      for (const a of (data ?? []) as { id: string; page_id: string; page_nom: string }[]) avant.set(a.id, a)
+      if ((data ?? []).length < 1000) break
+    }
+    const parPage = new Map<string, string[]>()
+    for (const a of lues) {
+      const connu = avant.get(a.id)
+      if (!connu || connu.page_id === a.page_id) continue
+      parPage.set(a.page_id, [...(parPage.get(a.page_id) ?? []), a.id])
+    }
+    for (const [page_id, ids] of parPage)
+      for (let i = 0; i < ids.length; i += 200) {
+        const { error } = await admin.from('meta_ads').update({ page_id, page_nom: '' }).eq('user_id', moi).in('id', ids.slice(i, i + 200))
+        if (error) throw new Error(`meta_ads : ${error.message}`)
+      }
+    // Les pages sans nom : ni dans mes pages, ni déjà nommées sur une de leurs pubs.
+    const pages = [...new Set(lues.map((a) => a.page_id))]
+    const { data: miennes, error: e2 } = await admin.from('meta_pages').select('id').eq('user_id', moi).in('id', pages)
+    if (e2) throw new Error(`meta_pages : ${e2.message}`)
+    const { data: nommees, error: e3 } = await admin.from('meta_ads').select('page_id').eq('user_id', moi).in('page_id', pages).neq('page_nom', '').limit(5000)
+    if (e3) throw new Error(`meta_ads : ${e3.message}`)
+    const connues = new Set([...((miennes ?? []) as { id: string }[]).map((p) => p.id), ...((nommees ?? []) as { page_id: string }[]).map((a) => a.page_id)])
+    const sansNom = pages.filter((p) => !connues.has(p)).slice(0, 80)
+    if (sansNom.length === 0) return
+    for (const [page_id, page_nom] of await lireNomsPagesMeta(jeton, sansNom)) {
+      const { error } = await admin.from('meta_ads').update({ page_nom }).eq('user_id', moi).eq('page_id', page_id)
+      if (error) throw new Error(`meta_ads : ${error.message}`)
+    }
+  }
+
   const lireEtiquettes = async (compte: string) => {
     const lues = await lireEtiquettesCampagnesMeta(jeton, compte)
     const avant = new Map<string, string>()

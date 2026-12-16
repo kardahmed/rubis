@@ -22,14 +22,18 @@ const dollarsDe = (l: LigneBuying) => (l.chiffres && l.meta ? (l.meta.compte.dev
 
 async function charger(): Promise<Charge> {
   const supabase = await createClient()
-  const [lignes, clients, tags] = await Promise.all([
+  const [lignes, annee, clients, tags] = await Promise.all([
     lireBuying(periodeDe('', '', '')),
+    // Les lots pas encore attribués : seulement les campagnes diffusées cette année, comme sur « Attribuer en lot »
+    // (« que les campagnes de 2026 », Ahmad, 16/12/2026).
+    lireBuying(periodeDe('annee')),
     listerClients(),
     supabase
       .from('meta_campagnes')
       .select('id,etiquettes')
       .then((r) => new Map(((r.data ?? []) as { id: string; etiquettes: unknown }[]).map((c) => [c.id, Array.isArray(c.etiquettes) ? (c.etiquettes as unknown[]).filter((e): e is string => typeof e === 'string') : []]))),
   ])
+  const cetteAnnee = new Set(annee.flatMap((l) => (l.meta && (dollarsDe(l) > 0 || (l.chiffres?.impressions ?? 0) > 0) ? [l.meta.id] : [])))
   const groupes = new Map<string, Perimetre>()
   for (const l of lignes) {
     if (!l.meta || l.interne) continue
@@ -39,8 +43,8 @@ async function charger(): Promise<Charge> {
       const cle = `b:${l.plan.budget.id}`
       g = groupes.get(cle) ?? { cle, titre: l.plan.client_nom, sous: nomBudget(l.plan.budget), client_id: l.plan.budget.client_id, budget_id: l.plan.budget.id, campagnes: [], dollars: 0, diffuse: false }
     } else {
-      // Pas encore attribuée : elle ne compte que si elle a été diffusée, et si son nom ou son tag dit à qui elle est.
-      if (!(dollars > 0) && !((l.chiffres?.impressions ?? 0) > 0)) continue
+      // Pas encore attribuée : elle ne compte que si elle a été diffusée cette année, et si son nom ou son tag dit à qui elle est.
+      if (!cetteAnnee.has(l.meta.id)) continue
       const lu = lireCampagne(l.meta.nom, tags.get(l.meta.id) ?? [], clients)
       if (!lu.client && !lu.numero) continue
       const cle = `l:${lu.client?.id ?? '-'}:${(lu.numero ?? '-').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) || '-'}`

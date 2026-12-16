@@ -345,6 +345,50 @@ export async function lireCreatifsAdsMeta(jeton: string, compte: string): Promis
     })
 }
 
+// La page Facebook de chaque pub du compte (Créatifs, filtre par page, 16/12/2026) : celle au nom de qui la pub est publiée.
+// Meta la dit par « actor_id », et par la publication de la pub (« effective_object_story_id » : la page est devant le tiret bas).
+export async function lirePagesAdsMeta(jeton: string, compte: string): Promise<{ id: string; page_id: string }[]> {
+  const lire = (champs: string) => listeAvecArchives(`act_${compte}/ads`, { fields: `id,creative{${champs}}`, limit: 200 }, jeton)
+  const bruts = await lire('actor_id,effective_object_story_id').catch((e) => {
+    if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+    return lire('effective_object_story_id')
+  })
+  return bruts
+    .filter((a) => numero(a.id))
+    .map((a) => {
+      const c = (a.creative ?? {}) as Record<string, unknown>
+      return { id: numero(a.id), page_id: numero(c.actor_id) || numero(String(c.effective_object_story_id ?? '').split('_')[0]) }
+    })
+    .filter((a) => a.page_id)
+}
+
+// Le nom des pages que mes comptes ne listent pas (la page d'un client, par exemple). Une page illisible reste sans nom.
+export async function lireNomsPagesMeta(jeton: string, ids: string[]): Promise<Map<string, string>> {
+  const noms = new Map<string, string>()
+  const garder = (id: string, x: { name?: unknown } | undefined) => {
+    const nom = mot(x?.name, 200).trim()
+    if (nom) noms.set(id, nom)
+  }
+  for (let i = 0; i < ids.length; i += 40) {
+    const lot = ids.slice(i, i + 40)
+    try {
+      const r = await appelerMeta<Record<string, { name?: unknown }>>('', { ids: lot.join(','), fields: 'name' }, { jeton })
+      for (const [id, x] of Object.entries(r)) garder(id, x)
+    } catch (e) {
+      if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+      // Une seule page illisible fait refuser tout le lot : on relit alors page par page.
+      await Promise.all(
+        lot.map((id) =>
+          appelerMeta<{ name?: unknown }>(id, { fields: 'name' }, { jeton })
+            .then((x) => garder(id, x))
+            .catch(() => null),
+        ),
+      )
+    }
+  }
+  return noms
+}
+
 // Les tags de chaque campagne du compte (ses « étiquettes » chez Meta) : l'attribution en lot y lit le client.
 export async function lireEtiquettesCampagnesMeta(jeton: string, compte: string): Promise<{ id: string; etiquettes: string[] }[]> {
   const bruts = await listeAvecArchives(`act_${compte}/campaigns`, { fields: 'id,adlabels', limit: 200 }, jeton)

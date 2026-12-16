@@ -3,9 +3,11 @@ import Link from 'next/link'
 import { Remarque } from '@/components/plan'
 import { Entete, Tuiles, classeBouton } from '@/components/ui'
 import { BADGES, comparerParNom, lireCreatifs, type Badge, type Note, type Pub } from '@/lib/creatifs'
+import { FILTRES, SANS, choixDe, passe, repererCampagnes, type CleFiltre } from '@/lib/creatifs-filtres'
 import { periodeDe } from '@/lib/donnees-buying'
 import { paramsPeriode } from '@/lib/periodes'
 import { ChoixDates } from '@/components/ChoixDates'
+import { MenuFiltre } from '@/components/MenuFiltre'
 import { VignettePub } from '@/components/VignettePub'
 import { aujourdhui } from '@/lib/calculs'
 import { listerCampagnesMeta } from '@/lib/donnees-campagnes-meta'
@@ -107,28 +109,78 @@ function Tuile({ p, unite }: { p: Pub; unite: string }) {
 }
 
 // Créatifs : le mur des pubs d'une campagne, par ad set, avec leurs badges ; les comparaisons par nommage ; la rétention des vidéos.
-export default async function Creatifs({ searchParams }: { searchParams: Promise<{ campagne?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; badge?: string | string[]; genre?: string | string[] }> }) {
+export default async function Creatifs({ searchParams }: { searchParams: Promise<{ client?: string | string[]; compte?: string | string[]; bm?: string | string[]; page?: string | string[]; campagne?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; badge?: string | string[]; genre?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const metas = (await listerCampagnesMeta()).filter((m) => (m.totaux?.depense ?? 0) > 0)
-  const c = metas.find((m) => m.id === un(sp.campagne)) ?? metas[0]
   const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au))
-  const { id: moi } = await utilisateur()
-  const jeton = moi ? await jetonMeta(moi) : null
-  if (!c)
+  if (metas.length === 0)
     return (
       <>
         <Entete titre="Créatifs" sous="Tes pubs, côte à côte avec leurs chiffres." />
         <p className="sous">Aucune campagne avec de la dépense chez Meta pour l’instant.</p>
       </>
     )
+  // Le filtrage (16/12/2026) : par client, par compte pub, par BM et par page. Il réduit la liste des campagnes.
+  const reperes = await repererCampagnes(metas)
+  const propre = (v: string) => (/^[A-Za-z0-9-]{1,40}$/.test(v) ? v : '')
+  const f: Record<CleFiltre, string> = { client: propre(un(sp.client)), compte: propre(un(sp.compte)), bm: propre(un(sp.bm)), page: propre(un(sp.page)) }
+  const filtre = FILTRES.some((k) => f[k])
+  const filtrees = metas.filter((m) => passe(reperes.get(m.id), f))
+  const c = filtrees.find((m) => m.id === un(sp.campagne)) ?? filtrees[0]
+  const NOMS_FILTRES: Record<CleFiltre, [string, string, string]> = { client: ['Client', 'Tous', 'Sans client reconnu'], compte: ['Compte pub', 'Tous', ''], bm: ['BM', 'Tous', 'Sans BM'], page: ['Page', 'Toutes', 'Sans page connue'] }
+  const versFiltres = (o: Partial<Record<CleFiltre, string>>) => {
+    const p = new URLSearchParams()
+    for (const k of FILTRES) if ((o[k] ?? f[k]) !== '') p.set(k, o[k] ?? f[k])
+    if (c) p.set('campagne', c.id)
+    for (const [k, v] of paramsPeriode(periode)) p.set(k, v)
+    const t = p.toString()
+    return t ? `/creatifs?${t}` : '/creatifs'
+  }
+  const barre = (
+    <div className="barre-filtres">
+      {FILTRES.map((k) => {
+        const [label, tous, sans] = NOMS_FILTRES[k]
+        const choix = choixDe(k, metas, reperes, f)
+        const pris = choix.find((x) => x.id === f[k])
+        return (
+          <MenuFiltre
+            key={k}
+            label={label}
+            valeur={f[k] ? (f[k] === SANS ? sans : (pris?.nom ?? '…')) : tous}
+            actif={!!f[k]}
+            choix={[{ label: tous, href: versFiltres({ [k]: '' }), on: !f[k] }, ...choix.map((x) => ({ label: `${x.id === SANS ? sans : x.nom} (${x.n})`, href: versFiltres({ [k]: x.id }), on: f[k] === x.id }))]}
+          />
+        )
+      })}
+      {filtre && (
+        <Link href={versFiltres({ client: '', compte: '', bm: '', page: '' })} className="lien-effacer">
+          Effacer
+        </Link>
+      )}
+      <span className="petit">
+        {filtrees.length} campagne{filtrees.length > 1 ? 's' : ''}
+        {filtre ? ` sur ${metas.length}` : ''}
+      </span>
+    </div>
+  )
+  if (!c)
+    return (
+      <>
+        <Entete titre="Créatifs" sous="Tes pubs, côte à côte avec leurs chiffres." />
+        {barre}
+        <p className="sous">Aucune campagne ne correspond à ces filtres.</p>
+      </>
+    )
+  const { id: moi } = await utilisateur()
+  const jeton = moi ? await jetonMeta(moi) : null
   const adsets = await lireCreatifs(c, periode, jeton)
   const toutes = adsets.flatMap((s) => s.pubs)
   const filtreBadge = Object.keys(BADGES).includes(un(sp.badge)) ? (un(sp.badge) as Badge) : null
   const filtreGenre = un(sp.genre) === 'video' || un(sp.genre) === 'image' ? un(sp.genre) : ''
   const garde = (p: Pub) => (!filtreBadge || p.badge === filtreBadge) && (!filtreGenre || p.genre === filtreGenre)
   const adresse = (o: Record<string, string>) => {
-    const p = new URLSearchParams({ campagne: c.id, ...Object.fromEntries(paramsPeriode(periode)), ...(filtreBadge ? { badge: filtreBadge } : {}), ...(filtreGenre ? { genre: filtreGenre } : {}), ...o })
+    const p = new URLSearchParams({ ...f, campagne: c.id, ...Object.fromEntries(paramsPeriode(periode)), ...(filtreBadge ? { badge: filtreBadge } : {}), ...(filtreGenre ? { genre: filtreGenre } : {}), ...o })
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k)
     return `/creatifs?${p.toString()}`
   }
@@ -146,11 +198,16 @@ export default async function Creatifs({ searchParams }: { searchParams: Promise
   return (
     <>
       <Entete titre="Créatifs" sous={`Tes pubs, côte à côte avec leurs chiffres. ${periode.depuis ? `Du ${periode.depuis.split('-').reverse().join('/')} au ${periode.jusqua.split('-').reverse().join('/')}.` : 'Depuis le début de la campagne.'}`} />
+      {barre}
       <form action="/creatifs" className="ligne" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'end' }}>
+        {/* « Afficher » garde les filtres et la période. */}
+        {[...FILTRES.filter((k) => f[k]).map((k) => [k, f[k]] as [string, string]), ...paramsPeriode(periode)].map(([k, v]) => (
+          <input key={k} type="hidden" name={k} value={v} />
+        ))}
         <div className="champ" style={{ flex: '1 1 420px' }}>
           <label htmlFor="campagne">Campagne</label>
-          <select id="campagne" name="campagne" className="choix" defaultValue={c.id}>
-            {metas.map((m) => (
+          <select id="campagne" name="campagne" className="choix" defaultValue={c.id} key={c.id}>
+            {filtrees.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.nom} {m.plan ? `· ${m.plan.client_nom}` : ''}
               </option>
