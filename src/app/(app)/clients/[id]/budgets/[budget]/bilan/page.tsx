@@ -8,6 +8,8 @@ import { avancement } from '@/lib/ads'
 import { ETATS_BUDGET, calculDe, consomme, nomBudget, partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import { lireBudget, lireClient, lireFactureBreve, listerCampagnes } from '@/lib/donnees'
+import { lireQuiRepond } from '@/lib/donnees-qui-repond'
+import { QuiRepond } from '@/components/QuiRepond'
 import { da, nombre, taux } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Bilan' }
@@ -24,6 +26,8 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
   const avance = budget.genre === 'avance'
   const termine = budget.etat === 'termine'
   const facture = await lireFactureBreve(avance ? budget.facture_id : budget.facture_fin_id)
+  // « Qui répond le mieux » (ligne 9) : ce que le rapport client dit en plus, en parts des résultats.
+  const quiRepond = await lireQuiRepond(budget.id)
   const { dollars } = calculDe(budget)
   const lignes = campagnes.filter((c) => c.etat !== 'alancer').map((c) => ({ ...c, suivi: avancement(c) }))
   const utilise = consomme(budget.budget, dollars, lignes.reduce((s, l) => s + l.suivi.depense, 0))
@@ -149,6 +153,7 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
           </div>
         )}
       </section>
+      {quiRepond && <QuiRepond q={quiRepond} sous={`${nomBudget(budget)}, ${client.nom}`} pourMoi />}
       <section className="pile">
         <h2>Ce que contient le rapport client</h2>
         <Remarque>Le budget consommé, au prix convenu.</Remarque>

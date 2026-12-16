@@ -5105,6 +5105,105 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* « Qui répond le mieux » (ligne 9, maquette validée le 15/12/2026) : l'espace du client et le bilan d'un budget. */
+.qui-blocs {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.bloc.qui-bloc {
+  flex: 1 1 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  font-size: 14px;
+}
+.qui-bloc > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.qui-bloc > div:first-child b {
+  font-size: 16px;
+}
+.qui-barre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.qui-barre > span {
+  flex: 0 0 132px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qui-barre > div {
+  flex: 1;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--remplissage);
+  overflow: hidden;
+}
+.qui-barre i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--encre);
+}
+.qui-barre i.autres {
+  background: #b9b9c2;
+}
+.qui-barre > b {
+  flex: 0 0 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.qui-heures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qui-heures > div:first-child {
+  display: flex;
+  gap: 3px;
+}
+.qui-heures i {
+  flex: 1;
+  height: 44px;
+  border-radius: 8px;
+}
+.qui-heures > div:last-child {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.qui-creatif {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.qui-creatif img,
+.qui-sans-image {
+  flex: none;
+  width: 84px;
+  height: 112px;
+  border-radius: 16px;
+  object-fit: cover;
+  background: var(--remplissage);
+}
+.qui-creatif > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.qui-score {
+  font-size: 22px;
+  font-weight: 800;
+}
+
 /* Résultats réels (ligne 8, maquettes validées le 15/12/2026) : le plan média d'un budget, et la fenêtre de saisie. */
 .reels-tuiles {
   display: flex;

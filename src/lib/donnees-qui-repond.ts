@@ -1,0 +1,25 @@
+import { estIdentifiant } from './donnees'
+import { composer, type QuiRepond, type QuiRepondLu } from './qui-repond'
+import { createClient } from './supabase/server'
+
+// « Qui répond le mieux » (ligne 9) : la base dit qui lit (moi, ou le client dans son espace) et ne rend que des nombres de résultats.
+// Null : rien à montrer, ce budget n'est pas à la personne connectée, ou la base n'a pas encore la fonction.
+export async function lireQuiRepond(budgetId: string): Promise<QuiRepond | null> {
+  if (!estIdentifiant(budgetId)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('qui_repond', { p_budget: budgetId })
+  if (error || !data) return null
+  const lu = data as QuiRepondLu
+  const paires = <T extends string | number>(l: [T, number | string][] | null) => (l ?? []).map(([cle, n]) => [cle, Number(n)] as [T, number])
+  return composer({
+    ...lu,
+    total: Number(lu.total),
+    genres: Number(lu.genres),
+    pubs: Number(lu.pubs),
+    pubs_total: Number(lu.pubs_total),
+    age_genre: paires(lu.age_genre),
+    regions: paires(lu.regions),
+    heures: paires(lu.heures),
+    meilleur: lu.meilleur ? { ...lu.meilleur, resultats: Number(lu.meilleur.resultats) } : null,
+  })
+}

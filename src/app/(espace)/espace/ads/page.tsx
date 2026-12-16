@@ -3,7 +3,9 @@ import { notFound, redirect } from 'next/navigation'
 import { CorpsAds } from '@/components/CorpsAds'
 import { Entete, LienBouton } from '@/components/ui'
 import { aujourdhui } from '@/lib/calculs'
-import { lireMesAds, lireMonEspace } from '@/lib/espace-client'
+import { QuiRepond } from '@/components/QuiRepond'
+import { lireQuiRepond } from '@/lib/donnees-qui-repond'
+import { lireMesAds, lireMonEspace, nomBudgetClient } from '@/lib/espace-client'
 
 export const metadata: Metadata = { title: 'Ads' }
 
@@ -22,6 +24,9 @@ export default async function AdsClient() {
   const cree = bc && entreprise
   // Résultats réels (ligne 8) : il dit ce que la publicité lui a rapporté, pour son budget en cours.
   const courant = ads.budgets.find((b) => b.etat === 'ouvert')
+  // « Qui répond le mieux » (ligne 9) : pour son budget en cours, sinon le dernier terminé.
+  const regarde = courant ?? ads.budgets.find((b) => b.etat === 'termine')
+  const quiRepond = regarde ? await lireQuiRepond(regarde.id) : null
   return (
     <>
       <Entete
@@ -42,6 +47,7 @@ export default async function AdsClient() {
         }
       />
       <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} />
+      {quiRepond && regarde && <QuiRepond q={quiRepond} sous={regarde.genre === 'bc' ? `Bon de commande ${nomBudgetClient(regarde).replace(/^BC\s*/i, '')}` : `Budget ${nomBudgetClient(regarde)}`} />}
     </>
   )
 }
