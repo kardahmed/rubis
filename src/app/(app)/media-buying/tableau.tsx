@@ -372,13 +372,84 @@ export function LigneTotal({ lignes, decision, cols, plusDe }: { lignes: LigneBu
   )
 }
 
+// ---------- Regroupement (ligne 3, maquette validée le 15/12/2026) ----------
+
+// Les lignes rangées par client, bon de commande, objectif, diffusion ou compte pub. « ton » : le groupe « Non attribuées » se voit.
+export type Groupe<T> = { cle: string; nom: string; ton?: 'attention'; lignes: T[] }
+
+// La somme de plusieurs lignes, en dollars. Les résultats ne s'additionnent que si toutes les lignes ont le même résultat
+// (des prospects avec des prospects) ; la couverture ne s'additionne jamais.
+function sommer(sacs: (Sac | null)[]): { sac: Sac; enDollarsPartout: boolean } {
+  const avec = sacs.filter((s): s is Sac => !!s)
+  const enDollarsPartout = avec.every((s) => s.dollars !== null || s.depense === 0)
+  const dollars = avec.reduce((n, s) => n + (s.dollars ?? 0), 0)
+  const types = new Set(avec.filter((s) => s.resultats !== null).map((s) => s.resultat_type))
+  let plus: Plus | null = null
+  for (const s of avec) {
+    if (!s.plus) continue
+    plus ??= { lectures: 0, vues_3s: 0, thruplays: 0, p25: 0, p50: 0, p75: 0, p95: 0, p100: 0, reactions: 0, commentaires: 0, partages: 0, enregistrements: 0, conversations: 0, appels: 0 }
+    for (const k of Object.keys(plus) as (keyof Plus)[]) plus[k] += s.plus[k]
+  }
+  const somme = (lire: (s: Sac) => number) => avec.reduce((n, s) => n + lire(s), 0)
+  return {
+    enDollarsPartout,
+    sac: { devise: 'USD', depense: dollars, dollars: enDollarsPartout ? dollars : null, impressions: somme((s) => s.impressions), couverture: null, clics: somme((s) => s.clics), clics_lien: somme((s) => s.clics_lien), resultats: types.size === 1 ? somme((s) => s.resultats ?? 0) : null, resultat_type: types.size === 1 ? [...types][0] : '', plus },
+  }
+}
+
+const D_ARGENT = new Set(['depense', 'cpm', 'cpc_lien', 'cout_thruplay', 'cout_resultat'])
+// La ligne d'un groupe, ou le total d'un tableau regroupé : ce qui s'additionne, et rien dans les autres cases.
+// « href » : un clic sur le groupe le replie ou le déplie.
+export function LigneSomme({ titre, detail, sacs, cols, decision, creatif = false, href, plie = false, classe }: { titre: string; detail: string; sacs: (Sac | null)[]; cols: ColonneTableau[]; decision: boolean; creatif?: boolean; href?: string; plie?: boolean; classe: string }) {
+  const { sac, enDollarsPartout } = sommer(sacs)
+  const cellule = (col: ColonneTableau): ReactNode => {
+    if (col.indicateur) return mesure(col, enDollarsPartout ? sac : { ...sac, devise: '' })
+    if (col.cle === 'couverture' || col.cle === 'repetition') return null
+    if ((col.cle === 'resultats' || col.cle === 'cout_resultat') && sac.resultats === null) return null
+    if (D_ARGENT.has(col.cle) && !enDollarsPartout) return VIDE
+    return mesure(col, sac) ?? null
+  }
+  const nom = (
+    <>
+      <b>{titre}</b>
+      <span className="petit">{detail}</span>
+    </>
+  )
+  return (
+    <tr className={classe}>
+      <td colSpan={3}>
+        {href ? (
+          <Link href={href} scroll={false} className="groupe-titre" aria-expanded={!plie}>
+            <span className="groupe-fleche" aria-hidden="true">
+              {plie ? '▸' : '▾'}
+            </span>
+            {nom}
+          </Link>
+        ) : (
+          <span className="groupe-titre">{nom}</span>
+        )}
+      </td>
+      {creatif && <td />}
+      {decision && <td />}
+      {cols.map((col) => (
+        <Cellule key={col.cle} col={col} fort={col.cle === 'depense' || col.cle === 'impressions' || col.cle === 'cpm'}>
+          {cellule(col)}
+        </Cellule>
+      ))}
+    </tr>
+  )
+}
+
 // ---------- Les ad sets ou les pubs ----------
 
 // Les mêmes colonnes que les campagnes (sans celles qui ne vivent que sur la campagne du plan).
 // « coche » : ce qui est coché à ce niveau, et l'adresse qui coche ou décoche une ligne. Onglet Ads : la vignette du créatif en plus.
-export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined }) {
+// « groupes » : les lignes rangées par groupe (regroupement), avec ceux qui sont repliés et l'adresse qui replie ou déplie.
+export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null }) {
   if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
   const ads = niveau === 'ads'
+  const sacs = (l: LigneNiveau[]) => l.map((x) => sacDe(x.chiffres, x.devise, plusDe?.get(x.id) ?? null))
+  const combien = (n: number) => `${n} ${niveau === 'adsets' ? 'ad set' : 'ad'}${n > 1 ? 's' : ''}`
   return (
     <>
       <div className="tableau buying-table">
@@ -394,7 +465,10 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
             </tr>
           </thead>
           <tbody>
-            {lignes.map((l) => {
+            {(groupes ? groupes.liste : [{ cle: '', nom: '', lignes } as Groupe<LigneNiveau>]).map((g) => (
+              <Fragment key={g.cle}>
+                {groupes && <LigneSomme titre={g.nom} detail={combien(g.lignes.length)} sacs={sacs(g.lignes)} cols={cols} decision={decision} creatif={ads} href={groupes.lien(g.cle)} plie={groupes.plies.includes(g.cle)} classe={`ligne-groupe${g.ton ? ' attention' : ''}`} />}
+                {!(groupes && groupes.plies.includes(g.cle)) && g.lignes.map((l) => {
               const d = diffusionMeta(l.etat, { masculin: niveau === 'adsets' })
               const b = l.budget?.jour ? { n: l.budget.jour, sous: 'Quotidien' } : l.budget?.total ? { n: l.budget.total, sous: 'Au total' } : null
               const on = l.etat === 'ACTIVE'
@@ -484,6 +558,9 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
                 </Fragment>
               )
             })}
+              </Fragment>
+            ))}
+            {groupes && <LigneSomme titre="Total" detail={combien(lignes.length)} sacs={sacs(lignes)} cols={cols} decision={decision} creatif={ads} classe="total-groupe" />}
           </tbody>
         </table>
       </div>

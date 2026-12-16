@@ -107,6 +107,7 @@ export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu }: {
             >
               Personnaliser les colonnes
             </button>
+            <p className="petit fm-note">Le préréglage choisi reste en place sur les trois onglets, et à ta prochaine visite.</p>
           </div>
         </div>
       )}

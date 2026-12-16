@@ -5105,6 +5105,28 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* Media buying, regroupement (maquette validée le 15/12/2026) : la ligne d'un groupe, avec son total, et le total du tableau. */
+.buying-table tr.ligne-groupe td {
+  background: var(--surface-2);
+}
+.buying-table tr.ligne-groupe.attention td {
+  background: var(--ambre-fond);
+}
+.groupe-titre {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+}
+.groupe-titre b {
+  font-size: 15px;
+}
+.groupe-fleche {
+  font-size: 11px;
+}
+.buying-table tr.total-groupe td {
+  border-top: 1.5px solid var(--encre);
+}
 /* Media buying, « Colonnes » (maquettes validées le 15/12/2026) : le menu des préréglages, la fenêtre des colonnes, celle d'un indicateur. */
 .fm.radio button.fm-choix {
   width: 100%;
@@ -5127,6 +5149,12 @@ dialog.choix-services {
 .fm-pied .btn {
   width: 100%;
   justify-content: center;
+}
+.fm-note {
+  margin: 8px 10px 4px;
+  max-width: 260px;
+  white-space: normal;
+  line-height: 1.4;
 }
 .dialogue.colonnes-fenetre {
   width: min(1000px, 100%);
@@ -5190,6 +5218,9 @@ dialog.choix-services {
   padding: 16px;
   border-radius: 20px;
   border: 1px solid var(--filet);
+  /* La liste reste sous les yeux pendant qu'on descend dans les familles. */
+  position: sticky;
+  top: 0;
   max-height: 70vh;
   overflow-y: auto;
 }
@@ -5262,6 +5293,7 @@ dialog.choix-services {
   .colonnes-choisies {
     flex: none;
     width: 100%;
+    position: static;
     max-height: none;
   }
   .colonnes-grille {

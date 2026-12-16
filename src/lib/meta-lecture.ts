@@ -287,7 +287,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     let lignes = 0
     for (const [niveau, nom, cle] of [['campaign', 'campagne', 'campagne_id'], ['adset', 'adset', 'adset_id'], ['ad', 'ad', 'ad_id']] as const) {
       const chiffres = (await lireChiffresMeta(jeton, compte, { niveau })).filter((c) => c[cle])
-      await ranger('meta_totaux', chiffres.map((c) => ({ user_id: moi, niveau: nom, id: c[cle], compte_id: compte, ...mesures(c), debut: c.debut || null, fin: c.fin || null, lu_le })), 'user_id,niveau,id')
+      await ranger('meta_totaux', chiffres.map((c) => ({ user_id: moi, niveau: nom, id: c[cle], compte_id: compte, ...mesures(c), p25: c.p25, p50: c.p50, p75: c.p75, p95: c.p95, p100: c.p100, debut: c.debut || null, fin: c.fin || null, lu_le })), 'user_id,niveau,id')
       lignes += chiffres.length
     }
     return lignes
@@ -326,10 +326,14 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     // Chaque compte a ses chiffres du jour avant qu'on remonte dans le passé.
     for (const c of comptes) {
       const jour = jourDans(c.fuseau)
+      // Un compte qui diffuse : ses totaux « depuis le début » se relisent chaque heure comme le reste, sinon l'écran de
+      // Media buying montre des chiffres vieux de près d'un jour sur une campagne active. Un compte à l'arrêt : une fois par jour.
+      const { count: allumees } = await admin.from('meta_ads').select('id', { count: 'exact', head: true }).eq('user_id', moi).eq('compte_id', c.id).eq('etat', 'ACTIVE')
       const etapes: { quoi: string; du: string | null; age: number; faire: () => Promise<number>; champs: () => Record<string, string> }[] = [
         { quoi: 'structure', du: c.structure_lue_le, age: AGE.structure, faire: () => lireStructure(c.id), champs: () => ({ structure_lue_le: maintenant() }) },
         // Aujourd'hui et les deux jours d'avant : Meta corrige encore ses chiffres pendant ce temps.
         { quoi: 'recent', du: c.recent_lu_le, age: AGE.recent, faire: () => lireJours(c.id, decaler(jour, -2), jour), champs: () => ({ recent_lu_le: maintenant(), lu_le: maintenant() }) },
+        { quoi: 'totaux', du: c.totaux_lus_le, age: allumees ? AGE.recent : AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
         { quoi: 'heures', du: c.heures_lues_le, age: AGE.heures, faire: () => lireHeures(c.id, decaler(jour, -1), jour), champs: () => ({ heures_lues_le: maintenant() }) },
         { quoi: 'journal', du: c.journal_lu_le, age: AGE.journal, faire: () => lireJournal(c.id, decaler(jour, -3), jour), champs: () => ({ journal_lu_le: maintenant() }) },
         { quoi: 'creatifs', du: c.creatifs_lus_le, age: AGE.creatifs, faire: () => lireCreatifs(c.id), champs: () => ({ creatifs_lus_le: maintenant() }) },
@@ -337,7 +341,6 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
         { quoi: 'semaine', du: c.semaine_lue_le, age: AGE.semaine, faire: () => lireJours(c.id, decaler(jour, -9), decaler(jour, -3)), champs: () => ({ semaine_lue_le: maintenant() }) },
         { quoi: 'repartitions', du: c.repartitions_lues_le, age: AGE.repartitions, faire: () => lireRepartitions(c.id, decaler(jour, -9), jour), champs: () => ({ repartitions_lues_le: maintenant() }) },
         { quoi: 'repartitions_ads', du: c.repartitions_ads_lues_le, age: AGE.repartitions, faire: () => lireRepartitionsAds(c.id, decaler(jour, -9), jour, decaler(jour, -2)), champs: () => ({ repartitions_ads_lues_le: maintenant() }) },
-        { quoi: 'totaux', du: c.totaux_lus_le, age: AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
         { quoi: 'audiences', du: c.audiences_lues_le, age: AGE.audiences, faire: () => lireAudiences(c.id), champs: () => ({ audiences_lues_le: maintenant() }) },
       ]
       for (const e of etapes) {
