@@ -368,6 +368,21 @@ export async function lirePagesPromuesMeta(jeton: string, compte: string): Promi
   return new Map(brutes.flatMap((p) => (numero(p.id) && mot(p.name, 200).trim() ? [[numero(p.id), mot(p.name, 200).trim()] as [string, string]] : [])))
 }
 
+// Les pages d'un Business Manager, avec leur nom : celles qu'il possède et celles que ses clients lui ont partagées.
+// « refus » reçoit ce que Meta a refusé, pour le journal des lectures.
+export async function lirePagesDuBmMeta(jeton: string, bm: string, refus: (arete: string, e: unknown) => PromiseLike<unknown>): Promise<Map<string, string>> {
+  const noms = new Map<string, string>()
+  for (const arete of ['client_pages', 'owned_pages']) {
+    const brutes = await toutMeta<Brut>(`${bm}/${arete}`, { fields: 'id,name', limit: 200 }, jeton, 2000, 20000).catch(async (e) => {
+      if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+      await refus(arete, e)
+      return [] as Brut[]
+    })
+    for (const p of brutes) if (numero(p.id) && mot(p.name, 200).trim()) noms.set(numero(p.id), mot(p.name, 200).trim())
+  }
+  return noms
+}
+
 // Le nom des pages que mes comptes ne listent pas (la page d'un client, par exemple). Une page illisible reste sans nom.
 export async function lireNomsPagesMeta(jeton: string, ids: string[]): Promise<Map<string, string>> {
   const noms = new Map<string, string>()

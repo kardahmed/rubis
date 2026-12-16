@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesMeta, lirePagesPromuesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesDuBmMeta, lirePagesMeta, lirePagesPromuesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
 import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
@@ -254,10 +254,20 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     const sansNom = pages.filter((p) => !connues.has(p)).slice(0, 80)
     if (sansNom.length === 0) return
     // D'abord les pages au nom desquelles ce compte a diffusé (celles d'un client y sont) ; le reste, page par page.
-    const noms = await lirePagesPromuesMeta(jeton, compte).catch((e) => {
+    // Le refus de Meta se garde dans le journal des lectures : c'est là qu'on voit pourquoi un nom manque.
+    const refus = (quoi: string, e: unknown) =>
+      admin.from('meta_lectures').insert({ user_id: moi, compte_id: compte, quoi: `noms des pages, ${quoi}`, etat: 'erreur', message: propre(e instanceof ErreurMeta ? `${e.code}${e.sous ? `/${e.sous}` : ''} ${e.message}` : e instanceof Error ? e.message : 'erreur') })
+    const noms = await lirePagesPromuesMeta(jeton, compte).catch(async (e) => {
       if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+      await refus('promote_pages', e)
       return new Map<string, string>()
     })
+    // Puis les pages du Business Manager du compte : celles qu'un client lui a partagées y sont.
+    if (sansNom.some((p) => !noms.has(p))) {
+      const { data: bm } = await admin.from('meta_comptes').select('bm_id').eq('user_id', moi).eq('id', compte).maybeSingle()
+      const bmId = (bm as { bm_id: string } | null)?.bm_id
+      if (bmId) for (const [id, nom] of await lirePagesDuBmMeta(jeton, bmId, refus)) if (!noms.has(id)) noms.set(id, nom)
+    }
     const restantes = sansNom.filter((p) => !noms.has(p))
     if (restantes.length) for (const [id, nom] of await lireNomsPagesMeta(jeton, restantes)) noms.set(id, nom)
     for (const page_id of sansNom) {
