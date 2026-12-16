@@ -3,9 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
+import { aujourdhui } from '@/lib/calculs'
 import { preparerAnalyses, type Perimetre } from '@/lib/donnees-analyses'
 import { iaActive } from '@/lib/nigrou'
-import { coutUsd, demanderAnalyse, reverifier, tenirLesRegles, type Dossier } from '@/lib/nigrou-analyse'
+import { GENRES_ACTION, coutUsd, demanderAnalyse, reverifier, tenirLesRegles, type ActionProposee, type Dossier } from '@/lib/nigrou-analyse'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
 
@@ -98,4 +99,48 @@ export async function lancerToutes() {
   if (lancees.length > 0) analyserEnFond(supabase, moi, lancees)
   revalidatePath('/nigrou/analyses')
   redirect('/nigrou/analyses')
+}
+
+// ---------- Le plan du client (lot 4 de la maquette validée le 16/12/2026) ----------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// « Mettre au plan » ou « Pas maintenant » : la décision d'Ahmad sur un conseil d'une analyse. Le conseil est relu dans
+// l'analyse, côté serveur : le navigateur n'envoie que sa place dans la liste.
+export async function deciderConseil(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const analyse = String(formData.get('analyse') ?? '')
+  if (!UUID.test(analyse)) redirect('/nigrou/analyses')
+  const rang = Number(formData.get('rang'))
+  const choix = String(formData.get('choix') ?? '')
+  if (Number.isInteger(rang) && rang >= 0 && rang <= 20 && (choix === 'plan' || choix === 'ecarte')) {
+    const { data } = await supabase.from('nigrou_analyses').select('id,cle,client_id,budget_id,campagnes,conseils:resultat->actions').eq('id', analyse).maybeSingle()
+    const l = data as { id: string; cle: string; client_id: string | null; budget_id: string | null; campagnes: string[] | null; conseils: unknown } | null
+    const x = l && Array.isArray(l.conseils) ? (l.conseils[rang] as Partial<ActionProposee> | undefined) : undefined
+    const titre = typeof x?.titre === 'string' ? x.titre.trim().slice(0, 400) : ''
+    if (l && x && titre && typeof x.genre === 'string' && x.genre in GENRES_ACTION)
+      await supabase
+        .from('nigrou_plan')
+        .upsert({ cle: l.cle, client_id: l.client_id, budget_id: l.budget_id, analyse_id: l.id, rang, campagnes: l.campagnes ?? [], titre, pourquoi: String(x.pourquoi ?? '').slice(0, 1500), genre: x.genre, etat: choix, fait_le: null }, { onConflict: 'analyse_id,rang' })
+  }
+  revalidatePath(`/nigrou/analyses/${analyse}`)
+  redirect(`/nigrou/analyses/${analyse}#conseils`)
+}
+
+// Le plan du client : « C'est fait », « Pas encore fait », « Retirer », ou « Remettre » un conseil écarté.
+export async function changerPlan(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const id = String(formData.get('id') ?? '')
+  const vers = String(formData.get('vers') ?? '')
+  const analyse = String(formData.get('analyse') ?? '')
+  if (UUID.test(id)) {
+    if (vers === 'fait') await supabase.from('nigrou_plan').update({ etat: 'fait', fait_le: aujourdhui() }).eq('id', id).eq('etat', 'plan')
+    else if (vers === 'plan') await supabase.from('nigrou_plan').update({ etat: 'plan', fait_le: null }).eq('id', id).eq('etat', 'fait')
+    else if (vers === 'retirer') await supabase.from('nigrou_plan').delete().eq('id', id)
+  }
+  const retour = UUID.test(analyse) ? `/nigrou/analyses/${analyse}` : '/nigrou/analyses'
+  revalidatePath(retour)
+  redirect(UUID.test(analyse) ? `${retour}#${String(formData.get('ancre') ?? '') === 'conseils' ? 'conseils' : 'plan'}` : retour)
 }

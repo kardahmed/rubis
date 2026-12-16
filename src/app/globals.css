@@ -6470,3 +6470,67 @@ button.creatif-vignette {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* ---------- Nigrou analyste, lot 4 : le plan du client (maquette validée le 16/12/2026) ---------- */
+
+/* Les boutons d'un conseil : son écran, « Mettre au plan », « Pas maintenant ». */
+.analyse-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.analyse-boutons form {
+  display: contents;
+}
+/* Un conseil écarté reste lisible, en retrait. */
+.analyse-actions li.ecarte .analyse-action,
+.analyse-actions li.ecarte .analyse-numero {
+  opacity: 0.5;
+}
+/* « Ce que je ne sais pas » et « Le plan de ce client », côte à côte quand la place le permet. */
+.analyse-deux {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 16px;
+}
+.analyse-deux > .bloc {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.analyse-deux > .bloc:first-child {
+  flex: 1.3 1 480px;
+}
+.plan-vide {
+  margin: 0 20px 20px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--remplissage);
+  font-size: 14px;
+  color: var(--gris);
+}
+.plan-liste {
+  padding: 0;
+  list-style: none;
+}
+.plan-liste li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--filet);
+}
+.plan-ligne {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.plan-ligne b {
+  font-size: 14px;
+  line-height: 1.4;
+}

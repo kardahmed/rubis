@@ -24,6 +24,23 @@ export const ETATS_VERDICT: Record<EtatVerdict, [string, '' | 'ok' | 'alerte' | 
 export const GENRES_ACTION: Record<GenreAction, string> = { regle: 'Règle de Nigrou', indicateur: 'Indicateur', test: 'Test', client: 'Chez le client', creatifs: 'Créatifs', meta: 'Sur Meta', resultats: 'Résultats réels' }
 export const OU_LE_VOIR: Record<Ou, string> = { campagnes: 'Media buying, campagnes', ensembles: 'Media buying, ad sets', pubs: 'Media buying, pubs', colonnes: 'Media buying, colonnes', qui_repond: 'Qui répond le mieux', resultats_reels: 'Résultats réels', reperes: 'Repères maison' }
 
+// ---------- Le plan d'un client ----------
+
+// Une décision d'Ahmad sur un conseil. plan : à faire ; fait : fait le « fait_le » ; ecarte : il a répondu « Pas maintenant ».
+export type EtatDecision = 'plan' | 'fait' | 'ecarte'
+export type LignePlan = { id: string; cle: string; client_id: string | null; analyse_id: string | null; rang: number; titre: string; pourquoi: string; genre: GenreAction; etat: EtatDecision; cree_le: string; fait_le: string | null }
+
+// Le plan tel que Nigrou le lit dans le dossier : ce qui est au plan, ce qui est fait, et ce qui a été écarté il y a moins
+// de soixante jours. Passé ce délai, un conseil écarté peut revenir.
+const ECARTE_JOURS = 60
+export function planPourNigrou(lignes: LignePlan[], jour: string): { conseil: string; etat: string; depuis: string }[] {
+  const limite = new Date(Date.parse(`${jour}T00:00:00Z`) - ECARTE_JOURS * 86_400_000).toISOString().slice(0, 10)
+  return lignes
+    .filter((l) => l.etat !== 'ecarte' || l.cree_le.slice(0, 10) >= limite)
+    .slice(0, 30)
+    .map((l) => ({ conseil: l.titre, etat: l.etat === 'plan' ? 'au plan' : l.etat === 'fait' ? 'fait' : 'écarté', depuis: l.etat === 'fait' && l.fait_le ? l.fait_le : l.cree_le.slice(0, 10) }))
+}
+
 // ---------- L'appel à l'IA ----------
 
 export const modeleAnalyse = () => process.env.ANTHROPIC_MODEL_ANALYSE || 'claude-opus-5-5'
@@ -77,6 +94,7 @@ LE DOSSIER (tous les montants sont en dollars, sauf dans « ventes ») :
 - ventes : ce qui est saisi dans Rubis, en dinars (rendez-vous, ventes, chiffre d’affaires, budget consommé au prix convenu avec le client, et « retour » : dinars de chiffre d’affaires pour 1 dinar de pub). « saisies : false » : rien n’est saisi.
 - retour_vise : le retour que ce client vise, ou null s’il n’est pas réglé.
 - connaissances : ce qu’Ahmad a validé sur les plateformes et sur ses comptes. Chacune a un code (K1, K2…), une preuve (« Officiel » : la plateforme l’écrit ; « Observé ailleurs » : des agences ou la presse le disent ; « Vérifié chez toi » : ses chiffres le montrent), sa phrase, et « usage » : ce que tu dois en faire. La liste peut être vide.
+- plan : ce qu’Ahmad a déjà décidé sur tes conseils précédents pour ce client. « au plan » : il va le faire ; « fait » : c’est fait depuis la date donnée ; « écarté » : il a répondu « Pas maintenant ». La liste peut être vide.
 
 TES RÈGLES, SANS EXCEPTION :
 1. Aucun chiffre inventé. Chaque nombre que tu écris est soit un nombre du dossier, recopié tel quel, soit le résultat d’un calcul que tu déclares dans « calculs » du même constat ou de la même action : « valeur », et « formule » écrite seulement avec des nombres du dossier, les signes + - * / et des parenthèses (exemple : "(664.05 - 413.99) / (324 - 54)"). Un pourcentage, une somme, une différence, une moyenne sont des calculs : déclare-les. Rubis refait chaque calcul et signale à Ahmad tout nombre qu’il ne retrouve pas.
@@ -91,6 +109,7 @@ TES RÈGLES, SANS EXCEPTION :
 10. Pour une campagne d’appels, juge sur le coût de l’appel d’une minute quand il existe, pas seulement sur l’appel lancé.
 11. Nomme les campagnes, les ensembles et les pubs comme dans le dossier, entre guillemets français « », sans les traduire ni les raccourcir.
 12. Chaque nombre dit ce qu’il mesure, dans la même phrase. Jamais « le double de 16,98 $ » sans dire de quoi : écris « 16,98 $, la plus forte dépense d’un jour des autres ensembles ».
+13. Ne repropose pas un conseil qui est déjà « au plan », « fait » ou « écarté » dans « plan », même avec d’autres mots. Si un conseil « fait » a pu changer les chiffres depuis sa date, dis ce que tu vois avant et après : c’est une piste, pas une preuve.
 
 CE QUE TU RENDS :
 - verdict : « etat » ; « phrase » : une seule phrase courte, vingt-cinq mots au plus, qui dit si le budget est rentable, ou pourquoi tu ne le sais pas ; « suite » : une phrase qui commence par « Ce que je sais : » avec les deux ou trois chiffres qui comptent.

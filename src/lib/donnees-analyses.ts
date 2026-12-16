@@ -1,5 +1,6 @@
 import { direBc, lireCampagne } from './attribution-lot'
 import { nomBudget } from './budgets'
+import { aujourdhui } from './calculs'
 import { versAppuis } from './connaissances'
 import { listerClients } from './donnees'
 import { lireBuying, periodeDe, type LigneBuying } from './donnees-buying'
@@ -8,7 +9,7 @@ import type { CampagneMeta } from './donnees-campagnes-meta'
 import { lireReperes, type Reperes } from './donnees-reperes'
 import { lireResultatsReels } from './donnees-resultats'
 import { objectifMeta, resultatMeta } from './meta-libelles'
-import type { Dossier, EtatVerdict, ResultatAnalyse } from './nigrou-analyse'
+import { planPourNigrou, type Dossier, type EtatVerdict, type LignePlan, type ResultatAnalyse } from './nigrou-analyse'
 import { NOTES, noter, type Repere } from './reperes'
 import { coutPar, retour, totaliser } from './resultats-reels'
 import { createClient } from './supabase/server'
@@ -136,6 +137,8 @@ async function assembler(p: Perimetre, miennes: CampagneMeta[], reperes: Reperes
     retour_vise,
     // Ce que Nigrou sait des plateformes : seulement ce qu'Ahmad a validé.
     connaissances: versAppuis(await connaissancesValidees().catch(() => [])),
+    // Ce qu'Ahmad a déjà décidé sur les conseils de Nigrou pour ce client : Nigrou ne le repropose pas.
+    plan: planPourNigrou((await lirePlan(p).catch(() => null)) ?? [], aujourdhui()),
   }
 }
 
@@ -216,6 +219,22 @@ export async function lireAnalyse(id: string): Promise<AnalyseLue | null> {
     jetons_entree: Number(l.jetons_entree ?? 0),
     jetons_sortie: Number(l.jetons_sortie ?? 0),
   }
+}
+
+// ---------- Le plan d'un client ----------
+
+const CHAMPS_PLAN = 'id,cle,client_id,analyse_id,rang,titre,pourquoi,genre,etat,cree_le,fait_le'
+
+// Les décisions d'Ahmad sur les conseils de Nigrou : celles du client quand Rubis le reconnaît, et toujours celles du même
+// périmètre. Les plus récentes d'abord. « null » : la base n'a pas encore la table du plan.
+export async function lirePlan(p: { cle: string; client_id: string | null }): Promise<LignePlan[] | null> {
+  const supabase = await createClient()
+  const lire = (colonne: 'cle' | 'client_id', valeur: string) => supabase.from('nigrou_plan').select(CHAMPS_PLAN).eq(colonne, valeur).order('cree_le', { ascending: false }).limit(200)
+  const [parCle, parClient] = await Promise.all([lire('cle', p.cle), p.client_id ? lire('client_id', p.client_id) : null])
+  if (parCle.error || parClient?.error) return null
+  const vues = new Map<string, LignePlan>()
+  for (const l of [...(parCle.data ?? []), ...(parClient?.data ?? [])] as LignePlan[]) vues.set(l.id, { ...l, rang: Number(l.rang) })
+  return [...vues.values()].sort((a, b) => b.cree_le.localeCompare(a.cree_le))
 }
 
 // Le retour de chaque budget (chiffre d'affaires saisi pour 1 DA de pub) et le retour visé de chaque client, pour la liste.
