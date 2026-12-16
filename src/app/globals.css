@@ -6217,3 +6217,179 @@ button.creatif-vignette {
   width: 900px;
   max-width: calc(100vw - 32px);
 }
+
+/* ---------- Nigrou analyste (maquette validée le 16/12/2026) : la liste des clients et l'analyse d'un client ---------- */
+
+.analyse-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 22px;
+}
+.analyse-verdict .petit {
+  font-weight: 600;
+}
+.analyse-verdict .phrase {
+  max-width: 52ch;
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.analyse-verdict .suite {
+  max-width: 78ch;
+  font-size: 16px;
+  line-height: 1.45;
+}
+/* Dans les tableaux de l'analyse, le texte se lit du haut : les cellules s'alignent en haut. */
+.tableau td:has(.analyse-constat, .analyse-preuve, .analyse-avis),
+.tableau tr:has(.analyse-constat, .analyse-avis) td {
+  vertical-align: top;
+  padding-block: 14px;
+}
+.analyse-avis {
+  display: block;
+  max-width: 58ch;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.analyse-constat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 60ch;
+}
+.analyse-constat b {
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.analyse-constat > span:not(.analyse-doute) {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gris);
+}
+.analyse-preuve {
+  display: block;
+  max-width: 52ch;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.analyse-retour {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: flex-end;
+}
+.analyse-retour b {
+  font-size: 16px;
+  font-weight: 700;
+}
+.analyse-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--filet);
+}
+.analyse-legende > div {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.analyse-actions {
+  padding: 0;
+  list-style: none;
+}
+.analyse-actions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--filet);
+}
+.analyse-numero {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--encre);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.analyse-action {
+  flex: 1 1 440px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.analyse-action b {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.analyse-action > .petit {
+  max-width: 78ch;
+  line-height: 1.45;
+}
+.analyse-genre {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--filet);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.analyse-inconnus {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 20px 20px;
+  list-style: none;
+}
+.analyse-inconnus li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 96ch;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.analyse-inconnus li::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--gris);
+}
+/* Un nombre que Rubis n'a retrouvé ni dans les chiffres ni dans un calcul refait. */
+.analyse-doute {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--ambre);
+}
+.analyse-doute .ic,
+.analyse-doute svg {
+  flex: none;
+  margin-top: 2px;
+}

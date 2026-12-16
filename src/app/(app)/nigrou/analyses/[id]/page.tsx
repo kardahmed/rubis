@@ -1,0 +1,212 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { BoutonAnalyse, RelireBientot } from '@/components/Analyse'
+import { EnteteNigrou } from '@/components/EnteteNigrou'
+import { Icone, Message, Tuiles } from '@/components/ui'
+import { dateFr, jourDe } from '@/lib/calculs'
+import { lireAnalyse, type AnalyseLue } from '@/lib/donnees-analyses'
+import { iaActive } from '@/lib/nigrou'
+import { GENRES_ACTION, OU_LE_VOIR, type Ou } from '@/lib/nigrou-analyse'
+import { periodeDite, tuilesDe } from '@/lib/nigrou-lecture'
+import { direCout } from '@/lib/reperes'
+import { lancerAnalyse } from '../actions'
+
+export const metadata: Metadata = { title: 'Nigrou, analyse' }
+
+// « Où le voir » : l'écran de Rubis qui montre le chiffre. Sans bon de commande, le bilan n'existe pas encore.
+function lienVers(ou: Ou, a: AnalyseLue): string | null {
+  const sel = encodeURIComponent(a.campagnes.slice(0, 40).join(','))
+  if (ou === 'campagnes') return `/media-buying?sel=${sel}`
+  if (ou === 'ensembles') return `/media-buying?niveau=adsets&sel=${sel}`
+  if (ou === 'pubs' || ou === 'colonnes') return `/media-buying?niveau=ads&sel=${sel}`
+  if (ou === 'reperes') return '/mes-informations/comptes-pub/reperes'
+  return a.client_id && a.budget_id ? `/clients/${a.client_id}/budgets/${a.budget_id}/bilan` : null
+}
+
+const Doute = ({ nombres }: { nombres?: string[] }) =>
+  nombres && nombres.length > 0 ? (
+    <span className="analyse-doute">
+      <Icone nom="alerte" taille={14} />
+      {nombres.length > 1 ? 'Chiffres que Rubis n’a pas retrouvés' : 'Chiffre que Rubis n’a pas retrouvé'} dans tes données : {nombres.join(' ; ')}
+    </span>
+  ) : null
+
+// Nigrou, l'analyse d'un client (maquette validée le 16/12/2026) : ce que disent les chiffres, ce que Nigrou ferait,
+// ce qu'il ne sait pas. Chaque constat porte sa preuve et l'écran où la voir.
+export default async function PageAnalyse({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const a = await lireAnalyse(id)
+  if (!a) notFound()
+  const d = a.dossier
+  const r = a.etat === 'faite' ? a.resultat : null
+  const campagnes = Array.isArray(d.campagnes) ? d.campagnes : []
+  const periode = (d.periode ?? {}) as { du?: string | null; au?: string | null }
+  const jour = dateFr(jourDe(a.cree_le))
+  const doutes = r ? [...(r.verdict.a_verifier ?? []), ...r.constats.flatMap((c) => c.a_verifier ?? []), ...r.actions.flatMap((x) => x.a_verifier ?? [])].length : 0
+  return (
+    <>
+      <EnteteNigrou
+        onglet="analyses"
+        retour={{ href: '/nigrou/analyses', label: 'Analyses' }}
+        titre={a.titre}
+        sous={`${a.sous} · ${campagnes.length} campagne${campagnes.length > 1 ? 's' : ''}${periode.du && periode.au ? `, ${periodeDite(periode.du, periode.au)}` : ''} · analyse du ${jour}`}
+        actions={
+          iaActive() && a.etat !== 'attente' ? (
+            <form action={lancerAnalyse}>
+              <input type="hidden" name="cle" value={a.cle} />
+              <BoutonAnalyse attente="Un instant…">Refaire l’analyse</BoutonAnalyse>
+            </form>
+          ) : undefined
+        }
+      />
+      {a.etat === 'attente' && (
+        <>
+          <RelireBientot />
+          <section className="bloc analyse-verdict" aria-live="polite">
+            <span className="petit">En cours</span>
+            <p className="phrase">Nigrou lit les chiffres de ce client…</p>
+            <p className="suite">Cela prend une à trois minutes. Tu peux quitter cette page : l’analyse continue, et tu la retrouveras dans la liste.</p>
+          </section>
+        </>
+      )}
+      {a.etat === 'erreur' && <Message genre="erreur">{a.erreur || 'L’analyse n’a pas abouti. Relance-la.'}</Message>}
+      {a.etat === 'interrompue' && <Message genre="erreur">Cette analyse a été interrompue avant la fin (le serveur a redémarré). Relance-la avec « Refaire l’analyse ».</Message>}
+      {a.etat === 'faite' && !r && <Message genre="erreur">Cette analyse est illisible. Relance-la.</Message>}
+      {r && (
+        <section className="bloc analyse-verdict">
+          <span className="petit">En deux phrases</span>
+          <p className="phrase">{r.verdict.phrase}</p>
+          <p className="suite">{r.verdict.suite}</p>
+          <Doute nombres={r.verdict.a_verifier} />
+        </section>
+      )}
+      <Tuiles chiffres={tuilesDe(d, Boolean(a.budget_id))} />
+      {r && (
+        <>
+          <section className="bloc" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="ligne entre" style={{ padding: '18px 20px 14px', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
+              <div className="pile" style={{ gap: 4, minWidth: 0 }}>
+                <h2>Ce que disent les chiffres</h2>
+                <p className="sous" style={{ margin: 0 }}>
+                  Tout vient de tes campagnes, lues le {jour}. Rubis a refait chaque calcul de Nigrou.
+                </p>
+              </div>
+              {doutes === 0 ? (
+                <span className="pastille ok">
+                  <Icone nom="coche" taille={14} />
+                  Vérifié chez toi
+                </span>
+              ) : (
+                <span className="pastille attention">
+                  <Icone nom="alerte" taille={14} />
+                  {doutes} chiffre{doutes > 1 ? 's' : ''} à vérifier
+                </span>
+              )}
+            </div>
+            <div className="tableau" style={{ borderTop: '1px solid var(--filet)' }}>
+              <table style={{ minWidth: 900 }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ width: '43%' }}>
+                      Ce que je vois
+                    </th>
+                    <th scope="col" style={{ width: '36%' }}>
+                      La preuve
+                    </th>
+                    <th scope="col" style={{ width: '21%' }}>
+                      Où le voir
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.constats.map((c, i) => {
+                    const href = lienVers(c.ou, a)
+                    return (
+                      <tr key={i}>
+                        <td>
+                          <div className="analyse-constat">
+                            <b>{c.titre}</b>
+                            <span>{c.detail}</span>
+                            <Doute nombres={c.a_verifier} />
+                          </div>
+                        </td>
+                        <td>
+                          <span className="analyse-preuve">{c.preuve}</span>
+                        </td>
+                        <td>
+                          {href ? (
+                            <Link href={href} className="lien">
+                              {OU_LE_VOIR[c.ou] ?? 'Media buying'}
+                            </Link>
+                          ) : (
+                            <span className="sous">{OU_LE_VOIR[c.ou] ?? ''}</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="bloc" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="pile" style={{ gap: 4, padding: '18px 20px 14px' }}>
+              <h2>Ce que je ferais, dans l’ordre</h2>
+              <p className="sous" style={{ margin: 0 }}>
+                Chaque conseil s’appuie sur un constat du tableau. Je propose, tu décides : rien ne part sur Meta sans ta confirmation, et je ne propose jamais de date de fin.
+              </p>
+            </div>
+            {r.actions.length === 0 ? (
+              <p className="sous" style={{ padding: '0 20px 20px', margin: 0 }}>Rien à proposer avec ces chiffres.</p>
+            ) : (
+              <ol className="analyse-actions">
+                {r.actions.map((x, i) => (
+                  <li key={i}>
+                    <span className="analyse-numero" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <div className="analyse-action">
+                      <div className="ligne" style={{ flexWrap: 'wrap', gap: '6px 10px' }}>
+                        <b>{x.titre}</b>
+                        <span className="analyse-genre">{GENRES_ACTION[x.genre] ?? x.genre}</span>
+                      </div>
+                      <span className="petit">{x.pourquoi}</span>
+                      <Doute nombres={x.a_verifier} />
+                    </div>
+                    {x.genre === 'regle' && (
+                      <Link href="/nigrou#regles" className="btn controle">
+                        Créer la règle
+                      </Link>
+                    )}
+                    {x.genre === 'resultats' && a.client_id && a.budget_id && (
+                      <Link href={`/clients/${a.client_id}/budgets/${a.budget_id}/bilan`} className="btn controle">
+                        Saisir les résultats
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <section className="bloc" style={{ padding: 0 }}>
+            <div style={{ padding: '18px 20px 12px' }}>
+              <h2>Ce que je ne sais pas</h2>
+            </div>
+            <ul className="analyse-inconnus">
+              {r.inconnus.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          </section>
+          <p className="sous" style={{ margin: 0, maxWidth: '112ch' }}>
+            Tous les chiffres de cette page sont les tiens, lus le {jour}. Écrit par Nigrou avec {a.modele || 'l’IA'}
+            {a.cout_usd !== null ? ` : cette analyse a coûté ${direCout(a.cout_usd)}.` : '.'}
+          </p>
+        </>
+      )}
+    </>
+  )
+}

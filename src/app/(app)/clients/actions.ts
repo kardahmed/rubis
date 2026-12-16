@@ -34,6 +34,14 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
     gestion_pct = pct
   }
   const plan_agence = type === 'agence' ? parmi(['rien', 'campagnes', 'tout'] as const, formData.get('plan_agence'), 'rien') : null
+  // Le retour visé (Nigrou analyste, 16/12/2026) : le chiffre d'affaires qu'il lui faut pour 1 DA de pub. Vide : Nigrou ne juge pas.
+  let retour_vise: number | null = null
+  const vise = String(formData.get('retour_vise') ?? '').replace(/\s/g, '').replace(',', '.')
+  if (vise) {
+    const v = Math.round(Number(vise) * 100) / 100
+    if (!Number.isFinite(v) || v <= 0 || v > 1_000_000) return { erreur: 'Saisis le retour visé : un nombre plus grand que zéro, ou laisse le champ vide.', valeurs }
+    retour_vise = v
+  }
   const voit = parmi(['caches', 'visibles', 'resultats'] as const, formData.get('voit_adsets'), 'caches')
   const voit_adsets = plan_agence === 'tout' && voit === 'caches' ? 'visibles' : voit
 
@@ -44,6 +52,7 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
     gestion_pct,
     plan_agence,
     voit_adsets,
+    retour_vise,
     nom: texte(formData.get('nom'), 160),
     nif: texte(formData.get('nif'), 40),
     nis: texte(formData.get('nis'), 40),

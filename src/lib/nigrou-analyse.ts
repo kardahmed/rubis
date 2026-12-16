@@ -1,0 +1,294 @@
+// Nigrou analyste (maquette validée par Ahmad le 16/12/2026) : l'analyse des campagnes d'un client.
+// La base calcule le dossier (nigrou_dossier), l'IA écrit ce qu'elle y lit, et Rubis revérifie chaque nombre :
+// un nombre écrit par l'IA est soit dans le dossier, soit la valeur d'un calcul déclaré dont la formule se refait avec le dossier.
+// Ce fichier ne lit rien dans la base : il sert à l'action « Analyser » et, plus tard, aux analyses programmées.
+
+export type Calcul = { valeur: number; formule: string }
+export type Ou = 'campagnes' | 'ensembles' | 'pubs' | 'colonnes' | 'qui_repond' | 'resultats_reels' | 'reperes'
+export type Constat = { titre: string; detail: string; preuve: string; ou: Ou; calculs: Calcul[]; a_verifier?: string[] }
+export type GenreAction = 'regle' | 'indicateur' | 'test' | 'client' | 'creatifs' | 'meta' | 'resultats'
+export type ActionProposee = { titre: string; pourquoi: string; genre: GenreAction; calculs: Calcul[]; a_verifier?: string[] }
+export type EtatVerdict = 'rentable' | 'a_corriger' | 'inconnu' | 'arret'
+export type ResultatAnalyse = { verdict: { etat: EtatVerdict; phrase: string; suite: string; a_verifier?: string[] }; constats: Constat[]; actions: ActionProposee[]; inconnus: string[] }
+export type Dossier = Record<string, unknown>
+
+// Le nom de chaque état, et la couleur de sa pastille.
+export const ETATS_VERDICT: Record<EtatVerdict, [string, '' | 'ok' | 'alerte' | 'discret']> = {
+  rentable: ['Rentable', 'ok'],
+  a_corriger: ['À corriger', 'alerte'],
+  inconnu: ['On ne sait pas', ''],
+  arret: ['À l’arrêt', 'discret'],
+}
+export const GENRES_ACTION: Record<GenreAction, string> = { regle: 'Règle de Nigrou', indicateur: 'Indicateur', test: 'Test', client: 'Chez le client', creatifs: 'Créatifs', meta: 'Sur Meta', resultats: 'Résultats réels' }
+export const OU_LE_VOIR: Record<Ou, string> = { campagnes: 'Media buying, campagnes', ensembles: 'Media buying, ad sets', pubs: 'Media buying, pubs', colonnes: 'Media buying, colonnes', qui_repond: 'Qui répond le mieux', resultats_reels: 'Résultats réels', reperes: 'Repères maison' }
+
+// ---------- L'appel à l'IA ----------
+
+const ADRESSE_IA = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`
+const VERSION_IA = '2026-10-21'
+export const modeleAnalyse = () => process.env.ANTHROPIC_MODEL_ANALYSE || 'claude-opus-5-5'
+// Prix par million de jetons (entrée, sortie), lus sur platform.claude.com le 16/12/2026. Un modèle absent : pas de coût affiché.
+const PRIX: Record<string, [number, number]> = { 'claude-fable-5-2': [8, 40], 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] }
+export const coutUsd = (modele: string, entree: number, sortie: number): number | null => {
+  const p = PRIX[modele]
+  return p ? Math.round(((entree * p[0] + sortie * p[1]) / 1_000_000) * 10000) / 10000 : null
+}
+
+const texte = { type: 'string' }
+const calculs = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['valeur', 'formule'], properties: { valeur: { type: 'number' }, formule: texte } } }
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['verdict', 'constats', 'actions', 'inconnus'],
+  properties: {
+    verdict: { type: 'object', additionalProperties: false, required: ['etat', 'phrase', 'suite'], properties: { etat: { type: 'string', enum: ['rentable', 'a_corriger', 'inconnu', 'arret'] }, phrase: texte, suite: texte } },
+    constats: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['titre', 'detail', 'preuve', 'ou', 'calculs'],
+        properties: { titre: texte, detail: texte, preuve: texte, ou: { type: 'string', enum: ['campagnes', 'ensembles', 'pubs', 'colonnes', 'qui_repond', 'resultats_reels', 'reperes'] }, calculs },
+      },
+    },
+    actions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['titre', 'pourquoi', 'genre', 'calculs'],
+        properties: { titre: texte, pourquoi: texte, genre: { type: 'string', enum: ['regle', 'indicateur', 'test', 'client', 'creatifs', 'meta', 'resultats'] }, calculs },
+      },
+    },
+    inconnus: { type: 'array', items: texte },
+  },
+}
+
+const CONSIGNE = `Tu es Nigrou, l’analyste publicitaire d’Ahmad, media buyer en Algérie. Tu analyses les campagnes Meta d’un de ses clients à partir du DOSSIER, calculé par Rubis dans sa base. Tu écris pour Ahmad : en français, au tutoiement, en phrases courtes et en mots simples, sans jargon et sans anglais. Tu dis « ensemble » pour un ad set et « pub » pour une ad.
+
+LE DOSSIER (tous les montants sont en dollars, sauf dans « ventes ») :
+- total : la dépense, les appels, les prospects, les conversations. « resultats » : le nombre du résultat principal, nommé dans « resultat_nom ». « depense_des_campagnes_a_resultat » : la dépense des seules campagnes qui comptent ce résultat.
+- campagnes, ensembles, pubs : leurs chiffres depuis le début. « part_de_son_ensemble_pct » : la part de la dépense de son ensemble qu’une pub a reçue. « budget_par_jour », « budget_total », « depense_par_jour », « jour_le_plus_cher » : pour repérer un budget ou un jour anormal.
+- appels : les appels lancés (Meta compte l’appel dès qu’il est lancé). appels_20s et appels_60s : ceux qui ont duré au moins 20 secondes et au moins une minute ; ce sont des estimations de Meta. rappels : les demandes de rappel.
+- mois : la dépense et les résultats mois par mois.
+- age_genre : [groupe, nombre de résultats]. heures : [heure, nombre de résultats]. plateformes : [nom, résultats, impressions]. wilayas_en_clics : [wilaya, clics] ; Meta ne donne pas les appels, les messages ni les prospects par wilaya.
+- reperes_maison : pour une campagne, le coût qu’Ahmad paie d’habitude pour ce résultat dans ce pays, calculé sur ses campagnes passées. Sous « bon_sous » le coût est bon, au-dessus de « cher_au_dessus » il est cher, entre les deux il est normal. « note » : ce que le repère dit du coût de cette campagne.
+- ventes : ce qui est saisi dans Rubis, en dinars (rendez-vous, ventes, chiffre d’affaires, budget consommé au prix convenu avec le client, et « retour » : dinars de chiffre d’affaires pour 1 dinar de pub). « saisies : false » : rien n’est saisi.
+- retour_vise : le retour que ce client vise, ou null s’il n’est pas réglé.
+
+TES RÈGLES, SANS EXCEPTION :
+1. Aucun chiffre inventé. Chaque nombre que tu écris est soit un nombre du dossier, recopié tel quel, soit le résultat d’un calcul que tu déclares dans « calculs » du même constat ou de la même action : « valeur », et « formule » écrite seulement avec des nombres du dossier, les signes + - * / et des parenthèses (exemple : "(664.05 - 413.99) / (324 - 54)"). Un pourcentage, une somme, une différence, une moyenne sont des calculs : déclare-les. Rubis refait chaque calcul et signale à Ahmad tout nombre qu’il ne retrouve pas.
+2. Tu n’affirmes rien sur le fonctionnement de Meta qui ne soit pas écrit ci-dessus. Tu ne cites aucun chiffre extérieur au dossier.
+3. Tu ne juges pas une pub, un ensemble ou une idée sur peu de dépense ou peu de résultats : tu donnes ses chiffres et tu dis que c’est trop tôt.
+4. Comparer deux périodes, deux budgets ou deux pubs différents donne une piste, pas une preuve : dis-le.
+5. État « rentable » : seulement si des ventes sont saisies et que le retour visé existe et est atteint. Ventes saisies et retour sous le visé : « a_corriger ». Sans ventes saisies ou sans retour visé : « inconnu », sauf si un coût est clairement anormal (« a_corriger ») ou si rien n’a dépensé (« arret »).
+6. Tu ne proposes JAMAIS de date de fin, de limite de diffusion ni de plafond de dépense sur une campagne : c’est Ahmad qui arrête une campagne. Tu peux proposer une règle de Nigrou qui le prévient.
+7. Tu proposes, Ahmad décide. Rien ne se fait sur Meta sans sa confirmation.
+8. Les montants s’écrivent avec une virgule et deux décimales, puis « $ » (« 1 061,83 $ »). Les pourcentages sans décimale (« 39 % »). Les grands nombres avec une espace (« 2 028 822 »).
+9. Cherche d’abord ce qui fausse la lecture : une dépense anormale sur un jour, un ensemble dont le budget par jour dépasse de loin les autres, une pub qui prend presque toute la dépense de son ensemble, des appels lancés qui ne durent pas.
+10. Pour une campagne d’appels, juge sur le coût de l’appel d’une minute quand il existe, pas seulement sur l’appel lancé.
+11. Nomme les campagnes, les ensembles et les pubs comme dans le dossier, entre guillemets français « », sans les traduire ni les raccourcir.
+
+CE QUE TU RENDS :
+- verdict : « etat » ; « phrase » : une phrase qui dit si le budget est rentable, ou pourquoi tu ne le sais pas ; « suite » : une phrase qui commence par « Ce que je sais : » avec les deux ou trois chiffres qui comptent.
+- constats : 3 à 6, du plus important au moins important. « titre » : une phrase courte qui porte son chiffre. « detail » : une ou deux phrases qui l’expliquent. « preuve » : les nombres exacts qui le montrent. « ou » : l’écran de Rubis où Ahmad peut le vérifier (campagnes, ensembles, pubs ; colonnes pour les appels de 20 secondes et d’une minute ; qui_repond pour l’âge, le genre, les heures, les plateformes et les wilayas ; resultats_reels pour les ventes ; reperes pour les repères maison).
+- actions : 3 à 6, dans l’ordre où tu les ferais, chacune appuyée sur un constat. « titre » : ce qu’il faut faire, à l’infinitif. « pourquoi » : une ou deux phrases. « genre » : regle (une règle de Nigrou qui prévient Ahmad ou met en pause), indicateur (un chiffre à suivre), test (deux choses à comparer à budget égal), client (à demander ou à dire au client), creatifs (ce qu’il faut produire : des idées, jamais des textes de pub), meta (un réglage à changer sur Meta, qu’Ahmad confirmera), resultats (saisir les ventes dans Rubis).
+- inconnus : 2 à 5 choses que le dossier ne permet pas de savoir, chacune en une phrase.`
+
+export type Reponse = { ok: true; resultat: ResultatAnalyse; modele: string; entree: number; sortie: number } | { ok: false; erreur: string }
+
+export async function demanderAnalyse(titre: string, dossier: Dossier, plus: string[] = []): Promise<Reponse> {
+  const cle = process.env.ANTHROPIC_API_KEY
+  if (!cle) return { ok: false, erreur: 'Il manque la clé de l’IA (ANTHROPIC_API_KEY) dans les variables de l’hébergement.' }
+  const modele = modeleAnalyse()
+  const message = [`PÉRIMÈTRE : ${titre}`, ...plus, `DOSSIER (JSON) :\n${JSON.stringify(dossier)}`].join('\n\n')
+  let r: Response
+  try {
+    r = await fetch(ADRESSE_IA, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cle}`, 'anthropic-version': VERSION_IA, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modele, max_tokens: 8000, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
+      signal: AbortSignal.timeout(240_000),
+    })
+  } catch {
+    return { ok: false, erreur: 'L’IA n’a pas répondu à temps. Réessaie.' }
+  }
+  const corps = (await r.json().catch(() => null)) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number }; stop_reason?: string; error?: { type?: string; message?: string } } | null
+  if (!r.ok || !corps) {
+    const quoi = r.status === 401 || r.status === 403 ? 'la clé de l’IA est refusée' : r.status === 429 ? 'trop de demandes, ou plus de crédit sur le compte de l’IA' : r.status === 404 ? `le modèle « ${modele} » n’existe pas pour cette clé` : `réponse ${r.status}`
+    return { ok: false, erreur: `L’IA a refusé : ${quoi}.${corps?.error?.message ? ` (${String(corps.error.message).slice(0, 200)})` : ''}` }
+  }
+  const brut = corps.content?.find((b) => b.type === 'text')?.text
+  if (!brut || corps.stop_reason === 'max_tokens') return { ok: false, erreur: 'L’IA n’a pas fini sa réponse. Réessaie.' }
+  try {
+    const resultat = JSON.parse(brut) as ResultatAnalyse
+    if (!resultat?.verdict || !Array.isArray(resultat.constats) || !Array.isArray(resultat.actions) || !Array.isArray(resultat.inconnus)) throw new Error('forme')
+    return { ok: true, resultat, modele, entree: Number(corps.usage?.input_tokens ?? 0), sortie: Number(corps.usage?.output_tokens ?? 0) }
+  } catch {
+    return { ok: false, erreur: 'La réponse de l’IA n’a pas la forme attendue. Réessaie.' }
+  }
+}
+
+// ---------- Les règles d'Ahmad, tenues par Rubis et pas seulement demandées à l'IA ----------
+
+// Jamais de date de fin ni de limite de diffusion (règle d'Ahmad du 5/11/2026) : une action qui en propose une est retirée.
+const INTERDIT = /date de fin|fin de diffusion|limite de diffusion|limiter la diffusion|plafond de d[ée]pense|limite de d[ée]penses? (de|du|sur) (la |le |les |sa |son |ses )?(campagne|compte)/i
+// « Rentable » ne se dit qu'avec des ventes saisies et un retour visé.
+export function tenirLesRegles(a: ResultatAnalyse, dossier: Dossier): ResultatAnalyse {
+  const ventes = dossier.ventes as { saisies?: boolean } | null | undefined
+  const peutEtreRentable = Boolean(ventes?.saisies) && Number(dossier.retour_vise) > 0
+  return {
+    ...a,
+    verdict: { ...a.verdict, etat: a.verdict.etat === 'rentable' && !peutEtreRentable ? 'inconnu' : a.verdict.etat },
+    actions: a.actions.filter((x) => !INTERDIT.test(`${x.titre} ${x.pourquoi}`)),
+  }
+}
+
+// ---------- Revérifier chaque nombre ----------
+
+// Les nombres du dossier ; et, à part, les chiffres écrits dans ses noms et ses dates (« DUPLEX 1-0560 », « 2026-07-16 »).
+export function nombresDuDossier(d: unknown, sortie: { vrais: number[]; noms: Set<number> } = { vrais: [], noms: new Set() }) {
+  if (typeof d === 'number' && Number.isFinite(d)) sortie.vrais.push(d)
+  else if (typeof d === 'string') {
+    if (/^-?\d+(\.\d+)?$/.test(d)) sortie.vrais.push(Number(d))
+    else for (const m of d.match(/\d+/g) ?? []) sortie.noms.add(Number(m))
+  } else if (Array.isArray(d)) for (const x of d) nombresDuDossier(x, sortie)
+  else if (d && typeof d === 'object') for (const x of Object.values(d)) nombresDuDossier(x, sortie)
+  return sortie
+}
+const arrondi = (n: number, decimales: number) => Math.round(n * 10 ** decimales) / 10 ** decimales
+// « x », écrit avec k décimales, est-il un des nombres connus une fois arrondi pareil ?
+const connu = (x: number, decimales: number, nombres: number[]) => nombres.some((n) => Math.abs(arrondi(n, decimales) - x) < 1e-9)
+
+// Une formule faite de nombres, de + - * / et de parenthèses. Rien d'autre ne passe : pas de nom, pas de fonction.
+export function evaluer(formule: string): { valeur: number; nombres: number[] } | null {
+  const f = formule.replace(/\s/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/(\d),(\d)/g, '$1.$2')
+  if (!f || f.length > 400 || !/^[0-9.+\-*/()]+$/.test(f)) return null
+  const nombres: number[] = []
+  let i = 0
+  const facteur = (): number => {
+    if (f[i] === '-') {
+      i++
+      return -facteur()
+    }
+    if (f[i] === '(') {
+      i++
+      const v = somme()
+      if (f[i] !== ')') throw new Error('parenthèse')
+      i++
+      return v
+    }
+    const m = /^\d+(\.\d+)?/.exec(f.slice(i))
+    if (!m) throw new Error('nombre')
+    i += m[0].length
+    nombres.push(Number(m[0]))
+    return Number(m[0])
+  }
+  const produit = (): number => {
+    let v = facteur()
+    while (f[i] === '*' || f[i] === '/') {
+      const op = f[i++]
+      const d = facteur()
+      v = op === '*' ? v * d : v / d
+    }
+    return v
+  }
+  const somme = (): number => {
+    let v = produit()
+    while (f[i] === '+' || f[i] === '-') {
+      const op = f[i++]
+      const d = produit()
+      v = op === '+' ? v + d : v - d
+    }
+    return v
+  }
+  try {
+    const valeur = somme()
+    return i === f.length && Number.isFinite(valeur) ? { valeur, nombres } : null
+  } catch {
+    return null
+  }
+}
+
+// Une espace, insécable ou fine : celle qui sépare les milliers et précède « $ » ou « % ». Écrite ici une fois, en clair.
+const ESPACE = '[ \\u00A0\\u202F]'
+const LETTRE = '[A-Za-zÀ-ÿ]'
+const MOIS = '(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|janv\\.|févr\\.|fév\\.|avr\\.|juil\\.|sept\\.|oct\\.|nov\\.|déc\\.)'
+const NOMBRE = `(\\d{1,3}(?:${ESPACE}\\d{3})+|\\d+)(?:,(\\d+))?`
+const APRES_UNITE = new RegExp(`^${ESPACE}?(\\$|%|€|DA(?!${LETTRE}))`)
+// Une durée, un âge, une date, un rang, un format d'image : ce ne sont pas des chiffres de campagne.
+const APRES_HORS_SUJET = new RegExp(
+  `^(${ESPACE}?(h|s|sec|secondes?|min|minutes?|heures?|jours?|j|ans?|mois|semaines?|fois)(?!${LETTRE})|${ESPACE}?${MOIS}(?!${LETTRE})|${ESPACE}?(à|et|-|–)${ESPACE}?\\d+${ESPACE}?ans|(er|re|e|ème)(?!${LETTRE})|[x×]\\d|/)`,
+  'i',
+)
+const AVANT_COLLE = /[A-Za-zÀ-ÿ_×/–-]/
+export type NombreEcrit = { ecrit: string; valeur: number; decimales: number; unite: boolean }
+// Les nombres d'un texte qui doivent se retrouver : les montants, les pourcentages, les nombres à virgule et les comptes.
+// Un jour du mois, une heure, une année, une durée, un âge, un petit compte (« 2 pubs ») ne se vérifient pas.
+export function nombresDuTexte(t: string): NombreEcrit[] {
+  const sortie: NombreEcrit[] = []
+  // Un nom entre guillemets (« DUPLEX2026-0561 73 97 62 ») n'est pas un chiffre à retrouver.
+  t = t.replace(/«[^»]*»/g, ' ')
+  const re = new RegExp(NOMBRE, 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(t))) {
+    const apres = t.slice(m.index + m[0].length, m.index + m[0].length + 20)
+    const avant = t.slice(Math.max(0, m.index - 1), m.index)
+    const entier = Number(m[1].replace(/\s/g, ''))
+    const decimales = m[2]?.length ?? 0
+    const valeur = decimales ? Number(`${entier}.${m[2]}`) : entier
+    const unite = APRES_UNITE.test(apres)
+    // Collé à une lettre, à un tiret ou à une barre : un nom de pub (« C3 »), une tranche (« 25-54 »), une date (« 16/07 »).
+    if (AVANT_COLLE.test(avant)) continue
+    if (!unite && !decimales) {
+      if (entier <= 31) continue
+      if (entier >= 2020 && entier <= 2035) continue
+      if (APRES_HORS_SUJET.test(apres)) continue
+    }
+    sortie.push({ ecrit: m[0], valeur, decimales, unite })
+  }
+  return sortie
+}
+
+// Chaque texte de l'analyse est relu : ce que Rubis ne retrouve ni dans le dossier ni dans un calcul refait est noté « à vérifier ».
+// « enPlus » : des nombres connus hors du dossier (le numéro du bon de commande écrit dans le titre).
+export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[] = []): ResultatAnalyse {
+  const { vrais, noms } = nombresDuDossier(dossier)
+  for (const n of enPlus) noms.add(n)
+  // Un calcul est bon quand sa formule se refait et que chacun de ses nombres vient du dossier, d'un autre calcul déjà refait,
+  // ou est une constante évidente (un petit entier, 60, 100, 1 000).
+  const declares = [...a.constats, ...a.actions].flatMap((x) => (Array.isArray(x.calculs) ? x.calculs : [])).filter((c) => c && typeof c.formule === 'string')
+  const refaits: number[] = []
+  const faits = new Set<Calcul>()
+  for (let tour = 0; tour < 4; tour++) {
+    let avance = false
+    for (const c of declares) {
+      if (faits.has(c)) continue
+      const e = evaluer(c.formule)
+      if (!e) continue
+      const sources = [...vrais, ...refaits]
+      const sains = e.nombres.every((n) => (Number.isInteger(n) && (n <= 31 || n === 60 || n === 100 || n === 1000)) || sources.some((b) => Math.abs(b - n) < 0.006 || Math.abs(Math.round(b) - n) < 1e-9))
+      if (!sains) continue
+      faits.add(c)
+      refaits.push(e.valeur)
+      avance = true
+    }
+    if (!avance) break
+  }
+  const connus = [...vrais, ...refaits]
+  const manquants = (textes: string[]) => [
+    ...new Set(
+      textes.flatMap((t) =>
+        nombresDuTexte(String(t ?? ''))
+          .filter((n) => !connu(n.valeur, n.decimales, connus) && !(!n.unite && n.decimales === 0 && noms.has(n.valeur)))
+          .map((n) => n.ecrit),
+      ),
+    ),
+  ]
+  return {
+    verdict: { etat: a.verdict.etat, phrase: String(a.verdict.phrase ?? ''), suite: String(a.verdict.suite ?? ''), a_verifier: manquants([a.verdict.phrase, a.verdict.suite]) },
+    constats: a.constats.slice(0, 8).map((c) => ({ ...c, a_verifier: manquants([c.titre, c.detail, c.preuve]) })),
+    actions: a.actions.slice(0, 8).map((x) => ({ ...x, a_verifier: manquants([x.titre, x.pourquoi]) })),
+    inconnus: a.inconnus.slice(0, 8).map((t) => String(t)),
+  }
+}

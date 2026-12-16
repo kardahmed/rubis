@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ConversationNigrou } from '@/components/ConversationNigrou'
+import { EnteteNigrou } from '@/components/EnteteNigrou'
 import { Remarque } from '@/components/plan'
-import { TeteNigrou } from '@/components/TeteNigrou'
 import { Icone, Message, classeBouton } from '@/components/ui'
 import { avancement } from '@/lib/ads'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
@@ -116,19 +116,16 @@ export default async function PageNigrou({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <header className="ligne entre" style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
-        <div className="pile" style={{ gap: 4 }}>
-          <div className="ligne" style={{ gap: 12 }}>
-            <TeteNigrou taille={44} />
-            <h1 style={{ margin: 0 }}>Nigrou</h1>
-            <span className="pastille ok">
-              <Icone nom="coche" taille={14} />
-              En marche
-            </span>
-          </div>
-          <p className="sous" style={{ margin: 0 }}>Ton agent. Il relit tes comptes, te dit ce qui compte et exécute tes ordres sur Meta, dans les droits que tu règles. Rien sans ton oui, sauf tes règles.</p>
-        </div>
-      </header>
+      <EnteteNigrou
+        onglet="aujourdhui"
+        sous="Ton agent. Il relit tes comptes, te dit ce qui compte et exécute tes ordres sur Meta, dans les droits que tu règles. Rien sans ton oui, sauf tes règles."
+        droite={
+          <span className="pastille ok">
+            <Icone nom="coche" taille={14} />
+            En marche
+          </span>
+        }
+      />
       {ok[un('ok')] && <Message genre="ok">{ok[un('ok')]}</Message>}
       {un('regle') === 'invalide' && <Message genre="erreur">Choisis le genre de règle et un seuil plus grand que zéro.</Message>}
 

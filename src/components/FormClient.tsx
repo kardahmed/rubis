@@ -210,6 +210,24 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
           : 'Avec résultats : il voit aussi ceux de chaque ad set et de chaque ad.'}
       </Remarque>
 
+      <div className="trait" />
+      <h2>Rentabilité</h2>
+      <div className="rangee">
+        <Champ
+          id="retour_vise"
+          label="Retour visé pour 1 DA de pub"
+          taille="court"
+          droite
+          unite="DA"
+          inputMode="decimal"
+          maxLength={9}
+          defaultValue={etat.valeurs?.retour_vise ?? (client?.retour_vise != null ? String(client.retour_vise).replace('.', ',') : '')}
+        />
+      </div>
+      <Remarque>
+        Le chiffre d’affaires qu’il lui faut pour 1 DA de pub. Nigrou ne dit « rentable » qu’avec ce chiffre et ses ventes saisies. Vide : Nigrou ne juge pas.
+      </Remarque>
+
       {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
       <div className="actions">
         <Link href={client ? `/clients/${client.id}` : '/clients'} className={classeBouton()}>
