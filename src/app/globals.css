@@ -5105,6 +5105,277 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* Media buying, « Colonnes » (maquettes validées le 15/12/2026) : le menu des préréglages, la fenêtre des colonnes, celle d'un indicateur. */
+.fm.radio button.fm-choix {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.fm.radio button.fm-choix:hover {
+  background: var(--remplissage);
+}
+.fm.radio button.fm-choix.on {
+  background: var(--remplissage);
+}
+.fm-pied {
+  padding: 8px 2px 2px;
+}
+.fm-pied .btn {
+  width: 100%;
+  justify-content: center;
+}
+.dialogue.colonnes-fenetre {
+  width: min(1000px, 100%);
+}
+.colonnes-corps {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.colonnes-familles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.colonnes-famille {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.colonnes-titre {
+  font-size: 13px;
+  font-weight: 700;
+}
+.colonnes-grille {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+.colonne-choix {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--encre);
+  text-align: left;
+  cursor: pointer;
+}
+.colonne-choix .buying-case {
+  flex: none;
+}
+.colonnes-creer {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.colonnes-choisies {
+  flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--filet);
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.colonne-choisie {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--filet);
+  background: var(--surface);
+  font-size: 14px;
+}
+.colonne-choisie.glisse {
+  border-color: var(--encre);
+  box-shadow: var(--ombre-carte);
+}
+.colonne-choisie.fixe .colonne-nom {
+  color: var(--gris);
+  font-weight: 400;
+}
+.colonne-nom {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.colonne-poignee {
+  flex: none;
+  width: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: -2px;
+  color: #b9b9c2;
+  cursor: grab;
+  touch-action: none;
+}
+.colonne-retirer {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  color: var(--gris);
+  cursor: pointer;
+}
+.colonnes-bas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+.colonnes-nom {
+  width: 240px;
+}
+@media (max-width: 820px) {
+  .colonnes-corps {
+    flex-direction: column;
+  }
+  .colonnes-choisies {
+    flex: none;
+    width: 100%;
+    max-height: none;
+  }
+  .colonnes-grille {
+    grid-template-columns: 1fr;
+  }
+}
+.dialogue.indicateur-fenetre {
+  width: min(600px, 100%);
+}
+.indicateur-bloc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.indicateur-formule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 64px;
+  padding: 14px 16px;
+  border: 1px solid var(--bord);
+  border-radius: 22px;
+}
+.indicateur-jeton {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--encre);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.indicateur-signe-pose {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--encre);
+  cursor: pointer;
+}
+.indicateur-signe {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--bord);
+  background: var(--surface);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--encre);
+  cursor: pointer;
+}
+.indicateur-signe:hover {
+  border-color: var(--encre);
+}
+.indicateur-liste {
+  top: 46px;
+  max-height: 300px;
+}
+.indicateur-liste .fm-choix {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.indicateur-liste .fm-choix:hover {
+  background: var(--remplissage);
+}
+.indicateur-format {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--bord);
+  background: var(--surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+  cursor: pointer;
+}
+.indicateur-format.on {
+  border-color: var(--encre);
+  background: var(--encre);
+  color: #fff;
+}
+.indicateur-apercu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.indicateur-resultat {
+  font-size: 24px;
+  white-space: nowrap;
+}
 /* Media buying, onglet Ads (maquette validée le 15/12/2026) : la vignette du créatif, les pubs cochées, le créatif en grand. */
 .buying-bandeau {
   margin: 0;

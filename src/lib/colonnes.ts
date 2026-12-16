@@ -1,0 +1,224 @@
+import { nombre } from './format'
+import { decimal, enDollarsSiPossible } from './meta-libelles'
+
+// Media buying, « Colonnes » (ligne 2, maquettes validées le 15/12/2026) : les colonnes au choix, les préréglages,
+// et mes indicateurs (une formule entre des indicateurs). Ce fichier ne lit rien : il sert au serveur comme au navigateur.
+
+export type NiveauColonne = 'campagne' | 'adset' | 'ad'
+export type Famille = 'resultats' | 'diffusion' | 'clics' | 'video' | 'interactions' | 'rubis'
+export const FAMILLES: [Famille, string][] = [
+  ['resultats', 'Résultats et dépense'],
+  ['diffusion', 'Diffusion'],
+  ['clics', 'Clics'],
+  ['video', 'Vidéo'],
+  ['interactions', 'Interactions'],
+  ['rubis', 'Rubis'],
+]
+
+// « plus » : la colonne a besoin des sommes Vidéo et Interactions (lues seulement quand une colonne affichée en a besoin).
+// « niveaux » : où la colonne existe ; ailleurs elle ne s'affiche pas. « titres » : un choix qui donne plusieurs colonnes.
+export type Colonne = { cle: string; nom: string; famille: Famille; droite: boolean; plus?: boolean; niveaux?: NiveauColonne[]; titres?: [string, string][] }
+export const COLONNES: Colonne[] = [
+  { cle: 'resultats', nom: 'Résultats', famille: 'resultats', droite: true },
+  { cle: 'cout_resultat', nom: 'Coût par résultat', famille: 'resultats', droite: true },
+  { cle: 'depense', nom: 'Montant dépensé', famille: 'resultats', droite: true },
+  { cle: 'budget', nom: 'Budget', famille: 'resultats', droite: true },
+  { cle: 'objectif_calcule', nom: 'Objectif calculé', famille: 'resultats', droite: true, niveaux: ['campagne'] },
+  { cle: 'ecart', nom: 'Écart', famille: 'resultats', droite: true, niveaux: ['campagne'] },
+  { cle: 'diffusion', nom: 'Diffusion', famille: 'diffusion', droite: false },
+  { cle: 'impressions', nom: 'Impressions', famille: 'diffusion', droite: true },
+  { cle: 'cpm', nom: 'CPM', famille: 'diffusion', droite: true },
+  { cle: 'couverture', nom: 'Couverture', famille: 'diffusion', droite: true },
+  { cle: 'repetition', nom: 'Répétition', famille: 'diffusion', droite: true },
+  { cle: 'fin', nom: 'Fin', famille: 'diffusion', droite: false },
+  { cle: 'ctr', nom: 'CTR (tous)', famille: 'clics', droite: true },
+  { cle: 'clics_lien', nom: 'Clics sur le lien', famille: 'clics', droite: true },
+  { cle: 'clics', nom: 'Clics (tous)', famille: 'clics', droite: true },
+  { cle: 'ctr_lien', nom: 'CTR du lien', famille: 'clics', droite: true },
+  { cle: 'cpc_lien', nom: 'Coût par clic sur le lien', famille: 'clics', droite: true },
+  { cle: 'vues_3s', nom: 'Vues de 3 secondes', famille: 'video', droite: true, plus: true },
+  { cle: 'thruplays', nom: 'ThruPlays', famille: 'video', droite: true, plus: true },
+  { cle: 'cout_thruplay', nom: 'Coût par ThruPlay', famille: 'video', droite: true, plus: true },
+  {
+    cle: 'video_pct',
+    nom: 'Vidéo vue à 25, 50, 75, 95, 100 %',
+    famille: 'video',
+    droite: true,
+    plus: true,
+    titres: [
+      ['p25', 'Vue à 25 %'],
+      ['p50', 'Vue à 50 %'],
+      ['p75', 'Vue à 75 %'],
+      ['p95', 'Vue à 95 %'],
+      ['p100', 'Vue à 100 %'],
+    ],
+  },
+  { cle: 'accroche', nom: 'Accroche', famille: 'video', droite: true, plus: true },
+  { cle: 'tenue', nom: 'Tenue', famille: 'video', droite: true, plus: true },
+  { cle: 'reactions', nom: 'Réactions', famille: 'interactions', droite: true, plus: true },
+  { cle: 'commentaires', nom: 'Commentaires', famille: 'interactions', droite: true, plus: true },
+  { cle: 'partages', nom: 'Partages', famille: 'interactions', droite: true, plus: true },
+  { cle: 'enregistrements', nom: 'Enregistrements', famille: 'interactions', droite: true, plus: true },
+  { cle: 'conversations', nom: 'Conversations', famille: 'interactions', droite: true, plus: true },
+  { cle: 'appels', nom: 'Appels', famille: 'interactions', droite: true, plus: true },
+  { cle: 'client', nom: 'Client', famille: 'rubis', droite: false },
+  { cle: 'bc', nom: 'Bon de commande', famille: 'rubis', droite: false },
+  { cle: 'objectif', nom: 'Objectif', famille: 'rubis', droite: false },
+  { cle: 'compte', nom: 'Compte pub', famille: 'rubis', droite: false },
+]
+const PAR_CLE = new Map(COLONNES.map((c) => [c.cle, c]))
+
+// Les préréglages de Rubis. « Performance » : le tableau d'avant, dans le même ordre.
+export const PREREGLAGES: { cle: string; nom: string; colonnes: string[] }[] = [
+  { cle: 'performance', nom: 'Performance', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'ctr', 'clics_lien', 'fin', 'objectif_calcule', 'ecart'] },
+  { cle: 'performance_clics', nom: 'Performance et clics', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'clics_lien', 'cpc_lien', 'ctr_lien', 'clics', 'ctr', 'fin'] },
+  { cle: 'interactions', nom: 'Interactions', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'clics_lien', 'ctr'] },
+  { cle: 'video', nom: 'Vidéo', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'vues_3s', 'accroche', 'thruplays', 'cout_thruplay', 'tenue', 'video_pct'] },
+]
+export const PREREGLAGE_DEFAUT = 'performance'
+
+// ---------- Mes indicateurs ----------
+
+// Ce qu'une formule peut utiliser : des nombres qui s'additionnent d'une ligne à l'autre.
+export const MESURES: [string, string, boolean][] = [
+  ['depense', 'Montant dépensé', false],
+  ['impressions', 'Impressions', false],
+  ['couverture', 'Couverture', false],
+  ['resultats', 'Résultats', false],
+  ['clics', 'Clics (tous)', false],
+  ['clics_lien', 'Clics sur le lien', false],
+  ['vues_3s', 'Vues de 3 secondes', true],
+  ['thruplays', 'ThruPlays', true],
+  ['p25', 'Vidéo vue à 25 %', true],
+  ['p50', 'Vidéo vue à 50 %', true],
+  ['p75', 'Vidéo vue à 75 %', true],
+  ['p95', 'Vidéo vue à 95 %', true],
+  ['p100', 'Vidéo vue à 100 %', true],
+  ['reactions', 'Réactions', true],
+  ['commentaires', 'Commentaires', true],
+  ['partages', 'Partages', true],
+  ['enregistrements', 'Enregistrements', true],
+  ['conversations', 'Conversations', true],
+  ['appels', 'Appels', true],
+]
+const NOM_MESURE = new Map(MESURES.map(([c, n]) => [c, n]))
+const MESURE_PLUS = new Set(MESURES.filter(([, , p]) => p).map(([c]) => c))
+
+export type Jeton = { t: 'm'; c: string } | { t: 'o'; c: '+' | '-' | '*' | '/' | '(' | ')' }
+export type FormatIndicateur = 'nombre' | 'pourcentage' | 'dollars'
+export type Indicateur = { id: string; nom: string; formule: Jeton[]; format: FormatIndicateur; description: string }
+export const SIGNES: Record<string, string> = { '+': '+', '-': '−', '*': '×', '/': '÷', '(': '(', ')': ')' }
+
+// Une formule venue de la base ou du navigateur : rien d'autre que des indicateurs connus et des signes, 40 au plus.
+export function lireFormule(v: unknown): Jeton[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > 40) return null
+  const jetons: Jeton[] = []
+  for (const x of v) {
+    if (!x || typeof x !== 'object') return null
+    const { t, c } = x as { t?: unknown; c?: unknown }
+    if (t === 'm' && typeof c === 'string' && NOM_MESURE.has(c)) jetons.push({ t: 'm', c })
+    else if (t === 'o' && typeof c === 'string' && c in SIGNES) jetons.push({ t: 'o', c: c as '+' })
+    else return null
+  }
+  return jetons
+}
+export const direFormule = (f: Jeton[]) => f.map((j) => (j.t === 'm' ? (NOM_MESURE.get(j.c) ?? j.c) : SIGNES[j.c])).join(' ')
+export const formuleDemandePlus = (f: Jeton[]) => f.some((j) => j.t === 'm' && MESURE_PLUS.has(j.c))
+
+// Le résultat d'une formule sur une ligne. Vide si la formule est mal écrite, si un indicateur manque sur cette ligne
+// (la couverture sur une période, par exemple) ou si on divise par zéro.
+export function calculer(f: Jeton[], valeur: (mesure: string, rang: number) => number | null): number | null {
+  const PRIORITE: Record<string, number> = { '+': 1, '-': 1, '*': 2, '/': 2 }
+  const sortie: (number | string)[] = []
+  const pile: string[] = []
+  let attendValeur = true
+  for (const [rang, j] of f.entries()) {
+    if (j.t === 'm') {
+      if (!attendValeur) return null
+      const v = valeur(j.c, rang)
+      if (v === null || !Number.isFinite(v)) return null
+      sortie.push(v)
+      attendValeur = false
+    } else if (j.c === '(') {
+      if (!attendValeur) return null
+      pile.push('(')
+    } else if (j.c === ')') {
+      if (attendValeur) return null
+      while (pile.length && pile[pile.length - 1] !== '(') sortie.push(pile.pop()!)
+      if (pile.pop() !== '(') return null
+    } else {
+      if (attendValeur) return null
+      while (pile.length && pile[pile.length - 1] !== '(' && PRIORITE[pile[pile.length - 1]] >= PRIORITE[j.c]) sortie.push(pile.pop()!)
+      pile.push(j.c)
+      attendValeur = true
+    }
+  }
+  if (attendValeur) return null
+  while (pile.length) {
+    const o = pile.pop()!
+    if (o === '(') return null
+    sortie.push(o)
+  }
+  const nombres: number[] = []
+  for (const x of sortie) {
+    if (typeof x === 'number') nombres.push(x)
+    else {
+      const b = nombres.pop()
+      const a = nombres.pop()
+      if (a === undefined || b === undefined) return null
+      if (x === '/' && b === 0) return null
+      nombres.push(x === '+' ? a + b : x === '-' ? a - b : x === '*' ? a * b : a / b)
+    }
+  }
+  return nombres.length === 1 && Number.isFinite(nombres[0]) ? nombres[0] : null
+}
+
+// La valeur d'un indicateur, écrite dans son format : un nombre, un pourcentage ou des dollars.
+export function direIndicateur(v: number, format: FormatIndicateur) {
+  if (format === 'pourcentage') return `${decimal(v * 100)} %`
+  if (format === 'dollars') return enDollarsSiPossible(v, 'USD', v, true).dit
+  return Math.abs(v) >= 100 || Number.isInteger(v) ? nombre(v) : decimal(v)
+}
+
+// La formule est bien écrite (un indicateur, un signe, un indicateur…, parenthèses fermées) : elle se calcule avec des
+// nombres qui ne s'annulent jamais entre eux, pour ne pas prendre une division par zéro pour une faute d'écriture.
+export const formuleComplete = (f: Jeton[]) => calculer(f, (_, rang) => Math.sqrt(rang + 2)) !== null
+
+// ---------- Ce qui est affiché ----------
+
+export type MonPrereglage = { id: string; nom: string; colonnes: string[] }
+export type ReglagesColonnes = { prereglage: string; colonnes: string[] }
+export const cleIndicateur = (id: string) => `i:${id}`
+
+// Les colonnes d'une liste qui existent encore (une colonne de Rubis, ou un de mes indicateurs), sans doublon, 40 au plus.
+export function colonnesValables(cles: unknown, indicateurs: Indicateur[]): string[] {
+  if (!Array.isArray(cles)) return []
+  const miens = new Set(indicateurs.map((i) => cleIndicateur(i.id)))
+  return [...new Set(cles.filter((c): c is string => typeof c === 'string' && (PAR_CLE.has(c) || miens.has(c))))].slice(0, 40)
+}
+
+// Le préréglage en cours : son nom dans la pilule, et ses colonnes dans l'ordre.
+export function colonnesAffichees(reglages: ReglagesColonnes, miens: MonPrereglage[], indicateurs: Indicateur[]): { prereglage: string; nom: string; cles: string[] } {
+  const defaut = PREREGLAGES[0]
+  const rubis = PREREGLAGES.find((p) => p.cle === reglages.prereglage)
+  if (rubis) return { prereglage: rubis.cle, nom: rubis.nom, cles: rubis.colonnes }
+  const mien = reglages.prereglage.startsWith('p:') ? miens.find((p) => `p:${p.id}` === reglages.prereglage) : null
+  const cles = colonnesValables(mien ? mien.colonnes : reglages.prereglage === 'libre' ? reglages.colonnes : [], indicateurs)
+  if (cles.length === 0) return { prereglage: defaut.cle, nom: defaut.nom, cles: defaut.colonnes }
+  return mien ? { prereglage: `p:${mien.id}`, nom: mien.nom, cles } : { prereglage: 'libre', nom: 'Personnalisé', cles }
+}
+
+// Une colonne du tableau, une fois le choix « Vidéo vue à… » déplié et les colonnes d'un autre niveau retirées.
+export type ColonneTableau = { cle: string; nom: string; droite: boolean; indicateur?: Indicateur }
+export function colonnesDuTableau(cles: string[], niveau: NiveauColonne, indicateurs: Indicateur[]): ColonneTableau[] {
+  const parId = new Map(indicateurs.map((i) => [cleIndicateur(i.id), i]))
+  return cles.flatMap((cle): ColonneTableau[] => {
+    const ind = parId.get(cle)
+    if (ind) return [{ cle, nom: ind.nom, droite: true, indicateur: ind }]
+    const c = PAR_CLE.get(cle)
+    if (!c || (c.niveaux && !c.niveaux.includes(niveau))) return []
+    return c.titres ? c.titres.map(([k, nom]) => ({ cle: k, nom, droite: true })) : [{ cle: c.cle, nom: c.nom, droite: c.droite }]
+  })
+}
+export const demandePlus = (cles: string[], indicateurs: Indicateur[]) => cles.some((cle) => PAR_CLE.get(cle)?.plus || indicateurs.some((i) => cleIndicateur(i.id) === cle && formuleDemandePlus(i.formule)))
+export const nomColonne = (cle: string, indicateurs: Indicateur[]) => PAR_CLE.get(cle)?.nom ?? indicateurs.find((i) => cleIndicateur(i.id) === cle)?.nom ?? cle
