@@ -94,7 +94,8 @@ function Tableau({ groupes, dire }: { groupes: GroupeLot[]; dire: (b: Bilan | nu
     })
 
   const cochees = groupes.flatMap((g) => g.lignes.filter((l) => coches.has(l.id)).map((l) => ({ l, budget: budgetDe(g, l), montant: lire(montants.get(l.id) ?? '') })))
-  const reserve = cochees.reduce((x, c) => x + c.montant, 0)
+  // Le budget réservé ne compte que pour une campagne qui a son bon de commande.
+  const reserve = cochees.reduce((x, c) => x + (c.budget ? c.montant : 0), 0)
   // Ce qui empêche d'attribuer, dit avant d'envoyer : les mêmes règles qu'à l'attribution d'une seule campagne.
   const parBudget = new Map<string, number>()
   for (const c of cochees) if (c.budget) parBudget.set(c.budget, (parBudget.get(c.budget) ?? 0) + c.montant)

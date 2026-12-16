@@ -185,6 +185,7 @@ async function lireProfilLu(): Promise<Profil> {
     acompte_pct: 50,
     delai_jours: 15,
     alerte_jours: 30,
+    alerte_budget_jours: 7,
     logo: '',
     ifu_taux: 0.5,
     ifu_minimum: 10000,

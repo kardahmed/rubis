@@ -68,7 +68,7 @@ export default async function AttribuerEnLot({ searchParams }: { searchParams: P
     const m = l.meta!
     const t = m.totaux
     const dollars = t ? (m.compte.devise === 'USD' ? t.depense : t.dollars) : 0
-    return { id: m.id, nom: m.nom, tags: tags.get(m.id) ?? [], depense: dollars === null ? null : Math.ceil((dollars ?? 0) * 100) / 100, depenseDite: t ? enDollarsSiPossible(t.depense, m.compte.devise, t.dollars).dit : usd(0) }
+    return { id: m.id, nom: m.nom, tags: tags.get(m.id) ?? [], depense: dollars === null ? null : Math.ceil(Math.round((dollars ?? 0) * 10000) / 100) / 100, depenseDite: t ? enDollarsSiPossible(t.depense, m.compte.devise, t.dollars).dit : usd(0) }
   })
   const liste = rangerLot(campagnes, { clients, ouverts: restes, tous: connus, devis: new Map(devis.flatMap((d) => clesDuNumero(d.numero).map((n) => [n, d.client_id] as const))), retour })
 

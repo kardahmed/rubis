@@ -8,6 +8,8 @@ import { avancement } from '@/lib/ads'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { compterAds, listerDemandes, listerToutesCampagnes } from '@/lib/donnees'
 import { listerCampagnesMeta } from '@/lib/donnees-campagnes-meta'
+import { lireRythmes } from '@/lib/donnees-rythme'
+import { usd } from '@/lib/format'
 import { ACTIONS, GENRES_REGLE, NIVEAUX, droitsDe, iaActive, phraseRegle, type Regle } from '@/lib/nigrou'
 import { enDollars } from '@/lib/meta-libelles'
 import { createClient } from '@/lib/supabase/server'
@@ -40,7 +42,7 @@ export default async function PageNigrou({ searchParams }: { searchParams: Promi
   const sp = await searchParams
   const un = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '')
   const supabase = await createClient()
-  const [reglagesLus, reglesLues, journalLu, comptesLus, internesLus, metas, plans, demandes, ads] = await Promise.all([
+  const [reglagesLus, reglesLues, journalLu, comptesLus, internesLus, metas, plans, demandes, ads, rythmes] = await Promise.all([
     supabase.from('nigrou_reglages').select('heure_point,par_email,droits').maybeSingle(),
     supabase.from('nigrou_regles').select('id,nom,genre,seuil,jours,alors,active,declenchee_le').order('cree_le'),
     supabase.from('nigrou_journal').select('id,origine,demande,cible,avant,apres,resultat,detail,cree_le').order('cree_le', { ascending: false }).limit(30),
@@ -50,6 +52,7 @@ export default async function PageNigrou({ searchParams }: { searchParams: Promi
     listerToutesCampagnes(),
     listerDemandes(),
     compterAds(),
+    lireRythmes(supabase),
   ])
   const reglages = reglagesLus.data as { heure_point: number; par_email: boolean; droits: unknown } | null
   const droits = droitsDe(reglages?.droits)
@@ -65,6 +68,24 @@ export default async function PageNigrou({ searchParams }: { searchParams: Promi
       const [etq, quoi] = COMPTES_ETAT[c.etat]
       points.push({ etiquette: etq, titre: `« ${c.nom || c.id} » ${quoi}`, detail: `Compte act_${c.id}, en ${c.devise}. À régler sur Meta.`, lien: { href: `https://business.facebook.com/billing_hub/accounts/details?asset_id=${c.id}`, label: 'Voir le compte', externe: true } })
     }
+  // Le rythme des budgets (ligne 6) : ceux qui finissent bientôt, pour demander le bon de commande suivant à temps, et ceux qui sont dépassés.
+  const bientot = rythmes.lignes.filter((l) => l.r.etat === 'bientot')
+  const depasses = rythmes.lignes.filter((l) => l.r.etat === 'depasse')
+  const noms = <T extends { client: string; bc: string }>(liste: T[], dire: (l: T) => string) => `${liste.slice(0, 3).map((l) => `${l.client}, ${l.bc} : ${dire(l)}`).join(' ; ')}${liste.length > 3 ? '…' : ''}`
+  if (bientot.length)
+    points.push({
+      etiquette: 'Budget',
+      titre: `${bientot.length} budget${bientot.length > 1 ? 's finissent' : ' finit'} dans moins de ${rythmes.seuil} jours`,
+      detail: `${noms(bientot, (l) => `fin prévue le ${dateFr(l.r.fin)}`)}. Demande le bon de commande suivant avant la coupure.`,
+      lien: { href: '/media-planning', label: 'Voir le rythme' },
+    })
+  if (depasses.length)
+    points.push({
+      etiquette: 'Budget',
+      titre: `${depasses.length} budget${depasses.length > 1 ? 's sont dépassés' : ' est dépassé'}`,
+      detail: `${noms(depasses, (l) => `${usd(l.depense)} dépensés sur ${usd(l.budget)}`)}. Rien ne s’arrête tout seul : c’est toi qui arrêtes.`,
+      lien: { href: '/media-planning', label: 'Voir le rythme' },
+    })
   const libres = metas.filter((m) => m.diffuse && !m.plan && !internes.has(m.id))
   if (libres.length)
     points.push({

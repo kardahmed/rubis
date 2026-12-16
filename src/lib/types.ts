@@ -96,6 +96,8 @@ export type Profil = {
   acompte_pct: number
   delai_jours: number
   alerte_jours: number
+  // Rythme des budgets : l'alerte part ce nombre de jours avant la fin prévue d'un budget Ads.
+  alerte_budget_jours: number
   // Chemin du logo dans le casier de fichiers.
   logo: string
   // Repères fiscaux (lot 6)

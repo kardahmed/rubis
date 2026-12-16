@@ -156,9 +156,9 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         <Champ id="delai_jours" label="Délai de paiement d’une facture" unite="jours" droite inputMode="numeric" defaultValue={v('delai_jours')} />
       </Section>
 
-      <Section titre="Alertes" aide="Pour les abonnements annuels des clients.">
+      <Section titre="Alertes" aide="Pour les abonnements annuels des clients, et pour la fin de leurs budgets Ads (Media planning, Rythme des budgets).">
         <Champ id="alerte_jours" label="Prévenir avant une échéance" taille="moyen" unite="jours" droite inputMode="numeric" defaultValue={v('alerte_jours')} />
-        <div className="champ moyen" aria-hidden="true" />
+        <Champ id="alerte_budget_jours" label="Prévenir avant la fin d’un budget Ads" taille="moyen" unite="jours" droite inputMode="numeric" defaultValue={v('alerte_budget_jours')} />
       </Section>
 
       <Section titre="Devises et refacturation" aide="Pour tes frais et tes abonnements clients en dollars, et pour compter en DA les dollars et les euros de tes projets. Change-les quand tu veux : les montants se recalculent.">

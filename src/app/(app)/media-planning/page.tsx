@@ -10,6 +10,9 @@ import { ChoixDates } from '@/components/ChoixDates'
 import { paramsPeriode, periodeDe } from '@/lib/periodes'
 import { listerAValider, listerDemandes, listerToutesCampagnes, type CampagneSuivie, type DemandeSuivie } from '@/lib/donnees'
 import { lirePlanMeta } from '@/lib/donnees-plan-meta'
+import { lireRythmes } from '@/lib/donnees-rythme'
+import { createClient } from '@/lib/supabase/server'
+import { RythmeBudgets } from '@/components/RythmeBudgets'
 import { nombre, usd } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Media planning' }
@@ -55,7 +58,7 @@ export default async function MediaPlanning({ searchParams }: { searchParams: Pr
     const s = new URLSearchParams([...(v ? [['vue', v]] : []), ...paramsPeriode(periode)]).toString()
     return s ? `/media-planning?${s}` : '/media-planning'
   }
-  const [campagnes, demandes, { ouverts }] = await Promise.all([listerToutesCampagnes(), listerDemandes(), listerAValider()])
+  const [campagnes, demandes, { ouverts }, rythmes] = await Promise.all([listerToutesCampagnes(), listerDemandes(), listerAValider(), createClient().then((db) => lireRythmes(db, undefined, jour))])
   const planMeta = await lirePlanMeta(campagnes)
   const vue = VUES.some(([v]) => v === demandee) ? (demandee as string) : ''
   const aTraiter = demandes.filter((d) => d.etat === 'envoyee')
@@ -86,6 +89,8 @@ export default async function MediaPlanning({ searchParams }: { searchParams: Pr
         actions={<ChoixDates chemin="/media-planning" autres={new URLSearchParams(demandee ? [['vue', demandee]] : []).toString()} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />}
       />
       <Tuiles chiffres={chiffres} />
+
+      <RythmeBudgets rythmes={rythmes} jour={jour} />
 
       <section className="bloc pile" style={{ gap: 0, padding: 0, overflow: 'hidden' }}>
         <div className="ligne entre" style={{ padding: '18px 20px 12px' }}>

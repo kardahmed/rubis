@@ -59,6 +59,7 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
     acompte_pct: lireEntier(formData.get('acompte_pct'), 50, 100),
     delai_jours: lireEntier(formData.get('delai_jours'), 15, 365),
     alerte_jours: lireEntier(formData.get('alerte_jours'), 30, 365),
+    alerte_budget_jours: Math.max(1, lireEntier(formData.get('alerte_budget_jours'), 7, 90)),
     ...(activites ? { activites } : {}),
     ifu_taux: lireDecimal(formData.get('ifu_taux'), 0.5),
     ifu_minimum: lireMontant(formData.get('ifu_minimum')),

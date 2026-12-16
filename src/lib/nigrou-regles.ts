@@ -1,5 +1,6 @@
 import { aujourdhui } from './calculs'
 import { jetonMeta } from './donnees-meta'
+import { lireRythmes } from './donnees-rythme'
 import { emailPret, envoyerEmail } from './email'
 import { appelerMeta } from './meta-api'
 import { declenchements, droitsDe, joursRecents, phraseRegle, type Regle } from './nigrou'
@@ -79,13 +80,17 @@ export async function verifierNigrou(moi: string) {
   // Le point du matin par e-mail, une fois par jour, à l'heure choisie (heure d'Algérie).
   const heure = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Algiers' }))
   if (email && reglages && heure === Number(reglages.heure_point) && reglages.point_envoye_le !== jour) {
-    const [{ data: comptes }, { data: brouillons }, { data: journal }] = await Promise.all([
+    const [{ data: comptes }, { data: brouillons }, { data: journal }, rythmes] = await Promise.all([
       admin.from('meta_comptes').select('nom,id,etat').eq('user_id', moi).eq('lu', true),
       admin.from('campagnes').select('id').not('meta_campagne_id', 'is', null).is('meta_publiee_le', null).neq('etat', 'terminee'),
       admin.from('nigrou_journal').select('demande,cible,resultat').eq('user_id', moi).gte('cree_le', new Date(Date.now() - 86400000).toISOString()),
+      // Le rythme des budgets (ligne 6) : s'il ne se lit pas, le point part sans lui.
+      lireRythmes(admin, moi, jour).catch(() => ({ lignes: [], seuil: 7 })),
     ])
     const lignes = [
       ...((comptes ?? []) as { nom: string; id: string; etat: number }[]).filter((c) => [2, 3, 7, 9].includes(c.etat)).map((c) => `Compte « ${c.nom || c.id} » : à régler sur Meta.`),
+      ...rythmes.lignes.filter((l) => l.r.etat === 'bientot').map((l) => `Budget bientôt fini : ${l.client}, ${l.bc}, fin prévue le ${l.r.fin ? `${l.r.fin.slice(8, 10)}/${l.r.fin.slice(5, 7)}` : ''}. Demande le bon de commande suivant.`),
+      ...rythmes.lignes.filter((l) => l.r.etat === 'depasse').map((l) => `Budget dépassé : ${l.client}, ${l.bc} (${l.depense.toFixed(2).replace('.', ',')} $ dépensés sur ${l.budget.toFixed(2).replace('.', ',')} $).`),
       ...((brouillons ?? []).length ? [`${(brouillons ?? []).length} brouillon(s) sur Meta à publier.`] : []),
       ...((journal ?? []) as { demande: string; cible: string; resultat: string }[]).map((j) => `Hier : « ${j.demande} » sur ${j.cible || '—'} (${j.resultat}).`),
     ]

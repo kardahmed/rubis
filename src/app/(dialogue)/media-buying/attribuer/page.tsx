@@ -52,7 +52,8 @@ export default async function Attribuer({ searchParams }: { searchParams: Promis
     })
     .filter((x) => x.client)
     .sort((a, b) => a.client.localeCompare(b.client, 'fr'))
-  const minimum = Math.ceil((dollars ?? 0) * 100) / 100
+  // Au centime du dessus, sans la poussière des nombres à virgule (839,92 ne devient pas 839,93).
+  const minimum = Math.ceil(Math.round((dollars ?? 0) * 10000) / 100) / 100
   const sansBc = clients.filter((x) => x.budget_ads !== 'compte_client' && !ouverts.some((b) => b.client_id === x.id))
 
   return (
