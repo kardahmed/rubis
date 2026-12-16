@@ -69,7 +69,8 @@ export function lireClient<T extends { id: string; nom: string }>(texte: string,
   return meilleur && meilleur.n > rival ? meilleur.c : null
 }
 
-export type Lu<C> = { client: C | null; numero: string | null; source: 'nom' | 'tag' | 'rien' }
+// « source » : où Rubis a lu. « nom+tag » : le numéro dans le nom, le client dans un tag.
+export type Lu<C> = { client: C | null; numero: string | null; source: 'nom' | 'tag' | 'nom+tag' | 'rien' }
 // Ce que Rubis lit d'une campagne : d'abord dans son nom, sinon dans ses tags.
 export function lireCampagne<C extends { id: string; nom: string }>(nom: string, tags: string[], clients: C[]): Lu<C> {
   const numero = lireNumero(nom)
@@ -77,7 +78,7 @@ export function lireCampagne<C extends { id: string; nom: string }>(nom: string,
   if (client || numero) {
     // Le client manque dans le nom : un tag peut le donner.
     const duTag = client ? null : tags.map((t) => lireClient(t, clients)).find(Boolean)
-    return { client: client ?? duTag ?? null, numero, source: 'nom' }
+    return { client: client ?? duTag ?? null, numero, source: duTag ? 'nom+tag' : 'nom' }
   }
   for (const t of tags) {
     const c = lireClient(t, clients)
@@ -89,7 +90,7 @@ export function lireCampagne<C extends { id: string; nom: string }>(nom: string,
 
 // ---------- Ranger : chaque campagne non attribuée va dans le groupe de son client et de son bon de commande ----------
 
-export type LigneLot = { id: string; nom: string; lu: string; source: 'le nom' | 'le tag Meta' | 'rien'; depense: number | null; depenseDite: string; note: string }
+export type LigneLot = { id: string; nom: string; lu: string; source: 'le nom' | 'le tag Meta' | 'le nom et le tag Meta' | 'rien'; depense: number | null; depenseDite: string; note: string }
 export type GroupeLot = {
   cle: string
   titre: string
@@ -178,10 +179,10 @@ export function rangerLot(campagnes: CampagneLibre[], ctx: Contexte): GroupeLot[
       id: m.id,
       nom: m.nom || 'Campagne sans nom',
       lu: [lu.client ? direLu(lu.client.nom, [m.nom, ...m.tags]) : '', lu.numero].filter(Boolean).join(' · '),
-      source: lu.source === 'nom' ? 'le nom' : lu.source === 'tag' ? 'le tag Meta' : 'rien',
+      source: lu.source === 'nom' ? 'le nom' : lu.source === 'tag' ? 'le tag Meta' : lu.source === 'nom+tag' ? 'le nom et le tag Meta' : 'rien',
       depense: m.depense,
       depenseDite: m.depenseDite,
-      note: autre ? `Le nom dit ${direLu(lu.client!.nom, [m.nom, ...m.tags])} ; le numéro ${lu.numero} est celui de ${c!.nom}.` : !lu.client && c ? 'Le client vient du numéro de bon de commande.' : '',
+      note: autre ? `${lu.source === 'nom' ? 'Le nom' : 'Le tag Meta'} dit ${direLu(lu.client!.nom, [m.nom, ...m.tags])} ; le numéro ${lu.numero} est celui de ${c!.nom}.` : !lu.client && c ? 'Le client vient du numéro de bon de commande.' : '',
     }
 
     let g: GroupeLot
