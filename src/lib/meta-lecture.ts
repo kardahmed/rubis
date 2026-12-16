@@ -268,14 +268,19 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
       const bmId = (bm as { bm_id: string } | null)?.bm_id
       if (bmId) for (const [id, nom] of await lirePagesDuBmMeta(jeton, bmId, refus)) if (!noms.has(id)) noms.set(id, nom)
     }
+    const parLesListes = noms.size
     const restantes = sansNom.filter((p) => !noms.has(p))
     if (restantes.length) for (const [id, nom] of await lireNomsPagesMeta(jeton, restantes)) noms.set(id, nom)
+    let trouvees = 0
     for (const page_id of sansNom) {
       const page_nom = noms.get(page_id)
       if (!page_nom) continue
+      trouvees += 1
       const { error } = await admin.from('meta_ads').update({ page_nom }).eq('user_id', moi).eq('page_id', page_id)
       if (error) throw new Error(`meta_ads : ${error.message}`)
     }
+    // Ce que Meta a bien voulu donner, dans le journal : quand un nom manque, on y lit pourquoi.
+    await admin.from('meta_lectures').insert({ user_id: moi, compte_id: compte, quoi: 'noms des pages', lignes: trouvees, etat: 'ok', message: `${sansNom.length} sans nom, ${parLesListes} pages dans les listes de Meta, ${trouvees} trouvées` })
   }
 
   const lireEtiquettes = async (compte: string) => {
