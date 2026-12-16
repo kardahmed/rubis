@@ -6,8 +6,12 @@ import { lireClient, lireProfil, listerCombinaisons, listerFacturesAvance } from
 export const metadata: Metadata = { title: 'Budget Ads' }
 
 // Nouveau budget Ads d'un client : un bon de commande, ou un budget payé d'avance, selon son mode « Budget Ads ».
-export default async function NouveauBudget({ params }: { params: Promise<{ id: string }> }) {
+// Depuis « Attribuer en lot » : ?numero=202523409 (le numéro lu dans le nom des campagnes) et ?retour=… pour y revenir.
+export default async function NouveauBudget({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ numero?: string | string[]; retour?: string | string[] }> }) {
   const { id } = await params
+  const sp = (await searchParams) ?? {}
+  const numero = typeof sp.numero === 'string' && /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,39}$/.test(sp.numero) ? sp.numero : ''
+  const retour = typeof sp.retour === 'string' ? sp.retour : ''
   const [client, profil, combinaisons, factures] = await Promise.all([lireClient(id), lireProfil(), listerCombinaisons(), listerFacturesAvance(id)])
   // Un client qui paie la pub sur son propre compte n'a pas de budget vendu.
   if (!client || client.budget_ads === 'compte_client') notFound()
@@ -17,6 +21,8 @@ export default async function NouveauBudget({ params }: { params: Promise<{ id: 
       factures={client.budget_ads === 'avance' ? factures : []}
       combinaisons={combinaisons}
       defauts={{ taux: profil.taux_dollar, transaction: profil.frais_transaction }}
+      numero={client.budget_ads === 'bc' ? numero : ''}
+      retour={retour}
     />
   )
 }

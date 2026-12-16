@@ -19,6 +19,9 @@ type Props = {
   defauts: { taux: number | null; transaction: number }
   // Bon de commande créé par le client dans son espace : son budget est déjà fixé, j'y mets mes leviers pour l'accepter.
   aAccepter?: { id: string; numero: string; budget: number; date: string }
+  // Depuis « Attribuer en lot » : le numéro du client, lu dans le nom de ses campagnes, et l'écran où revenir.
+  numero?: string
+  retour?: string
 }
 
 // Nombre à virgule saisi (« 12,5 »), ou null s'il est vide ou illisible.
@@ -68,7 +71,7 @@ function Refus({ id }: { id: string }) {
   )
 }
 
-function Formulaire({ client, factures, combinaisons, defauts, aAccepter }: Props) {
+function Formulaire({ client, factures, combinaisons, defauts, aAccepter, numero, retour }: Props) {
   const avance = !aAccepter && client.budget_ads === 'avance'
   const [etat, action, enCours] = useActionState(aAccepter ? accepterBudget : creerBudget, {})
   const [combos, setCombos] = useState(combinaisons)
@@ -125,11 +128,13 @@ function Formulaire({ client, factures, combinaisons, defauts, aAccepter }: Prop
     <>
       <div>
         <h1>{aAccepter ? 'Bon de commande à accepter' : avance ? 'Ajouter un budget payé d’avance' : 'Nouveau bon de commande'}</h1>
-        <p className="sous">{aAccepter ? `${aAccepter.numero}, créé par ${client.nom} le ${aAccepter.date}.` : `Pour ${client.nom}.`}</p>
+        <p className="sous">{aAccepter ? `${aAccepter.numero}, créé par ${client.nom} le ${aAccepter.date}.` : numero ? `N° ${numero}, pour ${client.nom}.` : `Pour ${client.nom}.`}</p>
       </div>
       <form action={action}>
         <input type="hidden" name="client_id" value={client.id} />
         {aAccepter && <input type="hidden" name="id" value={aAccepter.id} />}
+        {!aAccepter && numero && <input type="hidden" name="numero" value={numero} />}
+        {!aAccepter && retour && <input type="hidden" name="retour" value={retour} />}
         {avance &&
           (bloque ? (
             <Message genre="erreur">

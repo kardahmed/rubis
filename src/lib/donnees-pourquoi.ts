@@ -19,8 +19,16 @@ const tronquer = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}
 function dire(v: unknown, details: Record<string, unknown>): string {
   if (v === null || v === undefined || v === '') return ''
   if (typeof v === 'number') return details.type === 'payment_amount' ? `${(v / 100).toFixed(2).replace('.', ',')} ${typeof details.currency === 'string' ? details.currency : ''}`.trim() : nombre(v)
-  if (typeof v === 'string') return v.length <= 60 && !/^https?:/.test(v) ? v : ''
+  if (typeof v === 'string') return v.length <= 60 && !/^https?:/.test(v) ? (CODES[v] ?? (/^[A-Z][A-Z0-9_]+$/.test(v) ? v.toLowerCase().replace(/_/g, ' ') : v)) : ''
   return ''
+}
+// Quelques codes que Meta laisse tels quels dans son journal.
+const CODES: Record<string, string> = {
+  LOWEST_COST_BID_STRATEGY: 'coût le plus bas',
+  LOWEST_COST_WITHOUT_CAP: 'volume le plus élevé',
+  LOWEST_COST_WITH_BID_CAP: 'plafond d’enchère',
+  COST_CAP: 'objectif de coût par résultat',
+  LOWEST_COST_WITH_MIN_ROAS: 'retour minimum sur la dépense',
 }
 // Ce que Rubis ne répète pas : la facturation du compte, la première diffusion, les audiences qui se mettent à jour toutes seules,
 // et les pubs qui sortent de l'examen de Meta.
@@ -36,7 +44,7 @@ export function direChangements(entrees: Entree[], fuseau = 'Africa/Algiers'): C
     const ancien = dire(d.old_value, d)
     const nouveau = dire(d.new_value, d)
     if (BRUIT.has(e.type) || ancien.startsWith('En attente')) continue
-    const suite = ancien && nouveau ? `de ${ancien} à ${nouveau}` : nouveau && /name|status|goal|strategy/.test(e.type) ? nouveau : ''
+    const suite = ancien && nouveau ? `${ancien} → ${nouveau}` : nouveau && /name|status|goal|strategy/.test(e.type) ? nouveau : ''
     const jour = jourDe(e.quand)
     const cle = [jour, e.type, suite].join('|')
     const g = groupes.get(cle) ?? { jour, libelle: e.libelle || e.type.replace(/_/g, ' '), suite, noms: [], objet: e.objet_type }

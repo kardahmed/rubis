@@ -59,7 +59,8 @@ export default async function Pourquoi({ searchParams }: { searchParams: Promise
   const joursApres = lu.jours.filter((j) => j.jour >= periode.depuis!)
   const d = decomposer(somme(joursAvant), somme(joursApres), lu.type)
   const argent = (n: number, fin = true) => enDollarsSiPossible(n, lu.enDollars ? 'USD' : lu.devise, null, fin).dit
-  const resultats = resultatMeta(lu.type)
+  // Un code de Meta que Rubis ne sait pas dire reste « résultats ».
+  const resultats = /[._]/.test(resultatMeta(lu.type)) ? 'résultats' : resultatMeta(lu.type)
   const dates = `${direDates(periode.depuis, periode.jusqua)} comparé au${avant.depuis === avant.jusqua ? '' : 'x'} ${direDates(avant.depuis!, avant.jusqua)}`
   const entete = (
     <div className="deux-lignes">
@@ -200,7 +201,7 @@ function Courbe({ jours, avant, depuis, jusqua, argent, resultat, moyennes, chan
       {marque >= 0 && (
         <g>
           <line x1={x(marque)} x2={x(marque)} y1={HAUT - 4} y2={H - BAS + 4} stroke="var(--rouge)" strokeWidth="1.5" strokeDasharray="4 4" />
-          <text x={marque > tous.length * 0.6 ? x(marque) - 8 : x(marque) + 8} y={HAUT + 4} textAnchor={marque > tous.length * 0.6 ? 'end' : 'start'} fontSize="11" fontWeight="600" fill="var(--rouge-profond)">
+          <text x={marque > tous.length * 0.45 ? x(marque) - 8 : x(marque) + 8} y={HAUT + 4} textAnchor={marque > tous.length * 0.45 ? 'end' : 'start'} fontSize="11" fontWeight="600" fill="var(--rouge-profond)">
             {jourCourt(changement!.jour)} : {changement!.texte.length > 44 ? `${changement!.texte.slice(0, 43)}…` : changement!.texte}
           </text>
         </g>

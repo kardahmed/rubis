@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
 import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
@@ -208,7 +208,29 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     // Ni vidéo ni image du compte (une publication de la page, par exemple) : pas de taille à chercher.
     const { error: e4 } = await admin.from('meta_ads').update({ largeur: 0, hauteur: 0 }).eq('user_id', moi).eq('compte_id', compte).is('largeur', null).not('creatif_lu_le', 'is', null).eq('video_id', '').eq('image_hash', '')
     if (e4) throw new Error(`meta_ads : ${e4.message}`)
+    // Les tags des campagnes, lus à part de la structure : s'ils échouent, rien d'autre ne casse.
+    await lireEtiquettes(compte).catch((e) => {
+      if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+    })
     return creatifs.length
+  }
+
+  // Les tags de chaque campagne (ses « étiquettes » chez Meta) : l'attribution en lot y lit le client quand le nom ne le dit pas.
+  // Seules les campagnes déjà lues, et dont les tags ont changé, sont réécrites.
+  const lireEtiquettes = async (compte: string) => {
+    const lues = await lireEtiquettesCampagnesMeta(jeton, compte)
+    const avant = new Map<string, string>()
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await admin.from('meta_campagnes').select('id,etiquettes').eq('user_id', moi).eq('compte_id', compte).order('id').range(de, de + 999)
+      if (error) throw new Error(`meta_campagnes : ${error.message}`)
+      for (const c of (data ?? []) as { id: string; etiquettes: unknown }[]) avant.set(c.id, JSON.stringify(c.etiquettes ?? []))
+      if ((data ?? []).length < 1000) break
+    }
+    for (const c of lues) {
+      if (!avant.has(c.id) || avant.get(c.id) === JSON.stringify(c.etiquettes)) continue
+      const { error } = await admin.from('meta_campagnes').update({ etiquettes: c.etiquettes }).eq('user_id', moi).eq('id', c.id)
+      if (error) throw new Error(`meta_campagnes : ${error.message}`)
+    }
   }
 
   // Les chiffres jour par jour, pub par pub, entre deux jours (compris).

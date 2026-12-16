@@ -5105,6 +5105,174 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* Attribuer en lot (ligne 10, maquette validée le 15/12/2026) : les campagnes non attribuées, par client et par bon de commande. */
+.bloc.lot {
+  padding: 0;
+  overflow: hidden;
+}
+.lot-tete {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--filet);
+  font-size: 14px;
+}
+.lot-bilan {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--filet);
+  background: var(--vert-fond);
+  color: var(--vert);
+  font-size: 14px;
+}
+.lot-bilan.alerte {
+  background: var(--ambre-fond);
+  color: var(--ambre);
+}
+.lot-bilan b {
+  color: var(--encre);
+}
+.lot-vide {
+  padding: 18px 20px;
+}
+.lot-table td {
+  font-size: 14px;
+}
+.lot-groupe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lot-titre,
+.lot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lot-titre b {
+  font-size: 15px;
+}
+.lot-choix {
+  width: auto;
+  max-width: 360px;
+  height: 36px;
+  padding: 0 10px 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lot-creer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.lot-case {
+  padding: 0;
+  cursor: pointer;
+}
+.lot-case:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lot-source {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--bord);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lot-montant {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 120px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--bord);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lot-montant.gris {
+  font-weight: 500;
+  color: var(--gris);
+}
+.lot-montant input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+}
+.lot-montant:focus-within {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+.lot-autres {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--gris);
+  cursor: pointer;
+}
+.lot-autres:hover {
+  color: var(--encre);
+  text-decoration: underline;
+}
+.lot-pied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-top: 1px solid var(--filet);
+  font-size: 14px;
+}
+.lot-blocage {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ambre);
+}
+
+/* Media buying : « Créer », son aide, puis les trois menus (Colonnes, Répartition, Regroupement) qui restent ensemble à droite. */
+.buying-aide {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.buying-menus {
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .buying-menus {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+}
 /* Media buying, comparer à la période d'avant et « Pourquoi le coût a bougé » (ligne 5, maquettes validées le 15/12/2026). */
 .avec-ecart {
   display: flex;

@@ -345,6 +345,18 @@ export async function lireCreatifsAdsMeta(jeton: string, compte: string): Promis
     })
 }
 
+// Les tags de chaque campagne du compte (ses « étiquettes » chez Meta) : l'attribution en lot y lit le client.
+export async function lireEtiquettesCampagnesMeta(jeton: string, compte: string): Promise<{ id: string; etiquettes: string[] }[]> {
+  const bruts = await listeAvecArchives(`act_${compte}/campaigns`, { fields: 'id,adlabels', limit: 200 }, jeton)
+  return bruts
+    .filter((c) => numero(c.id))
+    .map((c) => {
+      const brutes = c.adlabels as { data?: { name?: unknown }[] } | { name?: unknown }[] | undefined
+      const liste = Array.isArray(brutes) ? brutes : (brutes?.data ?? [])
+      return { id: numero(c.id), etiquettes: [...new Set(liste.map((e) => mot(e?.name, 120).trim()).filter(Boolean))].slice(0, 20) }
+    })
+}
+
 export type FormatMedia = { largeur: number; hauteur: number; duree: number | null }
 // La taille et la durée des vidéos : elles ne changent pas, Rubis ne les lit qu'une fois. Une vidéo que Meta refuse de montrer garde 0.
 export async function lireFormatsVideosMeta(jeton: string, ids: string[]): Promise<Map<string, FormatMedia>> {

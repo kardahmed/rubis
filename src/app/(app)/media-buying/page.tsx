@@ -328,11 +328,16 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
               Créer
             </a>
           )}
-          <span className="petit">Créée chez Meta, elle arrive ici à la prochaine lecture, « Non attribuée » : tu l’attribues ensuite à un bon de commande.</span>
-          <span style={{ flex: 1 }} />
+          {duCompte.some(nonAttribuee) && (
+            <Link href="/media-buying/attribuer-lot" className={classeBouton()}>
+              Attribuer en lot
+            </Link>
+          )}
+          <span className="petit buying-aide">Créée chez Meta, elle arrive ici à la prochaine lecture, « Non attribuée » : tu l’attribues ensuite à un bon de commande.</span>
           <span className="petit">
             {periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}
           </span>
+          <div className="ligne buying-menus">
           <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'} apercu={apercu} />
           <MenuFiltre
             label="Répartition"
@@ -353,6 +358,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             droite
             choix={[{ label: 'Aucun', href: adresse({ grp: '' }), on: !grp }, ...GROUPES.map(([g, nom]) => ({ label: nom, href: adresse({ grp: g }), on: grp === g }))]}
           />
+          </div>
         </div>
         {niveau === 'ads' && selad.length > 0 && (
           <p className="buying-bandeau">

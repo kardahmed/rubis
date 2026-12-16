@@ -151,6 +151,11 @@ const decimal = (v: FormDataEntryValue | null) => {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null
 }
 
+// Un numéro de bon de commande donné : des lettres, des chiffres, et « . _ / - ».
+const NUMERO_BC = /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,39}$/
+// Le seul retour accepté après la création : l'écran « Attribuer en lot », avec sa période.
+const RETOUR_LOT = /^\/media-buying\/attribuer-lot(\?[a-z]+=[a-z0-9-]+(&[a-z]+=[a-z0-9-]+)*)?$/
+
 // Crée un budget Ads : un bon de commande, ou un budget payé d'avance sur la facture choisie.
 // Les leviers (commission, part dépensée en pub, taux, frais de transaction) sont figés à la création.
 export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
@@ -187,6 +192,10 @@ export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
     factureId = facture.id
   }
 
+  // Attribution en lot : le bon de commande naît avec le numéro du client, lu dans le nom de ses campagnes.
+  const numero = avance ? '' : texte(formData.get('numero'), 40)
+  if (numero && !NUMERO_BC.test(numero)) return { erreur: 'Ce numéro de bon de commande est illisible.', valeurs }
+
   const { error } = await supabase.rpc('creer_budget', {
     p_client: clientId,
     p_facture: factureId,
@@ -195,11 +204,18 @@ export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
     p_part: part,
     p_taux: taux,
     p_transaction: transaction,
+    // Sans numéro donné, rien n'est envoyé : le bon prend le suivant de la série.
+    ...(numero ? { p_numero: numero } : {}),
   })
-  if (error) return { erreur: avance ? 'Le budget n’a pas pu être ajouté. Réessaie.' : 'Le bon de commande n’a pas pu être créé. Réessaie.', valeurs }
+  if (error) {
+    if (error.code === '23505') return { erreur: `Un bon de commande porte déjà le numéro ${numero || 'suivant'}.`, valeurs }
+    return { erreur: avance ? 'Le budget n’a pas pu être ajouté. Réessaie.' : 'Le bon de commande n’a pas pu être créé. Réessaie.', valeurs }
+  }
 
-  revalidatePath('/clients', 'layout')
-  redirect(`/clients/${clientId}`)
+  // Créé depuis « Attribuer en lot » : on y retourne, ses campagnes sont prêtes.
+  const retour = String(formData.get('retour') ?? '')
+  revalidatePath('/', 'layout')
+  redirect(RETOUR_LOT.test(retour) ? retour : `/clients/${clientId}`)
 }
 
 // Accepte un bon de commande créé par un client : mes leviers se figent, et son budget s'ouvre.

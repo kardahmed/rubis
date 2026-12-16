@@ -27,10 +27,12 @@ type Props = {
   comparer?: boolean
   // Ce qui se lit sous la période quand elle est comparée : « comparé aux 2 – 8 déc. ».
   compare?: string
+  // Un écran qui s'ouvre sur une période (« Cette année ») quand l'adresse n'en porte pas : « Maximum » s'y écrit periode=max.
+  defaut?: boolean
 }
 
 // Choix des dates (maquette validée le 15/12/2026) : raccourcis à gauche, deux mois à droite, tout en rond.
-export function ChoixDates({ chemin, autres, cle, du, au, jour, comparer, compare }: Props) {
+export function ChoixDates({ chemin, autres, cle, du, au, jour, comparer, compare, defaut }: Props) {
   const router = useRouter()
   const [ouvert, setOuvert] = useState(false)
   const actuelle = periodeDe(cle, cle === 'dates' ? (du ?? undefined) : undefined, cle === 'dates' ? au : undefined, jour)
@@ -79,6 +81,7 @@ export function ChoixDates({ chemin, autres, cle, du, au, jour, comparer, compar
       p.set('du', debut)
       p.set('au', fin ?? debut)
     } else if (choix) p.set('periode', choix)
+    else if (defaut) p.set('periode', 'max')
     // « Depuis le début » n'a pas de période d'avant.
     if (comparer !== undefined && avecAvant && (choix === 'dates' ? !!debut : !!choix)) p.set('comparer', '1')
     const s = p.toString()
