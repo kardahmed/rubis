@@ -12,6 +12,9 @@ export type QuiRepondLu = {
   total: number
   age_genre: [string, number][]
   regions: [string, number][]
+  // Les clics (tous) par wilaya, des campagnes qui comptent ce résultat : Meta ne donne ni les appels, ni les
+  // conversations, ni les prospects par wilaya ; le bloc « Wilayas » dit alors la part des clics, et le dit.
+  regions_clics?: [string, number][]
   heures: [number, number][]
   pubs: number
   pubs_total: number
@@ -26,6 +29,8 @@ export type QuiRepond = {
   total: number
   ageGenre: Barre[] | null
   wilayas: Barre[] | null
+  // De quoi les wilayas sont la part : des résultats (« appels »), ou des « clics » quand Meta ne donne pas ces résultats par wilaya.
+  wilayasDe: string
   // La part de chaque heure, de 0 h à 23 h, et la phrase du créneau le plus fort.
   heures: { parts: number[]; creneau: string; phrase: string } | null
   meilleur: { nom: string; format: string; video: boolean; vignette: string; resultats: number; sur: number } | null
@@ -80,10 +85,12 @@ function heuresDe(lignes: [number, number][], resultats: string): QuiRepond['heu
     }
   }
   const part = mieux / somme
+  // « de 21 h à minuit », « de minuit à 3 h ».
+  const heure = (h: number) => (h % 24 === 0 ? 'minuit' : `${h % 24} h`)
   const sur = part >= 0.45 ? 'deux' : part >= 0.3 ? 'trois' : part >= 0.225 ? 'quatre' : part >= 0.18 ? 'cinq' : ''
   return {
     parts: n.map((x) => Math.round((x / somme) * 1000) / 10),
-    creneau: `Le plus fort : de ${debut} h à ${(debut + 3) % 24} h.`,
+    creneau: `Le plus fort : de ${heure(debut)} à ${heure(debut + 3)}.`,
     phrase: sur && UN[resultats] ? `${UN[resultats]} sur ${sur} arrive à ces heures\u2011là.` : `${Math.round(part * 100)} % des ${resultats} arrivent à ces heures\u2011là.`,
   }
 }
@@ -115,11 +122,16 @@ export function composer(lu: QuiRepondLu): QuiRepond | null {
   const resultats = /[._]/.test(nom) ? 'résultats' : nom
   const m = lu.meilleur
   const ou = m ? plateformesDe(m.plateformes) : ''
+  // Une seule wilaya, ou presque (une campagne locale) : rien à comparer, le bloc ne s'affiche pas.
+  const plusieurs = (b: Barre[] | null) => (b && b.length >= 2 && b[0].pct < 95 ? b : null)
+  const parResultats = plusieurs(barres(lu.regions, direWilaya, 5))
+  const parClics = parResultats ? null : plusieurs(barres(lu.regions_clics ?? [], direWilaya, 5))
   return {
     resultats,
     total: lu.total,
-    ageGenre: barres(lu.age_genre, direAgeGenre, 4),
-    wilayas: barres(lu.regions, direWilaya, 5),
+    ageGenre: barres(lu.age_genre, direAgeGenre, 6),
+    wilayas: parResultats ?? parClics,
+    wilayasDe: parResultats ? resultats : 'clics',
     heures: heuresDe(lu.heures, resultats),
     // Le meilleur créatif : dès qu'il y a de quoi comparer (deux pubs) et assez de résultats. « sur » : le total du titre
     // (une pub supprimée chez Meta compte dans le total des campagnes, pas dans celui des pubs).

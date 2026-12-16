@@ -65,7 +65,7 @@ export function QuiRepond({ q, sous, pourMoi = false }: { q: Lu; sous: string; p
           <div className="bloc qui-bloc">
             <div>
               <b>Wilayas</b>
-              <span className="petit">Part des {q.resultats}</span>
+              <span className="petit">Part des {q.wilayasDe}</span>
             </div>
             <Barres lignes={q.wilayas} />
           </div>
