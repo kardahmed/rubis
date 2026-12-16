@@ -7,17 +7,11 @@ const sansAccent = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Ce qui ne distingue pas un client d'un autre : la forme de la société, les mots de liaison.
 const VIDES = new Set(['sarl', 'eurl', 'spa', 'sas', 'sasu', 'snc', 'ste', 'societe', 'groupe', 'group', 'ets', 'etablissement', 'etablissements', 'entreprise', 'agence', 'promotion', 'les', 'des', 'the', 'and', 'pour', 'avec', 'chez'])
 // Les mots d'un texte : sans accent, l'apostrophe collée (« Hey'u » se lit « heyu »), sans chiffres seuls ni mots vides.
-const jetons = (s: string, min: number) =>
+const jetons = (s: string) =>
   sansAccent(s)
     .replace(/['’`]/g, '')
     .split(/[^a-z0-9]+/)
-    .filter((m) => m.length >= min && !VIDES.has(m) && !/^\d+$/.test(m))
-// Les mots qui comptent dans le nom d'un client : ceux de 4 lettres et plus. Un nom tout court (« NDO ») garde ses mots courts.
-const mots = (nom: string) => {
-  const longs = jetons(nom, 4)
-  return longs.length ? longs : jetons(nom, 2)
-}
-const motsDuTexte = (texte: string) => new Set(jetons(texte, 2))
+    .filter((m) => m && !VIDES.has(m) && !/^\d+$/.test(m))
 
 // Un numéro de bon de commande écrit dans un nom : « BON DE COMMANDE N°: 202523412 », « BDC.N°: 202523409 », « BC 2026-011 », « BC2026-005 ».
 export function lireNumero(texte: string): string | null {
@@ -26,21 +20,49 @@ export function lireNumero(texte: string): string | null {
 }
 // Deux numéros sont les mêmes à l'écriture près : « BC 2026-011 », « BC2026-011 » et « 2026-011 ».
 export const cleNumero = (n: string | null | undefined) => sansAccent(n ?? '').replace(/^bc/, '').replace(/[^a-z0-9]/g, '')
+// Les numéros que porte un document : le sien, et chacun des siens quand il en réunit plusieurs (« 202523413 & 202523414 »).
+export const clesDuNumero = (n: string | null | undefined) =>
+  [...new Set([cleNumero(n), ...(n ?? '').split(/[&+,;/]|\bet\b/i).filter((x) => x.replace(/\D/g, '').length >= 6).map((x) => cleNumero(x))])].filter(Boolean)
 
-// Le client dont le nom se lit dans un texte : son premier mot qui compte suffit (« BENZAMIA » pour « SARL Benzamia Promotion »).
-// Si deux clients s'y lisent, celui dont le plus de mots s'y trouvent ; à égalité, aucun : mieux vaut laisser choisir.
+// Les façons d'écrire un client dans un nom de campagne : son nom sans la forme de la société (« BENZAMIA » pour « SARL BENZAMIA
+// PROMOTION », « M Z IMMO »), et chaque partie d'un nom à tiret (« NEW DESIGN OFFICE » et « NDO » pour « EURL NEW DESIGN OFFICE — NDO »).
+type Ecriture = { colle: string; dit: string }
+function ecritures(nom: string): Ecriture[] {
+  const vues = new Set<string>()
+  return [nom, ...nom.split(/\s+[—–-]\s+|[|/]/)].flatMap((partie) => {
+    const gardes = partie.split(/\s+/).filter((m) => jetons(m).length > 0)
+    const colle = gardes.map((m) => jetons(m).join('')).join('')
+    if (colle.length < 3 || vues.has(colle)) return []
+    vues.add(colle)
+    return [{ colle, dit: gardes.join(' ') }]
+  })
+}
+// L'écriture d'un client qui se lit dans un texte, mots entiers et à la suite : « MZ.IMMO » pour « M Z IMMO », « HEY'U PARIS »
+// pour « Hey'u Paris ». Un mot seul d'un nom à plusieurs mots (« DESIGN », « IMMO », « PARIS ») ne suffit pas : trop de noms le portent.
+function ecritureLue(nom: string, texte: string): Ecriture | null {
+  const mots = jetons(texte)
+  let trouvee: Ecriture | null = null
+  for (const e of ecritures(nom)) {
+    if (trouvee && e.colle.length <= trouvee.colle.length) continue
+    for (let i = 0; i < mots.length && trouvee !== e; i += 1) {
+      let suite = ''
+      for (let j = i; j < mots.length && suite.length < e.colle.length; j += 1) suite += mots[j]
+      if (suite === e.colle) trouvee = e
+    }
+  }
+  return trouvee
+}
+
+// Le client dont le nom se lit dans un texte. Si deux clients s'y lisent, celui dont le nom lu est le plus long ;
+// à égalité, aucun : mieux vaut laisser choisir.
 export function lireClient<T extends { id: string; nom: string }>(texte: string, clients: T[]): T | null {
-  const dans = motsDuTexte(texte)
   let meilleur: { c: T; n: number } | null = null
   let rival = 0
   for (const c of clients) {
-    const m = mots(c.nom)
-    const n = new Set(m.filter((x) => dans.has(x))).size
+    const n = ecritureLue(c.nom, texte)?.colle.length ?? 0
     if (n === 0) continue
-    // Sans son premier mot, un client n'est pas reconnu, mais il rend le doute possible (« VISION » : Vision Immobilier ou Optique Vision ?).
-    if (!dans.has(m[0])) rival = Math.max(rival, n)
-    else if (!meilleur || n > meilleur.n) {
-      if (meilleur) rival = Math.max(rival, meilleur.n)
+    if (!meilleur || n > meilleur.n) {
+      rival = Math.max(rival, meilleur?.n ?? 0)
       meilleur = { c, n }
     } else rival = Math.max(rival, n)
   }
@@ -104,20 +126,14 @@ type Contexte = {
 
 // « BC 2026-011 » se dit tel quel ; un numéro de client (« 202523412 ») prend « BC » devant.
 export const direBc = (numero: string) => (/^bc/i.test(numero) ? numero : `BC ${numero}`)
-// Les mots du client lus dans un texte : « Benzamia » pour « SARL Benzamia Promotion », « Léna Chocolat » pour un tag « Léna Chocolat ».
-function motsLus(nom: string, textes: string[]) {
-  const dans = new Set(textes.flatMap((x) => [...motsDuTexte(x)]))
-  const comptent = new Set(mots(nom))
-  const tous = nom.split(/\s+/).filter((m) => jetons(m, 2).some((x) => comptent.has(x)))
-  const lus = tous.filter((m) => jetons(m, 2).some((x) => comptent.has(x) && dans.has(x)))
-  return (lus.length ? lus : tous.slice(0, 1)).join(' ') || nom
-}
+// Le client tel que Rubis l'a lu : « BENZAMIA » dans un nom, « Léna Chocolat » dans un tag.
+const direLu = (nom: string, textes: string[]) => textes.map((x) => ecritureLue(nom, x)).find(Boolean)?.dit ?? nom
 
 // Le groupe d'un client, selon ce que Rubis a trouvé pour ses campagnes.
 function nouveauGroupe(
   cle: string,
   c: Pick<Client, 'id' | 'nom' | 'budget_ads'>,
-  o: { pret?: BonOuvert; ferme?: BonConnu; numero: string; duClient: GroupeLot['budgets']; retour: string; choix: (liste: BonOuvert[]) => GroupeLot['budgets'] },
+  o: { pret?: BonOuvert; ferme?: BonConnu; numero: string; possibles: GroupeLot['budgets']; retour: string; choix: (liste: BonOuvert[]) => GroupeLot['budgets'] },
 ): GroupeLot {
   const base = { cle, titre: c.nom, budgets: [] as GroupeLot['budgets'], budget: '', creer: null, lignes: [] as LigneLot[] }
   const duMeme = o.numero || o.pret ? 'du même bon de commande' : 'du même client'
@@ -126,14 +142,14 @@ function nouveauGroupe(
   if (o.pret) return { ...base, sous: o.pret.dit, etat: 'pret', badge: 'Prêt', budgets: o.choix([o.pret]), budget: o.pret.id, autres: 'du même bon de commande' }
   // Le numéro lu est celui d'un budget qui n'est plus ouvert.
   if (o.ferme) return { ...base, sous: `${o.ferme.nom} · ${ETATS_BUDGET[o.ferme.etat].toLowerCase()}`, etat: 'bloque', badge: 'Fermé', autres: duMeme }
+  // Plusieurs budgets ouverts pour ce numéro, ou pour ce client sans numéro lu : à lui de dire lequel.
+  if (o.possibles.length > 1) return { ...base, sous: o.numero ? `${direBc(o.numero)} · plusieurs budgets ouverts` : 'plusieurs bons de commande ouverts', etat: 'choisir', badge: 'À choisir', budgets: o.possibles, autres: duMeme }
   if (c.budget_ads === 'compte_client') return { ...base, sous: 'paie la pub sur son propre compte · pas de bon de commande', etat: 'bloque', badge: 'Sans bon de commande', autres: duMeme }
   // Le numéro lu n'est pas encore dans Rubis. En mode « Bon de commande », le bon se crée avec ce numéro ;
   // en mode « Payé d'avance », le budget s'ouvre sur la facture d'avance payée.
   if (o.numero && c.budget_ads === 'bc')
     return { ...base, sous: `${direBc(o.numero)} · pas encore dans Rubis`, etat: 'creer', badge: 'Bon de commande à créer', creer: { href: `/clients/${c.id}/budget?numero=${encodeURIComponent(o.numero)}&${retour}`, label: `Créer le bon de commande ${o.numero}` }, autres: duMeme }
   if (o.numero) return { ...base, sous: `${direBc(o.numero)} · pas encore de budget dans Rubis`, etat: 'creer', badge: 'Budget à ajouter', creer: { href: `/clients/${c.id}/budget?${retour}`, label: 'Ajouter un budget payé d’avance' }, autres: duMeme }
-  // Aucun numéro lu, et plusieurs budgets ouverts : à lui de dire lequel.
-  if (o.duClient.length > 1) return { ...base, sous: 'plusieurs bons de commande ouverts', etat: 'choisir', badge: 'À choisir', budgets: o.duClient, autres: duMeme }
   return c.budget_ads === 'bc'
     ? { ...base, sous: 'pas de bon de commande ouvert', etat: 'creer', badge: 'Bon de commande à créer', creer: { href: `/clients/${c.id}/budget?${retour}`, label: 'Créer un bon de commande' }, autres: duMeme }
     : { ...base, sous: 'pas de budget payé d’avance ouvert', etat: 'creer', badge: 'Budget à ajouter', creer: { href: `/clients/${c.id}/budget?${retour}`, label: 'Ajouter un budget payé d’avance' }, autres: duMeme }
@@ -150,21 +166,22 @@ export function rangerLot(campagnes: CampagneLibre[], ctx: Contexte): GroupeLot[
   const groupes = new Map<string, GroupeLot>()
   for (const { m, lu } of lues) {
     const cle = lu.numero ? cleNumero(lu.numero) : ''
-    const ouvert = cle ? ctx.ouverts.find((b) => b.numeros.includes(cle)) : undefined
-    const ferme = cle && !ouvert ? ctx.tous.find((b) => b.etat !== 'ouvert' && b.numeros.includes(cle)) : undefined
-    const duNumero = ouvert?.client_id ?? ferme?.client_id ?? (cle ? ctx.devis.get(cle) : undefined)
-    // Le nom dit un client, le numéro est celui d'un autre : Rubis ne tranche pas.
-    const conflit = !!lu.client && !!duNumero && duNumero !== lu.client.id
+    // Les budgets ouverts que ce numéro désigne ; sinon un budget qui n'est plus ouvert.
+    const duNumeroOuverts = cle ? ctx.ouverts.filter((b) => b.numeros.includes(cle)) : []
+    const ferme = cle && duNumeroOuverts.length === 0 ? ctx.tous.find((b) => b.etat !== 'ouvert' && b.numeros.includes(cle)) : undefined
+    // Un numéro connu de Rubis (un budget, un devis) désigne son client, même si le nom de la campagne en dit un autre.
+    const duNumero = duNumeroOuverts[0]?.client_id ?? ferme?.client_id ?? (cle ? ctx.devis.get(cle) : undefined)
     const desFreres = cle && freres.get(cle)?.size === 1 ? [...freres.get(cle)!][0] : undefined
-    const c = conflit ? undefined : client.get(lu.client?.id ?? duNumero ?? desFreres ?? '')
+    const c = client.get(duNumero ?? lu.client?.id ?? desFreres ?? '')
+    const autre = !!lu.client && !!c && c.id !== lu.client.id
     const ligne: LigneLot = {
       id: m.id,
       nom: m.nom || 'Campagne sans nom',
-      lu: [lu.client ? motsLus(lu.client.nom, [m.nom, ...m.tags]) : '', lu.numero].filter(Boolean).join(' · '),
+      lu: [lu.client ? direLu(lu.client.nom, [m.nom, ...m.tags]) : '', lu.numero].filter(Boolean).join(' · '),
       source: lu.source === 'nom' ? 'le nom' : lu.source === 'tag' ? 'le tag Meta' : 'rien',
       depense: m.depense,
       depenseDite: m.depenseDite,
-      note: conflit ? `Le nom dit ${lu.client!.nom}, mais le numéro ${lu.numero} est celui de ${client.get(duNumero!)?.nom ?? 'un autre client'}.` : !lu.client && c ? 'Le client vient du numéro de bon de commande.' : '',
+      note: autre ? `Le nom dit ${direLu(lu.client!.nom, [m.nom, ...m.tags])} ; le numéro ${lu.numero} est celui de ${c!.nom}.` : !lu.client && c ? 'Le client vient du numéro de bon de commande.' : '',
     }
 
     let g: GroupeLot
@@ -174,9 +191,10 @@ export function rangerLot(campagnes: CampagneLibre[], ctx: Contexte): GroupeLot[
       const duClient = ctx.ouverts.filter((b) => b.client_id === c.id)
       const numero = cle ? lu.numero! : ''
       // Avec un numéro lu, seulement le budget de ce numéro ; sans numéro, le seul budget ouvert du client.
-      const pret = ouvert ?? (!numero && duClient.length === 1 ? duClient[0] : undefined)
+      const possibles = numero ? duNumeroOuverts : duClient
+      const pret = possibles.length === 1 ? possibles[0] : undefined
       const cleGroupe = `${c.id}|${pret ? pret.id : ferme ? `f:${cle}` : numero ? `n:${cle}` : ''}`
-      g = groupes.get(cleGroupe) ?? nouveauGroupe(cleGroupe, c, { pret, ferme, numero, duClient: choix(duClient), retour: ctx.retour, choix })
+      g = groupes.get(cleGroupe) ?? nouveauGroupe(cleGroupe, c, { pret, ferme, numero, possibles: choix(possibles), retour: ctx.retour, choix })
     }
     groupes.set(g.cle, g)
     g.lignes.push(ligne)

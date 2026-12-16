@@ -26,7 +26,10 @@ const VISIBLES = 4
 export function AttribuerLot({ groupes, periode }: { groupes: GroupeLot[]; periode: string }) {
   const [bilan, setBilan] = useState<Bilan | null>(null)
   const total = groupes.reduce((n, g) => n + g.lignes.length, 0)
-  const n = (etat: GroupeLot['etat']) => groupes.filter((g) => g.etat === etat).reduce((x, g) => x + g.lignes.length, 0)
+  const n = (etat: GroupeLot['etat'], badge?: string) => groupes.filter((g) => g.etat === etat && (!badge || g.badge === badge)).reduce((x, g) => x + g.lignes.length, 0)
+  // Un client en mode « Bon de commande » attend son bon ; un client en mode « Payé d'avance », son budget.
+  const bons = n('creer', 'Bon de commande à créer')
+  const avances = n('creer') - bons
   // Dès que la liste change (une attribution, un bon de commande créé), les cases repartent de ce que Rubis propose.
   const signature = groupes.map((g) => `${g.cle}:${g.etat}:${g.budget}:${g.lignes.map((l) => l.id).join(',')}`).join('|')
   return (
@@ -40,7 +43,8 @@ export function AttribuerLot({ groupes, periode }: { groupes: GroupeLot[]; perio
             {n('pret')} prête{s(n('pret'))}
           </span>
         )}
-        {n('creer') > 0 && <span className="creatif-badge attention">{n('creer')} avec un bon de commande à créer</span>}
+        {bons > 0 && <span className="creatif-badge attention">{bons} avec un bon de commande à créer</span>}
+        {avances > 0 && <span className="creatif-badge attention">{avances} avec un budget à ajouter</span>}
         {n('choisir') > 0 && <span className="creatif-badge">{n('choisir')} à choisir</span>}
         {n('bloque') > 0 && <span className="creatif-badge">{n('bloque')} sans bon de commande ouvert</span>}
       </div>

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { AttribuerLot } from '@/components/AttribuerLot'
 import { ChoixDates } from '@/components/ChoixDates'
 import { Entete } from '@/components/ui'
-import { cleNumero, direBc, rangerLot } from '@/lib/attribution-lot'
+import { clesDuNumero, direBc, rangerLot } from '@/lib/attribution-lot'
 import { calculerBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { listerAValider, listerClients, listerToutesCampagnes } from '@/lib/donnees'
@@ -50,7 +50,7 @@ export default async function AttribuerEnLot({ searchParams }: { searchParams: P
     .filter((b) => connu.has(b.client_id))
     .map((b) => {
       const f = b.facture_id ? facture.get(b.facture_id) : undefined
-      const numeros = (b.genre === 'bc' ? [b.numero] : [f?.numero, f?.devis_id ? numeroDevis.get(f.devis_id) : null]).map((n) => cleNumero(n)).filter(Boolean)
+      const numeros = (b.genre === 'bc' ? [b.numero] : [f?.numero, f?.devis_id ? numeroDevis.get(f.devis_id) : null]).flatMap((n) => clesDuNumero(n))
       return { id: b.id, client_id: b.client_id, numeros, nom: b.genre === 'bc' ? direBc(b.numero ?? '') : `Avance ${f?.numero ?? ''}`.trim(), etat: b.etat }
     })
   // Ce qui reste à répartir sur chaque budget ouvert.
@@ -70,7 +70,7 @@ export default async function AttribuerEnLot({ searchParams }: { searchParams: P
     const dollars = t ? (m.compte.devise === 'USD' ? t.depense : t.dollars) : 0
     return { id: m.id, nom: m.nom, tags: tags.get(m.id) ?? [], depense: dollars === null ? null : Math.ceil((dollars ?? 0) * 100) / 100, depenseDite: t ? enDollarsSiPossible(t.depense, m.compte.devise, t.dollars).dit : usd(0) }
   })
-  const liste = rangerLot(campagnes, { clients, ouverts: restes, tous: connus, devis: new Map(devis.filter((d) => d.numero).map((d) => [cleNumero(d.numero), d.client_id])), retour })
+  const liste = rangerLot(campagnes, { clients, ouverts: restes, tous: connus, devis: new Map(devis.flatMap((d) => clesDuNumero(d.numero).map((n) => [n, d.client_id] as const))), retour })
 
   return (
     <>
