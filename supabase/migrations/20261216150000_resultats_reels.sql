@@ -129,7 +129,7 @@ as $$
   ),
   -- Ce que Meta compte dans le mois : un seul genre de résultat se dit, plusieurs ne s'additionnent pas.
   comptes as (
-    select mois, sum(resultats) as resultats, count(distinct resultat_type) filter (where resultat_type <> '') as genres, max(resultat_type) filter (where resultat_type <> '') as resultat_type
+    select mois, sum(resultats) as resultats, count(distinct resultat_type) as genres, max(resultat_type) as resultat_type
     from (select mois, resultats, resultat_type from meta where coalesce(resultats, 0) > 0 union all select mois, resultats, resultat_type from importes where coalesce(resultats, 0) > 0) u
     group by mois
   ),

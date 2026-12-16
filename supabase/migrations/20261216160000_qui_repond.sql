@@ -22,23 +22,23 @@ as $$
     where coalesce(t.resultats, 0) > 0 and t.resultat_type <> ''
     group by t.resultat_type
   ),
-  genre as (select resultat_type from totaux order by n desc limit 1),
+  quoi as (select resultat_type from totaux order by n desc limit 1),
   age_genre as (
     select r.cle, sum(r.resultats) as n
     from camp c join public.meta_repartitions r on r.user_id = c.user_id and r.campagne_id = c.id
-    where r.genre = 'age_genre' and coalesce(r.resultats, 0) > 0 and r.resultat_type = (select resultat_type from genre)
+    where r.genre = 'age_genre' and coalesce(r.resultats, 0) > 0 and r.resultat_type = (select resultat_type from quoi)
     group by r.cle
   ),
   regions as (
     select r.cle, sum(r.resultats) as n
     from camp c join public.meta_repartitions r on r.user_id = c.user_id and r.campagne_id = c.id
-    where r.genre = 'region' and coalesce(r.resultats, 0) > 0 and r.resultat_type = (select resultat_type from genre)
+    where r.genre = 'region' and coalesce(r.resultats, 0) > 0 and r.resultat_type = (select resultat_type from quoi)
     group by r.cle
   ),
   heures as (
     select h.heure, sum(h.resultats) as n
     from camp c join public.meta_heures h on h.user_id = c.user_id and h.campagne_id = c.id
-    where coalesce(h.resultats, 0) > 0 and h.resultat_type = (select resultat_type from genre)
+    where coalesce(h.resultats, 0) > 0 and h.resultat_type = (select resultat_type from quoi)
     group by h.heure
   ),
   pubs as (
@@ -46,10 +46,10 @@ as $$
     from camp c
     join public.meta_ads a on a.user_id = c.user_id and a.campagne_id = c.id
     join public.meta_totaux t on t.user_id = a.user_id and t.niveau = 'ad' and t.id = a.id
-    where coalesce(t.resultats, 0) > 0 and t.resultat_type = (select resultat_type from genre)
+    where coalesce(t.resultats, 0) > 0 and t.resultat_type = (select resultat_type from quoi)
   )
   select case when (select q from qui) is null then null else jsonb_build_object(
-    'resultat_type', coalesce((select resultat_type from genre), ''),
+    'resultat_type', coalesce((select resultat_type from quoi), ''),
     'genres', (select count(*) from totaux),
     'total', coalesce((select round(n) from totaux order by n desc limit 1), 0),
     'age_genre', coalesce((select jsonb_agg(jsonb_build_array(cle, round(n)) order by n desc) from age_genre), '[]'::jsonb),
