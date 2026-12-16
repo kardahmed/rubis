@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { texte } from '@/lib/format'
+import { iaActive } from '@/lib/nigrou'
+import { lireSourceIA, ouvrirLien } from '@/lib/nigrou-source'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -53,4 +55,35 @@ export async function corrigerConnaissance(_: Etat, formData: FormData): Promise
   if (error) return { erreur: 'La connaissance n’a pas pu être enregistrée. Réessaie.', valeurs }
   revalidatePath('/nigrou/connaissances')
   redirect(`/nigrou/connaissances?k=${id}`)
+}
+
+// « Ajouter une source » : un lien ou un texte. Nigrou le lit et propose ce qu'il en garde, avec ce que la source ne dit pas.
+// Rien n'est validé d'office : chaque proposition arrive « À valider ».
+export async function ajouterSource(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = { lien: String(formData.get('lien') ?? '').slice(0, 600), texte: String(formData.get('texte') ?? '').slice(0, 60_000) }
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis recommence.', valeurs }
+  if (!iaActive()) return { erreur: 'Il manque la clé de l’IA (ANTHROPIC_API_KEY) dans les variables de l’hébergement : Nigrou ne peut pas lire la source.', valeurs }
+  const adresse = valeurs.lien.trim()
+  const colle = texte(valeurs.texte, 60_000)
+  if (!adresse && colle.length < 200) return { erreur: 'Donne un lien, ou colle le texte de la source (au moins quelques phrases).', valeurs }
+  if (adresse && !lien(adresse)) return { erreur: 'Le lien doit commencer par https://', valeurs }
+  // Le texte collé passe devant le lien : c'est lui qu'Ahmad a sous les yeux. Le lien reste la source affichée.
+  let source = { texte: colle, titre: '', url: adresse ? lien(adresse) : '' }
+  if (colle.length < 200) {
+    const page = await ouvrirLien(adresse)
+    if (!page.ok) return { erreur: page.erreur, valeurs }
+    source = { texte: page.texte, titre: page.titre, url: lien(adresse) }
+  }
+  const lu = await lireSourceIA(source)
+  if (!lu.ok) return { erreur: lu.erreur, valeurs }
+  if (lu.propositions.length === 0) return { erreur: 'Nigrou n’a rien trouvé à retenir dans cette source pour tes campagnes.', valeurs }
+  const { data, error } = await supabase
+    .from('nigrou_connaissances')
+    .insert(lu.propositions.map((k, i) => ({ ...k, source_url: source.url, etat: 'valider', origine: 'source', rang: i })))
+    .select('id,rang')
+  if (error || !data?.length) return { erreur: 'Les propositions de Nigrou n’ont pas pu être enregistrées. Réessaie.', valeurs }
+  const premiere = (data as { id: string; rang: number }[]).sort((a, b) => a.rang - b.rang)[0].id
+  revalidatePath('/nigrou/connaissances')
+  redirect(`/nigrou/connaissances?etat=valider&k=${premiere}`)
 }

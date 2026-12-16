@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { EnteteNigrou } from '@/components/EnteteNigrou'
 import { PastilleEtatConnaissance, PastillePreuve } from '@/components/Preuve'
-import { Message, classeBouton } from '@/components/ui'
+import { Icone, Message, classeBouton } from '@/components/ui'
 import { PREUVES, type Connaissance, type Preuve } from '@/lib/connaissances'
 import { listerConnaissances } from '@/lib/donnees-connaissances'
 import { deciderConnaissance } from './actions'
@@ -56,7 +56,16 @@ export default async function Connaissances({ searchParams }: { searchParams: Pr
   }
   return (
     <>
-      <EnteteNigrou onglet="connaissances" sous="Ce que Nigrou sait des plateformes et de tes comptes. Chaque connaissance a sa preuve, sa source et sa date. Il ne se sert que de ce que tu as validé." />
+      <EnteteNigrou
+        onglet="connaissances"
+        sous="Ce que Nigrou sait des plateformes et de tes comptes. Chaque connaissance a sa preuve, sa source et sa date. Il ne se sert que de ce que tu as validé."
+        actions={
+          <Link href="/nigrou/connaissances/source" className={classeBouton('principal')} scroll={false}>
+            <Icone nom="plus" />
+            Ajouter une source
+          </Link>
+        }
+      />
       {toutes === null && <Message genre="erreur">La table des connaissances n’est pas encore installée dans la base.</Message>}
       <section className="bloc">
         <div className="analyse-legende" style={{ borderTop: 0 }}>
@@ -180,6 +189,21 @@ export default async function Connaissances({ searchParams }: { searchParams: Pr
           </section>
         )}
       </div>
+      <section className="bloc" style={{ padding: 0 }}>
+        <div style={{ padding: '18px 20px 10px' }}>
+          <h2>D’où viennent les connaissances</h2>
+        </div>
+        <div className="analyse-legende" style={{ borderTop: 0, paddingTop: 0 }}>
+          <div>
+            <b>Tu ajoutes une source</b>
+            <span className="petit">Un lien ou un texte. Nigrou le lit et te propose ce qu’il en garde, avec ce que la source ne dit pas.</span>
+          </div>
+          <div>
+            <b>Les connaissances de départ</b>
+            <span className="petit">Sept connaissances tirées de sources relues le 16/12/2026 et de tes propres chiffres. À toi de les valider.</span>
+          </div>
+        </div>
+      </section>
       <p className="sous" style={{ margin: 0, maxWidth: '104ch' }}>
         Une connaissance « Observé ailleurs » reste une piste tant qu’un de tes tests ne l’a pas montrée : Nigrou le dit quand il s’en sert. Une connaissance refusée ou pas encore validée ne sert à rien dans ses analyses.
       </p>
