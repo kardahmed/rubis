@@ -1,4 +1,5 @@
 import { aujourdhui } from './calculs'
+import { ADRESSE_IA, cleIA, entetesIA, iaActive } from './ia'
 import { appelerMeta } from './meta-api'
 import { versUnitesMeta } from './meta-envoi'
 
@@ -100,18 +101,16 @@ export function trouverCible(texte: string, entites: Entite[], niveau?: Entite['
 
 export type Intention = { genre: 'pause' | 'relancer' | 'budget' | 'renommer' | 'supprimer' | 'datefin' | 'question'; cible: string; montant?: number; nom?: string }
 
-const ADRESSE_IA = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`
-const VERSION_IA = '2026-10-21'
 const MODELE_IA = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5'
-export const iaActive = () => Boolean(process.env.ANTHROPIC_API_KEY)
+export { iaActive }
 
 async function demanderIA(systeme: string, message: string, schema?: unknown, max = 900): Promise<string | null> {
-  const cle = process.env.ANTHROPIC_API_KEY
+  const cle = cleIA()
   if (!cle) return null
   try {
     const r = await fetch(ADRESSE_IA, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${cle}`, 'anthropic-version': VERSION_IA, 'Content-Type': 'application/json' },
+      headers: entetesIA(cle),
       body: JSON.stringify({ model: MODELE_IA, max_tokens: max, system: systeme, messages: [{ role: 'user', content: message }], ...(schema ? { output_config: { format: { type: 'json_schema', schema } } } : {}) }),
       signal: AbortSignal.timeout(40_000),
     })

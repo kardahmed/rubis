@@ -3,6 +3,7 @@
 // Sans cette clé, l'application fonctionne normalement : les images se joignent, les champs se remplissent à la main.
 import { connection } from 'next/server'
 import { estDate } from './calculs'
+import { ADRESSE_IA, cleIA, entetesIA } from './ia'
 
 export type GenreLecture = 'cheque' | 'client' | 'carte'
 
@@ -31,14 +32,12 @@ export type ChampsCarte = {
 }
 export type ChampsLus = ChampsCheque | ChampsClient | ChampsCarte
 
-const ADRESSE = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`
-const VERSION = '2026-10-21'
 const MODELE = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5'
 
 // À lire au moment de la requête : la clé peut être posée chez l'hébergeur après la construction du site.
 export async function lectureActive() {
   await connection()
-  return Boolean(process.env.ANTHROPIC_API_KEY)
+  return Boolean(cleIA())
 }
 
 const texte = { type: 'string' } as const
@@ -184,13 +183,13 @@ export async function lireDocument(genre: GenreLecture, octets: Uint8Array, type
 }
 
 async function demander(consigne: string, schema: unknown, octets: Uint8Array, type: string): Promise<unknown | null> {
-  const cle = process.env.ANTHROPIC_API_KEY
+  const cle = cleIA()
   if (!cle) return null
   const source = { type: 'base64', media_type: type, data: Buffer.from(octets).toString('base64') }
   try {
-    const reponse = await fetch(ADRESSE, {
+    const reponse = await fetch(ADRESSE_IA, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${cle}`, 'anthropic-version': VERSION, 'Content-Type': 'application/json' },
+      headers: entetesIA(cle),
       body: JSON.stringify({
         model: MODELE,
         max_tokens: 2000,

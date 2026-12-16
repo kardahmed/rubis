@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import type { Preuve } from './connaissances'
+import { ADRESSE_IA, cleIA, entetesIA, refusIA } from './ia'
 
 // Nigrou analyste, lot 3 : « Ajouter une source » (maquette validée le 16/12/2026). Ahmad donne un lien ou un texte,
 // Nigrou le lit et propose ce qu'il en garde, avec ce que la source ne dit pas. Tout arrive « À valider ».
@@ -58,11 +59,14 @@ export async function ouvrirLien(lien: string): Promise<PageLue> {
   } catch {
     return { ok: false, erreur: 'Ce lien n’est pas une adresse valide.' }
   }
+  // Vingt secondes pour toute l'ouverture, redirections et lecture de la page comprises : l'hébergeur coupe une requête
+  // à 120 secondes, et la lecture par l'IA (90 secondes au plus) vient après, dans la même requête.
+  const delai = AbortSignal.timeout(20_000)
   for (let saut = 0; saut < 4; saut++) {
     if (!(await adressePublique(u))) return { ok: false, erreur: 'Rubis n’ouvre que des liens publics en https.' }
     let r: Response
     try {
-      r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Rubis/1.0)', Accept: 'text/html,text/plain;q=0.9', 'Accept-Language': 'fr,en;q=0.8' }, signal: AbortSignal.timeout(15_000) })
+      r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Rubis/1.0)', Accept: 'text/html,text/plain;q=0.9', 'Accept-Language': 'fr,en;q=0.8' }, signal: delai })
     } catch {
       return { ok: false, erreur: 'Le site n’a pas répondu. Colle le texte de la page à la place.' }
     }
@@ -84,11 +88,16 @@ export async function ouvrirLien(lien: string): Promise<PageLue> {
     if (!lecteur) return { ok: false, erreur: 'La page est vide.' }
     const morceaux: Uint8Array[] = []
     let taille = 0
-    while (taille < 1_500_000) {
-      const { done, value } = await lecteur.read()
-      if (done || !value) break
-      morceaux.push(value)
-      taille += value.length
+    try {
+      while (taille < 1_500_000) {
+        const { done, value } = await lecteur.read()
+        if (done || !value) break
+        morceaux.push(value)
+        taille += value.length
+      }
+    } catch {
+      // Le délai est passé pendant la lecture : ce qui est déjà arrivé sert, s'il y en a.
+      if (taille === 0) return { ok: false, erreur: 'Le site n’a pas répondu. Colle le texte de la page à la place.' }
     }
     lecteur.cancel().catch(() => null)
     const html = new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(morceaux))
@@ -113,7 +122,6 @@ export const estOfficiel = (lien: string) => {
   }
 }
 
-const ADRESSE_IA = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`
 const t = { type: 'string' }
 const SCHEMA = {
   type: 'object',
@@ -149,7 +157,7 @@ Tes règles : tu n’ajoutes rien que la source ne dit pas. Tu ne recopies pas d
 
 export type Lecture = { ok: true; propositions: Proposition[] } | { ok: false; erreur: string }
 export async function lireSourceIA(source: { texte: string; titre: string; url: string }): Promise<Lecture> {
-  const cle = process.env.ANTHROPIC_API_KEY
+  const cle = cleIA()
   if (!cle) return { ok: false, erreur: 'Il manque la clé de l’IA (ANTHROPIC_API_KEY) dans les variables de l’hébergement.' }
   const modele = process.env.ANTHROPIC_MODEL_ANALYSE || 'claude-opus-5-5'
   const message = [source.url ? `LIEN : ${source.url}` : 'SOURCE COLLÉE PAR AHMAD (pas de lien)', source.titre ? `TITRE DE LA PAGE : ${source.titre}` : '', `SOURCE :\n${source.texte.slice(0, 45_000)}`].filter(Boolean).join('\n\n')
@@ -157,15 +165,15 @@ export async function lireSourceIA(source: { texte: string; titre: string; url: 
   try {
     r = await fetch(ADRESSE_IA, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${cle}`, 'anthropic-version': '2026-10-21', 'Content-Type': 'application/json' },
+      headers: entetesIA(cle),
       body: JSON.stringify({ model: modele, max_tokens: 3500, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
-      signal: AbortSignal.timeout(110_000),
+      signal: AbortSignal.timeout(90_000),
     })
   } catch {
-    return { ok: false, erreur: 'L’IA n’a pas répondu à temps. Réessaie.' }
+    return { ok: false, erreur: 'Nigrou a mis trop de temps à lire cette source. Réessaie, ou colle seulement le passage utile.' }
   }
   const corps = (await r.json().catch(() => null)) as { content?: { type: string; text?: string }[]; stop_reason?: string; error?: { message?: string } } | null
-  if (!r.ok || !corps) return { ok: false, erreur: `L’IA a refusé (réponse ${r.status}).${corps?.error?.message ? ` ${String(corps.error.message).slice(0, 200)}` : ''}` }
+  if (!r.ok || !corps) return { ok: false, erreur: refusIA(r.status, corps?.error?.message, modele) }
   const brut = corps.content?.find((b) => b.type === 'text')?.text
   if (!brut || corps.stop_reason === 'max_tokens') return { ok: false, erreur: 'L’IA n’a pas fini sa réponse. Réessaie.' }
   try {

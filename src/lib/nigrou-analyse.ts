@@ -2,6 +2,7 @@
 // La base calcule le dossier (nigrou_dossier), l'IA écrit ce qu'elle y lit, et Rubis revérifie chaque nombre :
 // un nombre écrit par l'IA est soit dans le dossier, soit la valeur d'un calcul déclaré dont la formule se refait avec le dossier.
 // Ce fichier ne lit rien dans la base : il sert à l'action « Analyser » et, plus tard, aux analyses programmées.
+import { ADRESSE_IA, cleIA, entetesIA, refusIA } from './ia'
 
 export type Calcul = { valeur: number; formule: string }
 export type Ou = 'campagnes' | 'ensembles' | 'pubs' | 'colonnes' | 'qui_repond' | 'resultats_reels' | 'reperes'
@@ -25,8 +26,6 @@ export const OU_LE_VOIR: Record<Ou, string> = { campagnes: 'Media buying, campag
 
 // ---------- L'appel à l'IA ----------
 
-const ADRESSE_IA = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`
-const VERSION_IA = '2026-10-21'
 export const modeleAnalyse = () => process.env.ANTHROPIC_MODEL_ANALYSE || 'claude-opus-5-5'
 // Prix par million de jetons (entrée, sortie), lus sur platform.claude.com le 16/12/2026. Un modèle absent : pas de coût affiché.
 const PRIX: Record<string, [number, number]> = { 'claude-fable-5-2': [8, 40], 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] }
@@ -99,9 +98,14 @@ CE QUE TU RENDS :
 - inconnus : 2 à 5 choses que le dossier ne permet pas de savoir, chacune en une phrase.`
 
 export type Reponse = { ok: true; resultat: ResultatAnalyse; modele: string; entree: number; sortie: number } | { ok: false; erreur: string }
+// Une valeur rendue par l'IA, ramenée à l'une des clés connues ; sinon la valeur par défaut.
+const parmi = <T extends string>(v: unknown, connus: Record<T, unknown>, defaut: T): T => {
+  const s = String(v ?? '').trim().toLowerCase()
+  return s in connus ? (s as T) : defaut
+}
 
 export async function demanderAnalyse(titre: string, dossier: Dossier, plus: string[] = []): Promise<Reponse> {
-  const cle = process.env.ANTHROPIC_API_KEY
+  const cle = cleIA()
   if (!cle) return { ok: false, erreur: 'Il manque la clé de l’IA (ANTHROPIC_API_KEY) dans les variables de l’hébergement.' }
   const modele = modeleAnalyse()
   const message = [`PÉRIMÈTRE : ${titre}`, ...plus, `DOSSIER (JSON) :\n${JSON.stringify(dossier)}`].join('\n\n')
@@ -109,23 +113,28 @@ export async function demanderAnalyse(titre: string, dossier: Dossier, plus: str
   try {
     r = await fetch(ADRESSE_IA, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${cle}`, 'anthropic-version': VERSION_IA, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: modele, max_tokens: 8000, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
+      headers: entetesIA(cle),
+      body: JSON.stringify({ model: modele, max_tokens: 12000, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
       signal: AbortSignal.timeout(240_000),
     })
   } catch {
     return { ok: false, erreur: 'L’IA n’a pas répondu à temps. Réessaie.' }
   }
   const corps = (await r.json().catch(() => null)) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number }; stop_reason?: string; error?: { type?: string; message?: string } } | null
-  if (!r.ok || !corps) {
-    const quoi = r.status === 401 || r.status === 403 ? 'la clé de l’IA est refusée' : r.status === 429 ? 'trop de demandes, ou plus de crédit sur le compte de l’IA' : r.status === 404 ? `le modèle « ${modele} » n’existe pas pour cette clé` : `réponse ${r.status}`
-    return { ok: false, erreur: `L’IA a refusé : ${quoi}.${corps?.error?.message ? ` (${String(corps.error.message).slice(0, 200)})` : ''}` }
-  }
+  if (!r.ok || !corps) return { ok: false, erreur: refusIA(r.status, corps?.error?.message, modele) }
+  if (corps.stop_reason === 'refusal') return { ok: false, erreur: 'L’IA a refusé d’écrire cette analyse. Réessaie.' }
   const brut = corps.content?.find((b) => b.type === 'text')?.text
   if (!brut || corps.stop_reason === 'max_tokens') return { ok: false, erreur: 'L’IA n’a pas fini sa réponse. Réessaie.' }
   try {
-    const resultat = JSON.parse(brut) as ResultatAnalyse
-    if (!resultat?.verdict || !Array.isArray(resultat.constats) || !Array.isArray(resultat.actions) || !Array.isArray(resultat.inconnus)) throw new Error('forme')
+    const lu = JSON.parse(brut) as ResultatAnalyse
+    if (!lu?.verdict || !Array.isArray(lu.constats) || !Array.isArray(lu.actions) || !Array.isArray(lu.inconnus)) throw new Error('forme')
+    // L'API peut rendre une valeur de liste fermée avec une autre casse (sa documentation le dit) : elle se relit en minuscules.
+    const resultat: ResultatAnalyse = {
+      ...lu,
+      verdict: { ...lu.verdict, etat: parmi(lu.verdict.etat, ETATS_VERDICT, 'inconnu') },
+      constats: lu.constats.map((c) => ({ ...c, ou: parmi(c.ou, OU_LE_VOIR, 'campagnes') })),
+      actions: lu.actions.map((a) => ({ ...a, genre: parmi(a.genre, GENRES_ACTION, 'client') })),
+    }
     return { ok: true, resultat, modele, entree: Number(corps.usage?.input_tokens ?? 0), sortie: Number(corps.usage?.output_tokens ?? 0) }
   } catch {
     return { ok: false, erreur: 'La réponse de l’IA n’a pas la forme attendue. Réessaie.' }
