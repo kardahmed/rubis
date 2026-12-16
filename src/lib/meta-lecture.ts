@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesMeta, lirePagesPromuesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
 import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
@@ -253,7 +253,16 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     const connues = new Set([...((miennes ?? []) as { id: string }[]).map((p) => p.id), ...((nommees ?? []) as { page_id: string }[]).map((a) => a.page_id)])
     const sansNom = pages.filter((p) => !connues.has(p)).slice(0, 80)
     if (sansNom.length === 0) return
-    for (const [page_id, page_nom] of await lireNomsPagesMeta(jeton, sansNom)) {
+    // D'abord les pages au nom desquelles ce compte a diffusé (celles d'un client y sont) ; le reste, page par page.
+    const noms = await lirePagesPromuesMeta(jeton, compte).catch((e) => {
+      if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+      return new Map<string, string>()
+    })
+    const restantes = sansNom.filter((p) => !noms.has(p))
+    if (restantes.length) for (const [id, nom] of await lireNomsPagesMeta(jeton, restantes)) noms.set(id, nom)
+    for (const page_id of sansNom) {
+      const page_nom = noms.get(page_id)
+      if (!page_nom) continue
       const { error } = await admin.from('meta_ads').update({ page_nom }).eq('user_id', moi).eq('page_id', page_id)
       if (error) throw new Error(`meta_ads : ${error.message}`)
     }

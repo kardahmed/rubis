@@ -362,6 +362,12 @@ export async function lirePagesAdsMeta(jeton: string, compte: string): Promise<{
     .filter((a) => a.page_id)
 }
 
+// Les pages au nom desquelles ce compte a déjà diffusé, avec leur nom : la page d'un client que mon profil ne gère pas y est aussi.
+export async function lirePagesPromuesMeta(jeton: string, compte: string): Promise<Map<string, string>> {
+  const brutes = await toutMeta<Brut>(`act_${compte}/promote_pages`, { fields: 'id,name', limit: 200 }, jeton, 2000, 20000)
+  return new Map(brutes.flatMap((p) => (numero(p.id) && mot(p.name, 200).trim() ? [[numero(p.id), mot(p.name, 200).trim()] as [string, string]] : [])))
+}
+
 // Le nom des pages que mes comptes ne listent pas (la page d'un client, par exemple). Une page illisible reste sans nom.
 export async function lireNomsPagesMeta(jeton: string, ids: string[]): Promise<Map<string, string>> {
   const noms = new Map<string, string>()
