@@ -5105,6 +5105,138 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* Media buying, comparer à la période d'avant et « Pourquoi le coût a bougé » (ligne 5, maquettes validées le 15/12/2026). */
+.avec-ecart {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+}
+.ecart {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--gris);
+}
+.ecart.bon {
+  color: var(--vert);
+}
+.ecart.mauvais {
+  color: var(--sombre);
+}
+.ecart-pourquoi {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rouge-profond);
+}
+.cd-comparer {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--encre);
+}
+.dialogue:has(.pourquoi) {
+  width: min(720px, 100%);
+}
+.pourquoi {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pourquoi-cout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: var(--surface-2);
+}
+.pourquoi-avant-apres {
+  font-size: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pourquoi-pct {
+  font-size: 28px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--gris);
+}
+.pourquoi-pct.mauvais {
+  color: var(--sombre);
+}
+.pourquoi-pct.bon {
+  color: var(--vert);
+}
+.pourquoi-cause {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border: 1px solid var(--filet);
+  border-radius: 20px;
+}
+.pourquoi-valeurs {
+  flex: 0 0 190px;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+.pourquoi-part {
+  flex: 0 0 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pourquoi-jauge {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--remplissage);
+  overflow: hidden;
+}
+.pourquoi-jauge > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--encre);
+}
+.pourquoi-jauge > div.contre {
+  background: #b9b9c2;
+}
+.pourquoi-verdict {
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: 20px;
+  font-weight: 600;
+}
+.pourquoi-verdict.alerte {
+  background: var(--sombre-fond);
+  color: var(--sombre);
+}
+.pourquoi-verdict.ok {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.pourquoi-verdict.neutre {
+  background: var(--surface-2);
+}
+.pourquoi-fait {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+}
+.pourquoi-fait > .sous {
+  flex: 0 0 52px;
+  font-variant-numeric: tabular-nums;
+}
+.pourquoi-courbe {
+  display: block;
+}
 /* Media buying, regroupement (maquette validée le 15/12/2026) : la ligne d'un groupe, avec son total, et le total du tableau. */
 .buying-table tr.ligne-groupe td {
   background: var(--surface-2);

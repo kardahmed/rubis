@@ -23,16 +23,21 @@ type Props = {
   du: string | null
   au: string
   jour: string
+  // Media buying (ligne 5, maquette validée le 15/12/2026) : « Comparer à la période d'avant ». Absent : l'écran ne compare pas.
+  comparer?: boolean
+  // Ce qui se lit sous la période quand elle est comparée : « comparé aux 2 – 8 déc. ».
+  compare?: string
 }
 
 // Choix des dates (maquette validée le 15/12/2026) : raccourcis à gauche, deux mois à droite, tout en rond.
-export function ChoixDates({ chemin, autres, cle, du, au, jour }: Props) {
+export function ChoixDates({ chemin, autres, cle, du, au, jour, comparer, compare }: Props) {
   const router = useRouter()
   const [ouvert, setOuvert] = useState(false)
   const actuelle = periodeDe(cle, cle === 'dates' ? (du ?? undefined) : undefined, cle === 'dates' ? au : undefined, jour)
   const [choix, setChoix] = useState(cle)
   const [debut, setDebut] = useState<string | null>(du)
   const [fin, setFin] = useState<string | null>(au)
+  const [avecAvant, setAvecAvant] = useState(!!comparer)
   // Le mois de droite ; celui de gauche est le précédent.
   const [vue, setVue] = useState(() => {
     const [a, m] = au.split('-').map(Number)
@@ -69,10 +74,13 @@ export function ChoixDates({ chemin, autres, cle, du, au, jour }: Props) {
     p.delete('periode')
     p.delete('du')
     p.delete('au')
+    p.delete('comparer')
     if (choix === 'dates' && debut) {
       p.set('du', debut)
       p.set('au', fin ?? debut)
     } else if (choix) p.set('periode', choix)
+    // « Depuis le début » n'a pas de période d'avant.
+    if (comparer !== undefined && avecAvant && (choix === 'dates' ? !!debut : !!choix)) p.set('comparer', '1')
     const s = p.toString()
     setOuvert(false)
     router.push(s ? `${chemin}?${s}` : chemin, { scroll: false })
@@ -121,7 +129,10 @@ export function ChoixDates({ chemin, autres, cle, du, au, jour }: Props) {
       <button type="button" className="cd-bouton" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>
         <Icone nom="calendrier" taille={16} />
         <span className="fort">{actuelle.label}</span>
-        <span className="sous">{actuelle.depuis ? `${court(actuelle.depuis)} – ${court(actuelle.jusqua)}` : `jusqu’au ${court(actuelle.jusqua)}`}</span>
+        <span className="sous">
+          {actuelle.depuis ? `${court(actuelle.depuis)} – ${court(actuelle.jusqua)}` : `jusqu’au ${court(actuelle.jusqua)}`}
+          {compare ? ` · ${compare}` : ''}
+        </span>
       </button>
       {ouvert && (
         <div className="cd-panneau verre" role="dialog" aria-label="Choisir les dates">
@@ -154,6 +165,14 @@ export function ChoixDates({ chemin, autres, cle, du, au, jour }: Props) {
               <span className="deux-lignes">
                 <span className="fort">{debut ? `${court(debut)} – ${court(fin ?? debut)}` : `Depuis le début, jusqu’au ${dateFr(jour)}`}</span>
                 <span className="petit">Dates à l’heure d’Alger. Un clic sur un jour, puis un autre, pour choisir tes dates.</span>
+                {comparer !== undefined && (
+                  <button type="button" className="cd-comparer" role="checkbox" aria-checked={avecAvant} onClick={() => setAvecAvant((v) => !v)}>
+                    <span className={`buying-case${avecAvant ? ' on' : ''}`} aria-hidden="true">
+                      {avecAvant && <Icone nom="coche" taille={12} />}
+                    </span>
+                    Comparer à la période d’avant
+                  </button>
+                )}
               </span>
               <span className="ligne" style={{ gap: 10 }}>
                 <button type="button" className={classeBouton()} onClick={() => setOuvert(false)}>

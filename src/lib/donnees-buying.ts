@@ -103,6 +103,19 @@ async function chiffresSurPeriode(comptes: Map<string, string>, depuis: string, 
   return parCampagne
 }
 
+// La période d'avant (ligne 5, maquette validée le 15/12/2026) : la même durée, juste avant. « Depuis le début » n'en a pas.
+export function periodeAvant(p: Periode): Periode | null {
+  if (!p.depuis) return null
+  const jours = Math.round((Date.parse(`${p.jusqua}T00:00:00Z`) - Date.parse(`${p.depuis}T00:00:00Z`)) / 86400000) + 1
+  return { cle: 'dates', label: 'Période d’avant', depuis: decaler(p.depuis, -jours), jusqua: decaler(p.depuis, -1) }
+}
+
+// Les chiffres de la période d'avant, par campagne, par ad set ou par pub : de quoi dire de combien chaque chiffre a bougé.
+export async function lireChiffresAvant(niveau: 'campagne' | 'adset' | 'ad', campagnes: { id: string; compte: { id: string; devise: string } }[], avant: Periode): Promise<Map<string, ChiffresPeriode>> {
+  if (!avant.depuis || campagnes.length === 0) return new Map()
+  return chiffresSurPeriode(new Map(campagnes.map((c) => [c.compte.id, c.compte.devise])), avant.depuis, avant.jusqua, niveau === 'campagne' ? 'campagne_id' : niveau === 'adset' ? 'adset_id' : 'ad_id', campagnes.map((c) => c.id))
+}
+
 export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
   const supabase = await createClient()
   const [metas, plans, internes] = await Promise.all([

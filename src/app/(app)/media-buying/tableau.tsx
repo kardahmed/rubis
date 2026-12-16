@@ -130,6 +130,73 @@ function mesure(col: ColonneTableau, s: Sac | null, o: { segment?: boolean; part
   }
 }
 
+// ---------- Comparer à la période d'avant (ligne 5, maquette validée le 15/12/2026) ----------
+
+// Le nombre derrière une colonne de chiffres, pour dire de combien il a bougé. « enDollars » : les deux périodes se comptent
+// dans la même monnaie (en dollars quand les deux se convertissent, sinon dans la devise du compte).
+function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number | null {
+  if (col.indicateur) return calculer(col.indicateur.formule, (m) => valeurMesure(s, m))
+  const argent = s.devise === 'USD' || !enDollars ? s.depense : (s.dollars ?? 0)
+  const div = (a: number, b: number) => (b > 0 ? a / b : null)
+  const p = s.plus
+  switch (col.cle) {
+    case 'cout_resultat':
+      return s.resultats ? div(argent, s.resultats) : null
+    case 'resultats':
+      return s.resultats
+    case 'depense':
+      return argent
+    case 'impressions':
+      return s.impressions
+    case 'cpm':
+      return div(argent * 1000, s.impressions)
+    case 'ctr':
+      return div(s.clics, s.impressions)
+    case 'clics_lien':
+      return s.clics_lien
+    case 'clics':
+      return s.clics
+    case 'ctr_lien':
+      return div(s.clics_lien, s.impressions)
+    case 'cpc_lien':
+      return div(argent, s.clics_lien)
+    case 'cout_thruplay':
+      return p ? div(argent, p.thruplays) : null
+    case 'accroche':
+      return p ? div(p.vues_3s, s.impressions) : null
+    case 'tenue':
+      return p ? div(p.thruplays, p.vues_3s) : null
+    default:
+      return p && DE_PLUS.has(col.cle) ? p[col.cle as keyof Plus] : null
+  }
+}
+// Un coût qui monte se dégrade ; un résultat qui monte s'améliore ; la dépense et les impressions ne sont ni bonnes ni mauvaises.
+const COUTS = new Set(['cout_resultat', 'cpm', 'cpc_lien', 'cout_thruplay'])
+const NEUTRES = new Set(['depense', 'impressions'])
+// Le chiffre, et dessous son écart avec la période d'avant. « pourquoi » : l'adresse de l'explication, sous un coût qui a bougé.
+function comparee(col: ColonneTableau, contenu: ReactNode, s: Sac | null, avant: Sac | null | undefined, pourquoi?: string): ReactNode {
+  if (!s || !avant) return contenu
+  const enDollars = s.dollars !== null && avant.dollars !== null
+  const v = valeurColonne(col, s, enDollars)
+  const a = valeurColonne(col, avant, enDollars)
+  if (v === null || a === null || !(a > 0)) return contenu
+  const pct = Math.round(((v - a) / a) * 100)
+  const plat = Math.abs(pct) < 3
+  const sens = col.indicateur || NEUTRES.has(col.cle) ? 'neutre' : COUTS.has(col.cle) ? 'cout' : 'gain'
+  const ton = plat || sens === 'neutre' ? 'neutre' : (sens === 'cout' ? pct > 0 : pct < 0) ? 'mauvais' : 'bon'
+  return (
+    <div className="avec-ecart">
+      {contenu}
+      <span className={`ecart ${ton}`}>{plat ? '= stable' : `${pct > 0 ? '▲' : '▼'} ${nombre(Math.abs(pct))} %`}</span>
+      {pourquoi && col.cle === 'cout_resultat' && !plat && (
+        <Link href={pourquoi} className="ecart-pourquoi">
+          Pourquoi ?
+        </Link>
+      )}
+    </div>
+  )
+}
+
 // La cellule d'une colonne : alignée à droite pour un chiffre, sur une seule ligne pour une date. Une case sans rien reste nue.
 function Cellule({ col, fort = false, children }: { col: ColonneTableau; fort?: boolean; children: ReactNode }) {
   if (children === null || children === undefined || children === false) return <td />
@@ -175,7 +242,7 @@ function rubis(cle: string, l: LigneBuying | undefined): ReactNode | undefined {
 
 // ---------- Une campagne ----------
 
-export function LigneCampagne({ l, coche, decision, cols, plus }: { l: LigneBuying; coche: { on: boolean; href: string } | null; decision: boolean; cols: ColonneTableau[]; plus: Plus | null }) {
+export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi }: { l: LigneBuying; coche: { on: boolean; href: string } | null; decision: boolean; cols: ColonneTableau[]; plus: Plus | null; avant?: Sac | null; pourquoi?: string }) {
   const p = l.plan
   const m = l.meta
   const devise = m?.compte.devise ?? 'USD'
@@ -194,7 +261,7 @@ export function LigneCampagne({ l, coche, decision, cols, plus }: { l: LigneBuyi
   )
   const cellule = (col: ColonneTableau): ReactNode => {
     const chiffre = mesure(col, sac)
-    if (chiffre !== undefined) return chiffre
+    if (chiffre !== undefined) return comparee(col, chiffre, sac, avant, pourquoi)
     const deRubis = rubis(col.cle, l)
     if (deRubis !== undefined) return deRubis
     switch (col.cle) {
@@ -445,7 +512,7 @@ export function LigneSomme({ titre, detail, sacs, cols, decision, creatif = fals
 // Les mêmes colonnes que les campagnes (sans celles qui ne vivent que sur la campagne du plan).
 // « coche » : ce qui est coché à ce niveau, et l'adresse qui coche ou décoche une ligne. Onglet Ads : la vignette du créatif en plus.
 // « groupes » : les lignes rangées par groupe (regroupement), avec ceux qui sont repliés et l'adresse qui replie ou déplie.
-export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null }) {
+export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string }) {
   if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
   const ads = niveau === 'ads'
   const sacs = (l: LigneNiveau[]) => l.map((x) => sacDe(x.chiffres, x.devise, plusDe?.get(x.id) ?? null))
@@ -477,7 +544,7 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
               const sac = sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)
               const cellule = (col: ColonneTableau): ReactNode => {
                 const chiffre = mesure(col, sac)
-                if (chiffre !== undefined) return chiffre
+                if (chiffre !== undefined) return comparee(col, chiffre, sac, avantDe?.(l), pourquoi?.(l.id))
                 const deRubis = rubis(col.cle, campagneDe(l.campagne.id))
                 if (deRubis !== undefined) return deRubis
                 switch (col.cle) {

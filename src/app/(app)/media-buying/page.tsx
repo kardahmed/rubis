@@ -8,9 +8,9 @@ import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import { MESURES, colonnesAffichees, colonnesDuTableau, demandePlus } from '@/lib/colonnes'
-import { lireBuying, lireNiveau, lireParents, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
+import { lireBuying, lireChiffresAvant, lireNiveau, lireParents, periodeAvant, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
 import { lireReglagesColonnes, lireSommes, type Plus } from '@/lib/donnees-colonnes'
-import { paramsPeriode } from '@/lib/periodes'
+import { direDates, paramsPeriode } from '@/lib/periodes'
 import { BADGES_SEGMENT, REPARTITIONS, lireRepartition, type BadgeSegment } from '@/lib/repartitions'
 import { ChoixDates } from '@/components/ChoixDates'
 import { aujourdhui } from '@/lib/calculs'
@@ -47,7 +47,7 @@ const ATTRIBUEE: Record<string, string> = {
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
 }
 
-export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[]; selad?: string | string[]; rep?: string | string[]; grp?: string | string[]; plie?: string | string[] }> }) {
+export default async function MediaBuying({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; q?: string | string[]; compte?: string | string[]; attribuee?: string | string[]; niveau?: string | string[]; sel?: string | string[]; selas?: string | string[]; selad?: string | string[]; rep?: string | string[]; grp?: string | string[]; plie?: string | string[]; comparer?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const vue = VUES.some(([v]) => v === un(sp.vue)) ? un(sp.vue) : ''
@@ -61,6 +61,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   const niveauRep = niveau === 'adsets' ? 'adset' : niveau === 'ads' ? 'ad' : 'campagne'
   const rep = repChoisie && repChoisie.niveaux.includes(niveauRep) ? repChoisie : null
   const grp = GROUPES.find(([g]) => g === un(sp.grp))?.[0] ?? ''
+  // Comparer à la période d'avant (ligne 5) : la même durée, juste avant. « Depuis le début » n'en a pas.
+  const comparer = un(sp.comparer) === '1'
+  const avantPeriode = comparer ? periodeAvant(periode) : null
   const plies = grp ? un(sp.plie).split(',').filter((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x)) : []
   const sel = liste(un(sp.sel))
   const selas = liste(un(sp.selas))
@@ -107,6 +110,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
     if (r) p.set('rep', r)
     const g = o.grp ?? grp
     if (g) p.set('grp', g)
+    if (comparer) p.set('comparer', '1')
     // Changer de regroupement déplie tout.
     const pl = o.plie ?? (o.grp === undefined ? plies : [])
     if (g && pl.length) p.set('plie', pl.join(','))
@@ -147,6 +151,11 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
       })
     : null
   const ligneDe = new Map(toutes.flatMap((l) => (l.meta ? [[l.meta.id, l] as const] : [])))
+  // La période d'avant : les mêmes chiffres, pour dire de combien chacun a bougé.
+  const chiffresAvant = avantPeriode ? await lireChiffresAvant(niveauRep, campagnesLues, avantPeriode) : null
+  const plusAvant = avantPeriode && plusDe ? await lireSommes(niveauRep, avantPeriode, campagnesLues.map((c) => c.id)).catch(() => new Map<string, Plus>()) : null
+  const sacAvant = (id: string, devise: string) => (chiffresAvant ? sacDe(chiffresAvant.get(id) ?? null, devise, plusAvant?.get(id) ?? null) : undefined)
+  const lienPourquoi = (id: string) => `/media-buying/pourquoi?${new URLSearchParams([['niveau', niveauRep], ['id', id], ...paramsPeriode(periode), ['retour', adresse({}).split('?')[1] ?? '']]).toString()}`
   // La première ligne qui a des chiffres : la fenêtre « Créer un indicateur » y montre ce que donne la formule.
   const premiere = niveau ? lignesNiveau.find((l) => l.chiffres) : affichees.find((l) => l.meta && l.chiffres)
   let apercu: ApercuLigne | null = null
@@ -200,6 +209,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             {vue && <input type="hidden" name="vue" value={vue} />}
             {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
             {grp && <input type="hidden" name="grp" value={grp} />}
+            {comparer && <input type="hidden" name="comparer" value="1" />}
             {paramsPeriode(periode).map(([k, x]) => (
               <input key={k} type="hidden" name={k} value={x} />
             ))}
@@ -252,6 +262,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
         {compteChoisi && <input type="hidden" name="compte" value={compteChoisi} />}
         {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
         {grp && <input type="hidden" name="grp" value={grp} />}
+        {comparer && <input type="hidden" name="comparer" value="1" />}
         <Icone nom="recherche" />
         <input type="search" name="q" defaultValue={q} placeholder="Rechercher par nom, client, bon de commande ou objectif" aria-label="Rechercher" />
       </form>
@@ -308,7 +319,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
             )}
           </Link>
           <span style={{ flex: 1 }} />
-          <ChoixDates chemin="/media-buying" autres={adresse({}).split('?')[1] ?? ''} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={aujourdhui()} />
+          <ChoixDates chemin="/media-buying" autres={adresse({}).split('?')[1] ?? ''} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={aujourdhui()} comparer={!!avantPeriode} compare={avantPeriode?.depuis ? `comparé au${avantPeriode.depuis === avantPeriode.jusqua ? '' : 'x'} ${direDates(avantPeriode.depuis, avantPeriode.jusqua)}` : undefined} />
         </div>
         <div className="ligne buying-outils">
           {comptes.length > 0 && (
@@ -349,7 +360,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
           </p>
         )}
         {niveau ? (
-          <TableNiveau lignes={lignesNiveau} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} />
+          <TableNiveau lignes={lignesNiveau} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} />
         ) : affichees.length === 0 ? (
           <p className="sous" style={{ padding: 20 }}>
             {toutes.length === 0 ? 'Aucune campagne chez Meta pour l’instant. Relie un compte pub dans Mes informations, Meta.' : 'Aucune campagne ne correspond.'}
@@ -377,7 +388,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
                     {!(groupesCampagnes && plies.includes(g.cle)) &&
                       g.lignes.map((l) => (
                         <Fragment key={l.id + (l.plan?.id ?? '')}>
-                          <LigneCampagne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} decision={decision} cols={cols} plus={l.meta ? (plusDe?.get(l.meta.id) ?? null) : null} />
+                          <LigneCampagne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} decision={decision} cols={cols} plus={l.meta ? (plusDe?.get(l.meta.id) ?? null) : null} avant={l.meta ? sacAvant(l.meta.id, l.meta.compte.devise) : undefined} pourquoi={l.meta && avantPeriode ? lienPourquoi(l.meta.id) : undefined} />
                           {l.meta && <Segments segments={segmentsDe(l.meta.id)} devise={l.meta.compte.devise} decision={decision} cols={cols} />}
                         </Fragment>
                       ))}
@@ -391,6 +402,9 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
+        )}
+        {avantPeriode && (niveau ? lignesNiveau.length > 0 : affichees.length > 0) && (
+          <p className="petit buying-pied">La comparaison se choisit dans la période : « Comparer à la période d’avant ». Rouge : ça se dégrade. Vert : ça s’améliore. Gris : la dépense et les impressions, qui ne sont ni bonnes ni mauvaises. « Pourquoi ? » ouvre l’explication du coût.</p>
         )}
         {grp && (niveau ? lignesNiveau.length > 0 : affichees.length > 0) && (
           <p className="petit buying-pied">Un clic sur un groupe le replie. Les résultats ne s’additionnent pas quand les lignes du groupe n’ont pas le même résultat (prospects, ThruPlays, conversations). Le regroupement se combine avec la répartition et avec les colonnes choisies.</p>
@@ -412,6 +426,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
       )}
       {rep && repartition && repartition.segments.size === 0 && parents.length > 0 && <Remarque>Pas encore de chiffres pour « {rep.nom} » ici : Rubis lit le passé de cette répartition petit à petit, elle se remplit à chaque lecture de Meta.</Remarque>}
       {repChoisie && !rep && <Remarque>« {repChoisie.nom} » n’est pas encore lu à ce niveau : {repChoisie.cle === 'heure' ? 'les heures se voient dans l’onglet Campagnes' : 'cette répartition se voit dans les onglets Campagnes et Ad sets'}.</Remarque>}
+      {comparer && !avantPeriode && <Remarque>Pour comparer, choisis une période (7 derniers jours, ce mois-ci…) : « depuis le début » n’a pas de période d’avant.</Remarque>}
       {(grp === 'client' || grp === 'bc') && <Remarque>Client et Bon de commande n’existent que dans Rubis : Meta ne connaît pas tes clients.</Remarque>}
       {sommesEnPanne && <Remarque>Les colonnes Vidéo et Interactions n’ont pas pu être lues : elles restent vides. Recharge la page.</Remarque>}
       {rep && plusDe && <Remarque>Les colonnes Vidéo et Interactions restent vides sur les lignes d’une répartition : Rubis ne les lit pas encore segment par segment.</Remarque>}

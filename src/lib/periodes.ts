@@ -57,3 +57,13 @@ export function periodeDe(cle: string, du?: string, au?: string, jour = aujourdh
 // Les paramètres d'adresse d'une période : periode=30, ou du=…&au=… pour des dates choisies.
 export const paramsPeriode = (p: Periode): [string, string][] =>
   p.cle === 'dates' && p.depuis ? [['du', p.depuis], ['au', p.jusqua]] : p.cle ? [['periode', p.cle]] : []
+
+// Deux dates dites court : « 2 – 8 déc. », ou « 28 nov. – 4 déc. » à cheval sur deux mois (l'année seulement si elle change).
+const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+export function direDates(du: string, au: string) {
+  const [a1, m1, j1] = du.split('-').map(Number)
+  const [a2, m2, j2] = au.split('-').map(Number)
+  if (du === au) return `${j1} ${MOIS_COURTS[m1 - 1]}`
+  if (a1 === a2 && m1 === m2) return `${j1} – ${j2} ${MOIS_COURTS[m2 - 1]}`
+  return `${j1} ${MOIS_COURTS[m1 - 1]}${a1 === a2 ? '' : ` ${a1}`} – ${j2} ${MOIS_COURTS[m2 - 1]}${a1 === a2 ? '' : ` ${a2}`}`
+}
