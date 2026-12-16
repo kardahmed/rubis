@@ -11,6 +11,7 @@ import { nombre, usd } from '@/lib/format'
 import { formatVisuel } from '@/lib/format-visuel'
 import { coutParResultat, decimal, diffusionMeta, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
 import { BADGES_SEGMENT, type Segment } from '@/lib/repartitions'
+import { NOTES, direCout, noter, type Repere } from '@/lib/reperes'
 
 // Media buying : les trois tableaux (campagnes, ad sets, pubs), dessinés à partir des colonnes choisies
 // (ligne 2, maquettes validées le 15/12/2026). Le préréglage « Performance » donne le tableau d'avant, à l'identique.
@@ -174,12 +175,21 @@ function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number 
 const COUTS = new Set(['cout_resultat', 'cpm', 'cpc_lien', 'cout_thruplay'])
 const NEUTRES = new Set(['depense', 'impressions'])
 // Le chiffre, et dessous son écart avec la période d'avant. « pourquoi » : l'adresse de l'explication, sous un coût qui a bougé.
-function comparee(col: ColonneTableau, contenu: ReactNode, s: Sac | null, avant: Sac | null | undefined, pourquoi?: string): ReactNode {
-  if (!s || !avant) return contenu
+// « note » : la note du coût d'après mes repères maison (ligne 7), posée sous le chiffre.
+function comparee(col: ColonneTableau, contenu: ReactNode, s: Sac | null, avant: Sac | null | undefined, pourquoi?: string, note?: ReactNode): ReactNode {
+  const seul = note ? (
+    <div className="avec-ecart">
+      {contenu}
+      {note}
+    </div>
+  ) : (
+    contenu
+  )
+  if (!s || !avant) return seul
   const enDollars = s.dollars !== null && avant.dollars !== null
   const v = valeurColonne(col, s, enDollars)
   const a = valeurColonne(col, avant, enDollars)
-  if (v === null || a === null || !(a > 0)) return contenu
+  if (v === null || a === null || !(a > 0)) return seul
   const pct = Math.round(((v - a) / a) * 100)
   const plat = Math.abs(pct) < 3
   const sens = col.indicateur || NEUTRES.has(col.cle) ? 'neutre' : COUTS.has(col.cle) ? 'cout' : 'gain'
@@ -187,6 +197,7 @@ function comparee(col: ColonneTableau, contenu: ReactNode, s: Sac | null, avant:
   return (
     <div className="avec-ecart">
       {contenu}
+      {note}
       <span className={`ecart ${ton}`}>{plat ? '= stable' : `${pct > 0 ? '▲' : '▼'} ${nombre(Math.abs(pct))} %`}</span>
       {pourquoi && col.cle === 'cout_resultat' && !plat && (
         <Link href={pourquoi} className="ecart-pourquoi">
@@ -194,6 +205,20 @@ function comparee(col: ColonneTableau, contenu: ReactNode, s: Sac | null, avant:
         </Link>
       )}
     </div>
+  )
+}
+
+// La note d'un coût par résultat, d'après mes repères maison (ligne 7, maquette validée le 15/12/2026) : Bon, Normal ou Cher.
+// Sans repère (moins de 5 campagnes passées pour cet objectif et ce pays), ou sans dépense en dollars : pas de note.
+function note(col: ColonneTableau, s: Sac | null, repere: Repere | undefined): ReactNode {
+  if (col.cle !== 'cout_resultat' || !s || !repere || repere.bon === null || repere.cher === null || !s.resultats) return null
+  const dollars = s.devise === 'USD' ? s.depense : s.dollars
+  const n = dollars === null ? null : noter((dollars / s.resultats) * (repere.mille ? 1000 : 1), repere)
+  if (!n) return null
+  return (
+    <span className={`creatif-badge note-cout ${NOTES[n][0]}`} title={`Repère maison : ${direCout(repere.bon).replace(' $', '')} à ${direCout(repere.cher)} ${repere.unite}, sur ${repere.n} campagnes, ${repere.pays}`}>
+      {NOTES[n][1]}
+    </span>
   )
 }
 
@@ -242,7 +267,7 @@ function rubis(cle: string, l: LigneBuying | undefined): ReactNode | undefined {
 
 // ---------- Une campagne ----------
 
-export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi }: { l: LigneBuying; coche: { on: boolean; href: string } | null; decision: boolean; cols: ColonneTableau[]; plus: Plus | null; avant?: Sac | null; pourquoi?: string }) {
+export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi, repere }: { l: LigneBuying; coche: { on: boolean; href: string } | null; decision: boolean; cols: ColonneTableau[]; plus: Plus | null; avant?: Sac | null; pourquoi?: string; repere?: (resultatType: string) => Repere | undefined }) {
   const p = l.plan
   const m = l.meta
   const devise = m?.compte.devise ?? 'USD'
@@ -261,7 +286,7 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi 
   )
   const cellule = (col: ColonneTableau): ReactNode => {
     const chiffre = mesure(col, sac)
-    if (chiffre !== undefined) return comparee(col, chiffre, sac, avant, pourquoi)
+    if (chiffre !== undefined) return comparee(col, chiffre, sac, avant, pourquoi, note(col, sac, repere?.(sac?.resultat_type ?? '')))
     const deRubis = rubis(col.cle, l)
     if (deRubis !== undefined) return deRubis
     switch (col.cle) {
@@ -512,7 +537,7 @@ export function LigneSomme({ titre, detail, sacs, cols, decision, creatif = fals
 // Les mêmes colonnes que les campagnes (sans celles qui ne vivent que sur la campagne du plan).
 // « coche » : ce qui est coché à ce niveau, et l'adresse qui coche ou décoche une ligne. Onglet Ads : la vignette du créatif en plus.
 // « groupes » : les lignes rangées par groupe (regroupement), avec ceux qui sont repliés et l'adresse qui replie ou déplie.
-export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string }) {
+export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi, repereDe }: { lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string; repereDe?: (campagneId: string, resultatType: string) => Repere | undefined }) {
   if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
   const ads = niveau === 'ads'
   const sacs = (l: LigneNiveau[]) => l.map((x) => sacDe(x.chiffres, x.devise, plusDe?.get(x.id) ?? null))
@@ -544,7 +569,7 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
               const sac = sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)
               const cellule = (col: ColonneTableau): ReactNode => {
                 const chiffre = mesure(col, sac)
-                if (chiffre !== undefined) return comparee(col, chiffre, sac, avantDe?.(l), pourquoi?.(l.id))
+                if (chiffre !== undefined) return comparee(col, chiffre, sac, avantDe?.(l), pourquoi?.(l.id), note(col, sac, repereDe?.(l.campagne.id, sac?.resultat_type ?? '')))
                 const deRubis = rubis(col.cle, campagneDe(l.campagne.id))
                 if (deRubis !== undefined) return deRubis
                 switch (col.cle) {

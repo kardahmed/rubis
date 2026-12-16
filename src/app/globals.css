@@ -5105,6 +5105,73 @@ dialog.choix-services {
 .fm.radio .fm-choix.on::before {
   border: 5px solid var(--encre);
 }
+/* Repères maison (ligne 7, maquette validée le 15/12/2026) : Mes informations, Comptes pub. */
+.bloc.reperes {
+  padding: 0;
+  overflow: hidden;
+}
+.reperes td {
+  font-size: 14px;
+}
+.reperes-bon {
+  color: var(--vert);
+  font-weight: 600;
+}
+.reperes-cher {
+  color: var(--sombre);
+  font-weight: 600;
+}
+.reperes-cout {
+  width: 110px;
+}
+.reperes-cout input::placeholder {
+  color: var(--gris);
+  font-weight: 500;
+}
+.reperes-pied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-top: 1px solid var(--filet);
+}
+.reperes-pied > .petit {
+  flex: 1 1 420px;
+  max-width: 760px;
+}
+.reperes-message {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
+}
+.reperes-message.ok {
+  color: var(--vert);
+}
+.reperes-message.alerte {
+  color: var(--sombre);
+}
+.bloc.reperes-exemples {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 620px;
+  font-size: 14px;
+}
+.reperes-nom {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* La note d'un coût, sous le chiffre (Media buying) : Bon, Normal, Cher. */
+.note-cout {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
 /* Rythme des budgets (ligne 6, maquette validée le 15/12/2026) : Media planning. */
 .bloc.rythme {
   padding: 0;

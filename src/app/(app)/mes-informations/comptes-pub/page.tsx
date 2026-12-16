@@ -82,6 +82,13 @@ export default async function ComptesPub() {
         </div>
         <FormCouts comptes={miens} couts={couts.filter((c) => miens.some((m) => m.id === c.compte_id))} reels={reels} trimestre={trimestre} />
       </section>
+      <section className="pile">
+        <div className="ligne entre">
+          <h2>Repères maison</h2>
+          <LienBouton href="/mes-informations/comptes-pub/reperes">Voir mes repères</LienBouton>
+        </div>
+        <p className="sous">Tes vrais coûts passés, par objectif et par pays, sur tous tes comptes Meta. Ils notent chaque coût de Media buying : bon, normal ou cher.</p>
+      </section>
     </>
   )
 }

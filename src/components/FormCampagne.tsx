@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
-import { PLATEFORMES, champsDemande, cleObjectif, ecrireCout, jourDemande, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { PAYS, PLATEFORMES, champsDemande, cleObjectif, ecrireCout, jourDemande, lireZone, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { cleDuPlan, direCout } from '@/lib/reperes'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import type { Campagne, ComptePub, CoutPeriode, Demande, Etat } from '@/lib/types'
 import { ANeuf } from './ANeuf'
@@ -26,9 +27,12 @@ type Props = {
   ordre: number
   // Dans l'éditeur du plan : où revenir après l'enregistrement.
   apres?: string
+  // Mes repères maison (ligne 7) : ce que mes campagnes passées ont coûté pour cet objectif et ce pays, et mon coût du planning.
+  reperes?: { cle: string; bon: number; cher: number; n: number; pays: string }[]
+  coutsReperes?: Record<string, number>
 }
 
-function Formulaire({ budget, comptes, couts, historique, campagne, demande, ordre, apres }: Props) {
+function Formulaire({ budget, comptes, couts, historique, campagne, demande, ordre, apres, reperes = [], coutsReperes = {} }: Props) {
   const voulu = demande ? champsDemande(demande.texte) : {}
   const [etat, action, enCours] = useActionState(enregistrerCampagne, {})
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
@@ -50,8 +54,22 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
   const sienne = campagne && campagne.objectif === objectif ? campagne.cout : undefined
   const connu = historique[objectif]
   const regle = compte ? coutRegle(compte.id) : undefined
-  const propose = lancee && campagne ? campagne.cout : (sienne ?? connu?.cout ?? regle)
-  const origine = lancee || sienne !== undefined ? 'Le coût de cette campagne.' : connu ? `${connu.reel ? 'Dernier coût réel constaté' : 'Dernier coût saisi'} pour ce client, sur ${connu.campagne}.` : regle ? 'Ton coût de la période pour ce compte.' : ''
+  // Le repère maison de cet objectif dans le pays de la zone, et mon coût du planning réglé sur ce repère.
+  const [zone, setZone] = useState(etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? '')
+  const cleRepere = cleDuPlan(objectif, lireZone(zone).inclus, PAYS)
+  const repere = reperes.find((r) => r.cle === cleRepere)
+  const duRepere = cleRepere ? coutsReperes[cleRepere] : undefined
+  const propose = lancee && campagne ? campagne.cout : (sienne ?? connu?.cout ?? regle ?? duRepere)
+  const origine =
+    lancee || sienne !== undefined
+      ? 'Le coût de cette campagne.'
+      : connu
+        ? `${connu.reel ? 'Dernier coût réel constaté' : 'Dernier coût saisi'} pour ce client, sur ${connu.campagne}.`
+        : regle
+          ? 'Ton coût de la période pour ce compte.'
+          : duRepere
+            ? 'Ton coût du planning, réglé dans tes repères maison.'
+            : ''
   const [coutSaisi, setCoutSaisi] = useState<string | null>(etat.valeurs?.cout ?? null)
   const lu = coutSaisi === null ? undefined : parseFloat(coutSaisi.replace(',', '.').replace(/[^\d.]/g, ''))
   const cout = coutSaisi === null ? propose : lu && lu > 0 ? lu : undefined
@@ -114,7 +132,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
           // Meta : les lieux se règlent sur chaque ad set ; la zone demandée par le client sert de départ au premier.
           <input type="hidden" name="zone" value={campagne?.zone ?? voulu['Zone'] ?? ''} />
         ) : (
-          <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} />
+          <ChoixZones defaultValue={etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? ''} onChange={setZone} />
         )}
         <div className="rangee">
           <div className="champ">
@@ -209,6 +227,11 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         <p className="petit">
           {lancee ? 'La campagne est lancée : elle garde son coût.' : coutSaisi !== null ? 'Coût saisi pour cette campagne : il compte pour ce produit et cette niche.' : origine || 'Aucun coût connu : saisis le coût prévu pour ce produit.'}
         </p>
+        {repere && (
+          <p className="petit">
+            Repère maison : {direCout(repere.bon).replace(' $', '')} à {direCout(repere.cher)} sur {repere.n} campagnes, {repere.pays}.
+          </p>
+        )}
         <div className="encart">
           <span className="fort">Objectif calculé</span>
           <span className="montant">{prevu !== null && budgetUsd > 0 ? `${nombre(prevu)} ${o?.resultats ?? ''}` : '—'}</span>

@@ -8,6 +8,7 @@ import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import { MESURES, colonnesAffichees, colonnesDuTableau, demandePlus } from '@/lib/colonnes'
+import { lireReperes } from '@/lib/donnees-reperes'
 import { lireBuying, lireChiffresAvant, lireNiveau, lireParents, periodeAvant, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
 import { lireReglagesColonnes, lireSommes, type Plus } from '@/lib/donnees-colonnes'
 import { direDates, paramsPeriode } from '@/lib/periodes'
@@ -68,6 +69,8 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
   const sel = liste(un(sp.sel))
   const selas = liste(un(sp.selas))
   const toutes = await lireBuying(periode)
+  // Mes repères maison (ligne 7) : ils notent chaque coût par résultat, Bon, Normal ou Cher.
+  const reperes = await lireReperes(toutes.flatMap((l) => (l.meta ? [l.meta] : [])))
   // Cocher une pub coche toute seule sa campagne et son ad set (maquette validée le 15/12/2026) : « sel » et « selas » gardent
   // ce qui est coché à la main, et ce qui vient des pubs cochées s'y ajoute à l'affichage.
   const pubsDemandees = liste(un(sp.selad))
@@ -366,7 +369,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
           </p>
         )}
         {niveau ? (
-          <TableNiveau lignes={lignesNiveau} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} />
+          <TableNiveau lignes={lignesNiveau} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} repereDe={reperes.de} />
         ) : affichees.length === 0 ? (
           <p className="sous" style={{ padding: 20 }}>
             {toutes.length === 0 ? 'Aucune campagne chez Meta pour l’instant. Relie un compte pub dans Mes informations, Meta.' : 'Aucune campagne ne correspond.'}
@@ -394,7 +397,7 @@ export default async function MediaBuying({ searchParams }: { searchParams: Prom
                     {!(groupesCampagnes && plies.includes(g.cle)) &&
                       g.lignes.map((l) => (
                         <Fragment key={l.id + (l.plan?.id ?? '')}>
-                          <LigneCampagne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} decision={decision} cols={cols} plus={l.meta ? (plusDe?.get(l.meta.id) ?? null) : null} avant={l.meta ? sacAvant(l.meta.id, l.meta.compte.devise) : undefined} pourquoi={l.meta && avantPeriode ? lienPourquoi(l.meta.id) : undefined} />
+                          <LigneCampagne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} decision={decision} cols={cols} plus={l.meta ? (plusDe?.get(l.meta.id) ?? null) : null} avant={l.meta ? sacAvant(l.meta.id, l.meta.compte.devise) : undefined} pourquoi={l.meta && avantPeriode ? lienPourquoi(l.meta.id) : undefined} repere={l.meta ? (type) => reperes.de(l.meta!.id, type) : undefined} />
                           {l.meta && <Segments segments={segmentsDe(l.meta.id)} devise={l.meta.compte.devise} decision={decision} cols={cols} />}
                         </Fragment>
                       ))}
