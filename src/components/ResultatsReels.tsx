@@ -93,7 +93,7 @@ export function ResultatsReels({ r, saisir }: { r: Lus; saisir: string }) {
                       </td>
                       <td className="num">
                         <div className="deux-lignes" style={{ alignItems: 'flex-end' }}>
-                          <span>{da(m.consomme)}</span>
+                          <b>{da(m.consomme)}</b>
                           {m.dollars !== null && <span className="petit">{usd(m.dollars)} de pub</span>}
                         </div>
                       </td>

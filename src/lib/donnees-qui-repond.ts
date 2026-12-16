@@ -20,6 +20,6 @@ export async function lireQuiRepond(budgetId: string): Promise<QuiRepond | null>
     age_genre: paires(lu.age_genre),
     regions: paires(lu.regions),
     heures: paires(lu.heures),
-    meilleur: lu.meilleur ? { ...lu.meilleur, resultats: Number(lu.meilleur.resultats) } : null,
+    meilleur: lu.meilleur ? { ...lu.meilleur, resultats: Number(lu.meilleur.resultats), plateformes: (lu.meilleur.plateformes ?? []).map(([p, r, vues]) => [String(p), Number(r), Number(vues)] as [string, number, number]) } : null,
   })
 }

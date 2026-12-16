@@ -44,7 +44,7 @@ export function QuiRepond({ q, sous, pourMoi = false }: { q: Lu; sous: string; p
   const vignette = q.meilleur ? sure(q.meilleur.vignette) : ''
   const max = q.heures ? Math.max(...q.heures.parts, 1) : 1
   return (
-    <section className="pile qui">
+    <section className="qui">
       <div>
         <h2>Qui répond le mieux</h2>
         <p className="sous">
@@ -102,8 +102,17 @@ export function QuiRepond({ q, sous, pourMoi = false }: { q: Lu; sous: string; p
               <span className="petit">La pub qui a amené le plus {de(q.resultats)}</span>
             </div>
             <div className="qui-creatif">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {vignette ? <img src={vignette} alt="" width={84} height={112} loading="lazy" referrerPolicy="no-referrer" /> : <span className="qui-sans-image" aria-hidden="true" />}
+              <span className="qui-vignette" aria-hidden="true">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {vignette && <img src={vignette} alt="" width={84} height={112} loading="lazy" referrerPolicy="no-referrer" />}
+                {q.meilleur.video && (
+                  <span className="qui-lecture">
+                    <svg width="12" height="12" viewBox="0 0 10 10">
+                      <path d="M3 2l5 3-5 3z" fill="#1B1B1F" />
+                    </svg>
+                  </span>
+                )}
+              </span>
               <div>
                 <b style={{ overflowWrap: 'anywhere' }}>{q.meilleur.nom}</b>
                 <span className="sous">{q.meilleur.format}</span>

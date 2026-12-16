@@ -15,7 +15,8 @@ export type QuiRepondLu = {
   heures: [number, number][]
   pubs: number
   pubs_total: number
-  meilleur: { nom: string; genre: string; vignette: string; largeur: number | null; hauteur: number | null; resultats: number } | null
+  // « plateformes » : pour la meilleure pub, [plateforme, résultats, impressions] ; vide tant que ce n'est pas lu.
+  meilleur: { nom: string; genre: string; vignette: string; largeur: number | null; hauteur: number | null; resultats: number; plateformes?: [string, number, number][] } | null
 }
 
 export type Barre = { nom: string; pct: number }
@@ -27,7 +28,7 @@ export type QuiRepond = {
   wilayas: Barre[] | null
   // La part de chaque heure, de 0 h à 23 h, et la phrase du créneau le plus fort.
   heures: { parts: number[]; creneau: string; phrase: string } | null
-  meilleur: { nom: string; format: string; vignette: string; resultats: number; sur: number } | null
+  meilleur: { nom: string; format: string; video: boolean; vignette: string; resultats: number; sur: number } | null
 }
 
 const GENRES: Record<string, string> = { male: 'Hommes', female: 'Femmes', unknown: 'Genre inconnu' }
@@ -83,7 +84,7 @@ function heuresDe(lignes: [number, number][], resultats: string): QuiRepond['heu
   return {
     parts: n.map((x) => Math.round((x / somme) * 1000) / 10),
     creneau: `Le plus fort : de ${debut} h à ${(debut + 3) % 24} h.`,
-    phrase: sur && UN[resultats] ? `${UN[resultats]} sur ${sur} arrive à ces heures-là.` : `${Math.round(part * 100)} % des ${resultats} arrivent à ces heures-là.`,
+    phrase: sur && UN[resultats] ? `${UN[resultats]} sur ${sur} arrive à ces heures\u2011là.` : `${Math.round(part * 100)} % des ${resultats} arrivent à ces heures\u2011là.`,
   }
 }
 
@@ -96,18 +97,32 @@ function formatDe(genre: string, largeur: number | null, hauteur: number | null)
   return `${quoi} ${r < 0.9 ? 'verticale' : r > 1.1 ? 'horizontale' : 'carrée'}`
 }
 
+// « Instagram », « Facebook et Instagram » : où la pub a répondu. Une deuxième plateforme se dit dès un quart des résultats
+// (ou des impressions, quand Meta ne donne pas les résultats par plateforme).
+const PLATEFORMES: Record<string, string> = { facebook: 'Facebook', instagram: 'Instagram', audience_network: 'Audience Network', messenger: 'Messenger', threads: 'Threads', whatsapp: 'WhatsApp' }
+function plateformesDe(lues: [string, number, number][] | undefined) {
+  const connues = (lues ?? []).filter(([p]) => PLATEFORMES[p])
+  const parResultats = connues.some(([, r]) => r > 0)
+  const parts = connues.map(([p, r, vues]) => ({ nom: PLATEFORMES[p], n: parResultats ? r : vues })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)
+  const somme = parts.reduce((s, x) => s + x.n, 0)
+  if (somme <= 0) return ''
+  return parts.length > 1 && parts[1].n / somme >= 0.25 ? `${parts[0].nom} et ${parts[1].nom}` : parts[0].nom
+}
+
 export function composer(lu: QuiRepondLu): QuiRepond | null {
   if (!lu.resultat_type || lu.total <= 0) return null
   const nom = resultatMeta(lu.resultat_type)
   const resultats = /[._]/.test(nom) ? 'résultats' : nom
   const m = lu.meilleur
+  const ou = m ? plateformesDe(m.plateformes) : ''
   return {
     resultats,
     total: lu.total,
     ageGenre: barres(lu.age_genre, direAgeGenre, 4),
     wilayas: barres(lu.regions, direWilaya, 5),
     heures: heuresDe(lu.heures, resultats),
-    // Le meilleur créatif : dès qu'il y a de quoi comparer (deux pubs) et assez de résultats.
-    meilleur: m && lu.pubs >= 2 && lu.pubs_total >= ASSEZ ? { nom: m.nom || 'Publicité sans nom', format: formatDe(m.genre, m.largeur, m.hauteur), vignette: m.vignette, resultats: m.resultats, sur: lu.pubs_total } : null,
+    // Le meilleur créatif : dès qu'il y a de quoi comparer (deux pubs) et assez de résultats. « sur » : le total du titre
+    // (une pub supprimée chez Meta compte dans le total des campagnes, pas dans celui des pubs).
+    meilleur: m && lu.pubs >= 2 && lu.pubs_total >= ASSEZ ? { nom: m.nom || 'Publicité sans nom', format: `${formatDe(m.genre, m.largeur, m.hauteur)}${ou ? `, ${ou}` : ''}`, video: m.genre === 'video', vignette: m.vignette, resultats: m.resultats, sur: Math.max(lu.total, lu.pubs_total) } : null,
   }
 }

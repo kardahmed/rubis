@@ -79,17 +79,17 @@ export function RythmeBudgets({ rythmes, jour }: { rythmes: Rythmes; jour: strin
                       <div className="deux-lignes">
                         {r.etat === 'depasse' ? (
                           <>
-                            <span>{r.finiLe ? `Fini le ${jourCourt(r.finiLe, jour)}` : 'Fini'}</span>
+                            <b>{r.finiLe ? `Fini le ${jourCourt(r.finiLe, jour)}` : 'Fini'}</b>
                             <span className="petit">{r.finiLe ? direDans(joursEntre(jour, r.finiLe)) : 'depuis plus de 60 jours'}</span>
                           </>
                         ) : r.etat === 'arret' ? (
                           <>
-                            <span>Pas de date</span>
+                            <b>Pas de date</b>
                             <span className="petit">{r.sansDepense === null ? 'rien dépensé' : r.sansDepense <= 1 ? 'rien dépensé hier' : `rien dépensé depuis ${r.sansDepense} jours`}</span>
                           </>
                         ) : (
                           <>
-                            <span>{jourCourt(r.fin!, jour)}</span>
+                            <b>{jourCourt(r.fin!, jour)}</b>
                             <span className="petit">{direDans(r.dans!)}</span>
                           </>
                         )}

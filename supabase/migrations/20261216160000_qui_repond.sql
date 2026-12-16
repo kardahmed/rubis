@@ -42,11 +42,22 @@ as $$
     group by h.heure
   ),
   pubs as (
-    select a.nom, a.genre, a.vignette, a.largeur, a.hauteur, t.resultats as n
+    select a.user_id, a.id, a.nom, a.genre, a.vignette, a.largeur, a.hauteur, t.resultats as n
     from camp c
     join public.meta_ads a on a.user_id = c.user_id and a.campagne_id = c.id
     join public.meta_totaux t on t.user_id = a.user_id and t.niveau = 'ad' and t.id = a.id
     where coalesce(t.resultats, 0) > 0 and t.resultat_type = (select resultat_type from quoi)
+  ),
+  meilleure as (select * from pubs order by n desc, id limit 1),
+  -- Où cette pub a répondu (Facebook, Instagram…), d'après la lecture pub par pub : ses résultats et ses impressions
+  -- par plateforme. Vide tant que cette lecture n'a pas rempli le passé de la pub.
+  plateformes as (
+    select split_part(r.cle, '|', 1) as nom,
+      sum(case when r.resultat_type = (select resultat_type from quoi) then coalesce(r.resultats, 0) else 0 end) as n,
+      sum(r.impressions) as vues
+    from meilleure m
+    join public.meta_repartitions_ads r on r.user_id = m.user_id and r.ad_id = m.id and r.genre = 'emplacement'
+    group by split_part(r.cle, '|', 1)
   )
   select case when (select q from qui) is null then null else jsonb_build_object(
     'resultat_type', coalesce((select resultat_type from quoi), ''),
@@ -57,7 +68,11 @@ as $$
     'heures', coalesce((select jsonb_agg(jsonb_build_array(heure, round(n)) order by heure) from heures), '[]'::jsonb),
     'pubs', (select count(*) from pubs),
     'pubs_total', coalesce((select round(sum(n)) from pubs), 0),
-    'meilleur', (select jsonb_build_object('nom', nom, 'genre', genre, 'vignette', vignette, 'largeur', largeur, 'hauteur', hauteur, 'resultats', round(n)) from pubs order by n desc limit 1)
+    'meilleur', (
+      select jsonb_build_object('nom', m.nom, 'genre', m.genre, 'vignette', m.vignette, 'largeur', m.largeur, 'hauteur', m.hauteur, 'resultats', round(m.n),
+        'plateformes', coalesce((select jsonb_agg(jsonb_build_array(p.nom, round(p.n), p.vues) order by p.n desc, p.vues desc, p.nom) from plateformes p), '[]'::jsonb))
+      from meilleure m
+    )
   ) end;
 $$;
 revoke execute on function public.qui_repond(uuid) from public, anon;

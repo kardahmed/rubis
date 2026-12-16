@@ -153,7 +153,7 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
           </div>
         )}
       </section>
-      {quiRepond && <QuiRepond q={quiRepond} sous={`${nomBudget(budget)}, ${client.nom}`} pourMoi />}
+      {quiRepond && <QuiRepond q={quiRepond} sous={avance ? `Budget ${nomBudget(budget)}` : `Bon de commande ${nomBudget(budget).replace(/^BC\s*/i, '')}`} pourMoi />}
       <section className="pile">
         <h2>Ce que contient le rapport client</h2>
         <Remarque>Le budget consommé, au prix convenu.</Remarque>

@@ -5106,6 +5106,12 @@ dialog.choix-services {
   border: 5px solid var(--encre);
 }
 /* « Qui répond le mieux » (ligne 9, maquette validée le 15/12/2026) : l'espace du client et le bilan d'un budget. */
+/* Pas « pile » : dans le panneau, une section « pile » devient une carte ; ici les cartes sont les quatre blocs. */
+.qui {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 .qui-blocs {
   display: flex;
   gap: 18px;
@@ -5114,6 +5120,8 @@ dialog.choix-services {
 }
 .bloc.qui-bloc {
   flex: 1 1 440px;
+  /* Un bloc seul sur sa ligne ne s'étire pas d'un bord à l'autre. */
+  max-width: 720px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -5184,20 +5192,47 @@ dialog.choix-services {
   align-items: center;
   gap: 16px;
 }
-.qui-creatif img,
-.qui-sans-image {
+.qui-vignette {
+  position: relative;
   flex: none;
   width: 84px;
   height: 112px;
   border-radius: 16px;
-  object-fit: cover;
+  overflow: hidden;
   background: var(--remplissage);
+}
+.qui-vignette img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.qui-lecture {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qui-lecture::before {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+}
+.qui-lecture svg {
+  position: relative;
 }
 .qui-creatif > div {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+.qui-creatif b {
+  font-size: 15px;
 }
 .qui-score {
   font-size: 22px;
@@ -5239,8 +5274,9 @@ dialog.choix-services {
 .reels td {
   font-size: 14px;
 }
-.reels tfoot td {
-  border-top: 1.5px solid var(--encre);
+/* Le trait du total : le bas de la dernière ligne, en encre (entre deux bordures de même épaisseur, celle du haut gagne). */
+.reels tbody tr:last-child td {
+  border-bottom-color: var(--encre);
 }
 .reels-recap {
   display: flex;
@@ -5379,9 +5415,10 @@ dialog.choix-services {
 }
 .rythme-note {
   margin: 0;
+  /* Le trait va d'un bord à l'autre de la carte ; c'est le texte qui s'arrête à 980 px. */
   padding: 14px 20px;
+  padding-right: max(20px, calc(100% - 1000px));
   border-top: 1px solid var(--filet);
-  max-width: 1020px;
 }
 
 /* Attribuer en lot (ligne 10, maquette validée le 15/12/2026) : les campagnes non attribuées, par client et par bon de commande. */
