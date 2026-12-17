@@ -72,7 +72,7 @@ export async function lireCaisse(mois: string) {
         .budgets.filter((b) => b.coutTotal !== null && b.facture_id)
         .map((b) => {
           const f = paye.get(b.facture_id!)
-          const rendu = Math.min(f?.paye ?? 0, b.facture)
+          const rendu = Math.min(b.paye ?? f?.paye ?? 0, b.facture)
           return { nom: b.nom, facture: f?.numero ?? '', reste: Math.max(0, Math.round(b.coutTotal! * (1 - rendu / b.facture))) }
         })
         .filter((a) => a.reste > 0)

@@ -1,6 +1,6 @@
 import { dateFr } from '@/lib/calculs'
 import { budgetsPourLots, lireTresorerie } from '@/lib/donnees-tresorerie'
-import { lireFacture } from '@/lib/donnees'
+import { direNumeros } from '@/lib/budgets'
 import { da, usd } from '@/lib/format'
 import { calculerLots } from '@/lib/lots'
 import { tauxLisible } from '@/lib/tresorerie'
@@ -14,8 +14,9 @@ export async function AvanceBudget({ budgetId }: { budgetId: string }) {
   const r = calculerLots(compte, t.mouvements, budgets)
   const b = r.budgets.find((x) => x.id === budgetId)
   if (!b) return null
-  const facture = b.facture_id ? await lireFacture(b.facture_id) : null
-  const rembourse = facture ? Math.min(facture.paye, b.facture) : 0
+  // Ce que les factures du budget ont rapporté : toutes celles du même devis pour un budget payé d'avance en tranches.
+  const numeros = b.factures ?? []
+  const rembourse = Math.min(b.paye ?? 0, b.facture)
   const avance = b.coutTotal
   return (
     <section className="pile carte">
@@ -31,7 +32,7 @@ export async function AvanceBudget({ budgetId }: { budgetId: string }) {
         <span>{avance === null ? 'coût inconnu' : da(avance)}</span>
       </div>
       <div className="cle-valeur">
-        <span>Remboursé par {facture?.numero ? `la facture ${facture.numero}` : 'la facture'}</span>
+        <span>Remboursé par {numeros.length > 1 ? `les factures ${direNumeros(numeros)}` : numeros.length ? `la facture ${numeros[0]}` : 'la facture'}</span>
         <span>{da(rembourse)}</span>
       </div>
       <div className="cle-valeur fort">

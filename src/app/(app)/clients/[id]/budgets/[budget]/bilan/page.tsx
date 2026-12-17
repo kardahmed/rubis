@@ -5,9 +5,9 @@ import { Pastille } from '@/components/pastilles'
 import { Ecart, NomCampagne, Remarque, resultatsDe } from '@/components/plan'
 import { Entete, LienBouton, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
 import { avancement } from '@/lib/ads'
-import { ETATS_BUDGET, calculDe, consomme, nomBudget, partDe } from '@/lib/budgets'
+import { ETATS_BUDGET, calculDe, consomme, direNumeros, nomBudget, partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
-import { lireBudget, lireClient, lireFactureBreve, listerCampagnes } from '@/lib/donnees'
+import { lireBudget, lireClient, lireFactureBreve, lireFacturesDuBudget, listerCampagnes } from '@/lib/donnees'
 import { lireQuiRepond } from '@/lib/donnees-qui-repond'
 import { QuiRepond } from '@/components/QuiRepond'
 import { da, nombre, taux } from '@/lib/format'
@@ -26,6 +26,8 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
   const avance = budget.genre === 'avance'
   const termine = budget.etat === 'termine'
   const facture = await lireFactureBreve(avance ? budget.facture_id : budget.facture_fin_id)
+  // Payé d'avance par un devis en plusieurs factures : elles comptent ensemble.
+  const payees = avance ? await lireFacturesDuBudget(budget.facture_id) : []
   // « Qui répond le mieux » (ligne 9) : ce que le rapport client dit en plus, en parts des résultats.
   const quiRepond = await lireQuiRepond(budget.id)
   const { dollars } = calculDe(budget)
@@ -42,7 +44,14 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
       valeur: lignes.length ? `${atteints} sur ${lignes.length}` : '—',
       note: lignes.length === 0 ? 'Aucune campagne lancée' : atteints === lignes.length ? 'Tous sont atteints' : `${lignes.length - atteints} en dessous de l’objectif`,
     },
-    facture
+    payees.length > 1
+      ? {
+          label: `Factures ${direNumeros(payees.map((f) => f.numero))}`,
+          valeur: 'Payées',
+          note: `${da(payees.reduce((t, f) => t + f.total, 0))} en tout`,
+          ton: 'vert',
+        }
+      : facture
       ? {
           label: `Facture ${facture.numero}`,
           valeur: facture.reste <= 0 ? 'Payée' : facture.paye > 0 ? 'Payée en partie' : 'À payer',

@@ -531,20 +531,62 @@ export async function listerCombinaisons(): Promise<Combinaison[]> {
   return (data as Combinaison[]).map((c) => ({ id: c.id, commission_pct: Number(c.commission_pct), part_pct: Number(c.part_pct) }))
 }
 
-// Les factures d'avance d'un client qui peuvent ouvrir un budget : validées, payées, sans avoir, pas encore utilisées.
-export async function listerFacturesAvance(clientId: string): Promise<{ id: string; numero: string; date: string; total: number }[]> {
+// Les factures payées d'un client qui peuvent ouvrir un budget payé d'avance. Un devis payé en plusieurs factures (ses
+// tranches, parfois au nom d'une autre société du groupe) compte en entier : « avec » donne ses autres factures payées,
+// « ensemble » le total de toutes. Le budget et sa commission doivent tenir dans cet ensemble. Un devis n'ouvre qu'un budget.
+export type FactureAvance = { id: string; numero: string; date: string; total: number; avec: { numero: string; total: number }[]; ensemble: number }
+export async function listerFacturesAvance(clientId: string): Promise<FactureAvance[]> {
   if (!estIdentifiant(clientId)) return []
   const supabase = await createClient()
-  const [factures, budgets] = await Promise.all([
-    supabase.from('factures_vue').select('id,numero,date,total,reste,avoir').eq('client_id', clientId).eq('statut', 'validee').order('date', { ascending: false }),
-    supabase.from('budgets').select('facture_id').eq('client_id', clientId).not('facture_id', 'is', null),
+  type F = { id: string; numero: string; date: string; total: number; reste: number; avoir: number; statut: string; devis_id: string | null }
+  const VUE = 'id,numero,date,total,reste,avoir,statut,devis_id'
+  const payee = (f: F) => f.statut === 'validee' && f.total > 0 && f.reste <= 0 && !f.avoir
+  const miennes = await supabase.from('factures_vue').select(VUE).eq('client_id', clientId).eq('statut', 'validee').order('date', { ascending: false })
+  if (miennes.error) throw new Error(`Lecture des factures d’avance : ${miennes.error.message}`)
+  const liste = miennes.data as F[]
+  const devis = [...new Set(liste.map((f) => f.devis_id).filter((d): d is string => Boolean(d)))]
+  const [soeurs, remplacees, budgets] = await Promise.all([
+    devis.length ? supabase.from('factures_vue').select(VUE).in('devis_id', devis) : null,
+    supabase.from('factures').select('id').not('remplacee_par', 'is', null),
+    supabase.from('budgets').select('facture_id').not('facture_id', 'is', null),
   ])
-  if (factures.error) throw new Error(`Lecture des factures d’avance : ${factures.error.message}`)
+  if (soeurs?.error) throw new Error(`Lecture des factures du même devis : ${soeurs.error.message}`)
+  if (remplacees.error) throw new Error(`Lecture des factures remplacées : ${remplacees.error.message}`)
   if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  const horsJeu = new Set((remplacees.data as { id: string }[]).map((f) => f.id))
   const prises = new Set((budgets.data as { facture_id: string }[]).map((b) => b.facture_id))
-  return (factures.data as { id: string; numero: string; date: string; total: number; reste: number; avoir: number }[])
-    .filter((f) => f.total > 0 && f.reste <= 0 && !f.avoir && !prises.has(f.id))
-    .map(({ id, numero, date, total }) => ({ id, numero, date, total }))
+  const duDevis = (soeurs?.data ?? []) as F[]
+  const libres = liste.filter((f) => payee(f) && !horsJeu.has(f.id))
+  return libres.flatMap((f) => {
+    const meme = f.devis_id ? duDevis.filter((x) => x.devis_id === f.devis_id && x.id !== f.id) : []
+    // Le devis a déjà son budget, sur cette facture ou sur une autre : rien à ouvrir.
+    if (prises.has(f.id) || meme.some((x) => prises.has(x.id))) return []
+    // Deux factures du même devis au nom de ce client : un seul choix, sur la première.
+    if (f.devis_id && libres.some((x) => x.devis_id === f.devis_id && x.numero.localeCompare(f.numero, 'fr') < 0)) return []
+    const avec = meme.filter((x) => payee(x) && !horsJeu.has(x.id)).sort((a, b) => a.numero.localeCompare(b.numero, 'fr'))
+    return [{ id: f.id, numero: f.numero, date: f.date, total: f.total, avec: avec.map((x) => ({ numero: x.numero, total: x.total })), ensemble: f.total + avec.reduce((t, x) => t + x.total, 0) }]
+  })
+}
+
+// Les factures qui paient ensemble un budget payé d'avance : celle du budget, et les autres factures payées du même devis.
+// « payee_le » : le jour du dernier paiement reçu pour cette facture.
+export type FacturePayee = { id: string; numero: string; total: number; payee_le: string | null }
+export async function lireFacturesDuBudget(factureId: string | null): Promise<FacturePayee[]> {
+  if (!factureId || !estIdentifiant(factureId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('factures_de_l_avance', { p_facture: factureId })
+  if (error) throw new Error(`Lecture des factures du budget : ${error.message}`)
+  const factures = (data as { id: string; numero: string; total: number }[]).sort((a, b) => a.numero.localeCompare(b.numero, 'fr'))
+  if (!factures.length) return []
+  const paiements = await supabase.from('paiements').select('facture_id,date,cheque_statut').in('facture_id', factures.map((f) => f.id))
+  if (paiements.error) throw new Error(`Lecture des paiements du budget : ${paiements.error.message}`)
+  const recus = (paiements.data as { facture_id: string; date: string; cheque_statut: string | null }[]).filter((p) => p.cheque_statut !== 'rejete')
+  return factures.map((f) => ({
+    id: f.id,
+    numero: f.numero,
+    total: Number(f.total),
+    payee_le: recus.filter((p) => p.facture_id === f.id).reduce<string | null>((d, p) => (d && d > p.date ? d : p.date), null),
+  }))
 }
 
 // Mes budgets ouverts, tous clients réunis, du plus récent au plus ancien, avec le nom du client.

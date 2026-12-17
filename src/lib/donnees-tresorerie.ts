@@ -1,5 +1,5 @@
 // Lectures de la trésorerie : ses comptes, ses mouvements, les soldes recopiés et les paiements arrivés sur un compte.
-import { nomBudget } from './budgets'
+import { calculerBudget, nomBudget } from './budgets'
 import { estIdentifiant, lireProfil, listerBudgetsOuverts } from './donnees'
 import { enDa, type Taux } from './projets'
 import { createClient } from './supabase/server'
@@ -94,12 +94,15 @@ export async function lireTresorerie(): Promise<Tresorerie> {
   const idsBC = [...new Set(lus.map((m) => m.budget_id).filter((x): x is string => !!x))]
   const [factures, budgets] = await Promise.all([
     idsFactures.length ? supabase.from('factures_vue').select('id,numero,client_nom').in('id', idsFactures) : Promise.resolve({ data: [], error: null }),
-    idsBC.length ? supabase.from('budgets').select('id,genre,numero,facture_numero,client_id').in('id', idsBC) : Promise.resolve({ data: [], error: null }),
+    idsBC.length ? supabase.from('budgets').select('id,genre,numero,client_id,factures!budgets_facture_id_fkey(numero)').in('id', idsBC) : Promise.resolve({ data: [], error: null }),
   ])
   if (factures.error) throw new Error(`Lecture des factures : ${factures.error.message}`)
   if (budgets.error) throw new Error(`Lecture des bons de commande : ${budgets.error.message}`)
   const parFacture = new Map((factures.data as { id: string; numero: string | null; client_nom: string }[]).map((f) => [f.id, f]))
-  const lignesBC = budgets.data as { id: string; genre: 'bc' | 'avance'; numero: string | null; facture_numero: string | null; client_id: string }[]
+  // Le numéro d'un budget payé d'avance est celui de sa facture : il se lit sur la facture jointe, pas sur le budget.
+  const lignesBC = (budgets.data as unknown as { id: string; genre: 'bc' | 'avance'; numero: string | null; client_id: string; factures: { numero: string | null } | null }[]).map(
+    (b) => ({ id: b.id, genre: b.genre, numero: b.numero, client_id: b.client_id, facture_numero: b.factures?.numero ?? null }),
+  )
   const idsClients = [...new Set(lignesBC.map((b) => b.client_id))]
   const clients = idsClients.length ? await supabase.from('clients').select('id,nom').in('id', idsClients) : { data: [], error: null }
   if (clients.error) throw new Error(`Lecture des clients : ${clients.error.message}`)
@@ -237,21 +240,57 @@ export async function sortiesEntre(du: string, au: string): Promise<SortiesCateg
   return [...total.values()]
 }
 
-// Les budgets Ads des clients pour les lots de dollars : la part dépensée en pub, au taux facturé figé sur le budget.
+// Les budgets Ads des clients pour les lots de dollars : le vrai budget pub en dollars, au taux facturé (le taux tout
+// compris figé sur le budget). « paye » : ce que ses factures ont déjà rapporté ; un budget payé d'avance par un devis en
+// plusieurs factures les compte toutes (corrigé le 17/12/2026 : la quantité était lue en dinars, et une seule facture comptait).
 export async function budgetsPourLots(): Promise<import('./lots').BudgetPourLots[]> {
   const supabase = await createClient()
   const [budgets, clients] = await Promise.all([
-    supabase.from('budgets').select('id,client_id,numero,date,budget,part_pct,taux,etat,facture_id,facture_fin_id').in('etat', ['ouvert', 'termine']).not('taux', 'is', null),
+    supabase
+      .from('budgets')
+      .select('id,client_id,numero,date,budget,part_pct,taux,transaction_pct,etat,facture_id,facture_fin_id')
+      .in('etat', ['ouvert', 'termine'])
+      .not('taux', 'is', null),
     supabase.from('clients').select('id,nom'),
   ])
   if (budgets.error) throw new Error(`Lecture des budgets : ${budgets.error.message}`)
+  type Ligne = {
+    id: string
+    client_id: string
+    numero: string | null
+    date: string
+    budget: number
+    part_pct: number | null
+    taux: number
+    transaction_pct: number | null
+    facture_id: string | null
+    facture_fin_id: string | null
+  }
+  const lignes = budgets.data as Ligne[]
+  if (!lignes.length) return []
+  const [factures, remplacees] = await Promise.all([
+    supabase.from('factures_vue').select('id,numero,devis_id,paye,statut'),
+    supabase.from('factures').select('id').not('remplacee_par', 'is', null),
+  ])
+  if (factures.error) throw new Error(`Lecture des factures des budgets : ${factures.error.message}`)
+  if (remplacees.error) throw new Error(`Lecture des factures remplacées : ${remplacees.error.message}`)
+  const horsJeu = new Set((remplacees.data as { id: string }[]).map((f) => f.id))
+  const toutes = (factures.data as { id: string; numero: string | null; devis_id: string | null; paye: number; statut: string }[]).filter((f) => f.statut === 'validee' && !horsJeu.has(f.id))
   const noms = new Map(((clients.data ?? []) as { id: string; nom: string }[]).map((c) => [c.id, c.nom]))
-  return (budgets.data as { id: string; client_id: string; numero: string | null; date: string; budget: number; part_pct: number | null; taux: number; facture_id: string | null; facture_fin_id: string | null }[]).map((b) => ({
-    id: b.id,
-    facture_id: b.facture_id ?? b.facture_fin_id,
-    nom: `${noms.get(b.client_id) ?? 'Client'}${b.numero ? `, BC ${b.numero}` : ''}`,
-    date: b.date,
-    quantite: Math.round(Number(b.budget) * (b.part_pct === null ? 1 : Number(b.part_pct) / 100) * 100) / 100,
-    taux: Number(b.taux),
-  }))
+  return lignes.map((b) => {
+    const principale = toutes.find((f) => f.id === (b.facture_id ?? b.facture_fin_id))
+    // Payé d'avance : avec la facture du budget comptent les autres factures du même devis.
+    const ensemble = !principale ? [] : b.facture_id && principale.devis_id ? toutes.filter((f) => f.devis_id === principale.devis_id) : [principale]
+    const c = calculerBudget({ budget: Number(b.budget), commission_pct: 0, part_pct: b.part_pct === null ? 100 : Number(b.part_pct), taux: Number(b.taux), transaction_pct: Number(b.transaction_pct ?? 0) })
+    return {
+      id: b.id,
+      facture_id: b.facture_id ?? b.facture_fin_id,
+      nom: `${noms.get(b.client_id) ?? 'Client'}${b.numero ? `, BC ${b.numero}` : principale?.numero ? `, ${principale.numero}` : ''}`,
+      date: b.date,
+      quantite: c.dollars,
+      taux: c.toutCompris,
+      paye: ensemble.reduce((t, f) => t + Number(f.paye), 0),
+      factures: ensemble.map((f) => f.numero ?? '').filter(Boolean).sort((x, y) => x.localeCompare(y, 'fr')),
+    }
+  })
 }

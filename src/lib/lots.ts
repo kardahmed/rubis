@@ -6,8 +6,9 @@ import type { Compte, Mouvement } from './tresorerie'
 export type Lot = { cle: string; nom: string; date: string; quantite: number; cout: number | null; reste: number }
 export type Prise = { lot: string; quantite: number; cout: number | null }
 export type Sortie = { id: string; date: string; libelle: string; quantite: number; prises: Prise[] }
-export type BudgetLot = { id: string; facture_id?: string | null; nom: string; date: string; quantite: number; taux: number; prises: Prise[]; coutTotal: number | null; facture: number; marge: number | null }
-export type BudgetPourLots = { id: string; nom: string; date: string; quantite: number; taux: number; facture_id?: string | null }
+// « paye » : ce que les factures du budget ont rapporté ; « factures » : leurs numéros (plusieurs pour un devis payé en tranches).
+export type BudgetPourLots = { id: string; nom: string; date: string; quantite: number; taux: number; facture_id?: string | null; paye?: number; factures?: string[] }
+export type BudgetLot = BudgetPourLots & { prises: Prise[]; coutTotal: number | null; facture: number; marge: number | null }
 
 const arrondi = (n: number) => Math.round(n * 100) / 100
 

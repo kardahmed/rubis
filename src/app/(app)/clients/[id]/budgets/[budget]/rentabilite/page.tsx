@@ -4,9 +4,9 @@ import { Pastille } from '@/components/pastilles'
 import { NomCampagne, Remarque, compteDe, resultatsDe } from '@/components/plan'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { avancement, ecrireCout, trouverObjectif } from '@/lib/ads'
-import { ETATS_BUDGET, calculerBudget, nomBudget, partDe } from '@/lib/budgets'
+import { ETATS_BUDGET, calculerBudget, direNumeros, nomBudget, partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
-import { lireBudget, lireClient, listerAugmentations, listerCampagnes, listerComptesPub } from '@/lib/donnees'
+import { lireBudget, lireClient, lireFacturesDuBudget, listerAugmentations, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 import { da, nombre, taux, usd } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Rentabilité' }
@@ -26,6 +26,9 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
   // Un bon de commande créé par le client n'a pas de plan tant que je ne l'ai pas accepté.
   if (budget.etat === 'attente' || budget.etat === 'refuse') notFound()
   const avance = budget.genre === 'avance'
+  // Payé d'avance : les factures qui ont payé ce budget (un devis peut être payé en plusieurs factures), et le jour du paiement.
+  const payees = avance ? await lireFacturesDuBudget(budget.facture_id) : []
+  const joursPayes = [...new Set(payees.map((f) => f.payee_le).filter((d): d is string => Boolean(d)))]
   const c = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
   const lignes = campagnes.map((x) => ({ ...x, suivi: avancement(x), compte: compteDe(comptes, x.compte_id) }))
   const depense = Math.round(lignes.reduce((s, l) => s + l.suivi.depense, 0) * 100) / 100
@@ -142,6 +145,13 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
             ? 'Ce budget est payé d’avance : tu n’avances rien.'
             : `Tu as avancé ${da(depenseDa)} : avec un bon de commande, le client paie quand le budget est consommé.`}
         </Remarque>
+        {payees.length > 0 && (
+          <Remarque>
+            {joursPayes.length === 1
+              ? `Payé par le client le ${dateFr(joursPayes[0])} : ${direNumeros(payees.map((f) => f.numero))}.`
+              : `Payé par le client : ${direNumeros(payees.map((f) => (f.payee_le ? `${f.numero} le ${dateFr(f.payee_le)}` : f.numero)))}.`}
+          </Remarque>
+        )}
         {!avance && <Remarque>Le budget d’un bon de commande ne baisse jamais : tu peux l’augmenter, ou en créer un nouveau.</Remarque>}
         {augmentations.length > 0 && (
           <dl className="coordonnees">

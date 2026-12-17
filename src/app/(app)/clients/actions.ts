@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { dossierAuDepart, partagerDossierClient } from '@/lib/donnees-drive'
-import { calculerBudget } from '@/lib/budgets'
+import { calculerBudget, direNumeros } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, listerCombinaisons, listerFacturesAvance } from '@/lib/donnees'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
@@ -189,15 +189,18 @@ export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
   if (taux === null || taux <= 0) return { erreur: 'Saisis le taux du dollar.', valeurs }
   if (transaction === null || transaction < 0 || transaction > 100) return { erreur: 'Saisis les frais de transaction, entre 0 et 100 %.', valeurs }
 
-  // Budget payé d'avance : la facture choisie est payée, et son total est celui du budget avec sa commission.
+  // Budget payé d'avance : la facture choisie est payée, et le budget avec sa commission tient dans ce que le client a payé
+  // (cette facture, et les autres factures payées du même devis). Le reste, ce sont ses autres prestations.
   let factureId: string | null = null
   if (avance) {
     const choisie = String(formData.get('facture_id') ?? '')
     const facture = (await listerFacturesAvance(clientId)).find((f) => f.id === choisie)
     if (!facture) return { erreur: 'Choisis la facture d’avance payée.', valeurs }
     const { total } = calculerBudget({ budget, commission_pct: commission, part_pct: part, taux, transaction_pct: transaction })
-    if (total !== facture.total)
-      return { erreur: `La facture ${facture.numero} est de ${da(facture.total)}. Le budget et sa commission font ${da(total)} : les deux doivent être égaux.`, valeurs }
+    if (total > facture.ensemble) {
+      const payees = facture.avec.length ? `Les factures ${direNumeros([facture.numero, ...facture.avec.map((x) => x.numero)])} font ${da(facture.ensemble)}` : `La facture ${facture.numero} est de ${da(facture.ensemble)}`
+      return { erreur: `${payees}. Le budget et sa commission font ${da(total)} : c’est ${da(total - facture.ensemble)} de trop.`, valeurs }
+    }
     factureId = facture.id
   }
 

@@ -38,6 +38,10 @@ export const nomCombinaison = (c: Pick<Combinaison, 'commission_pct' | 'part_pct
 export const nomBudget = (b: Pick<Budget, 'genre' | 'numero' | 'facture_numero'>) =>
   b.genre === 'bc' ? (b.numero ?? 'Bon de commande') : (b.facture_numero ?? 'Budget payé d’avance')
 
+// « FAC 2026-005 et FAC 2026-006 » : les factures qui paient ensemble un budget payé d'avance.
+export const direNumeros = (numeros: string[]) =>
+  numeros.length <= 1 ? (numeros[0] ?? '') : `${numeros.slice(0, -1).join(', ')} et ${numeros[numeros.length - 1]}`
+
 export const ETATS_BUDGET: Record<Budget['etat'], string> = {
   attente: 'En attente de ton accord',
   ouvert: 'Ouvert',

@@ -3,13 +3,16 @@
 import Link from 'next/link'
 import { useActionState, useState, useTransition } from 'react'
 import { accepterBudget, creerBudget, enregistrerCombinaison, refuserBudget } from '@/app/(app)/clients/actions'
-import { calculerBudget, nomCombinaison, partDe } from '@/lib/budgets'
+import { calculerBudget, direNumeros, nomCombinaison, partDe } from '@/lib/budgets'
 import { da, lireMontant, nombre, taux as ecrireTaux, usd } from '@/lib/format'
 import type { Client, Combinaison } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
-type Facture = { id: string; numero: string; date: string; total: number }
+// « avec » : les autres factures payées du même devis (ses tranches) ; « ensemble » : le total de toutes.
+type Facture = { id: string; numero: string; date: string; total: number; avec: { numero: string; total: number }[]; ensemble: number }
+// « FAC 2026-006 et FAC 2026-005 » : la facture choisie, puis les autres factures de son devis.
+const direFactures = (f: Facture) => direNumeros([f.numero, ...f.avec.map((x) => x.numero)])
 type Props = {
   client: Pick<Client, 'id' | 'nom' | 'budget_ads'>
   // Budget payé d'avance : les factures payées de ce client qui n'ont pas encore ouvert de budget.
@@ -95,7 +98,8 @@ function Formulaire({ client, factures, combinaisons, defauts, aAccepter, numero
   const toutCompris = t !== null && t > 0 && f !== null && f >= 0 ? Math.round(t * (100 + f)) / 100 : null
   const choisie = combos.find((x) => x.commission_pct === c && x.part_pct === p)
   const facture = factures.find((x) => x.id === factureId)
-  const ecart = facture && calcul ? facture.total - calcul.total : null
+  // Ce que les factures payées laissent hors du budget et de sa commission : les autres prestations. Négatif : c'est trop.
+  const ecart = facture && calcul ? facture.ensemble - calcul.total : null
   const bloque = avance && factures.length === 0
   const vide = '—'
 
@@ -148,7 +152,7 @@ function Formulaire({ client, factures, combinaisons, defauts, aAccepter, numero
                   <option value="">Choisir une facture</option>
                   {factures.map((x) => (
                     <option key={x.id} value={x.id}>
-                      {x.numero}, {da(x.total)}, payée
+                      {x.avec.length ? `${direFactures(x)} (même devis), ${da(x.ensemble)}, payées` : `${x.numero}, ${da(x.total)}, payée`}
                     </option>
                   ))}
                 </select>
@@ -233,12 +237,16 @@ function Formulaire({ client, factures, combinaisons, defauts, aAccepter, numero
           <span className="montant">{calcul ? da(calcul.total) : vide}</span>
         </div>
         {facture && ecart !== null && (
-          <p className="remarque" style={{ fontWeight: 600, color: ecart === 0 ? 'var(--vert)' : 'var(--sombre)' }}>
-            <Icone nom={ecart === 0 ? 'coche' : 'alerte'} taille={16} />
+          <p className="remarque" style={{ fontWeight: 600, color: ecart >= 0 ? 'var(--vert)' : 'var(--sombre)' }}>
+            <Icone nom={ecart >= 0 ? 'coche' : 'alerte'} taille={16} />
             <span>
               {ecart === 0
-                ? `Égal à la facture ${facture.numero}.`
-                : `La facture ${facture.numero} est de ${da(facture.total)} : ${ecart > 0 ? `il manque ${da(ecart)}` : `il y a ${da(-ecart)} de trop`}.`}
+                ? facture.avec.length
+                  ? `Égal aux factures ${direFactures(facture)}.`
+                  : `Égal à la facture ${facture.numero}.`
+                : `${facture.avec.length ? `Les factures ${direFactures(facture)} font` : `La facture ${facture.numero} est de`} ${da(facture.ensemble)} : ${
+                    ecart > 0 ? `il reste ${da(ecart)} pour tes autres prestations` : `il y a ${da(-ecart)} de trop`
+                  }.`}
             </span>
           </p>
         )}
