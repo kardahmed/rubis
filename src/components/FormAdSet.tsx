@@ -20,17 +20,19 @@ type Props = {
   apres?: string
   // ABO : ce que cet ad set peut encore prendre sur le bon de commande.
   reste?: number
+  // Ce que la répartition peut prendre en plus du budget (jusqu'à 100 DA, en dollars).
+  marge?: number
   // Meta : le client de la campagne, ses audiences et ses ciblages enregistrés.
   clientId?: string
   audiences?: AudienceDuClient[]
   ciblages?: CiblageDuClient[]
 }
 
-function Formulaire({ campagne, adset, retour, reste, clientId, audiences, ciblages, apres }: Props) {
+function Formulaire({ campagne, adset, retour, reste, marge = 0, clientId, audiences, ciblages, apres }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerAdSet, {})
   const [montant, setMontant] = useState(adset?.budget_usd ? saisieCentimes(adset.budget_usd) : '')
   const abo = campagne.mode === 'abo'
-  const depasse = abo && reste !== undefined && lireCentimes(montant) > Math.max(reste, 0) + 0.004
+  const depasse = abo && reste !== undefined && lireCentimes(montant) > Math.max(reste + marge, 0) + 0.004
   // L'erreur du budget s'affiche sous sa case, en rouge ; la saisie corrigée l'efface.
   const [vue, setVue] = useState(etat)
   const [touche, setTouche] = useState(false)

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { PLATEFORMES, calculPassee, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
-import { calculerBudget, nomBudget } from '@/lib/budgets'
+import { calculDe, calculerBudget, margeUsd, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
 import { dateFr } from '@/lib/calculs'
@@ -143,6 +143,9 @@ const ETAT_LU: Record<string, string> = { alancer: 'À lancer', encours: 'En cou
 
 const pagePlan = (b: Pick<Budget, 'id' | 'client_id'>) => `/clients/${b.client_id}/budgets/${b.id}`
 
+// Ce que la répartition peut prendre en plus du budget : jusqu'à 100 DA, en dollars de ce budget (17/12/2026).
+const margeDe = (b: Budget) => margeUsd(b.budget, calculDe(b).dollars)
+
 // Ce qui reste à répartir sur un budget, en dollars, sans compter une campagne (celle qu'on modifie).
 function resteARepartir(budget: Budget, campagnes: Campagne[], sauf?: string) {
   const { dollars } = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
@@ -198,7 +201,7 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   const budgetUsd = mode === 'cbo' ? lireCentimes(formData.get('budget_usd')) : cents(adsets.reduce((s, a) => s + (a.budget_usd ?? 0), 0))
   if (mode === 'cbo' && budgetUsd <= 0) return { erreur: 'Saisis le budget pub de la campagne, en dollars.', valeurs, champ: 'budget_usd' }
   const reste = resteARepartir(budget, campagnes, ancienne?.id)
-  if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.`, valeurs, champ: 'budget_usd' }
+  if (budgetUsd > cents(reste + margeDe(budget))) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : la campagne ne peut pas dépasser.`, valeurs, champ: 'budget_usd' }
   // Le budget d'une campagne lancée ne descend jamais sous ce qu'elle a déjà dépensé.
   if (lancee && mode === 'cbo' && budgetUsd < depenseDe(ancienne!)) return { erreur: `Cette campagne a déjà dépensé ${usd(depenseDe(ancienne!))} : son budget ne peut pas descendre dessous.`, valeurs, champ: 'budget_usd' }
 
@@ -334,7 +337,7 @@ export async function enregistrerAdSet(_: Etat, formData: FormData): Promise<Eta
     if (budgetUsd <= 0) return { erreur: 'Saisis le budget de l’ad set, en dollars.', valeurs, champ: 'budget_usd' }
     const autres = cents(campagne.adsets.filter((a) => a.id !== ancien?.id).reduce((s, a) => s + (a.budget_usd ?? 0), 0))
     const reste = cents(resteARepartir(budget, await listerCampagnes(budget.id), campagne.id) - autres)
-    if (budgetUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.`, valeurs, champ: 'budget_usd' }
+    if (budgetUsd > cents(reste + margeDe(budget))) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget : l’ad set ne peut pas dépasser.`, valeurs, champ: 'budget_usd' }
     objectif = objectifCalcule(budgetUsd, campagne.cout, campagne.cpm)
   }
   // Meta : l'audience et les placements du Gestionnaire de publicités ; le ciblage écrit en une ligne en découle.
@@ -1175,10 +1178,11 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
   if (budget.etat !== 'ouvert') return { erreur: 'Ce bon de commande est fermé : rouvre-le avant de relancer.', valeurs }
   const campagnes = await listerCampagnes(budget.id)
   const reste = resteARepartir(budget, campagnes)
-  if (reste <= 0) return { erreur: 'Il ne reste rien à répartir sur ce bon de commande.', valeurs }
+  const marge = margeDe(budget)
+  if (cents(reste + marge) <= 0) return { erreur: 'Il ne reste rien à répartir sur ce bon de commande.', valeurs }
   const montant = lireCentimes(formData.get('budget_usd'))
   if (montant <= 0) return { erreur: 'Saisis le budget de la nouvelle campagne.', valeurs, champ: 'budget_usd' }
-  if (montant > reste) return { erreur: `Il reste ${usd(reste)} à répartir sur ce bon de commande.`, valeurs, champ: 'budget_usd' }
+  if (montant > cents(reste + marge)) return { erreur: `Il reste ${usd(reste)} à répartir sur ce bon de commande.`, valeurs, champ: 'budget_usd' }
   const debut = date(formData.get('debut'))
   if (!debut) return { erreur: 'Choisis la date de début.', valeurs, champ: 'debut' }
   const abo = ancienne.mode === 'abo'
@@ -1270,7 +1274,7 @@ async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId:
   const campagnes = await listerCampagnes(b.id)
   const reste = resteARepartir(b, campagnes)
   if (montant <= 0) return { probleme: 'Saisis le budget réservé pour cette campagne.' }
-  if (montant > reste) return { probleme: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ${nomBudget(b)}.` }
+  if (montant > cents(reste + margeDe(b))) return { probleme: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ${nomBudget(b)}.` }
   if (montant + 0.005 < depense) return { probleme: `Elle a déjà dépensé ${usd(depense)} : réserve au moins ce montant.` }
   // L'objectif du plan : celui de la campagne chez Meta, précisé par le genre de résultat que Meta compte (appels, personnes touchées…).
   const { data: total } = await supabase.from('meta_totaux').select('resultat_type').eq('niveau', 'campagne').eq('id', meta).maybeSingle()
@@ -1496,7 +1500,7 @@ export async function ajouterCampagnePassee(_: Etat, formData: FormData): Promis
   if (depenseUsd <= 0) return { erreur: 'Ce qu’elle a dépensé fait moins d’un centime de dollar.', valeurs, champ: 'depense' }
   const campagnes = await listerCampagnes(budget.id)
   const reste = resteARepartir(budget, campagnes)
-  if (depenseUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget, et elle a dépensé ${usd(depenseUsd)}.`, valeurs, champ: 'depense' }
+  if (depenseUsd > cents(reste + margeDe(budget))) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget, et elle a dépensé ${usd(depenseUsd)}.`, valeurs, champ: 'depense' }
 
   const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
   const client = await lireClient(budget.client_id)

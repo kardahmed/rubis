@@ -6,11 +6,12 @@ import { relancerTerminee } from '@/app/(app)/ads/actions'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
 // Relancer une campagne terminée depuis Media planning : même bon de commande, ad sets et ads repris, budget pris dans le reste.
-export function FormRelancerTerminee({ id, ancienne, nouvelle, resume, reste, adsets, aujourdhui }: { id: string; ancienne: string; nouvelle: string; resume: string; reste: number; adsets: string[]; aujourdhui: string }) {
+// « marge » : ce que la répartition peut prendre en plus du budget (jusqu'à 100 DA, en dollars).
+export function FormRelancerTerminee({ id, ancienne, nouvelle, resume, reste, marge = 0, adsets, aujourdhui }: { id: string; ancienne: string; nouvelle: string; resume: string; reste: number; marge?: number; adsets: string[]; aujourdhui: string }) {
   const [etat, action, enCours] = useActionState(relancerTerminee, {})
   const [budget, setBudget] = useState(etat.valeurs?.budget_usd ?? String(reste).replace('.', ','))
   const n = Number(budget.replace(/\s/g, '').replace(',', '.'))
-  const depasse = Number.isFinite(n) && n > reste + 0.001
+  const depasse = Number.isFinite(n) && n > reste + marge + 0.001
   const fmt = (x: number) => `${x.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`
   return (
     <>

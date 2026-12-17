@@ -25,6 +25,11 @@ export function calculerBudget(l: Leviers) {
 export const calculDe = (b: Pick<Budget, 'budget' | 'commission_pct' | 'part_pct' | 'taux' | 'transaction_pct'>) =>
   calculerBudget({ budget: b.budget, commission_pct: b.commission_pct, part_pct: b.part_pct, taux: b.taux, transaction_pct: b.transaction_pct })
 
+// Ce que j'accepte de dépenser au-delà d'un budget (Ahmad, 17/12/2026 : « jusqu'à 100 DA de plus ») : un budget se consomme
+// réellement, la répartition et la dépense peuvent le passer de 100 DA, comptés en dollars de ce budget.
+export const MARGE_DA = 100
+export const margeUsd = (budget: number, dollars: number) => (budget > 0 && dollars > 0 ? Math.floor(((MARGE_DA * dollars) / budget) * 100) / 100 : 0)
+
 // Budget consommé, au prix convenu avec le client : la part du vrai budget pub dépensée, rapportée au budget vendu.
 // Jamais plus que le budget : un dépassement ne se facture pas.
 export const consomme = (budget: number, dollars: number, depenseUsd: number) =>

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormRelancerTerminee } from '@/components/FormRelancerTerminee'
 import { clientEtBudget, depenseDe, nomCampagne, resultatDe } from '@/lib/ads'
-import { calculerBudget, nomBudget } from '@/lib/budgets'
+import { calculerBudget, margeUsd, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { lireBudget, lireCampagne, lireClient, listerCampagnes } from '@/lib/donnees'
 import { nombre, usd } from '@/lib/format'
@@ -28,6 +28,7 @@ export default async function Relancer({ searchParams }: { searchParams: Promise
       resume={`${usd(depenseDe(campagne))} dépensés · ${nombre(resultatDe(campagne))} résultats`}
       nouvelle={nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(budget)), jour, campagne.plateforme, campagne.objectif, ordre)}
       reste={reste}
+      marge={margeUsd(budget.budget, dollars)}
       adsets={[...campagne.adsets.map((a) => `Ad set ${a.ordre}${a.ciblage ? ` · ${a.ciblage}` : ''} · ${a.ads.length} ad${a.ads.length > 1 ? 's' : ''}`), `${campagne.plateforme}, ${campagne.objectif}, même compte pub`]}
       aujourdhui={jour}
     />

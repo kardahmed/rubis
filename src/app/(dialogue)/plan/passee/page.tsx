@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormCampagnePassee } from '@/components/FormCampagnePassee'
-import { calculerBudget, nomBudget } from '@/lib/budgets'
+import { calculerBudget, margeUsd, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { lireBudget, lireClient, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 
@@ -22,6 +22,7 @@ export default async function CampagnePassee({ searchParams }: { searchParams: P
         id: budget.id,
         nom: [nomBudget(budget), client?.nom].filter(Boolean).join(', '),
         reste,
+        marge: margeUsd(budget.budget, dollars),
         retour: `/clients/${budget.client_id}/budgets/${budget.id}`,
       }}
       // Mes comptes hors Meta, encore ouverts, et qui ne sont pas le compte d'un client.

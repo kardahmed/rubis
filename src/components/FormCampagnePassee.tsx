@@ -13,7 +13,8 @@ import { Champ, Icone, Message, classeBouton } from './ui'
 
 type Props = {
   // Le budget : son nom (« FAC 2026-006, SARL BENZAMIA PROMOTION »), ce qui reste à répartir, et où revenir.
-  budget: { id: string; nom: string; reste: number; retour: string }
+  // « marge » : ce que la répartition peut prendre en plus du budget (jusqu'à 100 DA, en dollars).
+  budget: { id: string; nom: string; reste: number; marge?: number; retour: string }
   // Mes comptes pub ouverts, hors Meta.
   comptes: ComptePub[]
   aujourdhui: string
@@ -42,7 +43,7 @@ function Formulaire({ budget, comptes, aujourdhui }: Props) {
   const calcul = calculPassee(lireCentimes(depense), compte?.taux_dollar, lireMontant(resultat), Boolean(o?.cpm))
   const apres = Math.round((budget.reste - calcul.depenseUsd) * 100) / 100
   // Jamais plus que ce qui reste sur le budget : dit tout de suite, et l'enregistrement est bloqué.
-  const depasse = calcul.depenseUsd > Math.max(budget.reste, 0) + 0.004
+  const depasse = calcul.depenseUsd > Math.max(budget.reste + (budget.marge ?? 0), 0) + 0.004
   const enCause = (n: string) => (n === 'depense' && depasse) || etat.champ === n || undefined
 
   return (

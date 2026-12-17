@@ -5446,6 +5446,9 @@ dialog.choix-services {
 .rythme-jauge.bientot i {
   background: var(--ambre);
 }
+.rythme-jauge.fini i {
+  background: var(--vert);
+}
 .rythme-note {
   margin: 0;
   /* Le trait va d'un bord à l'autre de la carte ; c'est le texte qui s'arrête à 980 px. */

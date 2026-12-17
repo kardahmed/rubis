@@ -15,7 +15,8 @@ import { Champ, Icone, Message, Segment, classeBouton } from './ui'
 type Props = {
   // Le budget de la campagne : son nom (« BC 2026-003 »), la date qui entre dans le nom de la campagne (le jour où elle est ajoutée),
   // et ce qui reste à répartir (sans cette campagne).
-  budget: { id: string; nom: string; date: string; reste: number; retour: string }
+  // « marge » : ce que la répartition peut prendre en plus du budget (jusqu'à 100 DA, en dollars).
+  budget: { id: string; nom: string; date: string; reste: number; marge?: number; retour: string }
   comptes: ComptePub[]
   couts: CoutPeriode[]
   // Le coût déjà connu pour ce client, par objectif de performance (réel constaté, ou saisi sur sa dernière campagne).
@@ -75,7 +76,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
   const cout = coutSaisi === null ? propose : lu && lu > 0 ? lu : undefined
   const budgetUsd = mode === 'cbo' ? lireCentimes(montant) : (campagne?.adsets ?? []).reduce((s, a) => s + (a.budget_usd ?? 0), 0)
   // Jamais plus que ce qui reste sur le bon de commande : dit tout de suite, et l'enregistrement est bloqué.
-  const depasse = budgetUsd > Math.max(budget.reste, 0) + 0.004
+  const depasse = budgetUsd > Math.max(budget.reste + (budget.marge ?? 0), 0) + 0.004
   // L'erreur s'affiche sous la case en cause, la case en rouge ; la saisie corrigée l'efface.
   const [vue, setVue] = useState<Etat>(etat)
   const [corrige, setCorrige] = useState<string[]>([])

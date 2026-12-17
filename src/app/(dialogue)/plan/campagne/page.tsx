@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormCampagne } from '@/components/FormCampagne'
 import { clientEtBudget, coutReel, dateDuNom, depenseDe, resultatDe, trimestreDe, trouverObjectif } from '@/lib/ads'
-import { calculerBudget, nomBudget } from '@/lib/budgets'
+import { calculerBudget, margeUsd, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { listerToutesCampagnes, lireBudget, lireClient, lireCampagne, lireDemande, listerCampagnes, listerComptesPub, listerCouts } from '@/lib/donnees'
 import { listerCampagnesMeta } from '@/lib/donnees-campagnes-meta'
@@ -39,7 +39,7 @@ export default async function FicheCampagne({ searchParams }: { searchParams: Pr
   const reste = Math.round((dollars - campagnes.filter((c) => c.id !== campagne?.id).reduce((s, c) => s + c.budget_usd, 0)) * 100) / 100
   return (
     <FormCampagne
-      budget={{ id: budget.id, nom: clientEtBudget(client?.nom ?? '', nomBudget(budget)), date: (campagne && dateDuNom(campagne.nom)) ?? aujourdhui(), reste, retour: `/clients/${budget.client_id}/budgets/${budget.id}` }}
+      budget={{ id: budget.id, nom: clientEtBudget(client?.nom ?? '', nomBudget(budget)), date: (campagne && dateDuNom(campagne.nom)) ?? aujourdhui(), reste, marge: margeUsd(budget.budget, dollars), retour: `/clients/${budget.client_id}/budgets/${budget.id}` }}
       comptes={comptes.filter((c) => !c.client_id)}
       couts={couts}
       historique={historique}

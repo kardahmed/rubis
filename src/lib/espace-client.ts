@@ -92,7 +92,7 @@ export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campa
 
 export const versAds = (data: unknown): MesAds => {
   const ads = (data as MesAds | null) ?? { budgets: [], demandes: [], campagnes: [], indicateurs_caches: [] }
-  return consommeTermines({
+  return plafonneAuBudget({
     budgets: ads.budgets.map((b) => ({ ...b, budget: Number(b.budget), consomme: Number(b.consomme), commission_pct: b.commission_pct === null ? null : Number(b.commission_pct) })),
     demandes: ads.demandes,
     campagnes: ads.campagnes.map((c) => ({ ...c, budget_da: Number(c.budget_da), consomme_da: Number(c.consomme_da), resultat: Number(c.resultat) })),
@@ -100,28 +100,27 @@ export const versAds = (data: unknown): MesAds => {
   })
 }
 
-// Un budget payé d'avance terminé est consommé en entier (Ahmad, 17/12/2026 : « rendre budget dispo 0 ») : son reste se
-// répartit sur ses campagnes au prorata de ce qu'elles ont consommé, et rien n'est plus disponible.
-export function consommeTermines(ads: MesAds): MesAds {
+// Le client voit le vrai consommé (Ahmad, 17/12/2026 : « il faut consommer réellement »), jamais plus que son budget : ce que
+// j'accepte de dépenser en plus (jusqu'à 100 DA) reste chez moi. Le consommé du budget est plafonné en base ; si ses campagnes
+// font davantage, elles sont ramenées à lui au prorata (l'écart d'arrondi va à la plus grosse).
+export function plafonneAuBudget(ads: MesAds): MesAds {
   const campagnes = ads.campagnes.map((c) => ({ ...c }))
-  const budgets = ads.budgets.map((b) => {
-    if (b.etat !== 'termine' || b.genre !== 'avance' || b.budget <= 0) return b
+  for (const b of ads.budgets) {
     const siennes = campagnes.filter((c) => c.budget_id === b.id && c.consomme_da > 0)
     const total = siennes.reduce((s, c) => s + c.consomme_da, 0)
-    if (total <= 0 || total >= b.budget) return b
+    if (b.consomme <= 0 || total <= b.consomme) continue
     for (const c of siennes) {
       const avant = c.consomme_da
-      c.consomme_da = Math.round((avant * b.budget) / total)
+      c.consomme_da = Math.round((avant * b.consomme) / total)
       // Une campagne terminée garde un budget égal à ce qu'elle a consommé.
       if (c.budget_da === avant) c.budget_da = c.consomme_da
     }
     const plusGrande = siennes.reduce((a, c) => (c.consomme_da > a.consomme_da ? c : a))
-    const ecart = b.budget - siennes.reduce((s, c) => s + c.consomme_da, 0)
+    const ecart = b.consomme - siennes.reduce((s, c) => s + c.consomme_da, 0)
     if (plusGrande.budget_da === plusGrande.consomme_da) plusGrande.budget_da += ecart
     plusGrande.consomme_da += ecart
-    return { ...b, consomme: b.budget }
-  })
-  return { ...ads, budgets, campagnes }
+  }
+  return { ...ads, campagnes }
 }
 
 // Les Ads d'un de mes clients, comme il les voit (rapport de sa fiche) : la base vérifie qu'il est à moi.

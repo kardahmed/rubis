@@ -1,4 +1,4 @@
-import { calculDe, nomBudget } from './budgets'
+import { calculDe, margeUsd, nomBudget } from './budgets'
 import { aujourdhui } from './calculs'
 import { calculerRythme, type Rythme } from './rythme'
 import type { Budget } from './types'
@@ -10,7 +10,7 @@ type Lecteur = { from: (t: string) => any; rpc: (f: string, p: Record<string, un
 export type LigneRythme = { id: string; client_id: string; client: string; bc: string; budget: number; depense: number; r: Rythme }
 export type Rythmes = { lignes: LigneRythme[]; seuil: number }
 
-const RANG = { depasse: 0, bientot: 1, rythme: 2, arret: 3 }
+const RANG = { depasse: 0, bientot: 1, fini: 2, rythme: 3, arret: 4 }
 
 export async function lireRythmes(db: Lecteur, moi?: string, jour = aujourdhui()): Promise<Rythmes> {
   const filtre = <Q extends { eq: (c: string, v: string) => Q }>(q: Q) => (moi ? q.eq('user_id', moi) : q)
@@ -30,7 +30,7 @@ export async function lireRythmes(db: Lecteur, moi?: string, jour = aujourdhui()
     const dollars = calculDe(b).dollars
     const depense = Math.round(Number(lu?.depense ?? 0) * 100) / 100
     const jours = (lu?.jours ?? []).map(([j, d]) => [j, Number(d)] as [string, number])
-    return { id: b.id, client_id: b.client_id, client: b.clients?.nom ?? '', bc: nomBudget({ genre: b.genre, numero: b.numero, facture_numero: b.factures?.numero ?? null }), budget: dollars, depense, r: calculerRythme(dollars, depense, Number(lu?.sept ?? 0), jours, jour, seuil) }
+    return { id: b.id, client_id: b.client_id, client: b.clients?.nom ?? '', bc: nomBudget({ genre: b.genre, numero: b.numero, facture_numero: b.factures?.numero ?? null }), budget: dollars, depense, r: calculerRythme(dollars, depense, Number(lu?.sept ?? 0), jours, jour, seuil, margeUsd(b.budget, dollars)) }
   })
   return { lignes: lignes.sort((a, b) => RANG[a.r.etat] - RANG[b.r.etat] || (a.r.dans ?? 9999) - (b.r.dans ?? 9999) || a.client.localeCompare(b.client, 'fr')), seuil }
 }

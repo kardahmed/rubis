@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormAdSet } from '@/components/FormAdSet'
-import { calculerBudget } from '@/lib/budgets'
+import { calculerBudget, margeUsd } from '@/lib/budgets'
 import { lireBudget, lireCampagne, listerCampagnes } from '@/lib/donnees'
 import { audiencesDuClient } from '@/lib/donnees-audiences'
 
@@ -27,6 +27,7 @@ export default async function FicheAdSet({ searchParams }: { searchParams: Promi
       campagne={campagne}
       adset={adset}
       reste={reste}
+      marge={margeUsd(budget.budget, dollars)}
       retour={`/clients/${budget.client_id}/budgets/${budget.id}/detail`}
       clientId={budget.client_id}
       audiences={audiences}
