@@ -143,11 +143,7 @@ export function CampagnesClient({
   filtres: FiltresCampagnes
   choix: ChoixColonnes
 }) {
-  const actuel = colonnesDuClient(
-    choix,
-    ads.indicateurs_caches,
-    campagnes.map((c) => c.objectif),
-  )
+  const actuel = colonnesDuClient(choix, ads.indicateurs_caches)
   const cols = colonnesTableauClient(actuel.cles)
 
   // Ce que les filtres proposent : seulement ce que ce client a.

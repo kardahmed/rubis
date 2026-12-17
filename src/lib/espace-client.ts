@@ -17,7 +17,7 @@ export type MonEspace = {
   >
   agence: { nom: string; telephone: string; email: string; partenaires: Partenaires } | null
   acces: AccesPlateforme[]
-  // Les colonnes qu'il a choisies pour le tableau de ses campagnes (rien : le préréglage de l'objectif).
+  // Les colonnes qu'il a choisies pour le tableau de ses campagnes (rien : les colonnes de départ).
   colonnes: ChoixColonnes
 }
 

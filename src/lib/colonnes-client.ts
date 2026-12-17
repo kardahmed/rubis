@@ -1,4 +1,4 @@
-import { partiesObjectif, trouverObjectif, type Objectif } from './ads'
+import { trouverObjectif, type Objectif } from './ads'
 import { COLONNES, PREREGLAGES } from './colonnes'
 import type { BudgetClient, CampagneClient } from './espace-client'
 import { da, nombre } from './format'
@@ -91,56 +91,27 @@ export const PREREGLAGES_CLIENT = PREREGLAGES.map((p) => ({
   }),
 }))
 
-// Le préréglage de l'objectif : celui qui va au plus grand nombre de campagnes. À égalité, « Performance ».
-const PREREGLAGE_DE: Record<string, string> = {
-  Appels: 'appels',
-  'Vues ThruPlay': 'video',
-  'Vues de 2 s': 'video',
-  'Vues de vidéo': 'video',
-  'Clics sur un lien': 'performance_clics',
-  'Vues de la page de destination': 'performance_clics',
-  'Visites du profil': 'performance_clics',
-  Trafic: 'performance_clics',
-  'Conversations WhatsApp': 'interactions',
-  'Conversations Messenger': 'interactions',
-  'Conversations Instagram': 'interactions',
-  'Interactions avec la publication': 'interactions',
-  'Interactions par message': 'interactions',
-  'Ventes par message': 'interactions',
-  'Appels WhatsApp': 'interactions',
-}
-export function prereglageDesObjectifs(objectifs: string[]): string {
-  const voix = new Map<string, number>()
-  for (const o of objectifs) {
-    const p = PREREGLAGE_DE[partiesObjectif(o).performance || o] ?? 'performance'
-    voix.set(p, (voix.get(p) ?? 0) + 1)
-  }
-  let choisi = 'performance'
-  let max = voix.get('performance') ?? 0
-  for (const [p, n] of voix) {
-    if (n > max) {
-      choisi = p
-      max = n
-    }
-  }
-  return choisi
-}
+// Les colonnes de départ, tant que le client n'a rien choisi : celles du tableau validé le 17/12/2026. Les mêmes pour toutes
+// les campagnes, quel que soit leur objectif (Ahmad, 17/12/2026 : pas de choix « par objectif ») : les ThruPlays se lisent sur
+// chaque campagne, de notoriété, d'appels ou de vente, et leur total les compte toutes.
+export const COLONNES_CLIENT_DEPART = ['etat', 'resultats', 'objectif_calcule', 'ecart', 'cout_resultat', 'consomme', 'impressions', 'couverture', 'thruplays']
 
-// Ce que le client a choisi : rien (le préréglage de l'objectif), un préréglage, ou ses colonnes à lui (« libre »).
+// Ce que le client a choisi : rien (les colonnes de départ), un préréglage, ou ses colonnes à lui (« libre »).
 export type ChoixColonnes = { prereglage: string; colonnes: string[] }
 export const lireChoix = (v: unknown): ChoixColonnes => {
   const x = (v ?? {}) as { prereglage?: unknown; colonnes?: unknown }
   return { prereglage: typeof x.prereglage === 'string' ? x.prereglage : '', colonnes: Array.isArray(x.colonnes) ? x.colonnes.filter((c): c is string => typeof c === 'string').slice(0, 40) : [] }
 }
 // Les colonnes du tableau, dans l'ordre : celles qu'il a choisies, moins celles que je ne lui montre pas.
-export function colonnesDuClient(choix: ChoixColonnes, caches: string[], objectifs: string[]): { prereglage: string; nom: string; cles: string[] } {
+export function colonnesDuClient(choix: ChoixColonnes, caches: string[]): { prereglage: string; nom: string; cles: string[] } {
   const permis = (cles: string[]) => [...new Set(cles)].filter((c) => PAR_CLE.has(c) && !caches.includes(c))
-  if (choix.prereglage === 'libre') {
-    const cles = permis(choix.colonnes)
-    if (cles.length > 0) return { prereglage: 'libre', nom: 'Personnalisé', cles }
-  }
-  const voulu = PREREGLAGES_CLIENT.find((p) => p.cle === choix.prereglage) ?? PREREGLAGES_CLIENT.find((p) => p.cle === prereglageDesObjectifs(objectifs)) ?? PREREGLAGES_CLIENT[0]
-  return { prereglage: voulu.cle, nom: voulu.nom, cles: permis(voulu.colonnes) }
+  const voulu = PREREGLAGES_CLIENT.find((p) => p.cle === choix.prereglage)
+  if (voulu) return { prereglage: voulu.cle, nom: voulu.nom, cles: permis(voulu.colonnes) }
+  // Ses colonnes à lui ; sinon, ou si je les ai toutes cachées depuis, celles de départ ; à défaut, tout ce qu'il a le droit de voir.
+  const siennes = choix.prereglage === 'libre' ? permis(choix.colonnes) : []
+  const depart = permis(COLONNES_CLIENT_DEPART)
+  const cles = siennes.length > 0 ? siennes : depart.length > 0 ? depart : indicateursAutorises(caches).map((i) => i.cle)
+  return { prereglage: 'libre', nom: 'Personnalisé', cles }
 }
 
 // Une colonne du tableau, une fois « Vidéo vue à… » dépliée en ses cinq colonnes.
