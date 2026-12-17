@@ -654,20 +654,26 @@ export async function minimumJourMeta(jeton: string, compte: string): Promise<nu
   }
 }
 
-// La couverture sans doublon de campagnes d'un même compte, sur toute leur vie, et leurs impressions : ce que donne la ligne
-// du bas du Gestionnaire de publicités (un compte touché par plusieurs campagnes n'y compte qu'une fois). Demandée au niveau
-// du compte, filtrée sur ces campagnes ; à défaut, au niveau des campagnes avec le résumé de Meta.
-export async function lireCouvertureEnsembleMeta(jeton: string, compte: string, campagnes: string[]): Promise<{ couverture: number; impressions: number } | null> {
+// La couverture sans doublon de campagnes d'un même compte, sur leur période (« du », « au »), et leurs impressions : ce que
+// donne la ligne du bas du Gestionnaire de publicités (un compte touché par plusieurs campagnes n'y compte qu'une fois).
+// Demandée au niveau du compte, filtrée sur ces campagnes ; à défaut, au niveau des campagnes avec le résumé de Meta.
+// Rien de lisible : une erreur qui dit pourquoi.
+export async function lireCouvertureEnsembleMeta(jeton: string, compte: string, campagnes: string[], du: string, au: string): Promise<{ couverture: number; impressions: number }> {
   type Ligne = { reach?: string; impressions?: string }
-  const filtre = JSON.stringify([{ field: 'campaign.id', operator: 'IN', value: campagnes }])
+  const commun = { fields: 'reach,impressions', filtering: JSON.stringify([{ field: 'campaign.id', operator: 'IN', value: campagnes }]), time_range: JSON.stringify({ since: du, until: au }) }
   const lire = (l: Ligne | undefined) => (l && nombre(l.reach) > 0 ? { couverture: Math.round(nombre(l.reach)), impressions: Math.round(nombre(l.impressions)) } : null)
+  let premier = 'vide'
   try {
-    const r = await appelerMeta<{ data?: Ligne[] }>(`act_${compte}/insights`, { level: 'account', fields: 'reach,impressions', filtering: filtre, date_preset: 'maximum' }, { jeton })
+    const r = await appelerMeta<{ data?: Ligne[] }>(`act_${compte}/insights`, { ...commun, level: 'account' }, { jeton })
     const lu = lire(r.data?.[0])
     if (lu) return lu
+    premier = `vide (${r.data?.length ?? 0} ligne)`
   } catch (e) {
-    if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) return null
+    if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+    premier = e instanceof Error ? e.message : 'erreur'
   }
-  const r = await appelerMeta<{ summary?: Ligne }>(`act_${compte}/insights`, { level: 'campaign', fields: 'reach,impressions', filtering: filtre, date_preset: 'maximum', default_summary: true, limit: 1 }, { jeton })
-  return lire(r.summary)
+  const r = await appelerMeta<{ summary?: Ligne }>(`act_${compte}/insights`, { ...commun, level: 'campaign', default_summary: true, limit: 1 }, { jeton })
+  const lu = lire(r.summary)
+  if (!lu) throw new ErreurMeta(`Couverture illisible (compte : ${premier} ; résumé : ${r.summary ? 'sans couverture' : 'absent'})`, 0, 0, 'autre')
+  return lu
 }
