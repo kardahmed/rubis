@@ -9,9 +9,11 @@ import { ANeuf } from './ANeuf'
 import { TableElementsAbonnement, type ElementRefacture, type Reglages } from './ElementsAbonnement'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
-type Props = { abonnement?: Abonnement; clients: Client[]; frais: Frais[]; reglages: Reglages; echeanceDefaut: string; clientInitial?: string }
+// « depuis » : ouvert depuis la fiche d'un client (onglet Abonnements) ; on y revient.
+type Props = { abonnement?: Abonnement; clients: Client[]; frais: Frais[]; reglages: Reglages; echeanceDefaut: string; clientInitial?: string; depuis?: string }
 
-function Formulaire({ abonnement, clients, frais, reglages, echeanceDefaut, clientInitial }: Props) {
+function Formulaire({ abonnement, clients, frais, reglages, echeanceDefaut, clientInitial, depuis }: Props) {
+  const retour = depuis ? `/clients/${depuis}?onglet=abonnements` : '/abonnements'
   const [etat, action, enCours] = useActionState(enregistrerAbonnement, {})
   const [lignes, setLignes] = useState<ElementRefacture[]>(() =>
     (abonnement?.elements ?? []).map((e, i) => ({
@@ -32,6 +34,7 @@ function Formulaire({ abonnement, clients, frais, reglages, echeanceDefaut, clie
       <h1>{abonnement ? 'Modifier l’abonnement' : 'Ajouter un abonnement'}</h1>
       <form action={action}>
         {abonnement && <input type="hidden" name="id" value={abonnement.id} />}
+        {depuis && <input type="hidden" name="depuis" value={depuis} />}
         <input type="hidden" name="elements" value={JSON.stringify(depart.map(({ nom, frais_id, devise, prix, cout }) => ({ nom, frais_id, devise, prix, cout })))} />
         <div className="rangee">
           <div className="champ">
@@ -59,7 +62,7 @@ function Formulaire({ abonnement, clients, frais, reglages, echeanceDefaut, clie
         />
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href="/abonnements" className={classeBouton()}>
+          <Link href={retour} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>
@@ -71,6 +74,7 @@ function Formulaire({ abonnement, clients, frais, reglages, echeanceDefaut, clie
       {abonnement && (
         <form action={supprimerAbonnement}>
           <input type="hidden" name="id" value={abonnement.id} />
+          {depuis && <input type="hidden" name="depuis" value={depuis} />}
           <button type="submit" className="lien-action">
             <Icone nom="croix" taille={16} />
             Supprimer cet abonnement

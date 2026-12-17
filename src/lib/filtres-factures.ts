@@ -11,7 +11,8 @@ export const MODES: [string, string][] = [
   ['especes', 'Espèces'],
 ]
 
-export async function lireFacturesFiltrees(p: ParamsFactures) {
+// « fiche » : la fiche d'un client (onglet Factures, 17/12/2026) : ses documents seuls, et les liens restent sur sa fiche.
+export async function lireFacturesFiltrees(p: ParamsFactures, fiche = '') {
   const jour = aujourdhui()
   const supabase = await createClient()
   const [brutes, clients, groupes, profil, lignes, rattachees] = await Promise.all([
@@ -35,9 +36,9 @@ export async function lireFacturesFiltrees(p: ParamsFactures) {
 
   const periode = periodeDe(p.periode ?? '', p.du, p.au, jour)
   const groupeDe = new Map(clients.map((c) => [c.id, c.groupe_id]))
-  const client = p.client ?? ''
+  const client = fiche || (p.client ?? '')
   const mot = (p.q ?? '').trim().toLowerCase()
-  const toutes = brutes.map((f) => ({ ...f, ...etatFacture(f, jour), activites: [...(activites.get(f.id) ?? [])] }))
+  const toutes = (fiche ? brutes.filter((f) => f.client_id === fiche) : brutes).map((f) => ({ ...f, ...etatFacture(f, jour), activites: [...(activites.get(f.id) ?? [])] }))
   const filtrees = toutes
     .filter((f) => !client || (client.startsWith('g:') ? groupeDe.get(f.client_id) === client.slice(2) : f.client_id === client))
     .filter((f) => !periode.depuis || (dateCompte(f) >= periode.depuis && dateCompte(f) <= periode.jusqua))
@@ -58,13 +59,17 @@ export async function lireFacturesFiltrees(p: ParamsFactures) {
     nbRetard: comptees.filter((f) => f.etat === 'retard').length,
   }
   // L'adresse de la page avec ces filtres, en changeant ou retirant certains.
+  // Sur la fiche, la page devient la fiche du client et son onglet ; le client y est déjà. Les exports gardent le client.
   const adresse = (o: Partial<Record<'q' | 'client' | 'etat' | 'activite' | 'mode', string>> = {}, chemin = '/factures') => {
     const u = new URLSearchParams()
+    const surFiche = !!fiche && chemin === '/factures'
+    if (surFiche) u.set('onglet', 'factures')
     const v = { q: p.q ?? '', client, etat: p.etat ?? '', activite: p.activite ?? '', mode: p.mode ?? '', ...o }
-    for (const [k, x] of Object.entries(v)) if (x) u.set(k, x)
+    for (const [k, x] of Object.entries(v)) if (x && !(surFiche && k === 'client')) u.set(k, x)
     for (const [k, x] of paramsPeriode(periode)) u.set(k, x)
     const s = u.toString()
-    return s ? `${chemin}?${s}` : chemin
+    const vers = surFiche ? `/clients/${fiche}` : chemin
+    return s ? `${vers}?${s}` : vers
   }
   return { jour, liste, toutes, totaux, periode, clients, groupes, activitesCarte: profil.activites, adresse, client }
 }

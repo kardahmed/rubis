@@ -5,8 +5,8 @@ import { estIdentifiant, lireProfil, listerClients, listerFrais } from '@/lib/do
 
 export const metadata: Metadata = { title: 'Ajouter un abonnement' }
 
-export default async function NouvelAbonnement({ searchParams }: { searchParams: Promise<{ client?: string | string[] }> }) {
-  const { client } = await searchParams
+export default async function NouvelAbonnement({ searchParams }: { searchParams: Promise<{ client?: string | string[]; depuis?: string | string[] }> }) {
+  const { client, depuis } = await searchParams
   const [clients, frais, profil] = await Promise.all([listerClients(), listerFrais(), lireProfil()])
   return (
     <FormAbonnement
@@ -15,6 +15,7 @@ export default async function NouvelAbonnement({ searchParams }: { searchParams:
       reglages={{ transaction: profil.frais_transaction, marge: profil.marge_refacturation }}
       echeanceDefaut={ajouterAns(aujourdhui(), 1)}
       clientInitial={typeof client === 'string' && estIdentifiant(client) ? client : undefined}
+      depuis={typeof depuis === 'string' && estIdentifiant(depuis) ? depuis : undefined}
     />
   )
 }

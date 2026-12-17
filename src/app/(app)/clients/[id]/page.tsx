@@ -1,21 +1,23 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Pastille, PastilleDevis, PastilleEcheance, PastilleFacture } from '@/components/pastilles'
+import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
 import { EspaceClient } from '@/components/EspaceClient'
 import { DossierDriveClient } from '@/components/DossierDriveClient'
 import { CorpsMediaBuying, type ParamsBuying } from '@/app/(app)/media-buying/corps'
+import { CorpsAbonnements } from '@/app/(app)/abonnements/corps'
+import { CorpsDevis } from '@/app/(app)/devis/corps'
+import { CorpsFactures } from '@/app/(app)/factures/corps'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
 import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, jourDe, joursEntre } from '@/lib/calculs'
 import { INDICATEURS_CLIENT, lireCaches } from '@/lib/colonnes-client'
-import { estIdentifiant, lireClient, lireEspace, lireProfil, listerAbonnements, listerAcces, listerBudgets, listerClientsAgence, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireEspace, listerAbonnements, listerAcces, listerBudgets, listerClientsAgence, listerFactures, listerGroupes } from '@/lib/donnees'
 import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
 import { da, taux, usd } from '@/lib/format'
-import type { Devise } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Fiche client' }
 
@@ -35,12 +37,10 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
   const ongletDemande = sp.onglet
   if (!estIdentifiant(id)) notFound()
   // Le client et tout ce qui le concerne, lus en parallèle.
-  const [client, brutes, devis, abonnements, profil, groupes, budgets, espace, acces] = await Promise.all([
+  const [client, brutes, abonnements, groupes, budgets, espace, acces] = await Promise.all([
     lireClient(id),
     listerFactures({ clientId: id, brouillons: true }),
-    listerDevis(id),
     listerAbonnements(id),
-    lireProfil(),
     listerGroupes(),
     listerBudgets(id),
     lireEspace(id),
@@ -68,9 +68,6 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
   const elements = abonnements.flatMap((a) => a.elements.map((e) => ({ ...e, echeance: a.echeance, dans: joursEntre(jour, a.echeance) })))
   const echeancesEnRetard = abonnements.filter((a) => a.echeance < jour).length
   const prix = elements.reduce((a, e) => a + (e.prix_da ?? 0), 0)
-  const cout = elements.reduce((a, e) => a + (e.cout_da ?? 0), 0)
-  // Montant en sa devise, et en DA pour les dollars.
-  const montant = (n: number, devise: Devise, enDa: number | null) => (devise === 'USD' ? `${usd(n)}${enDa !== null ? ` · ${da(enDa)}` : ''}` : da(n))
 
   const chiffres: Chiffre[] = [
     {
@@ -418,154 +415,9 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           <CorpsMediaBuying sp={sp} client={client.id} />
         </>
       )}
-      {onglet === 'factures' && (
-        <section className="pile">
-          <h2>Factures</h2>
-          {factures.length === 0 ? (
-            <p className="sous">Aucune facture pour ce client pour l’instant.</p>
-          ) : (
-            <div className="tableau bloc">
-              <table style={{ minWidth: 760 }}>
-                <thead>
-                  <tr>
-                    <th scope="col">N°</th>
-                    <th scope="col">Objet</th>
-                    <th scope="col">Date</th>
-                    <th scope="col" className="num">
-                      Montant
-                    </th>
-                    <th scope="col" className="num">
-                      Reste à payer
-                    </th>
-                    <th scope="col">État</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {factures.map((f) => (
-                    <tr key={f.id}>
-                      <td>
-                        <Link href={`/factures/${f.id}`} className={f.etat === 'brouillon' ? 'fort' : 'numero'}>
-                          {f.numero ?? 'Sans numéro'}
-                        </Link>
-                      </td>
-                      <td>{f.objet}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(f.date)}</td>
-                      <td className="num">{da(f.total)}</td>
-                      {f.etat === 'brouillon' ? (
-                        <td className="num sous">—</td>
-                      ) : (
-                        <td className={f.reste > 0 ? 'num' : 'num sous'} style={f.reste > 0 ? { fontWeight: 700 } : undefined}>
-                          {da(Math.max(f.reste, 0))}
-                        </td>
-                      )}
-                      <td>
-                        <PastilleFacture etat={f.etat} retard={f.retard} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-      {onglet === 'devis' && (
-        <section className="pile">
-          <h2>Devis</h2>
-          {devis.length === 0 ? (
-            <p className="sous">Aucun devis pour ce client pour l’instant.</p>
-          ) : (
-            <div className="tableau bloc">
-              <table style={{ minWidth: 640 }}>
-                <thead>
-                  <tr>
-                    <th scope="col">N°</th>
-                    <th scope="col">Objet</th>
-                    <th scope="col">Date</th>
-                    <th scope="col" className="num">
-                      Montant
-                    </th>
-                    <th scope="col">État</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {devis.map((d) => (
-                    <tr key={d.id}>
-                      <td>
-                        <Link href={`/devis/${d.id}`} className="numero">
-                          {d.numero}
-                        </Link>
-                      </td>
-                      <td>{d.objet || <span className="sous">Sans ligne</span>}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(d.date)}</td>
-                      <td className="num">{da(d.total)}</td>
-                      <td>
-                        <PastilleDevis statut={d.statut} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-      {onglet === 'abonnements' && (
-        <section className="pile">
-          <div className="titre-lien">
-            <h2>Abonnements annuels</h2>
-            <Link href="/abonnements">Voir toutes les échéances</Link>
-          </div>
-          {elements.length === 0 ? (
-            <p className="sous">Aucun abonnement annuel pour ce client.</p>
-          ) : (
-            <div className="tableau bloc">
-              <table style={{ minWidth: 760 }}>
-                <thead>
-                  <tr>
-                    <th scope="col">Élément</th>
-                    <th scope="col" className="num">
-                      Prix par an
-                    </th>
-                    <th scope="col" className="num">
-                      Coût par an
-                    </th>
-                    <th scope="col" className="num">
-                      Marge par an
-                    </th>
-                    <th scope="col">Prochaine échéance</th>
-                    <th scope="col">État</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {elements.map((e, i) => (
-                    <tr key={i}>
-                      <td className="fort">{e.nom}</td>
-                      <td className="num">{montant(e.prix, e.devise, e.prix_da)}</td>
-                      <td className="num">{montant(e.achat + e.transaction, e.devise, e.cout_da)}</td>
-                      <td className="num">{montant(e.marge, e.devise, e.prix_da !== null && e.cout_da !== null ? e.prix_da - e.cout_da : null)}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateFr(e.echeance)}</td>
-                      <td>
-                        <PastilleEcheance dans={e.dans} alerte={profil.alerte_jours} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td>Total</td>
-                    <td className="num">{da(prix)}</td>
-                    <td className="num">{da(cout)}</td>
-                    <td className="num">{da(prix - cout)}</td>
-                    <td />
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
+      {onglet === 'factures' && <CorpsFactures sp={sp} fiche={client.id} />}
+      {onglet === 'devis' && <CorpsDevis sp={sp} fiche={client.id} />}
+      {onglet === 'abonnements' && <CorpsAbonnements sp={sp} fiche={client.id} />}
       {onglet === 'espace' && (
         <>
         <section className="pile">

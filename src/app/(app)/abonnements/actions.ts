@@ -37,6 +37,12 @@ function lireElements(brut: FormDataEntryValue | null) {
 }
 
 // Crée ou met à jour l'abonnement annuel d'un client, avec ses éléments.
+// Ouvert depuis la fiche d'un client (onglet Abonnements) : on y revient ; sinon, la page Abonnements.
+const retourDe = (formData: FormData) => {
+  const depuis = String(formData.get('depuis') ?? '')
+  return estIdentifiant(depuis) ? `/clients/${depuis}?onglet=abonnements` : '/abonnements'
+}
+
 export async function enregistrerAbonnement(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
@@ -66,7 +72,8 @@ export async function enregistrerAbonnement(_: Etat, formData: FormData): Promis
   if (error) return echec
 
   revalidatePath('/abonnements')
-  redirect('/abonnements')
+  revalidatePath('/clients', 'layout')
+  redirect(retourDe(formData))
 }
 
 export async function supprimerAbonnement(formData: FormData) {
@@ -75,8 +82,9 @@ export async function supprimerAbonnement(formData: FormData) {
   if (moi && estIdentifiant(id)) {
     await supabase.from('abonnements').delete().eq('id', id)
     revalidatePath('/abonnements')
+    revalidatePath('/clients', 'layout')
   }
-  redirect('/abonnements')
+  redirect(retourDe(formData))
 }
 
 // Facture de renouvellement : une ligne par élément, puis l'échéance avance d'un an.
