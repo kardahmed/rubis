@@ -11,14 +11,15 @@ import { Icone, LienBouton, classeBouton } from './ui'
 // puis où en est le partage des accès. Le client dit « C'est fait », je confirme « Accès reçu », et je teste le tracking.
 // Pour le client d'une agence (`agence`), pas d'invitation : il ne voit pas Rubis, c'est son agence qui partage ses accès.
 // Pour une agence (`invitationSeule`), l'invitation seulement : les accès se partagent client par client.
-export function EspaceClient({ client, espace, acces, agence, invitationSeule }: { client: Client; espace: Espace | null; acces: AccesPlateforme[]; agence?: string; invitationSeule?: boolean }) {
+// Pour un client sans accès à la plateforme (`sansInvitation`, 17/12/2026) : les plateformes et le suivi des accès seulement.
+export function EspaceClient({ client, espace, acces, agence, invitationSeule, sansInvitation }: { client: Client; espace: Espace | null; acces: AccesPlateforme[]; agence?: string; invitationSeule?: boolean; sansInvitation?: boolean }) {
   const demandees = plateformesDemandees(client.plateformes)
   const de = (p: string) => acces.find((a) => a.plateforme === p)
   const recus = demandees.filter((p) => de(p)?.recu_le).length
   const pret = demandees.length > 0 && recus === demandees.length && Boolean(client.tracking_ok_le)
   return (
     <>
-      {!agence && (
+      {!agence && !sansInvitation && (
         <section className="pile">
           <div className="ligne entre">
             <h2>Invitation</h2>
@@ -65,7 +66,7 @@ export function EspaceClient({ client, espace, acces, agence, invitationSeule }:
                 </button>
               </div>
             </form>
-            <Remarque>{agence ? `${agence} voit seulement les plateformes cochées, pour ce client.` : 'Le client voit seulement les plateformes cochées.'}</Remarque>
+            {!sansInvitation && <Remarque>{agence ? `${agence} voit seulement les plateformes cochées, pour ce client.` : 'Le client voit seulement les plateformes cochées.'}</Remarque>}
           </section>
 
           <section className="pile">

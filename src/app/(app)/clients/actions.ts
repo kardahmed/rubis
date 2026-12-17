@@ -43,11 +43,14 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
     if (!Number.isFinite(v) || v <= 0 || v > 1_000_000) return { erreur: 'Saisis le retour visé : un nombre plus grand que zéro, ou laisse le champ vide.', valeurs }
     retour_vise = v
   }
+  // Accès à la plateforme (17/12/2026) : par défaut, non pour un particulier, oui pour une entreprise ou une agence.
+  const acces = parmi(['oui', 'non'] as const, formData.get('acces'), type === 'particulier' ? 'non' : 'oui') === 'oui'
   const voit = parmi(['caches', 'visibles', 'resultats'] as const, formData.get('voit_adsets'), 'caches')
   const voit_adsets = plan_agence === 'tout' && voit === 'caches' ? 'visibles' : voit
 
   const fiche = {
     type,
+    acces,
     budget_ads,
     gestion,
     gestion_pct,
@@ -66,11 +69,19 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
     mode_paiement: (['cheque', 'virement', 'especes'] as const).find((m) => m === formData.get('mode_paiement')) ?? null,
   }
   if (!fiche.nom) return { erreur: 'Saisis le nom ou la raison sociale du client.', valeurs }
+  // Un particulier n'a pas ces champs dans le formulaire : ce qui est déjà enregistré reste tel quel.
+  const absents = (['nif', 'nis', 'rc', 'article_imposition'] as const).filter((k) => !formData.has(k))
+  for (const k of absents) delete (fiche as Partial<typeof fiche>)[k]
 
   const id = String(formData.get('id') ?? '')
   let cible = id
   if (id) {
     if (!estIdentifiant(id)) return { erreur: 'Ce client est introuvable.', valeurs }
+    // Sans accès, pas d'espace : un compte déjà ouvert se retire d'abord, dans l'onglet « Espace client ».
+    if (!acces) {
+      const { data: ouvert } = await supabase.from('espaces').select('client_id').eq('client_id', id).maybeSingle()
+      if (ouvert) return { erreur: 'Ce client a un compte dans son espace : retire d’abord son accès dans l’onglet « Espace client ».', valeurs }
+    }
     const { error } = await supabase.from('clients').update(fiche).eq('id', id)
     if (error) return { erreur: /reste une agence/.test(error.message) ? 'Cette agence a des clients : elle reste une agence.' : 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
     // Les clients d'une agence suivent ses réglages : budget Ads, gestion, et ce qu'ils voient de leurs ad sets.

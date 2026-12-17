@@ -62,6 +62,16 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
   const [lus, setLus] = useState<Cle[]>([])
   // Les réglages de son espace : certains ne s'affichent que pour un type de client ou un budget Ads.
   const [type, setType] = useState<string>(client?.type ?? 'pro')
+  // L'accès à la plateforme (17/12/2026) : par défaut, non pour un particulier, oui pour une entreprise ou une agence, tant
+  // que je ne l'ai pas choisi moi-même. Pour un client déjà créé : son réglage.
+  const accesDuType = (t: string) => (t === 'particulier' ? 'non' : 'oui')
+  const [acces, setAcces] = useState<string>(client ? (client.acces === false ? 'non' : 'oui') : accesDuType('pro'))
+  const [accesChoisi, setAccesChoisi] = useState(Boolean(client))
+  const choisirType = (t: string) => {
+    setType(t)
+    if (!accesChoisi) setAcces(accesDuType(t))
+  }
+  const sansAcces = acces === 'non'
   const [budget, setBudget] = useState<string>(client?.budget_ads ?? 'avance')
   const [gestion, setGestion] = useState<string>(client?.gestion ?? 'fixe')
   const [plan, setPlan] = useState<string>(client?.plan_agence ?? 'rien')
@@ -102,7 +112,7 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
           surResultat={surScan}
         />
       )}
-      <Segment nom="type" label="Type de client" options={TYPES_CLIENT} valeur={type} surChoix={setType} />
+      <Segment nom="type" label="Type de client" options={TYPES_CLIENT} valeur={type} surChoix={choisirType} />
       <div className="rangee">
         <Champ id="nom" label="Nom ou raison sociale" maxLength={160} required {...champ('nom')} />
       </div>
@@ -127,14 +137,19 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
       <p className="petit" style={{ marginTop: -8 }}>
         Choisis un groupe existant ou tape un nouveau nom pour le créer.
       </p>
-      <div className="rangee">
-        <Champ id="nif" label="NIF" maxLength={40} {...champ('nif')} />
-        <Champ id="nis" label="NIS" maxLength={40} {...champ('nis')} />
-      </div>
-      <div className="rangee">
-        <Champ id="rc" label="Registre du commerce" maxLength={60} {...champ('rc')} />
-        <Champ id="article_imposition" label="Article d’imposition" maxLength={40} {...champ('article_imposition')} />
-      </div>
+      {/* Un particulier n'a ni NIF, ni NIS, ni registre du commerce, ni article d'imposition (validé le 17/12/2026). */}
+      {type !== 'particulier' && (
+        <>
+          <div className="rangee">
+            <Champ id="nif" label="NIF" maxLength={40} {...champ('nif')} />
+            <Champ id="nis" label="NIS" maxLength={40} {...champ('nis')} />
+          </div>
+          <div className="rangee">
+            <Champ id="rc" label="Registre du commerce" maxLength={60} {...champ('rc')} />
+            <Champ id="article_imposition" label="Article d’imposition" maxLength={40} {...champ('article_imposition')} />
+          </div>
+        </>
+      )}
       <div className="rangee">
         <Champ id="adresse" label="Adresse" maxLength={240} {...champ('adresse')} />
       </div>
@@ -159,6 +174,20 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
 
       <div className="trait" />
       <h2>Espace client</h2>
+      <Segment
+        key={`acces-${acces}`}
+        nom="acces"
+        label="Accès à la plateforme"
+        options={[
+          ['oui', 'Oui'],
+          ['non', 'Non'],
+        ]}
+        valeur={acces}
+        surChoix={(v) => {
+          setAcces(v)
+          setAccesChoisi(true)
+        }}
+      />
       <Segment nom="budget_ads" label="Budget Ads" options={BUDGETS_ADS} valeur={budget} surChoix={setBudget} />
       <Remarque>
         {budget === 'compte_client'
@@ -187,7 +216,7 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
           </Remarque>
         </>
       )}
-      {agence && (
+      {agence && !sansAcces && (
         <>
           <Segment nom="plan_agence" label="Ce qu’elle crée dans son plan média" options={PLANS_AGENCE} valeur={plan} surChoix={setPlan} />
           <Remarque>
@@ -195,20 +224,25 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
           </Remarque>
         </>
       )}
-      <Segment
-        key={voitToujours ? 'toujours' : 'au-choix'}
-        nom="voit_adsets"
-        label="Ad sets et ads dans son espace"
-        options={VOIT_ADSETS}
-        valeur={voitToujours && voit === 'caches' ? 'visibles' : voit}
-        surChoix={setVoit}
-        inactives={voitToujours ? ['caches'] : []}
-      />
-      <Remarque>
-        {agence
-          ? '« Tout » : elle les voit toujours. Leurs résultats restent ton choix.'
-          : 'Avec résultats : il voit aussi ceux de chaque ad set et de chaque ad.'}
-      </Remarque>
+      {/* Sans accès, il n'a pas d'espace : rien à régler sur ce qu'il y voit. */}
+      {!sansAcces && (
+        <>
+          <Segment
+            key={voitToujours ? 'toujours' : 'au-choix'}
+            nom="voit_adsets"
+            label="Ad sets et ads dans son espace"
+            options={VOIT_ADSETS}
+            valeur={voitToujours && voit === 'caches' ? 'visibles' : voit}
+            surChoix={setVoit}
+            inactives={voitToujours ? ['caches'] : []}
+          />
+          <Remarque>
+            {agence
+              ? '« Tout » : elle les voit toujours. Leurs résultats restent ton choix.'
+              : 'Avec résultats : il voit aussi ceux de chaque ad set et de chaque ad.'}
+          </Remarque>
+        </>
+      )}
 
       <div className="trait" />
       <h2>Rentabilité</h2>

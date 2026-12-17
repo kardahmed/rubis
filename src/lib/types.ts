@@ -22,6 +22,8 @@ export type Client = {
   groupe_id: string | null
   // Mode de paiement attendu : seul celui-ci figure sur ses factures (vide : tous les modes).
   mode_paiement: ModePaiement | null
+  // Accès à la plateforme (17/12/2026) : un client sans accès n'a pas d'espace ; il reçoit ses rapports. Absent : avec accès.
+  acces?: boolean
   // Budget Ads : payé d'avance, bon de commande, ou compte du client (il paie la plateforme lui-même).
   budget_ads: 'avance' | 'bc' | 'compte_client'
   // Gestion d'un client qui paie sur son propre compte : montant fixe, ou pourcentage de ce qu'il dépense.

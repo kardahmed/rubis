@@ -265,9 +265,10 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     ['factures', 'Factures'],
     ['devis', 'Devis'],
     ['abonnements', 'Abonnements'],
-    ['espace', 'Espace client'],
+    // Sans accès à la plateforme (17/12/2026) : ni espace, ni vue client.
+    ...(client.acces === false ? [] : [['espace', 'Espace client'] as [string, string]]),
     // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).
-    ...(client.type === 'agence' ? [] : [['vue', 'Vue client'] as [string, string]]),
+    ...(client.type === 'agence' || client.acces === false ? [] : [['vue', 'Vue client'] as [string, string]]),
     ['infos', 'Informations'],
   ]
   const demande = typeof ongletDemande === 'string' ? ongletDemande : ''
@@ -481,6 +482,8 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           </dl>
         </section>
         <DossierDriveClient client={client} connecte={Boolean(drive)} etat={etatDrive} />
+        {/* Sans accès, pas d'onglet « Espace client » : les plateformes et le suivi des accès sont ici. */}
+        {client.acces === false && client.type !== 'agence' && <EspaceClient client={client} espace={null} acces={acces} sansInvitation />}
         </>
       )}
     </>

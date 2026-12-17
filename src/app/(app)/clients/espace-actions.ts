@@ -32,6 +32,7 @@ export async function inviterClient(_: EtatInvitation, formData: FormData): Prom
   if (!client) return { erreur: 'Ce client est introuvable.' }
   // Le client d'une agence ne voit pas Rubis : c'est son agence qui a un espace.
   if (client.agence_id) return { erreur: 'Ce client est celui d’une agence : il ne voit pas Rubis. C’est son agence qui a un espace.' }
+  if (client.acces === false) return { erreur: 'Ce client n’a pas accès à la plateforme : passe son accès à Oui dans « Modifier », puis invite-le.' }
   if (!adminPret()) return { erreur: 'Il manque la clé secrète Supabase dans les variables de l’hébergement (SUPABASE_SECRET_KEY). Sans elle, Rubis ne peut pas créer le compte d’un client.' }
 
   const espace = await lireEspace(client.id)
