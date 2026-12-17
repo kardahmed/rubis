@@ -653,3 +653,21 @@ export async function minimumJourMeta(jeton: string, compte: string): Promise<nu
     return null
   }
 }
+
+// La couverture sans doublon de campagnes d'un même compte, sur toute leur vie, et leurs impressions : ce que donne la ligne
+// du bas du Gestionnaire de publicités (un compte touché par plusieurs campagnes n'y compte qu'une fois). Demandée au niveau
+// du compte, filtrée sur ces campagnes ; à défaut, au niveau des campagnes avec le résumé de Meta.
+export async function lireCouvertureEnsembleMeta(jeton: string, compte: string, campagnes: string[]): Promise<{ couverture: number; impressions: number } | null> {
+  type Ligne = { reach?: string; impressions?: string }
+  const filtre = JSON.stringify([{ field: 'campaign.id', operator: 'IN', value: campagnes }])
+  const lire = (l: Ligne | undefined) => (l && nombre(l.reach) > 0 ? { couverture: Math.round(nombre(l.reach)), impressions: Math.round(nombre(l.impressions)) } : null)
+  try {
+    const r = await appelerMeta<{ data?: Ligne[] }>(`act_${compte}/insights`, { level: 'account', fields: 'reach,impressions', filtering: filtre, date_preset: 'maximum' }, { jeton })
+    const lu = lire(r.data?.[0])
+    if (lu) return lu
+  } catch (e) {
+    if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) return null
+  }
+  const r = await appelerMeta<{ summary?: Ligne }>(`act_${compte}/insights`, { level: 'campaign', fields: 'reach,impressions', filtering: filtre, date_preset: 'maximum', default_summary: true, limit: 1 }, { jeton })
+  return lire(r.summary)
+}

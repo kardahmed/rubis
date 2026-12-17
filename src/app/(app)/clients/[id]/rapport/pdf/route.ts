@@ -1,5 +1,6 @@
 import { renderToBuffer } from '@react-pdf/renderer'
 import { aujourdhui } from '@/lib/calculs'
+import { couvertureDesCampagnes } from '@/lib/couverture-meta'
 import { lireClient, lireProfil } from '@/lib/donnees'
 import { logoPourPdf } from '@/lib/fichiers'
 import { periodeDe } from '@/lib/periodes'
@@ -15,9 +16,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const jour = aujourdhui()
   const periode = periodeDe(sp.get('periode') ?? '', sp.get('du') ?? undefined, sp.get('au') ?? undefined, jour)
   const [ads, profil] = await Promise.all([lireRapport(client.id, periode, jour), lireProfil()])
-  const logo = await logoPourPdf(profil.logo)
+  const [logo, ensemble] = await Promise.all([logoPourPdf(profil.logo), couvertureDesCampagnes(ads.campagnes.map((c) => c.id))])
   const texte = direPeriode(periode, jour)
-  const pdf = await renderToBuffer(documentRapport({ client: client.nom, periode: texte, agence: profil.nom, logo, chiffres: chiffresRapport(ads, client.budget_ads === 'bc'), ads, jour }))
+  const pdf = await renderToBuffer(documentRapport({ client: client.nom, periode: texte, agence: profil.nom, logo, chiffres: chiffresRapport(ads, client.budget_ads === 'bc'), ads, jour, ensemble }))
   const nom = `Rapport ${client.nom} ${texte}`.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim()
   return new Response(new Uint8Array(pdf), {
     headers: {

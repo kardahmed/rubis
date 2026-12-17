@@ -249,43 +249,54 @@ export function texteCase(cle: string, l: LigneCampagne, jour: string): TexteCas
 }
 
 // ---------- La ligne de total ----------
+// Comme la ligne du bas du Gestionnaire de publicités de Meta (capture d'Ahmad, 17/12/2026) : ce qui s'additionne fait sa
+// somme (« Total ») ; un résultat ne s'additionne qu'à un résultat du même genre, sinon « — » et « Plusieurs conversions » ;
+// la couverture est celle de Meta sans doublon (« Comptes Meta »), et la répétition se calcule dessus (« Par compte Meta »).
 
-const campagnes = (n: number) => `${n} campagne${n > 1 ? 's' : ''}`
-// « vide » : la colonne n'a pas de total (un état, une date). « tiret » : rien à additionner (un objectif, une couverture).
-export type CaseTotal = { genre: 'vide' } | { genre: 'tiret' } | { genre: 'chiffres'; fort?: boolean; lignes: { haut: string; bas?: string }[] }
+// « vide » : la colonne n'a pas de total (un état, une date). « tiret » : rien à additionner. « sourd » : en gris, pas en gras.
+export type CaseTotal = { genre: 'vide' } | { genre: 'tiret' } | { genre: 'chiffres'; fort?: boolean; sourd?: boolean; lignes: { haut: string; bas?: string }[] }
+// La couverture sans doublon des campagnes Meta du tableau, et leurs impressions, lues chez Meta.
+export type Ensemble = { couverture: number; impressions: number }
 const TIRET: CaseTotal = { genre: 'tiret' }
+const PLUSIEURS: CaseTotal = { genre: 'chiffres', sourd: true, lignes: [{ haut: '—', bas: 'Plusieurs conversions' }] }
+const TOTAL = 'Total'
 const SANS_TOTAL = new Set(['etat', 'debut', 'fin'])
-// Jamais additionnées : une même personne peut voir plusieurs campagnes, et un objectif ne s'ajoute pas à un autre.
-const JAMAIS = new Set(['couverture', 'repetition', 'objectif_calcule', 'ecart'])
+const PAR_RESULTAT = new Set(['resultats', 'cout_resultat', 'objectif_calcule', 'ecart'])
 
-export function caseTotal(cle: string, lignes: LigneCampagne[]): CaseTotal {
+export function caseTotal(cle: string, lignes: LigneCampagne[], ensemble?: Ensemble | null): CaseTotal {
   if (SANS_TOTAL.has(cle)) return { genre: 'vide' }
-  if (JAMAIS.has(cle)) return TIRET
   const somme = (liste: LigneCampagne[], lire: (l: LigneCampagne) => number) => liste.reduce((s, l) => s + lire(l), 0)
-  const sur = (n: number) => (n === lignes.length ? undefined : campagnes(n))
+  if (cle === 'couverture') return ensemble && ensemble.couverture > 0 ? { genre: 'chiffres', lignes: [{ haut: nombre(ensemble.couverture), bas: 'Comptes Meta' }] } : TIRET
+  if (cle === 'repetition')
+    return ensemble && ensemble.couverture > 0 && ensemble.impressions > 0 ? { genre: 'chiffres', lignes: [{ haut: direCase('repetition', ensemble.impressions / ensemble.couverture), bas: 'Par compte Meta' }] } : TIRET
   if (cle === 'consomme') {
     // Une campagne rattachée sans bon de commande (rapport) n'a pas de consommé.
     const lancees = lignes.filter((l) => l.lancee && l.c.budget_id)
-    return lancees.length ? { genre: 'chiffres', fort: true, lignes: [{ haut: da(somme(lancees, (l) => l.c.consomme_da)) }] } : TIRET
+    return lancees.length ? { genre: 'chiffres', fort: true, lignes: [{ haut: da(somme(lancees, (l) => l.c.consomme_da)), bas: TOTAL }] } : TIRET
   }
-  if (cle === 'resultats' || cle === 'cout_resultat') {
-    // Par genre de résultat. Des impressions ou une couverture se lisent dans leur colonne, pas ici.
-    const genres = new Map<string, LigneCampagne[]>()
-    for (const l of lignes) {
-      if (!l.lancee || l.objectif?.cpm) continue
-      genres.set(l.resultats, [...(genres.get(l.resultats) ?? []), l])
+  if (PAR_RESULTAT.has(cle)) {
+    const avec = lignes.filter((l) => (cle === 'objectif_calcule' ? l.c.objectif_calcule > 0 : l.lancee && (cle !== 'ecart' || l.c.objectif_calcule > 0)))
+    if (avec.length === 0) return TIRET
+    const genres = new Set(avec.map((l) => l.resultats))
+    if (genres.size > 1) return PLUSIEURS
+    const [genre] = genres
+    // Une couverture (des personnes touchées) ne s'additionne pas d'une campagne à l'autre.
+    if (MESURE_DU_RESULTAT[genre] === 'couverture') return TIRET
+    const resultat = somme(avec, (l) => l.c.resultat)
+    const objectif = somme(avec, (l) => l.c.objectif_calcule)
+    if (cle === 'resultats') return { genre: 'chiffres', lignes: [{ haut: nombre(resultat), bas: genre }] }
+    if (cle === 'objectif_calcule') return { genre: 'chiffres', lignes: [{ haut: nombre(objectif), bas: genre }] }
+    if (cle === 'cout_resultat') {
+      const cout = somme(avec, (l) => l.cout)
+      return resultat > 0 && cout > 0 ? { genre: 'chiffres', lignes: [{ haut: daPrecis((cout / resultat) * (avec[0].objectif?.cpm ? 1000 : 1)), bas: parResultat(avec[0].objectif) }] } : TIRET
     }
-    const sorties = [...genres].flatMap(([genre, liste]) => {
-      const total = somme(liste, (l) => l.c.resultat)
-      if (cle === 'resultats') return [{ haut: nombre(total), bas: sur(liste.length) ? `${genre}, ${sur(liste.length)}` : genre }]
-      const cout = somme(liste, (l) => l.cout)
-      return total > 0 && cout > 0 ? [{ haut: daPrecis(cout / total), bas: parResultat(liste[0].objectif) }] : []
-    })
-    return sorties.length ? { genre: 'chiffres', lignes: sorties } : TIRET
+    if (objectif <= 0) return TIRET
+    const d = resultat - objectif
+    return { genre: 'chiffres', lignes: [{ haut: `${d >= 0 ? '+' : '−'}${nombre(Math.abs(d))}`, bas: `${Math.round((resultat / objectif) * 100)}\u00a0% de l’objectif` }] }
   }
   if (EST_MESURE.has(cle)) {
     const avec = lignes.filter((l) => l.m[cle as Mesure])
-    return avec.length ? { genre: 'chiffres', lignes: [{ haut: nombre(somme(avec, (l) => l.m[cle as Mesure] as number)), bas: sur(avec.length) }] } : TIRET
+    return avec.length ? { genre: 'chiffres', lignes: [{ haut: nombre(somme(avec, (l) => l.m[cle as Mesure] as number)), bas: TOTAL }] } : TIRET
   }
   // Un taux ou un coût se recalcule sur les totaux des campagnes qui ont de quoi le calculer.
   const [haut, bas]: [(l: LigneCampagne) => number | undefined, (l: LigneCampagne) => number | undefined] =

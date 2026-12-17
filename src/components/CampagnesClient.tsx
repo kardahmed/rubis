@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { joursRestants } from '@/lib/ads'
 import { partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
@@ -17,7 +17,9 @@ import {
   type ColonneClient,
   type FiltresCampagnes,
   type LigneCampagne,
+  type Ensemble,
 } from '@/lib/colonnes-client'
+import { couvertureDesCampagnes } from '@/lib/couverture-meta'
 import type { CampagneClient, MesAds } from '@/lib/espace-client'
 import { da, nombre } from '@/lib/format'
 import { MenuColonnesClient } from './MenuColonnesClient'
@@ -94,12 +96,20 @@ function Case({ col, l, jour }: { col: ColonneClient; l: LigneCampagne; jour: st
   return <td className={col.droite ? 'num' : undefined}>{contenu}</td>
 }
 
-function Total({ cols, lignes }: { cols: ColonneClient[]; lignes: LigneCampagne[] }) {
+const enGris = (haut: string, bas?: string) => (
+  <div className="deux-lignes">
+    <span className="sous">{haut}</span>
+    {bas && <span className="petit">{bas}</span>}
+  </div>
+)
+
+// La ligne de total, comme celle du bas de Meta : la couverture sans doublon arrive de Meta (en attendant, « — »).
+function Total({ cols, lignes, ensemble }: { cols: ColonneClient[]; lignes: LigneCampagne[]; ensemble?: Ensemble | null }) {
   return (
     <tr className="total">
       <td className="fort">{lignes.length > 1 ? `Total des ${lignes.length} campagnes` : 'Total de la campagne'}</td>
       {cols.map((col) => {
-        const t = caseTotal(col.cle, lignes)
+        const t = caseTotal(col.cle, lignes, ensemble)
         if (t.genre === 'vide') return <td key={col.cle} />
         if (t.genre === 'tiret')
           return (
@@ -109,7 +119,9 @@ function Total({ cols, lignes }: { cols: ColonneClient[]; lignes: LigneCampagne[
           )
         return (
           <td key={col.cle} className="num">
-            {t.lignes.length === 1 ? (
+            {t.sourd ? (
+              enGris(t.lignes[0].haut, t.lignes[0].bas)
+            ) : t.lignes.length === 1 ? (
               deux(t.lignes[0].haut, t.lignes[0].bas)
             ) : (
               <div className="pile" style={{ gap: 6 }}>
@@ -123,6 +135,11 @@ function Total({ cols, lignes }: { cols: ColonneClient[]; lignes: LigneCampagne[
       })}
     </tr>
   )
+}
+
+async function TotalAvecMeta({ cols, lignes }: { cols: ColonneClient[]; lignes: LigneCampagne[] }) {
+  const ensemble = await couvertureDesCampagnes(lignes.map((l) => l.c.id))
+  return <Total cols={cols} lignes={lignes} ensemble={ensemble} />
 }
 
 export function CampagnesClient({
@@ -248,6 +265,10 @@ export function CampagnesClient({
                       Aucune campagne ne correspond.
                     </td>
                   </tr>
+                ) : cols.some((c) => c.cle === 'couverture' || c.cle === 'repetition') ? (
+                  <Suspense fallback={<Total cols={cols} lignes={lignes} />}>
+                    <TotalAvecMeta cols={cols} lignes={lignes} />
+                  </Suspense>
                 ) : (
                   <Total cols={cols} lignes={lignes} />
                 )}

@@ -2,7 +2,7 @@
 // le rapport de sa fiche, avec toutes ses campagnes. Noir sur blanc, à mon nom.
 import { Document, Image as ImagePdf, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
 import type { ReactElement } from 'react'
-import { caseTotal, colonnesDuClient, colonnesTableauClient, ligneCampagne, texteCase } from './colonnes-client'
+import { caseTotal, colonnesDuClient, colonnesTableauClient, ligneCampagne, texteCase, type Ensemble } from './colonnes-client'
 import type { Chiffre } from '@/components/ui'
 import type { MesAds } from './espace-client'
 
@@ -42,7 +42,8 @@ const s = StyleSheet.create({
 const ecrit = (t: string) => t.replace(/\u2212/g, '\u2013').replace(/\u202f/g, '\u00a0')
 const entier = (mot: string) => [mot]
 
-export type DonneesRapportPdf = { client: string; periode: string; agence: string; logo?: string; chiffres: Chiffre[] | null; ads: MesAds; jour: string }
+// « ensemble » : la couverture sans doublon des campagnes Meta, lue chez Meta (la ligne de total, comme celle de Meta).
+export type DonneesRapportPdf = { client: string; periode: string; agence: string; logo?: string; chiffres: Chiffre[] | null; ads: MesAds; jour: string; ensemble?: Ensemble | null }
 
 export function documentRapport(d: DonneesRapportPdf): ReactElement<DocumentProps> {
   const cles = colonnesDuClient({ prereglage: '', colonnes: [] }, d.ads.indicateurs_caches).cles
@@ -121,13 +122,13 @@ export function documentRapport(d: DonneesRapportPdf): ReactElement<DocumentProp
             <View style={s.total} wrap={false}>
               <Text style={[s.nom, s.fort]}>{lignes.length > 1 ? `Total des ${lignes.length} campagnes` : 'Total de la campagne'}</Text>
               {cols.map((col) => {
-                const t = caseTotal(col.cle, lignes)
+                const t = caseTotal(col.cle, lignes, d.ensemble)
                 return (
                   <View key={col.cle} style={s.cell}>
                     {t.genre === 'chiffres' &&
                       t.lignes.map((x) => (
                         <View key={`${x.haut} ${x.bas ?? ''}`} style={{ marginBottom: 2 }}>
-                          <Text style={[s.fort, s.droite]} hyphenationCallback={entier}>
+                          <Text style={[t.sourd ? { color: GRIS } : s.fort, s.droite]} hyphenationCallback={entier}>
                             {ecrit(x.haut)}
                           </Text>
                           {x.bas && (
