@@ -10,6 +10,7 @@ import { CorpsAbonnements } from '@/app/(app)/abonnements/corps'
 import { CorpsDevis } from '@/app/(app)/devis/corps'
 import { CorpsFactures } from '@/app/(app)/factures/corps'
 import { CadreVueClient } from '@/components/CadreVueClient'
+import { OngletRapport } from '@/components/OngletRapport'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
 import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
@@ -269,6 +270,8 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     ...(client.acces === false ? [] : [['espace', 'Espace client'] as [string, string]]),
     // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).
     ...(client.type === 'agence' || client.acces === false ? [] : [['vue', 'Vue client'] as [string, string]]),
+    // Sans accès : son rapport, à lui envoyer (maquette validée le 17/12/2026).
+    ...(client.acces === false && client.type !== 'agence' ? [['rapport', 'Rapport'] as [string, string]] : []),
     ['infos', 'Informations'],
   ]
   const demande = typeof ongletDemande === 'string' ? ongletDemande : ''
@@ -455,6 +458,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
         </>
       )}
       {onglet === 'vue' && <CadreVueClient src={`/apercu/${client.id}/ads`} titre={`Espace de ${client.nom}`} />}
+      {onglet === 'rapport' && <OngletRapport client={client} sp={sp} />}
       {onglet === 'infos' && (
         <>
         <section className="pile">

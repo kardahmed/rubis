@@ -6665,3 +6665,25 @@ button.creatif-vignette {
   border-radius: 20px;
   background: var(--fond);
 }
+
+/* Le rapport d'un client (onglet « Rapport », maquette validée le 17/12/2026) : un document dans un cadre ; son tableau,
+   plus serré, tient les colonnes sur la largeur. */
+.cadre-rapport {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  padding: 28px 32px;
+}
+.cadre-rapport .cadre-campagnes :is(th, td) {
+  font-size: 12.5px;
+}
+.cadre-rapport .cadre-campagnes :is(th, td) :is(.petit, .sous) {
+  font-size: 11px;
+}
+.cadre-rapport .cadre-campagnes :is(th, td):first-child {
+  min-width: 230px;
+  width: 230px;
+}

@@ -90,14 +90,46 @@ export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'prep
 // « indicateurs_caches » : les indicateurs que j'ai décochés pour ce client (fiche client, « Indicateurs dans son espace »).
 export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campagnes: CampagneClient[]; indicateurs_caches: string[] }
 
-const versAds = (data: unknown): MesAds => {
+export const versAds = (data: unknown): MesAds => {
   const ads = (data as MesAds | null) ?? { budgets: [], demandes: [], campagnes: [], indicateurs_caches: [] }
-  return {
+  return consommeTermines({
     budgets: ads.budgets.map((b) => ({ ...b, budget: Number(b.budget), consomme: Number(b.consomme), commission_pct: b.commission_pct === null ? null : Number(b.commission_pct) })),
     demandes: ads.demandes,
     campagnes: ads.campagnes.map((c) => ({ ...c, budget_da: Number(c.budget_da), consomme_da: Number(c.consomme_da), resultat: Number(c.resultat) })),
     indicateurs_caches: lireCaches(ads.indicateurs_caches),
-  }
+  })
+}
+
+// Un budget payé d'avance terminé est consommé en entier (Ahmad, 17/12/2026 : « rendre budget dispo 0 ») : son reste se
+// répartit sur ses campagnes au prorata de ce qu'elles ont consommé, et rien n'est plus disponible.
+export function consommeTermines(ads: MesAds): MesAds {
+  const campagnes = ads.campagnes.map((c) => ({ ...c }))
+  const budgets = ads.budgets.map((b) => {
+    if (b.etat !== 'termine' || b.genre !== 'avance' || b.budget <= 0) return b
+    const siennes = campagnes.filter((c) => c.budget_id === b.id && c.consomme_da > 0)
+    const total = siennes.reduce((s, c) => s + c.consomme_da, 0)
+    if (total <= 0 || total >= b.budget) return b
+    for (const c of siennes) {
+      const avant = c.consomme_da
+      c.consomme_da = Math.round((avant * b.budget) / total)
+      // Une campagne terminée garde un budget égal à ce qu'elle a consommé.
+      if (c.budget_da === avant) c.budget_da = c.consomme_da
+    }
+    const plusGrande = siennes.reduce((a, c) => (c.consomme_da > a.consomme_da ? c : a))
+    const ecart = b.budget - siennes.reduce((s, c) => s + c.consomme_da, 0)
+    if (plusGrande.budget_da === plusGrande.consomme_da) plusGrande.budget_da += ecart
+    plusGrande.consomme_da += ecart
+    return { ...b, consomme: b.budget }
+  })
+  return { ...ads, budgets, campagnes }
+}
+
+// Les Ads d'un de mes clients, comme il les voit (rapport de sa fiche) : la base vérifie qu'il est à moi.
+export async function lireAdsDuClient(client: string): Promise<MesAds> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_vue', { p_client: client, p_quoi: 'ads' })
+  if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  return versAds(data)
 }
 
 // Les budgets, les demandes et les campagnes du client connecté.

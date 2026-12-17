@@ -190,7 +190,7 @@ export function valeurCase(l: LigneCampagne, cle: string): number | null {
   if (EST_MESURE.has(cle)) return l.m[cle as Mesure] || null
   if (cle === 'resultats') return l.lancee ? l.c.resultat : null
   if (cle === 'objectif_calcule') return l.c.objectif_calcule > 0 ? l.c.objectif_calcule : null
-  if (cle === 'consomme') return l.lancee ? l.c.consomme_da : null
+  if (cle === 'consomme') return l.lancee && l.c.budget_id ? l.c.consomme_da : null
   if (cle === 'cout_resultat') return l.c.resultat > 0 && l.cout > 0 ? (l.cout / l.c.resultat) * (l.objectif?.cpm ? 1000 : 1) : null
   if (cle === 'cpm') return l.m.impressions && l.cout > 0 ? (l.cout / l.m.impressions) * 1000 : null
   if (cle === 'repetition') return l.m.couverture && l.m.impressions ? l.m.impressions / l.m.couverture : null

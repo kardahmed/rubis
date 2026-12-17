@@ -78,7 +78,8 @@ function Case({ col, l, jour }: { col: ColonneClient; l: LigneCampagne; jour: st
   else if (col.cle === 'objectif_calcule') contenu = c.objectif_calcule > 0 ? deux(nombre(c.objectif_calcule), l.resultats) : VIDE
   else if (col.cle === 'ecart') contenu = l.lancee ? <Ecart resultat={c.resultat} objectif={c.objectif_calcule} retard={false} /> : VIDE
   else if (col.cle === 'consomme')
-    contenu = l.lancee ? (
+    // Rattachée sans bon de commande (rapport) : pas de budget, pas de consommé.
+    contenu = !c.budget_id ? VIDE : l.lancee ? (
       deux(da(c.consomme_da), `${partDe(c.consomme_da, c.budget_da) || '0\u00A0%'} de son budget`)
     ) : (
       <div className="deux-lignes">
@@ -132,6 +133,7 @@ export function CampagnesClient({
   base,
   filtres,
   choix,
+  rapport = false,
 }: {
   ads: MesAds
   // Les campagnes dans l'ordre de la page : celles des budgets en cours d'abord, les terminées à la fin.
@@ -142,6 +144,8 @@ export function CampagnesClient({
   base: string
   filtres: FiltresCampagnes
   choix: ChoixColonnes
+  // Le rapport d'un client (maquette validée le 17/12/2026) : ni recherche, ni filtres, ni choix des colonnes.
+  rapport?: boolean
 }) {
   const actuel = colonnesDuClient(choix, ads.indicateurs_caches)
   const cols = colonnesTableauClient(actuel.cles)
@@ -173,12 +177,13 @@ export function CampagnesClient({
     <section className="pile" id="campagnes">
       <div className="ligne entre">
         <h2>Campagnes</h2>
-        {campagnes.length > 0 && <MenuColonnesClient actuel={actuel} caches={ads.indicateurs_caches} />}
+        {campagnes.length > 0 && !rapport && <MenuColonnesClient actuel={actuel} caches={ads.indicateurs_caches} />}
       </div>
       {campagnes.length === 0 ? (
-        <p className="sous">{vous ? 'Aucune campagne pour l’instant. Votre agence prépare votre plan média : vos campagnes apparaîtront ici.' : 'Aucune campagne pour ce client pour l’instant.'}</p>
+        <p className="sous">{rapport ? 'Aucune campagne sur cette période.' : vous ? 'Aucune campagne pour l’instant. Votre agence prépare votre plan média : vos campagnes apparaîtront ici.' : 'Aucune campagne pour ce client pour l’instant.'}</p>
       ) : (
         <>
+          {!rapport && (
           <div className="ligne campagnes-outils">
             <RechercheCampagnes base={base} q={f.q} garde={pris(f)} />
             <MenuFiltre
@@ -210,6 +215,7 @@ export function CampagnesClient({
               choix={[{ label: 'Tous les états', href: lien({ etat: '' }), on: !f.etat }, ...etats.map(([e, nom]) => ({ label: nom, href: lien({ etat: e }), on: f.etat === e }))]}
             />
           </div>
+          )}
           <div className="tableau bloc buying-table serre cadre-campagnes" role="region" aria-label="Campagnes" tabIndex={0}>
             <table>
               <thead>

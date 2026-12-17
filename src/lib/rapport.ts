@@ -1,0 +1,74 @@
+import { objectifDeMeta } from './ads'
+import { aujourdhui } from './calculs'
+import { lireAdsDuClient, type CampagneClient, type MesAds } from './espace-client'
+import type { Periode } from './periodes'
+import { createClient } from './supabase/server'
+
+// Le rapport d'un client (onglet « Rapport » de sa fiche, maquette validée le 17/12/2026) : ce que montre sa vue client,
+// limité aux campagnes de la période, plus ses campagnes de Meta rattachées sans bon de commande. Les chiffres sont ceux
+// des campagnes à ce jour.
+
+type Rattachee = {
+  id: string
+  nom: string
+  objectif_meta: string
+  resultat_type: string | null
+  etat_meta: string
+  debut: string | null
+  fin: string | null
+  resultat: number | string | null
+  mesures: Record<string, number | string | null> | null
+}
+
+// Le jour à Alger d'une date de Meta.
+const ALGER = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Algiers', year: 'numeric', month: '2-digit', day: '2-digit' })
+const jourAlger = (t: string | null) => (t ? ALGER.format(new Date(t)) : null)
+
+function versCampagne(m: Rattachee, i: number, jour: string): CampagneClient {
+  const fin = jourAlger(m.fin)
+  const etat: CampagneClient['etat'] = ['DELETED', 'ARCHIVED'].includes(m.etat_meta) || (fin !== null && fin < jour) ? 'terminee' : m.etat_meta === 'ACTIVE' ? 'encours' : 'pause'
+  return {
+    id: m.id,
+    budget_id: '',
+    ordre: 1000 + i,
+    nom: m.nom,
+    plateforme: 'Meta',
+    objectif: objectifDeMeta(m.objectif_meta, m.resultat_type).nom,
+    zone: '',
+    etat,
+    debut: jourAlger(m.debut),
+    fin,
+    budget_da: 0,
+    consomme_da: 0,
+    objectif_calcule: 0,
+    resultat: Number(m.resultat) || 0,
+    adsets: null,
+    mesures: m.mesures,
+  }
+}
+
+export async function lireRapport(client: string, periode: Periode, jour = aujourdhui()): Promise<MesAds> {
+  const supabase = await createClient()
+  const [ads, { data, error }] = await Promise.all([lireAdsDuClient(client), supabase.rpc('rapport_rattachees', { p_client: client })])
+  if (error) throw new Error(`Lecture du rapport : ${error.message}`)
+  // Une campagne de la période : lancée, et qui tourne au moins un jour entre le début et la fin de la période.
+  const dans = (c: CampagneClient) => c.etat !== 'alancer' && (!periode.depuis || ((c.debut ?? '') <= periode.jusqua && (c.fin ?? jour) >= periode.depuis))
+  // Une rattachée qui n'a jamais rien donné n'a rien à dire.
+  const parle = (c: CampagneClient) => c.resultat > 0 || Object.values(c.mesures ?? {}).some((v) => Number(v) > 0)
+  const rattachees = ((data as Rattachee[] | null) ?? []).map((m, i) => versCampagne(m, i, jour)).filter((c) => dans(c) && parle(c))
+  const campagnes = [...ads.campagnes.filter(dans), ...rattachees]
+  return { ...ads, campagnes, budgets: ads.budgets.filter((b) => campagnes.some((c) => c.budget_id === b.id)) }
+}
+
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const enLettres = (d: string, annee: boolean) => {
+  const [a, m, j] = d.split('-').map(Number)
+  return `${j === 1 ? '1er' : j} ${MOIS[m - 1]}${annee ? ` ${a}` : ''}`
+}
+
+// « du 1er janvier au 31 mai 2026 », « le 3 mars 2026 », « jusqu'au 17 décembre 2026 ».
+export function direPeriode(p: Periode, jour = aujourdhui()): string {
+  if (!p.depuis) return `jusqu’au ${enLettres(jour, true)}`
+  if (p.depuis === p.jusqua) return `le ${enLettres(p.depuis, true)}`
+  return `du ${enLettres(p.depuis, p.depuis.slice(0, 4) !== p.jusqua.slice(0, 4))} au ${enLettres(p.jusqua, true)}`
+}
