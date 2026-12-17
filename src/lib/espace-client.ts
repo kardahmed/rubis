@@ -5,10 +5,20 @@ import type { Limites } from './ads'
 import { typerDemande, type DemandePlan, type LigneHistorique } from './demandes-plan'
 import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan, type PlanAgence } from './plan-agence'
 import { createClient } from './supabase/server'
+import { clientVu } from './vue-client'
 import type { Ad, Budget, Campagne, Client, Devise, Ligne, ModePaiement } from './types'
 
 // Lectures de l'espace d'un client. Un compte client ne lit aucune table : il appelle les fonctions « espace_… »
 // de la base, qui ne rendent que ce qui le concerne, sans coût, sans compte pub, sans taux ni marge.
+
+// Une lecture de l'espace : celle du client connecté ; dans la vue client de sa fiche (lib/vue-client), la même pour ce
+// client, lue par moi avec espace_vue.
+type Lecture = 'moi' | 'ads' | 'demandes' | 'devis' | 'factures' | 'abonnements' | 'emetteur'
+async function appelEspace(quoi: Lecture) {
+  const supabase = await createClient()
+  const vu = clientVu()
+  return vu ? supabase.rpc('espace_vue', { p_client: vu, p_quoi: quoi }) : supabase.rpc(`espace_${quoi}`)
+}
 
 export type MonEspace = {
   client: Pick<
@@ -24,8 +34,7 @@ export type MonEspace = {
 // Le client connecté, son agence et où en sont ses accès. Rien si le compte n'est relié à aucun client.
 // Lu une seule fois par affichage, même si le menu, les barres et la page le demandent.
 export const lireMonEspace = cache(async (): Promise<MonEspace | null> => {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_moi')
+  const { data, error } = await appelEspace('moi')
   if (error) throw new Error(`Lecture de l’espace : ${error.message}`)
   const espace = (data as (Omit<MonEspace, 'colonnes'> & { colonnes?: unknown }) | null) ?? null
   return espace ? { ...espace, colonnes: lireChoix(espace.colonnes) } : null
@@ -93,8 +102,7 @@ const versAds = (data: unknown): MesAds => {
 
 // Les budgets, les demandes et les campagnes du client connecté.
 export async function lireMesAds(): Promise<MesAds> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_ads')
+  const { data, error } = await appelEspace('ads')
   if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
   return versAds(data)
 }
@@ -296,8 +304,7 @@ export type Emetteur = {
 const enLigne = (l: LigneClient): LigneClient => ({ ...l, quantite: Number(l.quantite), remise_valeur: Number(l.remise_valeur) })
 
 export async function lireMesDevis(): Promise<DevisClient[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_devis')
+  const { data, error } = await appelEspace('devis')
   if (error) throw new Error(`Lecture des devis : ${error.message}`)
   return ((data as DevisClient[] | null) ?? []).map((d) => ({
     ...d,
@@ -311,8 +318,7 @@ export async function lireMesDevis(): Promise<DevisClient[]> {
 }
 
 export async function lireMesFactures(): Promise<MesFactures> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_factures')
+  const { data, error } = await appelEspace('factures')
   if (error) throw new Error(`Lecture des factures : ${error.message}`)
   const lu = (data as MesFactures | null) ?? { mode_paiement: null, factures: [] }
   return {
@@ -333,15 +339,13 @@ export async function lireMesFactures(): Promise<MesFactures> {
 }
 
 export async function lireMesAbonnements(): Promise<AbonnementClient[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_abonnements')
+  const { data, error } = await appelEspace('abonnements')
   if (error) throw new Error(`Lecture des abonnements : ${error.message}`)
   return ((data as AbonnementClient[] | null) ?? []).map((a) => ({ ...a, elements: a.elements.map((e) => ({ ...e, prix: Number(e.prix) })) }))
 }
 
 export async function lireEmetteur(): Promise<Emetteur | null> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_emetteur')
+  const { data, error } = await appelEspace('emetteur')
   if (error) throw new Error(`Lecture de l’agence : ${error.message}`)
   return (data as Emetteur | null) ?? null
 }
@@ -354,8 +358,7 @@ export const devisExpire = (d: Pick<DevisClient, 'statut' | 'valable_jusqu'>, jo
 
 // Les demandes de campagne du client connecté, avec le nom de la campagne préparée.
 export async function lireMesDemandes(): Promise<DemandeClient[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_demandes')
+  const { data, error } = await appelEspace('demandes')
   // Tant que la base n'a pas la fonction, les demandes viennent de la lecture des Ads.
   if (error) return (await lireMesAds()).demandes
   return (data as DemandeClient[] | null) ?? []

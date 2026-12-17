@@ -6656,3 +6656,12 @@ button.creatif-vignette {
     grid-template-columns: 1fr;
   }
 }
+
+/* La vue client de la fiche (maquette validée le 17/12/2026) : son espace dans un cadre arrondi, à la hauteur de sa page. */
+.cadre-vue-client {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--bord);
+  border-radius: 20px;
+  background: var(--fond);
+}

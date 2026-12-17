@@ -29,13 +29,15 @@ export const rubriquesEspace = (type: TypeEspace = 'particulier'): Entree[] =>
       ]
 
 const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
+// « base » : la vue client de sa fiche (/apercu/<client>), où ses rubriques restent dans la vue.
+const vers = (href: string, base?: string) => (base ? href.replace(/^\/espace/, base) : href)
 
-export function MenuEspaceLiens({ chemin, type }: { chemin: string; type?: TypeEspace }) {
+export function MenuEspaceLiens({ chemin, type, base }: { chemin: string; type?: TypeEspace; base?: string }) {
   return (
     <div className="groupes">
       <div className="groupe">
         {rubriquesEspace(type).map((e) => (
-          <Link key={e.href} href={e.href} className="lien" aria-current={estActif(chemin, e.href) ? 'page' : undefined}>
+          <Link key={e.href} href={vers(e.href, base)} className="lien" aria-current={estActif(chemin, vers(e.href, base)) ? 'page' : undefined}>
             <span className="ic">
               <Icone nom={e.icone} taille={19} />
             </span>
@@ -47,8 +49,8 @@ export function MenuEspaceLiens({ chemin, type }: { chemin: string; type?: TypeE
   )
 }
 
-export function MenuEspaceActif({ type }: { type?: TypeEspace }) {
-  return <MenuEspaceLiens chemin={usePathname()} type={type} />
+export function MenuEspaceActif({ type, base }: { type?: TypeEspace; base?: string }) {
+  return <MenuEspaceLiens chemin={usePathname()} type={type} base={base} />
 }
 
 const initiales = (nom: string) =>
@@ -60,37 +62,40 @@ const initiales = (nom: string) =>
     .join('')
 
 // Bas du menu : le client connecté, son agence dessous, et la déconnexion.
-export function CompteEspace({ nom, agence }: { nom: string; agence: string }) {
+export function CompteEspace({ nom, agence, base }: { nom: string; agence: string; base?: string }) {
   return (
     <div className="compte">
-      <Link href="/espace/informations" className="compte-lien">
+      <Link href={vers('/espace/informations', base)} className="compte-lien">
         <span className="avatar">{initiales(nom) || <Icone nom="personne" />}</span>
         <span className="compte-texte">
           <span className="nom">{nom || 'Mon espace'}</span>
           <span className="role">{agence ? `Espace client, ${agence}` : 'Espace client'}</span>
         </span>
       </Link>
-      <form action={seDeconnecter}>
-        <button type="submit" className="btn-icone" aria-label="Déconnexion" title="Déconnexion">
-          <Icone nom="sortie" taille={20} />
-        </button>
-      </form>
+      {/* Dans la vue client, pas de déconnexion : c'est moi qui suis connecté. */}
+      {!base && (
+        <form action={seDeconnecter}>
+          <button type="submit" className="btn-icone" aria-label="Déconnexion" title="Déconnexion">
+            <Icone nom="sortie" taille={20} />
+          </button>
+        </form>
+      )}
     </div>
   )
 }
 
 // Barre du haut : où l'on se trouve dans l'espace.
-export function BarreHautEspace({ chemin = '', type, nonLues = 0 }: { chemin?: string; type?: TypeEspace; nonLues?: number }) {
-  const rubrique = rubriquesEspace(type).find((e) => estActif(chemin, e.href))
-  const dedans = rubrique && chemin !== rubrique.href
+export function BarreHautEspace({ chemin = '', type, nonLues = 0, base }: { chemin?: string; type?: TypeEspace; nonLues?: number; base?: string }) {
+  const rubrique = rubriquesEspace(type).find((e) => estActif(chemin, vers(e.href, base)))
+  const dedans = rubrique && chemin !== vers(rubrique.href, base)
   return (
     <header className="barre-haut">
       <nav className="fil" aria-label="Fil d’Ariane">
-        <Link href="/espace">Mon espace</Link>
+        <Link href={vers('/espace', base)}>Mon espace</Link>
         {rubrique && (
           <>
             <Icone nom="droite" taille={15} />
-            {dedans ? <Link href={rubrique.href}>{rubrique.label}</Link> : <span aria-current="page">{rubrique.label}</span>}
+            {dedans ? <Link href={vers(rubrique.href, base)}>{rubrique.label}</Link> : <span aria-current="page">{rubrique.label}</span>}
           </>
         )}
         {dedans && (
@@ -110,8 +115,8 @@ export function BarreHautEspace({ chemin = '', type, nonLues = 0 }: { chemin?: s
   )
 }
 
-export function BarreHautEspaceActive({ type, nonLues }: { type?: TypeEspace; nonLues?: number }) {
-  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} />
+export function BarreHautEspaceActive({ type, nonLues, base }: { type?: TypeEspace; nonLues?: number; base?: string }) {
+  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} base={base} />
 }
 
 // Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste et la déconnexion.

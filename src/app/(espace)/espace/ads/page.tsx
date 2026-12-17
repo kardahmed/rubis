@@ -7,6 +7,7 @@ import { aujourdhui } from '@/lib/calculs'
 import { QuiRepond } from '@/components/QuiRepond'
 import { lireQuiRepond } from '@/lib/donnees-qui-repond'
 import { lireMesAds, lireMonEspace, nomBudgetClient } from '@/lib/espace-client'
+import { cheminEspace } from '@/lib/vue-client'
 
 export const metadata: Metadata = { title: 'Ads' }
 
@@ -47,7 +48,7 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
           ) : undefined
         }
       />
-      <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} tableau={{ base: '/espace/ads', filtres: lireFiltres(params), choix: espace.colonnes }} />
+      <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} tableau={{ base: cheminEspace('/espace/ads'), filtres: lireFiltres(params), choix: espace.colonnes }} />
       {quiRepond && regarde && <QuiRepond q={quiRepond} sous={regarde.genre === 'bc' ? `Bon de commande ${nomBudgetClient(regarde).replace(/^BC\s*/i, '')}` : `Budget ${nomBudgetClient(regarde)}`} />}
     </>
   )

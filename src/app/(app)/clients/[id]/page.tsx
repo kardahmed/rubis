@@ -9,6 +9,7 @@ import { CorpsMediaBuying, type ParamsBuying } from '@/app/(app)/media-buying/co
 import { CorpsAbonnements } from '@/app/(app)/abonnements/corps'
 import { CorpsDevis } from '@/app/(app)/devis/corps'
 import { CorpsFactures } from '@/app/(app)/factures/corps'
+import { CadreVueClient } from '@/components/CadreVueClient'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
 import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
@@ -265,6 +266,8 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     ['devis', 'Devis'],
     ['abonnements', 'Abonnements'],
     ['espace', 'Espace client'],
+    // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).
+    ...(client.type === 'agence' ? [] : [['vue', 'Vue client'] as [string, string]]),
     ['infos', 'Informations'],
   ]
   const demande = typeof ongletDemande === 'string' ? ongletDemande : ''
@@ -450,6 +453,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
         <EspaceClient client={client} espace={espace} acces={acces} invitationSeule={client.type === 'agence'} />
         </>
       )}
+      {onglet === 'vue' && <CadreVueClient src={`/apercu/${client.id}/ads`} titre={`Espace de ${client.nom}`} />}
       {onglet === 'infos' && (
         <>
         <section className="pile">
