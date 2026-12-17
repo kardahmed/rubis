@@ -27,6 +27,7 @@ export async function OngletRapport({ client, sp }: { client: Client; sp: Record
           du={periode.depuis ?? ''}
           au={periode.jusqua}
           pdf={`/clients/${client.id}/rapport/pdf${periode.cle === 'dates' ? `?du=${periode.depuis}&au=${periode.jusqua}` : periode.cle ? `?periode=${periode.cle}` : ''}`}
+          email={client.email.trim()}
           whatsapp={numeroWhatsApp(client.telephone)}
           periode={direPeriode(periode, jour)}
         />

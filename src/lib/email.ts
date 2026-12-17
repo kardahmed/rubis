@@ -45,3 +45,18 @@ export function emailInvitation(lien: string, agence: string, client: string) {
 </table></td></tr></table></body></html>`
   return { sujet: 'Votre espace client', texte, html }
 }
+
+// L'e-mail du rapport d'un client (onglet « Rapport », 17/12/2026) : les mêmes mots que le message WhatsApp, et le lien.
+export function emailRapport(lien: string, agence: string, periode: string) {
+  const sujet = `Rapport de vos campagnes, ${periode}`
+  const texte = `Bonjour, voici le rapport de vos campagnes, ${periode} :\n${lien}${agence ? `\n\n${agence}` : ''}`
+  const html = `<!doctype html><html><body style="margin:0;background:#f6f3f2;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1d1b1b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;padding:32px">
+<tr><td style="font-size:22px;font-weight:700;padding-bottom:12px">Rapport de vos campagnes</td></tr>
+<tr><td style="font-size:15px;line-height:1.55;padding-bottom:24px">Bonjour, voici le rapport de vos campagnes, ${echapper(periode)}.</td></tr>
+<tr><td style="padding-bottom:24px"><a href="${echapper(lien)}" style="display:inline-block;background:#a8433f;color:#ffffff;text-decoration:none;font-weight:600;padding:14px 26px;border-radius:999px">Ouvrir le rapport</a></td></tr>
+<tr><td style="font-size:13px;line-height:1.5;color:#6b6462">S'il ne s'ouvre pas, copiez cette adresse dans votre navigateur :<br><span style="word-break:break-all">${echapper(lien)}</span>${agence ? `<br><br>${echapper(agence)}` : ''}</td></tr>
+</table></td></tr></table></body></html>`
+  return { sujet, texte, html }
+}
