@@ -5,6 +5,7 @@ import { Pastille, PastilleDevis, PastilleEcheance, PastilleFacture } from '@/co
 import { Remarque } from '@/components/plan'
 import { EspaceClient } from '@/components/EspaceClient'
 import { DossierDriveClient } from '@/components/DossierDriveClient'
+import { CorpsMediaBuying, type ParamsBuying } from '@/app/(app)/media-buying/corps'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
 import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
@@ -27,8 +28,11 @@ const Ligne = ({ label, valeur }: { label: string; valeur: string }) => (
 
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
-export default async function FicheClient({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ drive?: string; onglet?: string | string[] }> }) {
-  const [{ id }, { drive: etatDrive, onglet: ongletDemande }, { id: moi }] = await Promise.all([params, searchParams, utilisateur()])
+export default async function FicheClient({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<ParamsBuying> }) {
+  const [{ id }, sp, { id: moi }] = await Promise.all([params, searchParams, utilisateur()])
+  // « onglet » choisit l'onglet ; « drive » revient de Google Drive ; le reste sert au Media buying de l'onglet Ads.
+  const etatDrive = typeof sp.drive === 'string' ? sp.drive : undefined
+  const ongletDemande = sp.onglet
   if (!estIdentifiant(id)) notFound()
   // Le client et tout ce qui le concerne, lus en parallèle.
   const [client, brutes, devis, abonnements, profil, groupes, budgets, espace, acces] = await Promise.all([
@@ -408,7 +412,12 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           <Remarque>Ses clients finaux ne voient pas Rubis. Les chiffres sont ceux que l’agence voit dans son espace, à son prix.</Remarque>
         </>
       )}
-      {onglet === 'ads' && sectionBudgets}
+      {onglet === 'ads' && (
+        <>
+          {sectionBudgets}
+          <CorpsMediaBuying sp={sp} client={client.id} />
+        </>
+      )}
       {onglet === 'factures' && (
         <section className="pile">
           <h2>Factures</h2>

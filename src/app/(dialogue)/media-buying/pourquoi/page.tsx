@@ -25,7 +25,7 @@ const jourCourt = (jour: string) => `${jour.slice(8, 10)}/${jour.slice(5, 7)}`
 
 // « Pourquoi le coût a bougé » (ligne 5, maquette validée le 15/12/2026) : le coût d'une campagne, d'un ad set ou d'une pub,
 // comparé à la période d'avant et découpé en trois causes. Rubis dit laquelle pèse le plus, et rappelle ce qui a été changé.
-export default async function Pourquoi({ searchParams }: { searchParams: Promise<{ niveau?: string | string[]; id?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; retour?: string | string[] }> }) {
+export default async function Pourquoi({ searchParams }: { searchParams: Promise<{ niveau?: string | string[]; id?: string | string[]; periode?: string | string[]; du?: string | string[]; au?: string | string[]; retour?: string | string[]; client?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const niveau = un(sp.niveau) === 'adset' ? 'adset' : un(sp.niveau) === 'ad' ? 'ad' : 'campagne'
@@ -34,7 +34,9 @@ export default async function Pourquoi({ searchParams }: { searchParams: Promise
   const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au))
   const avant = periodeAvant(periode)
   // Le retour : la même vue de Media buying, avec ses filtres. Rien d'autre qu'une suite de filtres ne passe.
-  const retour = /^[A-Za-z0-9=&,._%-]{0,1500}$/.test(un(sp.retour)) && un(sp.retour) ? `/media-buying?${un(sp.retour)}` : '/media-buying'
+  // Ouverte depuis la fiche d'un client (onglet Ads) : on y revient.
+  const depuis = /^[0-9a-f-]{36}$/.test(un(sp.client)) ? `/clients/${un(sp.client)}` : '/media-buying'
+  const retour = /^[A-Za-z0-9=&,._%-]{0,1500}$/.test(un(sp.retour)) && un(sp.retour) ? `${depuis}?${un(sp.retour)}` : depuis
   const fermer = (
     <div className="actions">
       <Link href={retour} className={classeBouton()} scroll={false}>

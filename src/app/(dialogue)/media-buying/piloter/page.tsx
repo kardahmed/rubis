@@ -13,14 +13,16 @@ export const metadata: Metadata = { title: 'Allumer ou mettre en pause' }
 
 // Allumer ou mettre en pause un ad set ou une pub chez Meta (16/12/2026). La fenêtre lit Meta en ouvrant :
 // ce qu'elle montre est l'état de l'instant, pas celui de la dernière lecture de l'heure.
-export default async function Piloter({ searchParams }: { searchParams: Promise<{ niveau?: string | string[]; id?: string | string[]; retour?: string | string[] }> }) {
+export default async function Piloter({ searchParams }: { searchParams: Promise<{ niveau?: string | string[]; id?: string | string[]; retour?: string | string[]; client?: string | string[] }> }) {
   const sp = await searchParams
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
   const niveau: NiveauPilote = un(sp.niveau) === 'adset' ? 'adset' : 'ad'
   const id = un(sp.id)
   if (!/^\d{1,32}$/.test(id)) notFound()
   // Le retour : la même vue de Media buying, avec ses filtres. Rien d'autre qu'une suite de filtres ne passe.
-  const retour = /^[A-Za-z0-9=&,._%-]{0,1500}$/.test(un(sp.retour)) && un(sp.retour) ? `/media-buying?${un(sp.retour)}` : '/media-buying'
+  // Ouverte depuis la fiche d'un client (onglet Ads) : on y revient.
+  const depuis = /^[0-9a-f-]{36}$/.test(un(sp.client)) ? `/clients/${un(sp.client)}` : '/media-buying'
+  const retour = /^[A-Za-z0-9=&,._%-]{0,1500}$/.test(un(sp.retour)) && un(sp.retour) ? `${depuis}?${un(sp.retour)}` : depuis
   const { supabase, id: moi } = await utilisateur()
   if (!moi) notFound()
   const { data } = await supabase.from(TABLE_PILOTE[niveau]).select(niveau === 'ad' ? 'id,nom,statut,etat,campagne_id,adset_id' : 'id,nom,statut,etat,campagne_id').eq('id', id).maybeSingle()
