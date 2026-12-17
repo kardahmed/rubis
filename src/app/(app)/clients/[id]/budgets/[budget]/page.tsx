@@ -95,7 +95,15 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         { label: 'Modifier', href: editeur(`campagne=${c.id}`) },
         ...(c.etat !== 'terminee' ? [{ label: 'Actions', href: `/plan/actions?id=${c.id}` }] : []),
       ],
-      diffusion: m && c.meta_publiee_le ? m.diffusion : m ? { label: 'Brouillon sur Meta', ton: 'attention' } : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : c.etat === 'terminee' ? 'discret' : 'neutre' },
+      // Terminée dans Rubis : c'est ce que dit le plan, même si Meta la dit seulement « en pause ».
+      diffusion:
+        c.etat === 'terminee'
+          ? { label: ETATS_CAMPAGNE.terminee, ton: 'discret' }
+          : m && c.meta_publiee_le
+            ? m.diffusion
+            : m
+              ? { label: 'Brouillon sur Meta', ton: 'attention' }
+              : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : 'neutre' },
       resultats: cm && m?.resultats !== null ? cm.resultats : c.etat === 'alancer' ? vide : { dit: nombre(suivi.resultat), dessous: resultatsDe(c) },
       cout: cm && m?.cout ? cm.cout : { dit: '—', dessous: `${coutDe(c)} prévu` },
       budget: cm && m?.budget ? cm.budget : { dit: usd(c.budget_usd), dessous: 'Au total, prévu' },
@@ -103,7 +111,8 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       impressions: cm?.impressions ?? '—',
       couverture: cm?.couverture ?? '—',
       repetition: cm?.repetition ?? '—',
-      fin: 'Continue',
+      // Une campagne terminée a fini le jour où elle s'est arrêtée.
+      fin: c.etat === 'terminee' && (c.arretee_le ?? c.fin) ? dateFr((c.arretee_le ?? c.fin) as string) : 'Continue',
       modifie: cm?.modifie ?? vide,
       objectif: { dit: nombre(c.objectif_calcule), dessous: resultatsDe(c) },
       ecart: c.etat === 'alancer' ? <span className="sous">—</span> : <Ecart resultat={suivi.resultat} objectif={c.objectif_calcule} retard={suivi.retard} />,

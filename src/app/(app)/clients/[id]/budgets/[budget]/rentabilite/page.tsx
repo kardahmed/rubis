@@ -47,7 +47,11 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
   const constat = (l: (typeof lignes)[number]) => {
     if (l.etat === 'alancer') return 'Pas encore lancée'
     if (l.objectif_calcule <= 0) return '—'
-    if (l.suivi.depasse) return `Objectif dépassé de +${Math.round((l.suivi.resultat / l.objectif_calcule - 1) * 100)} %`
+    if (l.suivi.depasse) {
+      // « Dépassé de +0 % » ne dit rien : à moins d'un demi-point, l'objectif est atteint.
+      const plus = Math.round((l.suivi.resultat / l.objectif_calcule - 1) * 100)
+      return plus > 0 ? `Objectif dépassé de +${plus} %` : 'Objectif atteint'
+    }
     if (l.suivi.retard) return `${l.suivi.partObjectif} % de l’objectif pour ${l.suivi.partBudget} % du budget`
     return `Dans les temps, ${l.suivi.partObjectif} % de l’objectif`
   }
