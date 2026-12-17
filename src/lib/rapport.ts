@@ -1,6 +1,9 @@
+import type { Chiffre } from '@/components/ui'
 import { objectifDeMeta } from './ads'
-import { aujourdhui } from './calculs'
-import { lireAdsDuClient, versAds, type CampagneClient, type MesAds } from './espace-client'
+import { partDe } from './budgets'
+import { aujourdhui, dateFr } from './calculs'
+import { lireAdsDuClient, nomBudgetClient, versAds, type CampagneClient, type MesAds } from './espace-client'
+import { da } from './format'
 import { periodeDe, type Periode } from './periodes'
 import { createClient } from './supabase/server'
 
@@ -98,4 +101,20 @@ export function direPeriode(p: Periode, jour = aujourdhui()): string {
   if (!p.depuis) return `jusqu’au ${enLettres(jour, true)}`
   if (p.depuis === p.jusqua) return `le ${enLettres(p.depuis, true)}`
   return `du ${enLettres(p.depuis, p.depuis.slice(0, 4) !== p.jusqua.slice(0, 4))} au ${enLettres(p.jusqua, true)}`
+}
+
+// Les trois chiffres du rapport : les budgets de la période. Rien sans budget (campagnes rattachées seulement).
+export function chiffresRapport(ads: MesAds, bc: boolean): Chiffre[] | null {
+  const n = ads.budgets.length
+  if (n === 0) return null
+  const total = ads.budgets.reduce((s, b) => s + b.budget, 0)
+  const consomme = ads.budgets.reduce((s, b) => s + b.consomme, 0)
+  const paye = ads.budgets.flatMap((b) => (b.paye_le ? [b.paye_le] : [])).sort().at(-1)
+  return [
+    { label: 'Budget disponible', valeur: da(Math.max(0, total - consomme)), note: `sur ${da(total)}${bc ? '' : ' payés'}` },
+    { label: 'Budget consommé', valeur: da(consomme), note: `${partDe(consomme, total) || '0\u00A0%'} du budget` },
+    bc
+      ? { label: n > 1 ? 'Bons de commande' : 'Bon de commande', valeur: da(total), note: ads.budgets.map(nomBudgetClient).join(', ') }
+      : { label: 'Budget payé', valeur: da(total), note: paye ? `Paiement reçu le ${dateFr(paye)}` : `${n} budget${n > 1 ? 's' : ''}` },
+  ]
 }

@@ -6,7 +6,7 @@ import { Icone, classeBouton } from '@/components/ui'
 
 // Les actions du rapport (maquette validée le 17/12/2026) : copier son lien, à coller sur WhatsApp ; l'envoyer sur WhatsApp,
 // la discussion ouverte sur son numéro avec le message et le lien déjà écrits (proposition acceptée le 17/12/2026).
-export function ActionsRapport({ client, cle, du, au, whatsapp, periode }: { client: string; cle: string; du: string; au: string; whatsapp: string; periode: string }) {
+export function ActionsRapport({ client, cle, du, au, pdf, whatsapp, periode }: { client: string; cle: string; du: string; au: string; pdf: string; whatsapp: string; periode: string }) {
   const [etat, setEtat] = useState<'' | 'copie' | 'cours'>('')
   const [probleme, setProbleme] = useState('')
   const lien = async () => {
@@ -49,6 +49,10 @@ export function ActionsRapport({ client, cle, du, au, whatsapp, periode }: { cli
   return (
     <div className="ligne" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
       {probleme && <span className="petit" style={{ color: 'var(--sombre)', overflowWrap: 'anywhere' }}>{probleme}</span>}
+      <a href={pdf} target="_blank" rel="noopener" className={classeBouton()}>
+        <Icone nom="telecharger" />
+        Télécharger le PDF
+      </a>
       <button type="button" className={classeBouton()} onClick={copier} disabled={etat === 'cours'}>
         <Icone nom={etat === 'copie' ? 'coche' : 'copier'} />
         {etat === 'copie' ? 'Lien copié' : 'Copier le lien'}

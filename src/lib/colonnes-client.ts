@@ -1,4 +1,6 @@
-import { trouverObjectif, type Objectif } from './ads'
+import { joursRestants, trouverObjectif, type Objectif } from './ads'
+import { partDe } from './budgets'
+import { dateFr } from './calculs'
 import { COLONNES, PREREGLAGES } from './colonnes'
 import type { BudgetClient, CampagneClient } from './espace-client'
 import { da, nombre } from './format'
@@ -218,6 +220,34 @@ export function direCase(cle: string, v: number): string {
 // Sous un coût par résultat : « par appel », ou « les 1 000 impressions » quand l'objectif se paie au mille.
 export const parResultat = (o: Objectif | undefined) => (o?.cpm ? `les 1\u00a0000 ${o.resultats.split(' ')[0]}` : `par ${o?.par || 'résultat'}`)
 
+// Une case du tableau en texte (le PDF du rapport, 17/12/2026), comme le tableau l'affiche : en gras ce que le tableau
+// met en gras, en gris ce qu'il grise. Rien : la case s'écrit « — ».
+export type TexteCase = { haut: string; bas?: string; fort?: boolean; sourd?: boolean }
+export function texteCase(cle: string, l: LigneCampagne, jour: string): TexteCase | null {
+  const c = l.c
+  if (cle === 'etat') return { haut: ETATS_CAMPAGNE_CLIENT.find(([e]) => e === c.etat)?.[1] ?? c.etat }
+  if (cle === 'debut') return c.debut ? { haut: dateFr(c.debut) } : { haut: 'À fixer', sourd: true }
+  if (cle === 'fin') {
+    if (!c.fin) return { haut: 'À fixer', sourd: true }
+    const restants = joursRestants(c.fin, jour)
+    return { haut: dateFr(c.fin), bas: (c.etat === 'encours' || c.etat === 'pause') && restants >= 0 ? `${restants} jour${restants > 1 ? 's restants' : ' restant'}` : undefined }
+  }
+  if (cle === 'resultats') return l.lancee ? { haut: nombre(c.resultat), bas: l.resultats, fort: true } : null
+  if (cle === 'objectif_calcule') return c.objectif_calcule > 0 ? { haut: nombre(c.objectif_calcule), bas: l.resultats, fort: true } : null
+  if (cle === 'ecart') {
+    if (!l.lancee || c.objectif_calcule <= 0) return null
+    const d = c.resultat - c.objectif_calcule
+    return { haut: `${d >= 0 ? '+' : '−'}${nombre(Math.abs(d))}`, bas: `${Math.round((c.resultat / c.objectif_calcule) * 100)}\u00a0% de l’objectif`, fort: true }
+  }
+  if (cle === 'consomme') {
+    if (!c.budget_id) return null
+    return l.lancee ? { haut: da(c.consomme_da), bas: `${partDe(c.consomme_da, c.budget_da) || '0\u00a0%'} de son budget`, fort: true } : { haut: '—', bas: `sur ${da(c.budget_da)}`, sourd: true }
+  }
+  const v = valeurCase(l, cle)
+  if (v === null) return null
+  return cle === 'cout_resultat' ? { haut: direCase(cle, v), bas: parResultat(l.objectif), fort: true } : { haut: direCase(cle, v) }
+}
+
 // ---------- La ligne de total ----------
 
 const campagnes = (n: number) => `${n} campagne${n > 1 ? 's' : ''}`
@@ -234,7 +264,8 @@ export function caseTotal(cle: string, lignes: LigneCampagne[]): CaseTotal {
   const somme = (liste: LigneCampagne[], lire: (l: LigneCampagne) => number) => liste.reduce((s, l) => s + lire(l), 0)
   const sur = (n: number) => (n === lignes.length ? undefined : campagnes(n))
   if (cle === 'consomme') {
-    const lancees = lignes.filter((l) => l.lancee)
+    // Une campagne rattachée sans bon de commande (rapport) n'a pas de consommé.
+    const lancees = lignes.filter((l) => l.lancee && l.c.budget_id)
     return lancees.length ? { genre: 'chiffres', fort: true, lignes: [{ haut: da(somme(lancees, (l) => l.c.consomme_da)) }] } : TIRET
   }
   if (cle === 'resultats' || cle === 'cout_resultat') {
