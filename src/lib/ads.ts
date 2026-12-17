@@ -127,6 +127,41 @@ const ANCIENS: Objectif[] = [
 ]
 export const trouverObjectif = (nom: string) => OBJECTIFS.find((o) => o.nom === nom) ?? ANCIENS.find((o) => o.nom === nom)
 
+// Une campagne de Meta rangée dans le plan : son objectif de campagne chez Meta, et le genre de résultat que Meta compte pour
+// elle, disent l'objectif de performance (« Interactions · Appels », « Notoriété · Couverture »). Le plan et l'espace du client
+// écrivent alors « appels » ou « personnes touchées », pas « interactions » ou « impressions ».
+// Sans genre reconnu, ou pour un genre que le pixel compte (prospects, achats) : l'objectif de campagne seul, comme avant.
+const OBJECTIF_DE_META: Record<string, string> = {
+  OUTCOME_AWARENESS: 'Notoriété',
+  OUTCOME_TRAFFIC: 'Trafic',
+  OUTCOME_ENGAGEMENT: 'Interactions',
+  OUTCOME_LEADS: 'Prospects',
+  OUTCOME_SALES: 'Ventes',
+  OUTCOME_APP_PROMOTION: 'Promotion de l’app · Installations',
+}
+const PERFORMANCE_DE_META: Record<string, string> = {
+  reach: 'Couverture',
+  impressions: 'Impressions',
+  click_to_call_native_call_placed: 'Appels',
+  click_to_call_call_confirm: 'Appels',
+  video_thruplay_watched_actions: 'Vues ThruPlay',
+  video_continuous_2_sec_watched_actions: 'Vues de 2 s',
+  omni_landing_page_view: 'Vues de la page de destination',
+  landing_page_view: 'Vues de la page de destination',
+  link_click: 'Clics sur un lien',
+  profile_visit_view: 'Visites du profil',
+  total_profile_visits: 'Visites du profil',
+  post_interaction_gross: 'Interactions avec la publication',
+  post_engagement: 'Interactions avec la publication',
+  page_engagement: 'Interactions avec la publication',
+}
+export function objectifDeMeta(objectif: string, resultatType: string | null | undefined): Objectif {
+  const generique = OBJECTIF_DE_META[objectif] ?? 'Trafic'
+  const performance = PERFORMANCE_DE_META[(resultatType ?? '').replace(/^actions:/, '')]
+  const precis = performance ? OBJECTIFS.find((o) => o.nom === cleObjectif(partiesObjectif(generique).campagne, performance)) : undefined
+  return precis ?? trouverObjectif(generique) ?? trouverObjectif('Trafic')!
+}
+
 // Devises proposées pour un compte pub (on peut en taper une autre).
 export const DEVISES = ['Dollar', 'AED', 'Roupie', 'Euro']
 

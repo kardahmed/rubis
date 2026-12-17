@@ -162,7 +162,8 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
         {budgetsDevis.length > 0 && (
           <div className="cle-valeur">
             <span>Budget Ads (coût de tes dollars)</span>
-            <span>− {da(coutAds)}</span>
+            {/* Des dollars sans lot connu n'ont pas de coût : ne pas écrire « 0 DA » à leur place. */}
+            <span>{budgetsDevis.every((b) => b.coutTotal === null) ? 'coût inconnu' : `− ${da(coutAds)}`}</span>
           </div>
         )}
         <div className="cle-valeur">

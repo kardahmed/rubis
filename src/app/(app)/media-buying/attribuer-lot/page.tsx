@@ -82,7 +82,7 @@ export default async function AttribuerEnLot({ searchParams }: { searchParams: P
       />
       <AttribuerLot key={suite} groupes={liste} periode={periode.cle === 'annee' ? `en ${periode.jusqua.slice(0, 4)}` : periode.depuis ? 'sur la période' : 'depuis le début'} />
       <p className="petit" style={{ maxWidth: 980 }}>
-        Comme aujourd’hui : le budget réservé ne peut pas être sous la dépense, ni dépasser le reste du bon de commande, et la campagne prend son nom Rubis chez Meta. Une campagne dont le bon de commande n’existe pas encore attend sa création.
+        Comme aujourd’hui : le budget réservé ne peut pas être sous la dépense, ni dépasser le reste du bon de commande, et la campagne prend son nom Rubis chez Meta. Une campagne déjà finie garde son nom chez Meta : elle arrive « Terminée », avec ses vraies dates. Une campagne dont le bon de commande n’existe pas encore attend sa création.
       </p>
     </>
   )

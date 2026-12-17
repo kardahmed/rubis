@@ -198,7 +198,7 @@ export async function creerBudget(_: Etat, formData: FormData): Promise<Etat> {
     if (!facture) return { erreur: 'Choisis la facture d’avance payée.', valeurs }
     const { total } = calculerBudget({ budget, commission_pct: commission, part_pct: part, taux, transaction_pct: transaction })
     if (total > facture.ensemble) {
-      const payees = facture.avec.length ? `Les factures ${direNumeros([facture.numero, ...facture.avec.map((x) => x.numero)])} font ${da(facture.ensemble)}` : `La facture ${facture.numero} est de ${da(facture.ensemble)}`
+      const payees = facture.avec.length ? `Les factures ${direNumeros([facture.numero, ...facture.avec.map((x) => x.numero)].sort((x, y) => x.localeCompare(y, 'fr')))} font ${da(facture.ensemble)}` : `La facture ${facture.numero} est de ${da(facture.ensemble)}`
       return { erreur: `${payees}. Le budget et sa commission font ${da(total)} : c’est ${da(total - facture.ensemble)} de trop.`, valeurs }
     }
     factureId = facture.id

@@ -11,8 +11,8 @@ import { Champ, Icone, Message, classeBouton } from './ui'
 
 // « avec » : les autres factures payées du même devis (ses tranches) ; « ensemble » : le total de toutes.
 type Facture = { id: string; numero: string; date: string; total: number; avec: { numero: string; total: number }[]; ensemble: number }
-// « FAC 2026-006 et FAC 2026-005 » : la facture choisie, puis les autres factures de son devis.
-const direFactures = (f: Facture) => direNumeros([f.numero, ...f.avec.map((x) => x.numero)])
+// « FAC 2026-005 et FAC 2026-006 » : la facture choisie et les autres factures de son devis, dans l'ordre des numéros.
+const direFactures = (f: Facture) => direNumeros([f.numero, ...f.avec.map((x) => x.numero)].sort((a, b) => a.localeCompare(b, 'fr')))
 type Props = {
   client: Pick<Client, 'id' | 'nom' | 'budget_ads'>
   // Budget payé d'avance : les factures payées de ce client qui n'ont pas encore ouvert de budget.

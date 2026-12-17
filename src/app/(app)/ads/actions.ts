@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
+import { PLATEFORMES, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
@@ -1233,14 +1233,6 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
 // ---------- Media buying : attribuer une campagne créée directement chez Meta ----------
 
 // L'objectif de Rubis le plus proche de celui de Meta.
-const OBJECTIF_DE_META: Record<string, string> = {
-  OUTCOME_AWARENESS: 'Notoriété',
-  OUTCOME_TRAFFIC: 'Trafic',
-  OUTCOME_ENGAGEMENT: 'Interactions',
-  OUTCOME_LEADS: 'Prospects',
-  OUTCOME_SALES: 'Ventes',
-  OUTCOME_APP_PROMOTION: 'Promotion de l’app · Installations',
-}
 const retourAttribuer = (meta: string, erreur: string): never => redirect(`/media-buying/attribuer?meta=${meta}&erreur=${encodeURIComponent(erreur)}`)
 
 // À un bon de commande (ou un budget payé d'avance) : une campagne du plan naît, reliée à celle de Meta et déjà publiée.
@@ -1261,7 +1253,7 @@ export async function attribuerMetaAuBudget(formData: FormData) {
 // Le cœur de l'attribution, pour une campagne comme pour un lot : la campagne du plan naît, et Meta prend son nom Rubis.
 type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
 async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId: string, montant: number, depense: number, resultats: number): Promise<{ renommee: boolean } | { probleme: string }> {
-  const { data: m } = await supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,cree_le').eq('id', meta).maybeSingle()
+  const { data: m } = await supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,fin,cree_le').eq('id', meta).maybeSingle()
   if (!m) return { probleme: 'Cette campagne n’est plus dans Rubis.' }
   const { data: deja } = await supabase.from('campagnes').select('id').eq('meta_campagne_id', meta).maybeSingle()
   if (deja) return { probleme: 'Cette campagne est déjà attribuée.' }
@@ -1276,7 +1268,9 @@ async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId:
   if (montant <= 0) return { probleme: 'Saisis le budget réservé pour cette campagne.' }
   if (montant > reste) return { probleme: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ${nomBudget(b)}.` }
   if (montant + 0.005 < depense) return { probleme: `Elle a déjà dépensé ${usd(depense)} : réserve au moins ce montant.` }
-  const objectif = trouverObjectif(OBJECTIF_DE_META[m.objectif] ?? 'Trafic') ?? trouverObjectif('Trafic')!
+  // L'objectif du plan : celui de la campagne chez Meta, précisé par le genre de résultat que Meta compte (appels, personnes touchées…).
+  const { data: total } = await supabase.from('meta_totaux').select('resultat_type').eq('niveau', 'campagne').eq('id', meta).maybeSingle()
+  const objectif = objectifDeMeta(m.objectif, (total as { resultat_type?: string | null } | null)?.resultat_type)
   const jour = aujourdhui()
   const { data: reglage } = await supabase.from('couts_periode').select('cout').eq('compte_id', comptePub.id).eq('objectif', objectif.nom).eq('trimestre', trimestreDe(jour)).maybeSingle()
   // Sans coût réglé pour la période : le coût réel de la campagne jusqu'ici.
@@ -1284,9 +1278,21 @@ async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId:
   const cout = reglage ? Number(reglage.cout) : reel > 0 ? Math.round(reel * 10000) / 10000 : 1
   const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
   const client = await lireClient(b.client_id)
-  const nom = nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(b)), jour, 'Meta', objectif.nom, ordre)
-  const etat = m.etat === 'ACTIVE' ? 'encours' : ['DELETED', 'ARCHIVED'].includes(m.etat) ? 'terminee' : 'pause'
   const debut = (m.debut ?? m.cree_le ?? '').slice(0, 10) || jour
+  // Déjà finie chez Meta (Ahmad, 17/12/2026) : supprimée ou archivée, ou sa date de fin est passée. C'est de l'histoire :
+  // elle arrive « Terminée » avec ses vraies dates (son dernier jour de dépense s'il vient avant la fin prévue), son nom
+  // Rubis porte sa date de début, et son nom chez Meta ne change pas.
+  const finPrevue = (m.fin ?? '').slice(0, 10)
+  const finie = ['DELETED', 'ARCHIVED'].includes(m.etat) || Boolean(finPrevue && finPrevue < jour)
+  let finReelle: string | null = null
+  if (finie) {
+    const { data: dernier } = await supabase.from('meta_jours').select('jour').eq('campagne_id', meta).gt('depense', 0).order('jour', { ascending: false }).limit(1).maybeSingle()
+    const vu = String((dernier as { jour?: string } | null)?.jour ?? '')
+    const fini = vu && (!finPrevue || vu < finPrevue) ? vu : finPrevue || vu || jour
+    finReelle = fini < debut ? debut : fini
+  }
+  const nom = nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(b)), finie ? debut : jour, 'Meta', objectif.nom, ordre)
+  const etat = finie ? 'terminee' : m.etat === 'ACTIVE' ? 'encours' : 'pause'
   const { error } = await supabase.from('campagnes').insert({
     budget_id: b.id,
     ordre,
@@ -1301,13 +1307,24 @@ async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId:
     cpm: objectif.cpm,
     objectif_calcule: objectifCalcule(montant, cout, objectif.cpm),
     debut,
-    fin: null,
+    fin: finReelle,
     etat,
     lancee_le: debut,
+    ...(finie ? { arretee_le: finReelle } : {}),
     meta_campagne_id: meta,
     meta_publiee_le: new Date().toISOString(),
   })
   if (error) return { probleme: 'L’attribution n’a pas pu être enregistrée. Réessaie.' }
+  await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
+  if (finie) {
+    // Comme toute campagne terminée : elle ne garde que ce qu'elle a dépensé, le reste redevient à répartir.
+    const { data: nee } = await supabase.from('campagnes').select('id').eq('meta_campagne_id', meta).maybeSingle()
+    const rangee = nee ? await lireCampagne(nee.id) : null
+    // Sans chiffres lus chez Meta, le budget réservé reste tel quel.
+    if (rangee && depenseDe(rangee) > 0) await ajusterTerminee(supabase, rangee)
+    await noter(supabase, b, [{ quoi: `Campagne de Meta déjà finie, attribuée : ${m.nom} (son nom chez Meta ne change pas)`, apres: usd(rangee && depenseDe(rangee) > 0 ? depenseDe(rangee) : montant), prive: true }])
+    return { renommee: false }
+  }
   // Le nom suit chez Meta. Si Meta refuse, l'attribution reste faite : seul le nom ne change pas.
   const jeton = await jetonMeta(moi)
   let renommee = false
@@ -1317,7 +1334,6 @@ async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId:
       await supabase.from('meta_campagnes').update({ nom }).eq('id', meta)
       renommee = true
     } catch {}
-  await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
   await noter(supabase, b, [{ quoi: `Campagne de Meta attribuée : ${m.nom} → ${nom}`, apres: usd(montant), prive: true }])
   return { renommee }
 }
