@@ -116,7 +116,7 @@ export async function enregistrerIndicateurs(_: Etat, formData: FormData): Promi
     if (suite) return { erreur: 'L’agence est enregistrée, mais ses clients n’ont pas pu suivre ses réglages. Réessaie.' }
   }
   revalidatePath('/clients', 'layout')
-  redirect(`/clients/${id}`)
+  redirect(`/clients/${id}?onglet=espace`)
 }
 
 // ---------- Clients d'une agence ----------

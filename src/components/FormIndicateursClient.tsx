@@ -49,7 +49,7 @@ export function FormIndicateursClient({ id, caches: depart }: { id: string; cach
           {autorises} indicateur{autorises > 1 ? 's' : ''} autorisé{autorises > 1 ? 's' : ''} sur {total}
         </b>
         <div className="ligne" style={{ gap: 10 }}>
-          <Link href={`/clients/${id}`} className={classeBouton()}>
+          <Link href={`/clients/${id}?onglet=espace`} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>

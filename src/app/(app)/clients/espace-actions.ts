@@ -87,7 +87,7 @@ export async function retirerAcces(formData: FormData) {
   if (!data) return
   await adminClient().auth.admin.deleteUser((data as { user_id: string }).user_id)
   revalidatePath('/clients', 'layout')
-  redirect(`/clients/${clientId}`)
+  redirect(`/clients/${clientId}?onglet=espace`)
 }
 
 // Plateformes demandées : le client ne voit que celles-ci dans le partage des accès.
