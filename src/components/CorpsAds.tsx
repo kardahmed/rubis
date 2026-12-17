@@ -15,9 +15,12 @@ import type { Client } from '@/lib/types'
 export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes } }) {
   const bc = budgetAds === 'bc'
   const ouverts = ads.budgets.filter((b) => b.etat === 'ouvert')
-  const budget = ouverts.reduce((s, b) => s + b.budget, 0)
-  const consomme = ouverts.reduce((s, b) => s + b.consomme, 0)
-  const courant = ouverts[0]
+  // Payé d'avance, sans budget en cours : les chiffres sont ceux de son dernier budget terminé (proposition du 17/12/2026).
+  const dernier = ouverts.length || bc ? [] : ads.budgets.filter((b) => b.etat === 'termine').sort((x, y) => y.date.localeCompare(x.date)).slice(0, 1)
+  const montres = ouverts.length ? ouverts : dernier
+  const budget = montres.reduce((s, b) => s + b.budget, 0)
+  const consomme = montres.reduce((s, b) => s + b.consomme, 0)
+  const courant = montres[0]
   const enAttente = ads.budgets.filter((b) => b.etat === 'attente')
   const ce = bc ? 'bon de commande' : 'budget'
 
@@ -29,8 +32,8 @@ export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budge
   const avecAdsets = campagnes.filter((c) => c.adsets && c.adsets.length > 0)
 
   const chiffres: Chiffre[] = [
-    { label: 'Budget disponible', valeur: da(Math.max(0, budget - consomme)), note: ouverts.length ? `sur ${da(budget)}${bc ? '' : ' payés'}` : `Aucun ${ce} en cours` },
-    { label: 'Budget consommé', valeur: da(consomme), note: ouverts.length ? `${partDe(consomme, budget) || '0\u00A0%'} du ${ce}` : 'Rien pour l’instant' },
+    { label: 'Budget disponible', valeur: da(Math.max(0, budget - consomme)), note: montres.length ? `sur ${da(budget)}${bc ? '' : ' payés'}` : `Aucun ${ce} en cours` },
+    { label: 'Budget consommé', valeur: da(consomme), note: montres.length ? `${partDe(consomme, budget) || '0\u00A0%'} du ${ce}` : 'Rien pour l’instant' },
     courant
       ? bc
         ? { label: 'Bon de commande en cours', valeur: nomBudgetClient(courant), note: `du ${dateFr(courant.date)}, ${da(courant.budget)}` }
