@@ -110,9 +110,7 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
               </div>
               <div>
                 <dt>Objectif calculé</dt>
-                <dd>
-                  {nombre(c.objectif_calcule)} {resultatsDe(c)}
-                </dd>
+                <dd>{c.objectif_calcule > 0 ? `${nombre(c.objectif_calcule)} ${resultatsDe(c)}` : '—'}</dd>
               </div>
               <div>
                 <dt>Mode de budget</dt>

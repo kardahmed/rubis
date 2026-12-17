@@ -120,7 +120,8 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       // Une campagne terminée a fini le jour où elle s'est arrêtée.
       fin: c.etat === 'terminee' && (c.arretee_le ?? c.fin) ? dateFr((c.arretee_le ?? c.fin) as string) : 'Continue',
       modifie: cm?.modifie ?? vide,
-      objectif: { dit: nombre(c.objectif_calcule), dessous: resultatsDe(c) },
+      // Une campagne hors plan n'a pas d'objectif.
+      objectif: c.objectif_calcule > 0 ? { dit: nombre(c.objectif_calcule), dessous: resultatsDe(c) } : vide,
       ecart: c.etat === 'alancer' ? <span className="sous">—</span> : <Ecart resultat={suivi.resultat} objectif={c.objectif_calcule} retard={suivi.retard} />,
     }
   })

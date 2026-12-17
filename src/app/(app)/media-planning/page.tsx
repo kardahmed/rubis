@@ -239,10 +239,14 @@ export default async function MediaPlanning({ searchParams }: { searchParams: Pr
                         )}
                       </td>
                       <td className="num">
-                        <div className="deux-lignes">
-                          <span className="fort">{nombre(c.objectif_calcule)}</span>
-                          <span className="petit">{resultatsDe(c)}</span>
-                        </div>
+                        {c.objectif_calcule > 0 ? (
+                          <div className="deux-lignes">
+                            <span className="fort">{nombre(c.objectif_calcule)}</span>
+                            <span className="petit">{resultatsDe(c)}</span>
+                          </div>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="num">{pasDemarree ? '—' : <Ecart resultat={suivi.resultat} objectif={c.objectif_calcule} retard={suivi.retard} />}</td>
                     </tr>

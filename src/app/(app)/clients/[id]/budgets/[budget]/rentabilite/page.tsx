@@ -53,6 +53,8 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
       return plus > 0 ? `Objectif dépassé de +${plus} %` : 'Objectif atteint'
     }
     if (l.suivi.retard) return `${l.suivi.partObjectif} % de l’objectif pour ${l.suivi.partBudget} % du budget`
+    // Une campagne terminée sous son objectif n'est plus « dans les temps » : elle dit où elle s'est arrêtée.
+    if (l.etat === 'terminee') return `${l.suivi.partObjectif} % de l’objectif`
     return `Dans les temps, ${l.suivi.partObjectif} % de l’objectif`
   }
   // Pour une campagne en retard : au coût réel, combien de résultats manqueront, et ce qu'il faudrait ajouter.
@@ -225,10 +227,14 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
                       </div>
                     </td>
                     <td className="num">
-                      <div className="deux-lignes">
-                        <span>{nombre(l.objectif_calcule)}</span>
-                        <span className="petit">{resultatsDe(l)}</span>
-                      </div>
+                      {l.objectif_calcule > 0 ? (
+                        <div className="deux-lignes">
+                          <span>{nombre(l.objectif_calcule)}</span>
+                          <span className="petit">{resultatsDe(l)}</span>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                     <td className="num">
                       <div className="deux-lignes">

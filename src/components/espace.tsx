@@ -182,10 +182,14 @@ export function TableCampagnesClient({ campagnes, jour, avecBudget = false }: { 
                   )}
                 </td>
                 <td className="num">
-                  <div className="deux-lignes">
-                    <span className="fort">{nombre(c.objectif_calcule)}</span>
-                    <span className="petit">{resultats(c.objectif)}</span>
-                  </div>
+                  {c.objectif_calcule > 0 ? (
+                    <div className="deux-lignes">
+                      <span className="fort">{nombre(c.objectif_calcule)}</span>
+                      <span className="petit">{resultats(c.objectif)}</span>
+                    </div>
+                  ) : (
+                    <span className="sous">—</span>
+                  )}
                 </td>
                 <td className="num">
                   {lancee ? (

@@ -34,15 +34,17 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
   const lignes = campagnes.filter((c) => c.etat !== 'alancer').map((c) => ({ ...c, suivi: avancement(c) }))
   const utilise = consomme(budget.budget, dollars, lignes.reduce((s, l) => s + l.suivi.depense, 0))
   const commission = Math.round((utilise * budget.commission_pct) / 100)
-  const atteints = lignes.filter((l) => l.suivi.depasse).length
+  // Une campagne hors plan n'a pas d'objectif : elle ne compte ni pour ni contre.
+  const visees = lignes.filter((l) => l.objectif_calcule > 0)
+  const atteints = visees.filter((l) => l.suivi.depasse).length
   const ce = avance ? 'budget' : 'bon de commande'
 
   const chiffres: Chiffre[] = [
     { label: 'Budget consommé', valeur: da(utilise), note: `${partDe(utilise, budget.budget) || '0\u00A0%'} du ${ce}` },
     {
       label: 'Objectifs atteints',
-      valeur: lignes.length ? `${atteints} sur ${lignes.length}` : '—',
-      note: lignes.length === 0 ? 'Aucune campagne lancée' : atteints === lignes.length ? 'Tous sont atteints' : `${lignes.length - atteints} en dessous de l’objectif`,
+      valeur: visees.length ? `${atteints} sur ${visees.length}` : '—',
+      note: lignes.length === 0 ? 'Aucune campagne lancée' : visees.length === 0 ? 'Aucune campagne avec un objectif' : atteints === visees.length ? 'Tous sont atteints' : `${visees.length - atteints} en dessous de l’objectif`,
     },
     payees.length > 1
       ? {
@@ -140,10 +142,14 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
                     </td>
                     <td className="num">{da(consomme(budget.budget, dollars, l.suivi.depense))}</td>
                     <td className="num">
-                      <div className="deux-lignes">
-                        <span>{nombre(l.objectif_calcule)}</span>
-                        <span className="petit">{resultatsDe(l)}</span>
-                      </div>
+                      {l.objectif_calcule > 0 ? (
+                        <div className="deux-lignes">
+                          <span>{nombre(l.objectif_calcule)}</span>
+                          <span className="petit">{resultatsDe(l)}</span>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                     <td className="num">
                       <div className="deux-lignes">

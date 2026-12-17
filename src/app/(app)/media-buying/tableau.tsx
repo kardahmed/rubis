@@ -354,7 +354,7 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
       case 'fin':
         return m?.fin ? dateFr(jourDe(m.fin)) : p?.etat === 'terminee' && p.arretee_le ? dateFr(p.arretee_le) : 'Continue'
       case 'objectif_calcule':
-        return p ? (
+        return p && p.objectif_calcule > 0 ? (
           <div className="deux-lignes">
             <span className="fort">{nombre(p.objectif_calcule)}</span>
           </div>

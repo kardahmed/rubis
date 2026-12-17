@@ -247,6 +247,8 @@ export type Campagne = {
   passee?: boolean
   // Son nom sur la plateforme, tel qu'il est écrit là-bas.
   nom_plateforme?: string
+  // Son objectif est celui du plan média, posé à la main (0 : sans objectif) : il ne se recalcule plus sur ce qu'elle a dépensé.
+  objectif_du_plan?: boolean
   // Sa campagne sur Meta, quand elle est reliée : ses chiffres viennent alors de Meta.
   meta_campagne_id?: string | null
   // Le jour où Rubis l'a publiée sur Meta : son client la voit à partir de là.

@@ -478,7 +478,11 @@ async function ajusterTerminee(supabase: Awaited<ReturnType<typeof utilisateur>>
       await supabase.from('adsets').update({ budget_usd: d, objectif_calcule: objectifCalcule(d, c.cout, c.cpm) }).eq('id', a.id)
     }
   const depense = depenseDe(c)
-  return supabase.from('campagnes').update({ budget_usd: depense, objectif_calcule: objectifCalcule(depense, c.cout, c.cpm) }).eq('id', c.id)
+  // Un objectif posé à la main (celui du plan média) ne bouge pas : seul le budget suit le dépensé.
+  return supabase
+    .from('campagnes')
+    .update(c.objectif_du_plan ? { budget_usd: depense } : { budget_usd: depense, objectif_calcule: objectifCalcule(depense, c.cout, c.cpm) })
+    .eq('id', c.id)
 }
 
 export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat> {
@@ -582,7 +586,7 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
       arretee_le: jour,
       fin: ancienne.debut && ancienne.debut > jour ? ancienne.debut : jour,
       budget_usd: depense,
-      objectif_calcule: objectifCalcule(depense, ancienne.cout, ancienne.cpm),
+      ...(ancienne.objectif_du_plan ? {} : { objectif_calcule: objectifCalcule(depense, ancienne.cout, ancienne.cpm) }),
     })
     .eq('id', ancienne.id)
   if (arret) return { erreur: 'La campagne n’a pas pu être arrêtée. Réessaie.', valeurs }
