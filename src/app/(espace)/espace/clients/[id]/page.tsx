@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { lireFiltres } from '@/components/CampagnesClient'
 import { CorpsAds } from '@/components/CorpsAds'
 import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
@@ -20,8 +21,8 @@ const STATUTS: Record<string, { label: string; genre: 'attention' | 'ok' | 'disc
 
 // L'espace d'une agence : la vue d'un de ses clients, aux prix de ses bons de commande.
 // Ses campagnes, ses résultats, son budget, ses accès et ses demandes. Elle crée ses bons de commande et demande ses campagnes.
-export default async function ClientDeLAgence({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function ClientDeLAgence({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ id }, filtresPris] = await Promise.all([params, searchParams])
   const [espace, fiche] = await Promise.all([lireMonEspace(), lireClientAgence(id)])
   if (!espace || espace.client.type !== 'agence' || !fiche) notFound()
   const ads = await lireAdsClientAgence(id)
@@ -105,7 +106,7 @@ export default async function ClientDeLAgence({ params }: { params: Promise<{ id
         )}
       </section>
 
-      <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} vous={false} />
+      <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} vous={false} tableau={{ base: `/espace/clients/${client.id}`, filtres: lireFiltres(filtresPris), choix: espace.colonnes }} />
 
       {ads.demandes.length > 0 && (
         <section className="pile">

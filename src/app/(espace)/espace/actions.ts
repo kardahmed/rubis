@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { OBJECTIFS, PAYS, PLATEFORMES, WILAYAS, ecrireZone, lireZone, partiesObjectif, performancesDe } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
+import { PREREGLAGES_CLIENT, estIndicateurClient } from '@/lib/colonnes-client'
 import { CHANGEMENTS, type Changement, type QuoiChangement } from '@/lib/demandes-plan'
 import { lireAdsClientAgence, lirePlanBC } from '@/lib/espace-client'
 import { LIEN_SUR, lirePlan } from '@/lib/plan-agence'
@@ -322,4 +323,32 @@ export async function saisirMesResultats(_: Etat, formData: FormData): Promise<E
   if (error) return { erreur: 'Vos résultats n’ont pas pu être enregistrés. Réessayez.', valeurs }
   revalidatePath('/espace', 'layout')
   redirect('/espace/ads')
+}
+
+// ---------- Les colonnes du tableau de ses campagnes (maquettes validées le 17/12/2026) ----------
+
+type Fait = { ok: true } | { probleme: string }
+const REFUS = 'Rubis n’a pas pu enregistrer. Réessayez.'
+
+// Le client choisit un préréglage de Rubis. Son choix reste en place à sa prochaine visite.
+export async function choisirPrereglageClient(prereglage: string): Promise<Fait> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { probleme: SESSION }
+  if (!PREREGLAGES_CLIENT.some((p) => p.cle === prereglage)) return { probleme: 'Préréglage inconnu.' }
+  const { error } = await supabase.rpc('espace_choisir_colonnes', { p_prereglage: prereglage, p_colonnes: [] })
+  if (error) return { probleme: REFUS }
+  revalidatePath('/espace', 'layout')
+  return { ok: true }
+}
+
+// « Appliquer » : les colonnes qu'il a cochées, dans l'ordre choisi. Ce que je ne lui montre pas ne s'affiche pas, même enregistré.
+export async function appliquerColonnesClient(colonnes: string[]): Promise<Fait> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { probleme: SESSION }
+  const cles = [...new Set((Array.isArray(colonnes) ? colonnes : []).filter(estIndicateurClient))].slice(0, 40)
+  if (cles.length === 0) return { probleme: 'Cochez au moins une colonne.' }
+  const { error } = await supabase.rpc('espace_choisir_colonnes', { p_prereglage: 'libre', p_colonnes: cles })
+  if (error) return { probleme: REFUS }
+  revalidatePath('/espace', 'layout')
+  return { ok: true }
 }

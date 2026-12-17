@@ -6,6 +6,7 @@ import { after } from 'next/server'
 import { dossierAuDepart, partagerDossierClient } from '@/lib/donnees-drive'
 import { calculerBudget, direNumeros } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
+import { INDICATEURS_CLIENT, lireCaches } from '@/lib/colonnes-client'
 import { estIdentifiant, listerCombinaisons, listerFacturesAvance } from '@/lib/donnees'
 import { da, lireMontant, saisies, texte } from '@/lib/format'
 import { notifier } from '@/lib/notifier'
@@ -97,6 +98,25 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
   // Toutes les pages sous /clients (liste, fiches, groupes) se mettent à jour.
   revalidatePath('/clients', 'layout')
   redirect(`/clients/${cible}`)
+}
+
+// « Indicateurs dans son espace » (maquette validée le 17/12/2026) : ce que ce client a le droit de voir dans le tableau
+// de ses campagnes. Le formulaire envoie ce qui est décoché. Les clients d'une agence suivent ses réglages.
+export async function enregistrerIndicateurs(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis enregistre de nouveau.' }
+  const id = String(formData.get('id') ?? '')
+  if (!estIdentifiant(id)) return { erreur: 'Ce client est introuvable.' }
+  const indicateurs_caches = lireCaches(formData.getAll('cache'))
+  if (indicateurs_caches.length >= INDICATEURS_CLIENT.length) return { erreur: 'Coche au moins un indicateur.' }
+  const { data, error } = await supabase.from('clients').update({ indicateurs_caches }).eq('id', id).select('type').maybeSingle()
+  if (error || !data) return { erreur: 'Les indicateurs n’ont pas pu être enregistrés. Réessaie.' }
+  if (data.type === 'agence') {
+    const { error: suite } = await supabase.from('clients').update({ indicateurs_caches }).eq('agence_id', id)
+    if (suite) return { erreur: 'L’agence est enregistrée, mais ses clients n’ont pas pu suivre ses réglages. Réessaie.' }
+  }
+  revalidatePath('/clients', 'layout')
+  redirect(`/clients/${id}`)
 }
 
 // ---------- Clients d'une agence ----------

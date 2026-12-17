@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import type { AccesPlateforme, Partenaires } from './acces'
+import { lireCaches, lireChoix, type ChoixColonnes } from './colonnes-client'
 import type { Limites } from './ads'
 import { typerDemande, type DemandePlan, type LigneHistorique } from './demandes-plan'
 import { typerPlan, type CampagnePlan, type EtatPlan, type NiveauPlan, type PlanAgence } from './plan-agence'
@@ -16,6 +17,8 @@ export type MonEspace = {
   >
   agence: { nom: string; telephone: string; email: string; partenaires: Partenaires } | null
   acces: AccesPlateforme[]
+  // Les colonnes qu'il a choisies pour le tableau de ses campagnes (rien : le préréglage de l'objectif).
+  colonnes: ChoixColonnes
 }
 
 // Le client connecté, son agence et où en sont ses accès. Rien si le compte n'est relié à aucun client.
@@ -24,7 +27,8 @@ export const lireMonEspace = cache(async (): Promise<MonEspace | null> => {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('espace_moi')
   if (error) throw new Error(`Lecture de l’espace : ${error.message}`)
-  return (data as MonEspace | null) ?? null
+  const espace = (data as (Omit<MonEspace, 'colonnes'> & { colonnes?: unknown }) | null) ?? null
+  return espace ? { ...espace, colonnes: lireChoix(espace.colonnes) } : null
 })
 
 // Un budget vu par le client : en dinars, sans levier. La commission n'apparaît qu'une fois le budget ouvert.
@@ -47,6 +51,8 @@ export type BudgetClient = {
   facturee: boolean
   // Budget payé d'avance : le jour du paiement de sa facture.
   paye_le: string | null
+  // Le devis d'où vient sa facture, quand il y en a un : il sert à chercher et à filtrer ses campagnes.
+  devis_numero?: string | null
 }
 export type AdClient = { ordre: number; lien_type: Ad['lien_type']; lien_url: string; drive_url: string; creatif: Ad['creatif']; resultat: number | null }
 export type AdSetClient = { ordre: number; ciblage: string; objectif_calcule: number | null; resultat: number | null; ads: AdClient[] }
@@ -68,16 +74,20 @@ export type CampagneClient = {
   resultat: number
   // Rien si mon réglage « Ad sets et ads dans son espace » est sur « Cachés ».
   adsets: AdSetClient[] | null
+  // Campagne suivie sur Meta : ses mesures (impressions, clics, vues…), celles que mes indicateurs autorisés demandent. Sinon rien.
+  mesures?: Record<string, number | string | null> | null
 }
 export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'preparee' | 'classee' | 'traitee'; date: string; traitee_le: string | null; campagne?: string | null }
-export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campagnes: CampagneClient[] }
+// « indicateurs_caches » : les indicateurs que j'ai décochés pour ce client (fiche client, « Indicateurs dans son espace »).
+export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campagnes: CampagneClient[]; indicateurs_caches: string[] }
 
 const versAds = (data: unknown): MesAds => {
-  const ads = (data as MesAds | null) ?? { budgets: [], demandes: [], campagnes: [] }
+  const ads = (data as MesAds | null) ?? { budgets: [], demandes: [], campagnes: [], indicateurs_caches: [] }
   return {
     budgets: ads.budgets.map((b) => ({ ...b, budget: Number(b.budget), consomme: Number(b.consomme), commission_pct: b.commission_pct === null ? null : Number(b.commission_pct) })),
     demandes: ads.demandes,
     campagnes: ads.campagnes.map((c) => ({ ...c, budget_da: Number(c.budget_da), consomme_da: Number(c.consomme_da), resultat: Number(c.resultat) })),
+    indicateurs_caches: lireCaches(ads.indicateurs_caches),
   }
 }
 

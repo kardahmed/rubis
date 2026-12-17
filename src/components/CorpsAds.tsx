@@ -1,15 +1,18 @@
-import { TableAdsetsClient, TableBudgetsClient, TableCampagnesClient } from '@/components/espace'
+import { CampagnesClient } from '@/components/CampagnesClient'
+import { TableAdsetsClient, TableBudgetsClient } from '@/components/espace'
 import { Remarque } from '@/components/plan'
 import { Tuiles, type Chiffre } from '@/components/ui'
 import { partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
+import type { ChoixColonnes, FiltresCampagnes } from '@/lib/colonnes-client'
 import { nomBudgetClient, type MesAds } from '@/lib/espace-client'
 import { da } from '@/lib/format'
 import type { Client } from '@/lib/types'
 
 // Le corps de la page Ads d'un client : son budget, ce qu'il a consommé, ses bons de commande, la répartition,
 // ses campagnes, et ses ad sets si je les rends visibles. Le client le voit pour lui-même ; l'agence, pour chacun de ses clients.
-export function CorpsAds({ budgetAds, ads, jour, vous = true }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean }) {
+// « tableau » : l'adresse de la page, la recherche et les filtres pris, et les colonnes choisies par le compte connecté.
+export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes } }) {
   const bc = budgetAds === 'bc'
   const ouverts = ads.budgets.filter((b) => b.etat === 'ouvert')
   const budget = ouverts.reduce((s, b) => s + b.budget, 0)
@@ -104,14 +107,7 @@ export function CorpsAds({ budgetAds, ads, jour, vous = true }: { budgetAds: Cli
         </section>
       )}
 
-      <section className="pile">
-        <h2>Campagnes</h2>
-        {campagnes.length === 0 ? (
-          <p className="sous">{vous ? 'Aucune campagne pour l’instant. Votre agence prépare votre plan média : vos campagnes apparaîtront ici.' : 'Aucune campagne pour ce client pour l’instant.'}</p>
-        ) : (
-          <TableCampagnesClient campagnes={campagnes} jour={jour} />
-        )}
-      </section>
+      <CampagnesClient ads={ads} campagnes={campagnes} jour={jour} vous={vous} base={tableau.base} filtres={tableau.filtres} choix={tableau.choix} />
 
       {avecAdsets.length > 0 && (
         <section className="pile">

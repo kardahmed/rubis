@@ -187,7 +187,6 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const totalResultats = campagnes.reduce((s, c) => s + (c.etat === 'alancer' ? 0 : avancement(c).resultat), 0)
   const totalDepense = campagnes.reduce((s, c) => s + (c.etat === 'alancer' ? 0 : avancement(c).depense), 0)
   const totalImpr = campagnes.reduce((s, c) => s + (c.meta_campagne_id ? (planMeta.campagnes.get(c.meta_campagne_id)?.impressions ?? 0) : 0), 0)
-  const totalCouv = campagnes.reduce((s, c) => s + (c.meta_campagne_id ? (planMeta.campagnes.get(c.meta_campagne_id)?.couverture ?? 0) : 0), 0)
   const memeResultat = new Set(campagnes.map((c) => resultatsDe(c))).size === 1
   const onglets: OngletPlan[] = [
     {
@@ -200,8 +199,10 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         cout: memeResultat && totalResultats > 0 && totalDepense > 0 ? { dit: usd(totalDepense / totalResultats), dessous: 'Par résultat' } : vide,
         depense: totalDepense ? { dit: usd(totalDepense), dessous: 'Total dépensé' } : vide,
         impressions: totalImpr ? { dit: nombre(totalImpr), dessous: 'Total' } : vide,
-        couverture: totalCouv ? { dit: nombre(totalCouv), dessous: 'Personnes' } : vide,
-        repetition: totalCouv ? { dit: decimal(totalImpr / totalCouv), dessous: 'Par personne' } : vide,
+        // La couverture ne s'additionne pas d'une campagne à l'autre : une même personne peut en voir plusieurs. Comme Meta,
+        // la ligne de total ne l'écrit pas, ni la répétition qui en découle (corrigé le 17/12/2026).
+        couverture: vide,
+        repetition: vide,
         objectif: memeResultat ? { dit: nombre(campagnes.reduce((s, c) => s + c.objectif_calcule, 0)), dessous: 'au total' } : vide,
       },
     },

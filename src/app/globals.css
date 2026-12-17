@@ -6547,3 +6547,112 @@ button.creatif-vignette {
 .rangee.en-ligne .choix {
   text-overflow: ellipsis;
 }
+
+/* ---------- Espace d'un client, « Campagnes » (maquettes validées le 17/12/2026) ---------- */
+/* Le tableau tient dans un cadre où l'on descend, comme dans un gestionnaire de publicités : la page ne s'allonge pas.
+   Les titres restent en haut, la ligne de total en bas, la colonne « Campagne » à gauche. Le cadre suit la hauteur de l'écran. */
+.campagnes-outils {
+  gap: 10px;
+}
+.campagnes-outils .buying-recherche {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 540px;
+  height: 40px;
+}
+.cadre-campagnes {
+  max-height: clamp(380px, calc(100dvh - 250px), 860px);
+  overflow-y: auto;
+}
+.cadre-campagnes:focus-visible {
+  outline-offset: -2px;
+}
+.cadre-campagnes::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.cadre-campagnes::-webkit-scrollbar-track,
+.cadre-campagnes::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.cadre-campagnes::-webkit-scrollbar-thumb {
+  background: #c6c6ce;
+  border-radius: 99px;
+  border: 3px solid var(--surface);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .cadre-campagnes {
+    scrollbar-width: thin;
+    scrollbar-color: #c6c6ce transparent;
+  }
+}
+/* Chaque cellule garde ses filets à elle : une cellule collée les emporte avec elle. */
+.cadre-campagnes table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.cadre-campagnes thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.cadre-campagnes tr.total td {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #f7f7f8;
+  border-top: 1px solid var(--filet);
+  border-bottom: 0;
+}
+.cadre-campagnes tbody tr:has(+ tr.total) td {
+  border-bottom: 0;
+}
+.cadre-campagnes :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  min-width: 352px;
+}
+.cadre-campagnes tbody td:first-child {
+  z-index: 1;
+  background: var(--surface);
+}
+.cadre-campagnes thead th:first-child {
+  z-index: 4;
+}
+.cadre-campagnes tr.total td:first-child {
+  z-index: 3;
+  background: #f7f7f8;
+}
+/* Le nom d'une campagne tient sur deux lignes ; il se lit en entier au survol. */
+.cadre-campagnes tbody td:first-child .fort {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+@media (max-width: 760px) {
+  .campagnes-outils .buying-recherche {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  /* Sur un téléphone, la colonne « Campagne » défile avec les autres : elle prendrait presque tout l'écran. */
+  .cadre-campagnes :is(th, td):first-child {
+    left: auto;
+    min-width: 240px;
+  }
+}
+
+/* ---------- Fiche client, « Indicateurs dans son espace » (maquette validée le 17/12/2026) ---------- */
+/* Les mêmes cases que la fenêtre « Personnaliser les colonnes », sur trois colonnes pour que la fenêtre reste courte. */
+.dialogue:has(.indicateurs-espace) {
+  width: min(900px, 100%);
+}
+.indicateurs-espace .colonnes-grille {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 760px) {
+  .indicateurs-espace .colonnes-grille {
+    grid-template-columns: 1fr;
+  }
+}

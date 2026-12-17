@@ -31,6 +31,8 @@ export type Client = {
   plan_agence: 'rien' | 'campagnes' | 'tout' | null
   // Ad sets et ads dans l'espace du client : cachés, visibles, ou visibles avec leurs résultats.
   voit_adsets: 'caches' | 'visibles' | 'resultats'
+  // Les indicateurs que je ne lui montre pas dans le tableau de ses campagnes (vide : il les voit tous).
+  indicateurs_caches?: string[]
   // Le retour visé : le chiffre d'affaires qu'il lui faut pour 1 DA de pub. Vide : Nigrou ne dit jamais « rentable ».
   retour_vise?: number | null
   // Plateformes demandées : le client ne voit que celles-ci dans le partage des accès.

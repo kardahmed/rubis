@@ -10,6 +10,7 @@ import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, jourDe, joursEntre } from '@/lib/calculs'
+import { INDICATEURS_CLIENT, lireCaches } from '@/lib/colonnes-client'
 import { estIdentifiant, lireClient, lireEspace, lireProfil, listerAbonnements, listerAcces, listerBudgets, listerClientsAgence, listerDevis, listerFactures, listerGroupes } from '@/lib/donnees'
 import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
 import { da, taux, usd } from '@/lib/format'
@@ -426,6 +427,17 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           )}
           {client.plan_agence && <Ligne label="Ce qu’elle crée dans son plan média" valeur={libelle(PLANS_AGENCE, client.plan_agence)} />}
           <Ligne label="Ad sets et ads dans son espace" valeur={libelle(VOIT_ADSETS, client.voit_adsets)} />
+          <div>
+            <dt>Indicateurs dans son espace</dt>
+            <dd className="ligne" style={{ gap: 10 }}>
+              <span>
+                {INDICATEURS_CLIENT.length - lireCaches(client.indicateurs_caches).length} sur {INDICATEURS_CLIENT.length}
+              </span>
+              <Link href={`/clients/${client.id}/indicateurs`} className="lien-rouge">
+                Modifier
+              </Link>
+            </dd>
+          </div>
         </dl>
       </section>
       {/* Une agence partenaire a son propre espace, avec ses clients dedans : ici, son invitation seulement. */}
