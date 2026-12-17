@@ -43,6 +43,7 @@ const ATTRIBUEE: Record<string, string> = {
   renommee: 'Campagne attribuée : elle est dans le plan du bon de commande, et son nom a changé chez Meta.',
   ok: 'Campagne attribuée : elle est dans le plan du bon de commande. Meta n’a pas accepté le nouveau nom : elle garde son ancien nom chez Meta.',
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
+  rattachee: 'Campagne rattachée au client, sans bon de commande.',
 }
 
 export type ParamsBuying = Record<string, string | string[] | undefined>
@@ -75,7 +76,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const sel = liste(un(sp.sel))
   const selas = liste(un(sp.selas))
   const toutes = await lireBuying(periode)
-  const duClient = client ? toutes.filter((l) => l.plan?.budget.client_id === client) : toutes
+  const duClient = client ? toutes.filter((l) => (l.plan?.budget.client_id ?? l.rattache?.client_id) === client) : toutes
   // Mes repères maison (ligne 7) : ils notent chaque coût par résultat, Bon, Normal ou Cher.
   const reperes = await lireReperes(toutes.flatMap((l) => (l.meta ? [l.meta] : [])))
   // Cocher une pub coche toute seule sa campagne et son ad set (maquette validée le 15/12/2026) : « sel » et « selas » gardent
@@ -92,7 +93,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
     const t = [l.meta?.nom, l.plan?.nom, l.plan?.client_nom, l.plan ? nomBudget(l.plan.budget) : '', l.meta ? objectifMeta(l.meta.objectif) : l.plan?.objectif].join(' ').toLowerCase()
     return t.includes(q.toLowerCase())
   })
-  const nonAttribuee = (l: LigneBuying) => !!l.meta && !l.plan && !l.interne
+  const nonAttribuee = (l: LigneBuying) => !!l.meta && !l.plan && !l.interne && !l.rattache
   const dans = (v: string) =>
     cherchees.filter((l) =>
       v === 'actives' ? l.statut === 'active' : v === 'brouillons' ? l.statut === 'brouillon' : v === 'pause' ? l.statut === 'pause' : v === 'terminees' ? l.statut === 'terminee' : v === 'non-attribuees' ? nonAttribuee(l) : v === 'diffuse' ? (l.chiffres?.impressions ?? 0) > 0 : true,
@@ -190,8 +191,8 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   // d'abord, du plus dépensier au moins dépensier ; « Non attribuées » à la fin.
   const groupeDe = (l: LigneBuying | undefined, diffusion: { cle: string; nom: string }): { cle: string; nom: string; ton?: 'attention'; rang: number } => {
     const sans = l?.interne ? { cle: 'interne', nom: 'Interne, mes campagnes', rang: 1 } : { cle: 'libre', nom: 'Non attribuées', ton: 'attention' as const, rang: 2 }
-    if (grp === 'client') return l?.plan ? { cle: `c-${l.plan.budget.client_id}`, nom: l.plan.client_nom, rang: 0 } : sans
-    if (grp === 'bc') return l?.plan ? { cle: `b-${l.plan.budget.id}`, nom: `${nomBudget(l.plan.budget)} · ${l.plan.client_nom}`, rang: 0 } : sans
+    if (grp === 'client') return l?.plan ? { cle: `c-${l.plan.budget.client_id}`, nom: l.plan.client_nom, rang: 0 } : l?.rattache ? { cle: `c-${l.rattache.client_id}`, nom: l.rattache.client_nom, rang: 0 } : sans
+    if (grp === 'bc') return l?.plan ? { cle: `b-${l.plan.budget.id}`, nom: `${nomBudget(l.plan.budget)} · ${l.plan.client_nom}`, rang: 0 } : l?.rattache ? { cle: `r-${l.rattache.client_id}`, nom: `Sans bon de commande · ${l.rattache.client_nom}`, rang: 0 } : sans
     if (grp === 'objectif') return l?.meta ? { cle: `o-${l.meta.objectif || 'aucun'}`, nom: objectifMeta(l.meta.objectif), rang: 0 } : { cle: 'o-plan', nom: l?.plan?.objectif || 'Sans objectif', rang: 0 }
     if (grp === 'compte') return l?.meta ? { cle: `a-${l.meta.compte.id}`, nom: `${l.meta.compte.nom || l.meta.compte.id} (${l.meta.compte.devise})`, rang: 0 } : { cle: 'a-aucun', nom: 'Pas encore chez Meta', rang: 1 }
     return { ...diffusion, rang: 0 }

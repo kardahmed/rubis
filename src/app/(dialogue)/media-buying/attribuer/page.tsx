@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { attribuerMetaAuBudget, attribuerMetaInterne, retirerInterne } from '@/app/(app)/ads/actions'
+import { attribuerMetaAuBudget, attribuerMetaInterne, rattacherMetaClient, retirerInterne, retirerRattachement } from '@/app/(app)/ads/actions'
 import { Icone, Message, classeBouton } from '@/components/ui'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { listerAValider, listerClients, listerToutesCampagnes } from '@/lib/donnees'
@@ -12,18 +12,19 @@ import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Attribuer la campagne' }
 
-// Attribuer une campagne créée directement chez Meta (?meta=…) : à un bon de commande ou une avance,
-// à un client qui n'a pas encore de bon de commande, ou à moi (interne).
+// Attribuer une campagne créée directement chez Meta (?meta=…) : à un bon de commande ou une avance, à un client sans bon de
+// commande (17/12/2026 : chez lui, sans montant ni plan, rien ne change chez Meta), ou à moi (interne).
 export default async function Attribuer({ searchParams }: { searchParams: Promise<{ meta?: string | string[]; erreur?: string | string[] }> }) {
   const { meta, erreur } = await searchParams
   if (typeof meta !== 'string' || !/^\d{1,32}$/.test(meta)) notFound()
   const supabase = await createClient()
-  const [lue, { ouverts }, campagnes, clients, interne] = await Promise.all([
+  const [lue, { ouverts }, campagnes, clients, interne, rattache] = await Promise.all([
     lireCampagneMeta(meta),
     listerAValider(),
     listerToutesCampagnes(),
     listerClients(),
     supabase.from('meta_internes').select('meta_campagne_id').eq('meta_campagne_id', meta).maybeSingle().then((r) => !!r.data),
+    supabase.from('meta_clients').select('client_id').eq('meta_campagne_id', meta).maybeSingle().then((r) => (r.data as { client_id: string } | null)?.client_id ?? ''),
   ])
   if (!lue) notFound()
   const c = lue.campagne
@@ -55,6 +56,7 @@ export default async function Attribuer({ searchParams }: { searchParams: Promis
   // Au centime du dessus, sans la poussière des nombres à virgule (839,92 ne devient pas 839,93).
   const minimum = Math.ceil(Math.round((dollars ?? 0) * 10000) / 100) / 100
   const sansBc = clients.filter((x) => x.budget_ads !== 'compte_client' && !ouverts.some((b) => b.client_id === x.id))
+  const parNom = [...clients].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
 
   return (
     <>
@@ -69,6 +71,15 @@ export default async function Attribuer({ searchParams }: { searchParams: Promis
         <form action={retirerInterne} className="ligne entre" style={{ gap: 12 }}>
           <input type="hidden" name="meta" value={meta} />
           <span className="sous">Attribuée à toi (interne) pour l’instant.</span>
+          <button type="submit" className={classeBouton()}>
+            Retirer
+          </button>
+        </form>
+      )}
+      {rattache && (
+        <form action={retirerRattachement} className="ligne entre" style={{ gap: 12 }}>
+          <input type="hidden" name="meta" value={meta} />
+          <span className="sous">Rattachée à {nomClient.get(rattache) ?? 'un client'}, sans bon de commande.</span>
           <button type="submit" className={classeBouton()}>
             Retirer
           </button>
@@ -114,9 +125,32 @@ export default async function Attribuer({ searchParams }: { searchParams: Promis
         )}
       </form>
 
+      <form action={rattacherMetaClient} className="attribuer-choix">
+        <input type="hidden" name="meta" value={meta} />
+        <h2>À un client, sans bon de commande</h2>
+        <label className="champ">
+          <span>Client</span>
+          <select name="client_id" className="choix" required defaultValue={rattache}>
+            <option value="" disabled>
+              Choisir
+            </option>
+            {parNom.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.nom}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="actions">
+          <button type="submit" className={classeBouton()}>
+            Rattacher
+          </button>
+        </div>
+      </form>
+
       <details className="attribuer-choix">
         <summary className="fort" style={{ cursor: 'pointer' }}>
-          À un client sans bon de commande
+          Créer son bon de commande
         </summary>
         <p className="petit">Crée d’abord son bon de commande (ou son avance), puis reviens attribuer la campagne.</p>
         {sansBc.length === 0 ? (

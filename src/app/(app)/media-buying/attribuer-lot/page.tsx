@@ -41,7 +41,7 @@ export default async function AttribuerEnLot({ searchParams }: { searchParams: P
     supabase.from('meta_campagnes').select('id,etiquettes').then((r) => new Map(((r.data ?? []) as { id: string; etiquettes: unknown }[]).map((c) => [c.id, Array.isArray(c.etiquettes) ? (c.etiquettes as unknown[]).filter((e): e is string => typeof e === 'string') : []]))),
   ])
   // Les campagnes créées chez Meta, sans bon de commande, qui ont diffusé sur la période.
-  const libres = toutes.filter((l) => l.meta && !l.plan && !l.interne && ((l.chiffres?.impressions ?? 0) > 0 || (l.chiffres?.depense ?? 0) > 0))
+  const libres = toutes.filter((l) => l.meta && !l.plan && !l.interne && !l.rattache && ((l.chiffres?.impressions ?? 0) > 0 || (l.chiffres?.depense ?? 0) > 0))
   const connu = new Set(clients.map((c) => c.id))
   const facture = new Map(factures.map((f) => [f.id, f]))
   const numeroDevis = new Map(devis.map((d) => [d.id, d.numero]))

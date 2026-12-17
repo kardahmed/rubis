@@ -27,6 +27,8 @@ export type LigneBuying = {
   statut: 'brouillon' | 'active' | 'pause' | 'terminee'
   // Attribuée à moi : comptée en dépense, jamais facturée.
   interne: boolean
+  // Rattachée à un client sans bon de commande (17/12/2026) : chez lui, sans montant ni plan.
+  rattache: { client_id: string; client_nom: string } | null
 }
 
 const decaler = (jour: string, n: number) => new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
@@ -116,13 +118,22 @@ export async function lireChiffresAvant(niveau: 'campagne' | 'adset' | 'ad', cam
   return chiffresSurPeriode(new Map(campagnes.map((c) => [c.compte.id, c.compte.devise])), avant.depuis, avant.jusqua, niveau === 'campagne' ? 'campagne_id' : niveau === 'adset' ? 'adset_id' : 'ad_id', campagnes.map((c) => c.id))
 }
 
+// Les campagnes de Meta rattachées à un client sans bon de commande, avec le nom du client. Rien tant que la table n'existe pas.
+export async function lireRattachees(): Promise<Map<string, { client_id: string; client_nom: string }>> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('meta_clients').select('meta_campagne_id,client_id,clients(nom)')
+  const lues = (data ?? []) as unknown as { meta_campagne_id: string; client_id: string; clients: { nom: string } | { nom: string }[] | null }[]
+  return new Map(lues.map((x) => [x.meta_campagne_id, { client_id: x.client_id, client_nom: (Array.isArray(x.clients) ? x.clients[0]?.nom : x.clients?.nom) ?? '' }]))
+}
+
 export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
   const supabase = await createClient()
-  const [metas, plans, internes] = await Promise.all([
+  const [metas, plans, internes, rattaches] = await Promise.all([
     listerCampagnesMeta(),
     listerToutesCampagnes(),
     // Tant que la table n'existe pas, aucune n'est interne.
     supabase.from('meta_internes').select('meta_campagne_id').then((r) => new Set(((r.data ?? []) as { meta_campagne_id: string }[]).map((x) => x.meta_campagne_id))),
+    lireRattachees(),
   ])
   const ids = metas.map((m) => m.id)
   const budgets = new Map<string, { jour: number | null; total: number | null }>()
@@ -149,11 +160,12 @@ export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
       : t
         ? { depense: t.depense, dollars: m.compte.devise === 'USD' ? t.depense : t.dollars, impressions: t.impressions, couverture: t.couverture, clics: t.clics, clics_lien: t.clics_lien, resultats: t.resultats, resultat_type: t.resultat_type }
         : null
-    return { id: m.id, meta: m, plan: p, budgetMeta: budgets.get(m.id) ?? null, chiffres, statut: statutDe(m, p), interne: !p && internes.has(m.id) }
+    const rattache = p ? null : (rattaches.get(m.id) ?? null)
+    return { id: m.id, meta: m, plan: p, budgetMeta: budgets.get(m.id) ?? null, chiffres, statut: statutDe(m, p), interne: !p && !rattache && internes.has(m.id), rattache }
   })
   // Les brouillons envoyés depuis le planning et pas encore relus chez Meta.
   const vus = new Set(ids)
-  for (const p of plans) if (p.meta_campagne_id && !vus.has(p.meta_campagne_id) && p.etat !== 'terminee') lignes.push({ id: p.meta_campagne_id, meta: null, plan: p, budgetMeta: null, chiffres: null, statut: statutDe(null, p), interne: false })
+  for (const p of plans) if (p.meta_campagne_id && !vus.has(p.meta_campagne_id) && p.etat !== 'terminee') lignes.push({ id: p.meta_campagne_id, meta: null, plan: p, budgetMeta: null, chiffres: null, statut: statutDe(null, p), interne: false, rattache: null })
   const rang = { brouillon: 0, active: 1, pause: 2, terminee: 3 }
   return lignes.sort((a, b) => rang[a.statut] - rang[b.statut] || (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0))
 }

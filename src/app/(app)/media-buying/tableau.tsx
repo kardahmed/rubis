@@ -304,7 +304,7 @@ export const largeurTableau = (cols: ColonneTableau[], plus = 0) => Math.max(130
 function rubis(cle: string, l: LigneBuying | undefined): ReactNode | undefined {
   if (cle !== 'client' && cle !== 'bc' && cle !== 'objectif' && cle !== 'compte') return undefined
   if (!l) return VIDE
-  if (cle === 'client') return l.plan ? l.plan.client_nom : l.interne ? 'Interne' : VIDE
+  if (cle === 'client') return l.plan ? l.plan.client_nom : l.rattache ? l.rattache.client_nom : l.interne ? 'Interne' : VIDE
   if (cle === 'bc') return l.plan ? nomBudget(l.plan.budget) : VIDE
   if (cle === 'objectif') return l.meta ? objectifMeta(l.meta.objectif) : (l.plan?.objectif ?? VIDE)
   return l.meta ? l.meta.compte.nom || l.meta.compte.id : VIDE
@@ -375,7 +375,7 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
     }
   }
   return (
-    <tr className={l.statut === 'brouillon' ? 'ligne-brouillon' : l.statut === 'terminee' ? 'ligne-suivie' : !p && m && !l.interne ? 'ligne-libre' : undefined}>
+    <tr className={l.statut === 'brouillon' ? 'ligne-brouillon' : l.statut === 'terminee' ? 'ligne-suivie' : !p && m && !l.interne && !l.rattache ? 'ligne-libre' : undefined}>
       <td>{coche && <Case {...coche} />}</td>
       <td>{basculer ? <Link href={basculer} title={on ? 'Mettre en pause chez Meta' : 'Allumer chez Meta'}>{rond}</Link> : <span title={p ? 'Pas encore publiée' : 'Attribue-la pour la piloter d’ici'}>{rond}</span>}</td>
       <td>
@@ -388,9 +388,9 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
             <span className="fort" style={{ overflowWrap: 'anywhere' }}>{nom}</span>
           )}
           <span className="petit">
-            {!p && m && !l.interne && <span className="buying-libre">Non attribuée</span>}
+            {!p && m && !l.interne && !l.rattache && <span className="buying-libre">Non attribuée</span>}
             {l.interne && <span className="buying-interne">Interne</span>}
-            {p ? `${p.client_nom} · ${nomBudget(p.budget)}` : l.interne ? 'Campagne à moi, jamais facturée' : 'Créée chez Meta'}
+            {p ? `${p.client_nom} · ${nomBudget(p.budget)}` : l.rattache ? `${l.rattache.client_nom} · Sans bon de commande` : l.interne ? 'Campagne à moi, jamais facturée' : 'Créée chez Meta'}
             {m ? ` · ${objectifMeta(m.objectif)}` : ''}
           </span>
           <span className="ligne" style={{ gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
@@ -407,13 +407,13 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
                 )}
               </>
             )}
-            {!p && m && !l.interne && (
+            {!p && m && !l.interne && !l.rattache && (
               <Link href={`/media-buying/attribuer?meta=${m.id}`} className={classeBouton('principal')}>
                 <Icone nom="clients" />
                 Attribuer
               </Link>
             )}
-            {l.interne && m && (
+            {(l.interne || l.rattache) && m && (
               <Link href={`/media-buying/attribuer?meta=${m.id}`} className="lien petit">
                 Changer l’attribution
               </Link>

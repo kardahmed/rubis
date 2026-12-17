@@ -1320,6 +1320,7 @@ async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId:
   })
   if (error) return { probleme: 'L’attribution n’a pas pu être enregistrée. Réessaie.' }
   await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
+  await supabase.from('meta_clients').delete().eq('meta_campagne_id', meta)
   if (finie) {
     // Comme toute campagne terminée : elle ne garde que ce qu'elle a dépensé, le reste redevient à répartir.
     const { data: nee } = await supabase.from('campagnes').select('id').eq('meta_campagne_id', meta).maybeSingle()
@@ -1379,6 +1380,7 @@ export async function attribuerEnLotInterne(metas: string[]): Promise<{ faites: 
   if (bonnes.length === 0) return { faites: 0, problemes: ['Ces campagnes sont déjà attribuées.'] }
   const { error } = await supabase.from('meta_internes').upsert(bonnes.map((id) => ({ meta_campagne_id: id })), { onConflict: 'user_id,meta_campagne_id' })
   if (error) return { faites: 0, problemes: ['L’attribution n’a pas pu être enregistrée. Réessaie.'] }
+  await supabase.from('meta_clients').delete().in('meta_campagne_id', bonnes)
   revalidatePath('/', 'layout')
   return { faites: bonnes.length, problemes: [] }
 }
@@ -1391,8 +1393,41 @@ export async function attribuerMetaInterne(formData: FormData) {
   if (!/^\d{1,32}$/.test(meta)) redirect('/media-buying')
   const { error } = await supabase.from('meta_internes').upsert({ meta_campagne_id: meta }, { onConflict: 'user_id,meta_campagne_id' })
   if (error) retourAttribuer(meta, 'L’attribution n’a pas pu être enregistrée. Réessaie.')
+  await supabase.from('meta_clients').delete().eq('meta_campagne_id', meta)
   revalidatePath('/', 'layout')
   redirect('/media-buying?attribuee=interne')
+}
+
+// À un client, sans bon de commande (Ahmad, 17/12/2026) : elle va chez ce client, sans montant ni plan, et rien ne change chez
+// Meta. Elle sort des « Non attribuées ».
+export async function rattacherMetaClient(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const meta = String(formData.get('meta') ?? '')
+  const client = String(formData.get('client_id') ?? '')
+  if (!/^\d{1,32}$/.test(meta)) redirect('/media-buying')
+  if (!estIdentifiant(client)) retourAttribuer(meta, 'Choisis le client.')
+  const [{ data: m }, { data: deja }] = await Promise.all([
+    supabase.from('meta_campagnes').select('id').eq('id', meta).maybeSingle(),
+    supabase.from('campagnes').select('id').eq('meta_campagne_id', meta).maybeSingle(),
+  ])
+  if (!m) redirect('/media-buying')
+  if (deja) retourAttribuer(meta, 'Cette campagne est déjà attribuée à un bon de commande.')
+  const { error } = await supabase.from('meta_clients').upsert({ meta_campagne_id: meta, client_id: client }, { onConflict: 'user_id,meta_campagne_id' })
+  if (error) retourAttribuer(meta, 'Le rattachement n’a pas pu être enregistré. Réessaie.')
+  await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
+  revalidatePath('/', 'layout')
+  redirect('/media-buying?attribuee=rattachee')
+}
+
+export async function retirerRattachement(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const meta = String(formData.get('meta') ?? '')
+  if (!/^\d{1,32}$/.test(meta)) redirect('/media-buying')
+  await supabase.from('meta_clients').delete().eq('meta_campagne_id', meta)
+  revalidatePath('/', 'layout')
+  redirect(`/media-buying/attribuer?meta=${meta}`)
 }
 
 export async function retirerInterne(formData: FormData) {

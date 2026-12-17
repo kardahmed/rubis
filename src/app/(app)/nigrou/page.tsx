@@ -42,12 +42,13 @@ export default async function PageNigrou({ searchParams }: { searchParams: Promi
   const sp = await searchParams
   const un = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '')
   const supabase = await createClient()
-  const [reglagesLus, reglesLues, journalLu, comptesLus, internesLus, metas, plans, demandes, ads, rythmes] = await Promise.all([
+  const [reglagesLus, reglesLues, journalLu, comptesLus, internesLus, rattachesLus, metas, plans, demandes, ads, rythmes] = await Promise.all([
     supabase.from('nigrou_reglages').select('heure_point,par_email,droits').maybeSingle(),
     supabase.from('nigrou_regles').select('id,nom,genre,seuil,jours,alors,active,declenchee_le').order('cree_le'),
     supabase.from('nigrou_journal').select('id,origine,demande,cible,avant,apres,resultat,detail,cree_le').order('cree_le', { ascending: false }).limit(30),
     supabase.from('meta_comptes').select('id,nom,devise,etat').eq('lu', true),
     supabase.from('meta_internes').select('meta_campagne_id'),
+    supabase.from('meta_clients').select('meta_campagne_id'),
     listerCampagnesMeta(),
     listerToutesCampagnes(),
     listerDemandes(),
@@ -59,7 +60,8 @@ export default async function PageNigrou({ searchParams }: { searchParams: Promi
   const regles = (reglesLues.data ?? []) as Regle[]
   const journal = (journalLu.data ?? []) as { id: string; origine: string; demande: string; cible: string; avant: string; apres: string; resultat: string; detail: string; cree_le: string }[]
   const comptes = (comptesLus.data ?? []) as { id: string; nom: string; devise: string; etat: number }[]
-  const internes = new Set(((internesLus.data ?? []) as { meta_campagne_id: string }[]).map((x) => x.meta_campagne_id))
+  // Interne, ou rattachée à un client sans bon de commande : elle n'est plus « libre ».
+  const internes = new Set([...((internesLus.data ?? []) as { meta_campagne_id: string }[]), ...((rattachesLus.data ?? []) as { meta_campagne_id: string }[])].map((x) => x.meta_campagne_id))
 
   // Le point du matin : ce qui compte aujourd'hui, le plus pressé d'abord.
   const points: Point[] = []
