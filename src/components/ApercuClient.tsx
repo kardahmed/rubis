@@ -36,22 +36,39 @@ export function ApercuClient({ base }: { base: string }) {
       e.preventDefault()
       e.stopPropagation()
     }
+    // La hauteur : le bas de ce que la page montre. Les pages déjà vues restent dans la page, cachées (le routeur de Next les
+    // garde) : elles ne comptent pas.
     const hauteur = () => {
       if (window.parent === window) return
-      const main = document.querySelector('main.panneau')
-      const dernier = main?.lastElementChild
-      const bas = dernier ? dernier.getBoundingClientRect().bottom + window.scrollY + 48 : document.documentElement.scrollHeight
-      window.parent.postMessage({ rubis: 'hauteur-vue-client', h: Math.ceil(bas) }, location.origin)
+      let bas = 0
+      for (const e of document.querySelector('main.panneau')?.children ?? []) {
+        const r = e.getBoundingClientRect()
+        if (r.height > 0) bas = Math.max(bas, r.bottom)
+      }
+      const h = bas > 0 ? bas + window.scrollY + 48 : document.documentElement.scrollHeight
+      window.parent.postMessage({ rubis: 'hauteur-vue-client', h: Math.ceil(h) }, location.origin)
+    }
+    let image = 0
+    const bientot = () => {
+      cancelAnimationFrame(image)
+      image = requestAnimationFrame(hauteur)
     }
     document.addEventListener('click', clic, true)
     document.addEventListener('submit', envoi, true)
-    const suivi = new ResizeObserver(hauteur)
+    const main = document.querySelector('main.panneau')
+    const suivi = new ResizeObserver(bientot)
     suivi.observe(document.body)
+    if (main) suivi.observe(main)
+    // Une autre rubrique, une partie qui arrive ou qui se cache : la page change sans changer de taille.
+    const changements = new MutationObserver(bientot)
+    if (main) changements.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'class', 'open'] })
     hauteur()
     return () => {
       document.removeEventListener('click', clic, true)
       document.removeEventListener('submit', envoi, true)
       suivi.disconnect()
+      changements.disconnect()
+      cancelAnimationFrame(image)
     }
   }, [base, router])
   return null
