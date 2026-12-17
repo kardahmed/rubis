@@ -1,7 +1,8 @@
 import type { Ensemble } from './colonnes-client'
 import { jetonMeta } from './donnees-meta'
 import { lireCouvertureEnsembleMeta } from './meta-api'
-import { adminClient, adminPret } from './supabase/admin'
+import { adminPret } from './supabase/admin'
+import { createClient } from './supabase/server'
 
 const EST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EST_META = /^[0-9]{1,32}$/
@@ -30,17 +31,19 @@ async function lireCouverture(ids: string[]): Promise<Ensemble | null> {
     return null
   }
   if (!adminPret()) return rien('pas de client d’administration')
-  const admin = adminClient()
+  // Les campagnes se lisent avec la session (mes règles de lecture) : le client d'administration n'a pas le droit de lire
+  // la table des campagnes. Sans session de l'agence (espace d'un client, lien sans compte), rien ne se lit : « — ».
+  const db = await createClient()
   const plan = ids.filter((x) => EST_UUID.test(x))
   const metas = new Set(ids.filter((x) => EST_META.test(x)))
   if (plan.length) {
-    const { data, error: e1 } = await admin.from('campagnes').select('meta_campagne_id, meta_publiee_le, meta_envoyee_le').in('id', plan)
+    const { data, error: e1 } = await db.from('campagnes').select('meta_campagne_id, meta_publiee_le, meta_envoyee_le').in('id', plan)
     if (e1) return rien(`lecture du plan : ${e1.message}`)
     for (const k of (data ?? []) as { meta_campagne_id: string | null; meta_publiee_le: string | null; meta_envoyee_le: string | null }[])
       if (k.meta_campagne_id && (k.meta_publiee_le || !k.meta_envoyee_le)) metas.add(k.meta_campagne_id)
   }
   if (metas.size === 0) return rien('aucune campagne Meta')
-  const { data: lues, error } = await admin.from('meta_campagnes').select('user_id, id, compte_id, debut, fin').in('id', [...metas])
+  const { data: lues, error } = await db.from('meta_campagnes').select('user_id, id, compte_id, debut, fin').in('id', [...metas])
   if (error) return rien(`lecture des campagnes Meta : ${error.message}`)
   const lignes = (lues ?? []) as { user_id: string; id: string; compte_id: string; debut: string | null; fin: string | null }[]
   const proprios = new Set(lignes.map((l) => l.user_id))
