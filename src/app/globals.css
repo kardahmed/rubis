@@ -6687,3 +6687,17 @@ button.creatif-vignette {
   min-width: 230px;
   width: 230px;
 }
+/* Le rapport ouvert par son lien, sans compte (17/12/2026). */
+.rapport-public {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 32px 20px 48px;
+}
+@media (max-width: 640px) {
+  .rapport-public {
+    padding: 16px 10px 32px;
+  }
+  .rapport-public .cadre-rapport {
+    padding: 20px 16px;
+  }
+}

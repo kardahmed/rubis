@@ -1,7 +1,7 @@
 import { objectifDeMeta } from './ads'
 import { aujourdhui } from './calculs'
-import { lireAdsDuClient, type CampagneClient, type MesAds } from './espace-client'
-import type { Periode } from './periodes'
+import { lireAdsDuClient, versAds, type CampagneClient, type MesAds } from './espace-client'
+import { periodeDe, type Periode } from './periodes'
 import { createClient } from './supabase/server'
 
 // Le rapport d'un client (onglet « Rapport » de sa fiche, maquette validée le 17/12/2026) : ce que montre sa vue client,
@@ -47,17 +47,44 @@ function versCampagne(m: Rattachee, i: number, jour: string): CampagneClient {
   }
 }
 
+// Le rapport d'une période : les campagnes qui tournent au moins un jour dedans, et leurs budgets.
+export function construireRapport(ads: MesAds, brutes: Rattachee[] | null, periode: Periode, jour = aujourdhui()): MesAds {
+  const dans = (c: CampagneClient) => c.etat !== 'alancer' && (!periode.depuis || ((c.debut ?? '') <= periode.jusqua && (c.fin ?? jour) >= periode.depuis))
+  // Une rattachée qui n'a jamais rien donné n'a rien à dire.
+  const parle = (c: CampagneClient) => c.resultat > 0 || Object.values(c.mesures ?? {}).some((v) => Number(v) > 0)
+  const rattachees = (brutes ?? []).map((m, i) => versCampagne(m, i, jour)).filter((c) => dans(c) && parle(c))
+  const campagnes = [...ads.campagnes.filter(dans), ...rattachees]
+  return { ...ads, campagnes, budgets: ads.budgets.filter((b) => campagnes.some((c) => c.budget_id === b.id)) }
+}
+
 export async function lireRapport(client: string, periode: Periode, jour = aujourdhui()): Promise<MesAds> {
   const supabase = await createClient()
   const [ads, { data, error }] = await Promise.all([lireAdsDuClient(client), supabase.rpc('rapport_rattachees', { p_client: client })])
   if (error) throw new Error(`Lecture du rapport : ${error.message}`)
-  // Une campagne de la période : lancée, et qui tourne au moins un jour entre le début et la fin de la période.
-  const dans = (c: CampagneClient) => c.etat !== 'alancer' && (!periode.depuis || ((c.debut ?? '') <= periode.jusqua && (c.fin ?? jour) >= periode.depuis))
-  // Une rattachée qui n'a jamais rien donné n'a rien à dire.
-  const parle = (c: CampagneClient) => c.resultat > 0 || Object.values(c.mesures ?? {}).some((v) => Number(v) > 0)
-  const rattachees = ((data as Rattachee[] | null) ?? []).map((m, i) => versCampagne(m, i, jour)).filter((c) => dans(c) && parle(c))
-  const campagnes = [...ads.campagnes.filter(dans), ...rattachees]
-  return { ...ads, campagnes, budgets: ads.budgets.filter((b) => campagnes.some((c) => c.budget_id === b.id)) }
+  return construireRapport(ads, data as Rattachee[] | null, periode, jour)
+}
+
+export type RapportPublic = { client: string; bc: boolean; agence: string; periode: Periode; ads: MesAds }
+
+// Le rapport ouvert par son lien, sans compte : rien sans la bonne empreinte. La période est celle du lien.
+export async function lireRapportPublic(empreinte: string, jour = aujourdhui()): Promise<RapportPublic | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('rapport_public', { p_empreinte: empreinte })
+  if (error) throw new Error(`Lecture du rapport : ${error.message}`)
+  const lu = data as { client: string; budget_ads: string; agence: string | null; du: string | null; au: string; ads: unknown; rattachees: Rattachee[] | null } | null
+  if (!lu) return null
+  const periode = lu.du ? periodeDe('dates', lu.du, lu.au, jour) : { ...periodeDe('max', undefined, undefined, jour), jusqua: lu.au }
+  return { client: lu.client, bc: lu.budget_ads === 'bc', agence: lu.agence ?? '', periode, ads: construireRapport(versAds(lu.ads), lu.rattachees, periode, jour) }
+}
+
+// Son numéro pour WhatsApp : chiffres seulement, indicatif de l'Algérie pour un numéro local (0550 12 34 56 → 213550123456).
+export function numeroWhatsApp(telephone: string): string {
+  const brut = telephone.trim()
+  let n = brut.replace(/\D/g, '')
+  if (brut.startsWith('+')) return n.length >= 8 ? n : ''
+  if (n.startsWith('00')) n = n.slice(2)
+  else if (n.startsWith('0') && n.length === 10) n = `213${n.slice(1)}`
+  return n.length >= 8 ? n : ''
 }
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']

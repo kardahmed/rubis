@@ -1,3 +1,4 @@
+import { ActionsRapport } from '@/components/ActionsRapport'
 import { CampagnesClient, lireFiltres } from '@/components/CampagnesClient'
 import { ChoixDates } from '@/components/ChoixDates'
 import { Tuiles, type Chiffre } from '@/components/ui'
@@ -7,7 +8,7 @@ import { lireProfil } from '@/lib/donnees'
 import { nomBudgetClient, type MesAds } from '@/lib/espace-client'
 import { da } from '@/lib/format'
 import { periodeDe } from '@/lib/periodes'
-import { direPeriode, lireRapport } from '@/lib/rapport'
+import { direPeriode, lireRapport, numeroWhatsApp } from '@/lib/rapport'
 import type { Client } from '@/lib/types'
 
 const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : Array.isArray(v) ? (v[0] ?? '') : '')
@@ -22,6 +23,7 @@ export async function OngletRapport({ client, sp }: { client: Client; sp: Record
     <>
       <div className="ligne entre" style={{ flexWrap: 'wrap', gap: 12 }}>
         <ChoixDates chemin={`/clients/${client.id}`} autres="onglet=rapport" cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />
+        <ActionsRapport client={client.id} cle={periode.cle} du={periode.depuis ?? ''} au={periode.jusqua} whatsapp={numeroWhatsApp(client.telephone)} periode={direPeriode(periode, jour)} />
       </div>
       <div className="cadre-rapport">
         <div className="ligne entre" style={{ alignItems: 'flex-start', gap: 16 }}>
