@@ -214,7 +214,7 @@ export default async function Rentabilite({ params }: { params: Promise<{ id: st
                     <td>
                       <div className="deux-lignes">
                         <NomCampagne nom={l.nom} />
-                        <span className="petit">{l.objectif}</span>
+                        <span className="petit">{[l.nom_plateforme, l.objectif].filter(Boolean).join(' · ')}</span>
                       </div>
                     </td>
                     <td className="num">{usd(l.budget_usd)}</td>

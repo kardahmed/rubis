@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
+import { PLATEFORMES, calculPassee, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
@@ -1424,4 +1424,95 @@ export async function saisirResultats(_: Etat, formData: FormData): Promise<Etat
   if (error) return { erreur: 'Les résultats n’ont pas pu être enregistrés. Réessaie.', valeurs }
   revalidatePath('/', 'layout')
   redirect(`/clients/${client}/budgets/${budget}`)
+}
+
+// ---------- Une campagne déjà terminée, entrée à la main (maquette validée le 17/12/2026) ----------
+
+// TikTok, Snapchat, Google… : Rubis ne les lit pas, et la campagne a tourné sans passer par lui. Elle entre « Terminée » dans le
+// plan du budget, avec ses vraies dates et ses vrais chiffres : son budget est ce qu'elle a dépensé, son objectif vaut son résultat.
+// Son ad set et son ad portent ses chiffres, comme après un import de résultats. Rien n'est annoncé au client.
+export async function ajouterCampagnePassee(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const budget = await lireBudget(String(formData.get('budget_id') ?? ''))
+  if (!budget || budget.etat !== 'ouvert') return { erreur: 'Ce budget n’est pas ouvert.', valeurs }
+  const compte = (await listerComptesPub()).find((c) => c.id === formData.get('compte_id'))
+  if (!compte) return { erreur: 'Choisis le compte pub.', valeurs, champ: 'compte_id' }
+  if (compte.plateforme === 'Meta') return { erreur: 'Une campagne Meta se range depuis Media buying, avec « Attribuer ».', valeurs, champ: 'compte_id' }
+  const objectif = trouverObjectif(String(formData.get('objectif') ?? ''))
+  if (!objectif) return { erreur: 'Choisis l’objectif, le lieu de conversion et l’objectif de performance.', valeurs }
+  const debut = date(formData.get('debut'))
+  const fin = date(formData.get('fin'))
+  const jour = aujourdhui()
+  if (!debut) return { erreur: 'Saisis son premier jour.', valeurs, champ: 'debut' }
+  if (!fin) return { erreur: 'Saisis son dernier jour.', valeurs, champ: 'fin' }
+  if (fin < debut) return { erreur: 'Le dernier jour vient avant le premier.', valeurs, champ: 'fin' }
+  if (fin > jour) return { erreur: 'Cette campagne n’est pas encore terminée : elle s’ajoute avec « Ajouter une campagne ».', valeurs, champ: 'fin' }
+  const depense = lireCentimes(formData.get('depense'))
+  if (depense <= 0) return { erreur: 'Saisis ce qu’elle a dépensé.', valeurs, champ: 'depense' }
+  const resultat = Math.min(entierSaisi(formData.get('resultat')), 2_000_000_000)
+  const { depenseUsd, cout, objectif: vise } = calculPassee(depense, compte.taux_dollar, resultat, objectif.cpm)
+  if (depenseUsd <= 0) return { erreur: 'Ce qu’elle a dépensé fait moins d’un centime de dollar.', valeurs, champ: 'depense' }
+  const campagnes = await listerCampagnes(budget.id)
+  const reste = resteARepartir(budget, campagnes)
+  if (depenseUsd > reste) return { erreur: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ce budget, et elle a dépensé ${usd(depenseUsd)}.`, valeurs, champ: 'depense' }
+
+  const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
+  const client = await lireClient(budget.client_id)
+  const fiche = {
+    budget_id: budget.id,
+    ordre,
+    // Son nom Rubis porte son premier jour, pas le jour où je l'entre.
+    nom: nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(budget)), debut, compte.plateforme, objectif.nom, ordre),
+    plateforme: compte.plateforme,
+    objectif: objectif.nom,
+    zone: texte(formData.get('zone'), 600),
+    compte_id: compte.id,
+    mode: 'cbo',
+    budget_usd: depenseUsd,
+    cout,
+    cpm: objectif.cpm,
+    objectif_calcule: vise,
+    debut,
+    fin,
+    etat: 'terminee',
+    lancee_le: debut,
+    arretee_le: fin,
+    passee: true,
+    nom_plateforme: texte(formData.get('nom_plateforme'), 300),
+  }
+  // Le lieu de conversion s'écrit s'il est choisi. Tant que la base n'a pas sa colonne « lieu », la campagne s'enregistre sans.
+  const lieu = texte(formData.get('lieu'), 80)
+  let nee = await supabase.from('campagnes').insert({ ...fiche, lieu }).select('id').single()
+  if (nee.error && /lieu/.test(nee.error.message)) nee = await supabase.from('campagnes').insert(fiche).select('id').single()
+  if (nee.error || !nee.data) return { erreur: 'La campagne n’a pas pu être ajoutée. Réessaie.', valeurs }
+  const campagneId = (nee.data as { id: string }).id
+  // Ses chiffres : un ad set et un ad. Si l'un des deux manque, la campagne ne reste pas à moitié entrée.
+  const adset = await supabase.from('adsets').insert({ campagne_id: campagneId, ordre: 1, ciblage: '', budget_usd: null, objectif_calcule: null }).select('id').single()
+  const ad = adset.data
+    ? await supabase.from('ads').insert({ adset_id: (adset.data as { id: string }).id, ordre: 1, lien_type: 'aucun', lien_url: '', drive_url: '', creatif: 'valide', resultat, depense, depense_usd: depenseUsd, resultats_au: fin })
+    : null
+  if (adset.error || !ad || ad.error) {
+    await supabase.from('campagnes').delete().eq('id', campagneId)
+    return { erreur: 'La campagne n’a pas pu être ajoutée en entier : rien n’a été gardé. Réessaie.', valeurs }
+  }
+  await noter(supabase, budget, [{ quoi: `Campagne déjà terminée, entrée à la main : ${etiquette({ objectif: fiche.objectif, ordre }, [...campagnes, { objectif: fiche.objectif }])} (${compte.plateforme})`, apres: usd(depenseUsd), prive: true }])
+  revalidatePath('/', 'layout')
+  redirect(pagePlan(budget))
+}
+
+// Retirer du plan une campagne entrée à la main : elle part avec son ad set et son ad, et ce qu'elle avait dépensé redevient
+// à répartir. Une campagne lue chez Meta, ou lancée depuis Rubis, ne se retire pas.
+export async function retirerCampagnePassee(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const campagne = await lireCampagne(String(formData.get('id') ?? ''))
+  if (!campagne || !campagne.passee || campagne.meta_campagne_id) return
+  const budget = await lireBudget(campagne.budget_id)
+  if (!budget || budget.etat !== 'ouvert') return
+  const { error } = await supabase.from('campagnes').delete().eq('id', campagne.id).eq('passee', true)
+  if (!error) await noter(supabase, budget, [{ quoi: `Campagne entrée à la main, retirée : ${etiquette(campagne, await listerCampagnes(budget.id).then((l) => [...l, campagne]))}`, avant: usd(campagne.budget_usd), prive: true }])
+  revalidatePath('/', 'layout')
+  redirect(pagePlan(budget))
 }

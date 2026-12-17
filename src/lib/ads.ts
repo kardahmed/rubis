@@ -211,6 +211,16 @@ export const ecartCout = (reel: number, regle: number) => {
 export const objectifCalcule = (budgetUsd: number, cout: number, cpm: boolean) =>
   cout > 0 ? (cpm ? Math.floor(budgetUsd / cout) * 1000 : Math.round(budgetUsd / cout)) : 0
 
+// Une campagne déjà terminée, entrée à la main : ce qu'elle a dépensé dans la devise de son compte, ramené au dollar avec le
+// taux du compte, et son coût réel (au CPM, ou par résultat). Rubis n'a pas son plan : son objectif vaut son résultat.
+export function calculPassee(depense: number, tauxDollar: number | null | undefined, resultat: number, cpm: boolean) {
+  const depenseUsd = Math.round((depense / (tauxDollar && tauxDollar > 0 ? tauxDollar : 1)) * 100) / 100
+  const reel = resultat > 0 && depenseUsd > 0 ? (cpm ? (depenseUsd / resultat) * 1000 : depenseUsd / resultat) : null
+  // Le coût s'enregistre à quatre décimales, et jamais à zéro. Sans résultat : 1 $, comme pour une campagne Meta rangée.
+  const cout = reel === null ? 1 : Math.max(0.0001, Math.round(reel * 10000) / 10000)
+  return { depenseUsd, reel, cout, objectif: Math.max(0, Math.min(Math.round(resultat), 2_000_000_000)) }
+}
+
 // ---------- Noms composés ----------
 
 const sansAccents = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '')

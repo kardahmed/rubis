@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useActionState } from 'react'
-import { agirSurCampagne } from '@/app/(app)/ads/actions'
+import { agirSurCampagne, retirerCampagnePassee } from '@/app/(app)/ads/actions'
 import { ACTIONS, ETATS_CAMPAGNE } from '@/lib/ads'
 import type { Campagne } from '@/lib/types'
 import { NomCampagne, PastilleCampagne } from './plan'
@@ -23,7 +23,20 @@ export function FormActionsCampagne({ campagne, sous, retour }: { campagne: Camp
         <NomCampagne nom={campagne.nom} />
         <PastilleCampagne etat={campagne.etat} />
       </div>
-      {possibles.length === 0 && <p className="sous">Cette campagne est terminée : elle n’a plus d’action.</p>}
+      {possibles.length === 0 && !campagne.passee && <p className="sous">Cette campagne est terminée : elle n’a plus d’action.</p>}
+      {/* Entrée à la main, déjà terminée : une erreur de saisie se corrige en la retirant, puis en la rajoutant. */}
+      {campagne.passee && (
+        <form action={retirerCampagnePassee} className="ligne entre">
+          <input type="hidden" name="id" value={campagne.id} />
+          <div className="deux-lignes">
+            <span className="fort">Retirer du plan</span>
+            <span className="petit">Tu l’as entrée à la main : elle sort du plan, et ce qu’elle avait dépensé redevient à répartir.</span>
+          </div>
+          <button type="submit" className={classeBouton('secondaire')}>
+            Retirer du plan
+          </button>
+        </form>
+      )}
       <form action={action} className="pile">
         <input type="hidden" name="id" value={campagne.id} />
         {possibles.map(([code, label, effet]) => (

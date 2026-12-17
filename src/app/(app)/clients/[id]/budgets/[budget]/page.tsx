@@ -11,7 +11,7 @@ import { nomAd, nomAdSet } from '@/lib/ads'
 import { Ecart, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
 import { terminerBudget } from '@/app/(app)/ads/actions'
 import { Entete, Icone, LienBouton, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
-import { ETATS_CAMPAGNE, avancement, nomTrimestre, trimestreDe } from '@/lib/ads'
+import { ETATS_CAMPAGNE, avancement, coutReel, nomCout, nomTrimestre, trimestreDe, trouverObjectif } from '@/lib/ads'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesMetaRelies } from '@/lib/donnees-meta'
@@ -75,6 +75,11 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         }
       : null
   const editeur = (q: string) => `/clients/${client.id}/budgets/${budget.id}/editeur?${q}`
+  // Le coût réel d'une campagne suivie hors Meta (résultats importés ou entrés à la main) : « CPM 0,0659 $ », « 0,89 $ par appel ».
+  const reelDe = (c: (typeof campagnes)[number], suivi: { depense: number; resultat: number }) => {
+    const reel = c.meta_campagne_id ? null : coutReel(suivi.depense, suivi.resultat, c.cpm)
+    return reel === null ? null : { dit: nomCout(reel, trouverObjectif(c.objectif)), dessous: 'réel' }
+  }
   const lignesCampagnes: LignePlan[] = campagnes.map((c) => {
     const m = c.meta_campagne_id ? planMeta.campagnes.get(c.meta_campagne_id) : undefined
     const suivi = avancement(c)
@@ -87,13 +92,14 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       basculer: surMeta && c.etat !== 'terminee' ? `/plan/actions?id=${c.id}` : null,
       nom: c.nom,
       lien: editeur(`campagne=${c.id}`),
-      sous: [[c.plateforme, c.objectif, c.zone].filter(Boolean).join(' · '), `${structure(c)}${compte ? ` · ${compte}` : ''}`],
+      sous: [...(c.nom_plateforme ? [c.nom_plateforme] : []), [c.plateforme, c.objectif, c.zone].filter(Boolean).join(' · '), `${structure(c)}${compte ? ` · ${compte}` : ''}`],
       liens: [
         ...(c.plateforme === 'Meta'
           ? [c.meta_campagne_id ? (c.meta_publiee_le ? { label: 'Voir dans Meta', href: `/campagnes/meta/${c.meta_campagne_id}` } : { label: 'Publier sur Meta', href: `/campagnes/envoyer/${c.id}` }) : { label: 'Envoyer à Meta', href: `/campagnes/envoyer/${c.id}` }]
           : []),
         { label: 'Modifier', href: editeur(`campagne=${c.id}`) },
         ...(c.etat !== 'terminee' ? [{ label: 'Actions', href: `/plan/actions?id=${c.id}` }] : []),
+        ...(c.passee && ouvert ? [{ label: 'Retirer', href: `/plan/actions?id=${c.id}` }] : []),
       ],
       // Terminée dans Rubis : c'est ce que dit le plan, même si Meta la dit seulement « en pause ».
       diffusion:
@@ -105,7 +111,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
               ? { label: 'Brouillon sur Meta', ton: 'attention' }
               : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : 'neutre' },
       resultats: cm && m?.resultats !== null ? cm.resultats : c.etat === 'alancer' ? vide : { dit: nombre(suivi.resultat), dessous: resultatsDe(c) },
-      cout: cm && m?.cout ? cm.cout : { dit: '—', dessous: `${coutDe(c)} prévu` },
+      cout: cm && m?.cout ? cm.cout : reelDe(c, suivi) ?? { dit: '—', dessous: `${coutDe(c)} prévu` },
       budget: cm && m?.budget ? cm.budget : { dit: usd(c.budget_usd), dessous: 'Au total, prévu' },
       depense: cm && m?.depense ? cm.depense : c.etat === 'alancer' ? vide : { dit: usd(suivi.depense) },
       impressions: cm?.impressions ?? '—',
@@ -273,7 +279,11 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
       <section className="pile">
         <div className="ligne entre">
           <h2>Campagnes liées à ce {avance ? 'budget' : 'bon de commande'}</h2>
-          {campagnes.length > 0 && <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/detail`}>Voir les ad sets et les ads</LienBouton>}
+          <div className="ligne">
+            {/* Une campagne qui a tourné sans passer par Rubis, hors Meta (TikTok, Snapchat, Google…). */}
+            {ouvert && <LienBouton href={`/plan/passee?budget=${budget.id}`}>Ajouter une campagne déjà terminée</LienBouton>}
+            {campagnes.length > 0 && <LienBouton href={`/clients/${client.id}/budgets/${budget.id}/detail`}>Voir les ad sets et les ads</LienBouton>}
+          </div>
         </div>
         {campagnes.length === 0 ? (
           <p className="sous">Aucune campagne pour l’instant. Tu les lies une par une, avec « Ajouter une campagne ».</p>

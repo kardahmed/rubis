@@ -243,6 +243,10 @@ export type Campagne = {
   arretee_le: string | null
   // Campagne arrêtée que celle-ci remplace (« Arrêter et relancer »).
   relance_de: string | null
+  // Entrée après coup, déjà terminée (TikTok, Snapchat, Google… que Rubis ne lit pas) : elle peut se retirer du plan.
+  passee?: boolean
+  // Son nom sur la plateforme, tel qu'il est écrit là-bas.
+  nom_plateforme?: string
   // Sa campagne sur Meta, quand elle est reliée : ses chiffres viennent alors de Meta.
   meta_campagne_id?: string | null
   // Le jour où Rubis l'a publiée sur Meta : son client la voit à partir de là.

@@ -135,7 +135,7 @@ export default async function Bilan({ params }: { params: Promise<{ id: string; 
                     <td>
                       <div className="deux-lignes">
                         <NomCampagne nom={l.nom} />
-                        <span className="petit">{[l.plateforme, l.objectif, l.zone].filter(Boolean).join(', ')}</span>
+                        <span className="petit">{[l.nom_plateforme, l.plateforme, l.objectif, l.zone].filter(Boolean).join(', ')}</span>
                       </div>
                     </td>
                     <td className="num">{da(consomme(budget.budget, dollars, l.suivi.depense))}</td>
