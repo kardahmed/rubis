@@ -1451,7 +1451,8 @@ export async function ajouterCampagnePassee(_: Etat, formData: FormData): Promis
   if (fin > jour) return { erreur: 'Cette campagne n’est pas encore terminée : elle s’ajoute avec « Ajouter une campagne ».', valeurs, champ: 'fin' }
   const depense = lireCentimes(formData.get('depense'))
   if (depense <= 0) return { erreur: 'Saisis ce qu’elle a dépensé.', valeurs, champ: 'depense' }
-  const resultat = Math.min(entierSaisi(formData.get('resultat')), 2_000_000_000)
+  // Lu comme dans la fenêtre (« 2 427 399,00 » vaut 2 427 399), pour que le coût réel affiché soit celui qui s'enregistre.
+  const resultat = lireMontant(formData.get('resultat'))
   const { depenseUsd, cout, objectif: vise } = calculPassee(depense, compte.taux_dollar, resultat, objectif.cpm)
   if (depenseUsd <= 0) return { erreur: 'Ce qu’elle a dépensé fait moins d’un centime de dollar.', valeurs, champ: 'depense' }
   const campagnes = await listerCampagnes(budget.id)

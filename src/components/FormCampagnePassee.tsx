@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { ajouterCampagnePassee } from '@/app/(app)/ads/actions'
-import { calculPassee, nomCampagne, nomCout, trouverObjectif } from '@/lib/ads'
+import { calculPassee, nomCout, trouverObjectif } from '@/lib/ads'
 import { lireCentimes, lireMontant, usd } from '@/lib/format'
 import type { ComptePub } from '@/lib/types'
 import { ANeuf } from './ANeuf'
@@ -12,13 +12,10 @@ import { ChoixZones } from './ChoixZones'
 import { Champ, Icone, Message, classeBouton } from './ui'
 
 type Props = {
-  // Le budget : son nom (« FAC 2026-006, SARL BENZAMIA PROMOTION »), le début du nom des campagnes (« Client_FAC 2026-006 »),
-  // ce qui reste à répartir, et où revenir.
-  budget: { id: string; nom: string; prefixe: string; reste: number; retour: string }
+  // Le budget : son nom (« FAC 2026-006, SARL BENZAMIA PROMOTION »), ce qui reste à répartir, et où revenir.
+  budget: { id: string; nom: string; reste: number; retour: string }
   // Mes comptes pub ouverts, hors Meta.
   comptes: ComptePub[]
-  // Numéro d'ordre que prendra la campagne.
-  ordre: number
   aujourdhui: string
 }
 
@@ -31,7 +28,7 @@ const symbole = (d: string) => (d.trim().toLowerCase() === 'dollar' ? '$' : d)
 
 // Ajouter une campagne déjà terminée (maquette validée le 17/12/2026) : elle a tourné sans passer par Rubis, sur une
 // plateforme qu'il ne lit pas. Elle entre « Terminée » avec ses vraies dates et ses vrais chiffres.
-function Formulaire({ budget, comptes, ordre, aujourdhui }: Props) {
+function Formulaire({ budget, comptes, aujourdhui }: Props) {
   const [etat, action, enCours] = useActionState(ajouterCampagnePassee, {})
   const v = etat.valeurs ?? {}
   const [compteId, setCompteId] = useState(v.compte_id ?? (comptes.length === 1 ? comptes[0].id : ''))
@@ -118,11 +115,6 @@ function Formulaire({ budget, comptes, ordre, aujourdhui }: Props) {
           <Icone nom="info" taille={16} />
           <span>Son objectif vaut son résultat, comme pour une campagne Meta rangée après coup.</span>
         </p>
-        {compte && o && debut && (
-          <p className="petit" style={{ overflowWrap: 'anywhere' }}>
-            Nom dans Rubis, composé tout seul : {nomCampagne(budget.prefixe, debut, compte.plateforme, o.nom, ordre)}
-          </p>
-        )}
 
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">

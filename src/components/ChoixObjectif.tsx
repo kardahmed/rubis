@@ -81,7 +81,7 @@ export function ChoixObjectif({ objectif = '', lieu = '', disabled, onChange, pr
       <input type="hidden" name="objectif" value={cle} />
       <input type="hidden" name="lieu" value={choixLieu} />
       {enLigne ? (
-        <div className="rangee">
+        <div className="rangee en-ligne">
           {champCampagne}
           {champLieu}
           {champPerformance}

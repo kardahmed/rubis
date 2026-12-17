@@ -6534,3 +6534,16 @@ button.creatif-vignette {
   font-size: 14px;
   line-height: 1.4;
 }
+
+/* ---------- Fenêtre « Ajouter une campagne déjà terminée » (maquette validée le 17/12/2026) ---------- */
+/* Un peu plus large que les autres fenêtres : les trois menus de l'objectif tiennent sur une rangée, comme sur la maquette.
+   Sur un écran étroit, ils repassent à la ligne. */
+.dialogue:has(.rangee.en-ligne) {
+  width: min(672px, 100%);
+}
+.rangee.en-ligne > .champ {
+  flex-basis: 160px;
+}
+.rangee.en-ligne .choix {
+  text-overflow: ellipsis;
+}
