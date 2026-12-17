@@ -1,3 +1,4 @@
+import { connection } from 'next/server'
 import { Suspense, type ReactNode } from 'react'
 import { joursRestants } from '@/lib/ads'
 import { partDe } from '@/lib/budgets'
@@ -138,6 +139,8 @@ function Total({ cols, lignes, ensemble }: { cols: ColonneClient[]; lignes: Lign
 }
 
 async function TotalAvecMeta({ cols, lignes }: { cols: ColonneClient[]; lignes: LigneCampagne[] }) {
+  // Au moment de la demande seulement : Meta est lu avec le jeton de l'agence, jamais pendant le rendu statique.
+  await connection()
   const ensemble = await couvertureDesCampagnes(lignes.map((l) => l.c.id))
   return <Total cols={cols} lignes={lignes} ensemble={ensemble} />
 }
