@@ -1,0 +1,538 @@
+'use server'
+
+// Les projets de mes clients (maquettes validées le 18/12/2026) : créer, modifier, dupliquer un projet ; son brief, ses pages,
+// ses tâches, ses détails, ses vidéos et ses visuels. Tout passe par ma session : la base vérifie que tout est à moi.
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { aujourdhui, ajouterJours, joursEntre } from '@/lib/calculs'
+import { estIdentifiant } from '@/lib/donnees'
+import { lireMission } from '@/lib/donnees-missions'
+import { saisies, texte } from '@/lib/format'
+import {
+  BRIEF_CHAMPS,
+  BRIEF_PAGE_CHAMPS,
+  FORMATS_VIDEO,
+  FORMATS_VISUEL,
+  OBJECTIFS_VIDEO,
+  PAGES_TYPES,
+  lienSur,
+  nouvelId,
+  type Bloc,
+  type EtatTache,
+  type GenreBloc,
+  type GenrePage,
+  type ObjectifMission,
+  type PlanVideo,
+  type StatutVideo,
+  type StatutVisuel,
+  type Video,
+  type Visuel,
+} from '@/lib/missions'
+import { utilisateur } from '@/lib/supabase/server'
+import type { Etat } from '@/lib/types'
+
+const SESSION = 'Ta session a expiré. Reconnecte-toi, puis réessaie.'
+const jour = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : '')
+const base = (clientId: string, missionId: string) => `/clients/${clientId}/projets/${missionId}`
+// Le retour après une fenêtre : une page de ce projet, l'onglet Projets de la fiche, le planning ; sinon le projet.
+const retourDe = (formData: FormData, clientId: string, missionId: string) => {
+  const r = String(formData.get('retour') ?? '')
+  const b = base(clientId, missionId)
+  const permis = r === b || r.startsWith(`${b}?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`)
+  return permis && !/[\s"'<>]/.test(r) ? r : b
+}
+const rafraichir = (clientId: string) => {
+  revalidatePath(`/clients/${clientId}`, 'layout')
+  revalidatePath('/planning')
+}
+
+// Le projet visé par un formulaire, s'il est à moi.
+async function missionDe(formData: FormData) {
+  const id = String(formData.get('mission_id') ?? '')
+  return estIdentifiant(id) ? lireMission(id) : null
+}
+
+// Le devis ou la facture choisi : « devis:<id> » ou « facture:<id> ».
+function lireLien(v: FormDataEntryValue | null): { devis_id: string | null; facture_id: string | null } | null {
+  const s = String(v ?? '')
+  if (!s) return { devis_id: null, facture_id: null }
+  const [genre, id] = s.split(':')
+  if (!estIdentifiant(id ?? '')) return null
+  if (genre === 'devis') return { devis_id: id, facture_id: null }
+  if (genre === 'facture') return { devis_id: null, facture_id: id }
+  return null
+}
+
+// ---------- Le projet ----------
+
+// Nouveau projet : son nom, ses dates, ce à quoi il se relie, et les pages de départ (la même architecture pour chaque projet).
+export async function creerMission(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = { ...saisies(formData), pages: formData.getAll('pages').map(String).join(',') }
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const clientId = String(formData.get('client_id') ?? '')
+  if (!estIdentifiant(clientId)) return { erreur: 'Ce client est introuvable.', valeurs }
+  const nom = texte(formData.get('nom'), 120)
+  if (!nom) return { erreur: 'Donne un nom au projet.', valeurs, champ: 'nom' }
+  const debut = jour(formData.get('debut'))
+  const fin = jour(formData.get('fin'))
+  if (!debut) return { erreur: 'Choisis la date de début.', valeurs, champ: 'debut' }
+  if (fin && fin < debut) return { erreur: 'La fin doit venir après le début.', valeurs, champ: 'fin' }
+  const lien = lireLien(formData.get('lien'))
+  if (!lien) return { erreur: 'Ce devis ou cette facture est introuvable.', valeurs }
+  const budget = String(formData.get('budget_id') ?? '')
+  if (budget && !estIdentifiant(budget)) return { erreur: 'Ce budget est introuvable.', valeurs }
+  const genres = PAGES_TYPES.filter((p) => formData.getAll('pages').includes(p.genre))
+  const { data, error } = await supabase
+    .from('missions')
+    .insert({ client_id: clientId, nom, debut, fin: fin || null, ...lien, budget_id: budget || null })
+    .select('id')
+    .single()
+  if (error || !data) return { erreur: 'Le projet n’a pas pu être créé. Réessaie.', valeurs }
+  if (genres.length) {
+    const { error: e } = await supabase.from('mission_pages').insert(genres.map((p, i) => ({ mission_id: data.id, genre: p.genre, titre: p.titre, ordre: i + 1 })))
+    if (e) return { erreur: 'Le projet est créé, mais ses pages n’ont pas pu l’être. Ajoute-les depuis le projet.', valeurs }
+  }
+  rafraichir(clientId)
+  redirect(base(clientId, data.id))
+}
+
+// Modifier un projet : nom, dates, statut, lien, budget Ads.
+export async function modifierMission(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
+  const nom = texte(formData.get('nom'), 120)
+  if (!nom) return { erreur: 'Donne un nom au projet.', valeurs, champ: 'nom' }
+  const debut = jour(formData.get('debut'))
+  const fin = jour(formData.get('fin'))
+  if (!debut) return { erreur: 'Choisis la date de début.', valeurs, champ: 'debut' }
+  if (fin && fin < debut) return { erreur: 'La fin doit venir après le début.', valeurs, champ: 'fin' }
+  const lien = lireLien(formData.get('lien'))
+  if (!lien) return { erreur: 'Ce devis ou cette facture est introuvable.', valeurs }
+  const budget = String(formData.get('budget_id') ?? '')
+  if (budget && !estIdentifiant(budget)) return { erreur: 'Ce budget est introuvable.', valeurs }
+  const statut = formData.get('statut') === 'termine' ? 'termine' : 'en_cours'
+  const termine_le = statut === 'termine' ? (m.termine_le ?? aujourdhui()) : null
+  const { error } = await supabase
+    .from('missions')
+    .update({ nom, debut, fin: fin || null, ...lien, budget_id: budget || null, statut, termine_le })
+    .eq('id', m.id)
+  if (error) return { erreur: 'Le projet n’a pas pu être modifié. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Supprimer un projet, ses pages et ses tâches.
+export async function supprimerMission(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.' }
+  if (texte(formData.get('confirmation'), 120) !== m.nom) return { erreur: 'Écris le nom du projet pour confirmer.' }
+  const { error } = await supabase.from('missions').delete().eq('id', m.id)
+  if (error) return { erreur: 'Le projet n’a pas pu être supprimé. Réessaie.' }
+  rafraichir(m.client_id)
+  redirect(`/clients/${m.client_id}?onglet=projets`)
+}
+
+// Dupliquer un projet (proposition 2) : la même architecture (brief, pages, détails, vidéos, visuels, tâches) pour une
+// nouvelle saison. Les dates des tâches suivent le nouveau début ; tout repart à faire, en brouillon, sans pubs liées.
+export async function dupliquerMission(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
+  const nom = texte(formData.get('nom'), 120)
+  if (!nom) return { erreur: 'Donne un nom au nouveau projet.', valeurs, champ: 'nom' }
+  const debut = jour(formData.get('debut'))
+  if (!debut) return { erreur: 'Choisis la date de début.', valeurs, champ: 'debut' }
+  const decalage = joursEntre(m.debut, debut)
+  const fin = m.fin ? ajouterJours(m.fin, decalage) : null
+  const { data, error } = await supabase
+    .from('missions')
+    .insert({ client_id: m.client_id, nom, debut, fin, brief: m.brief, objectifs: m.objectifs })
+    .select('id')
+    .single()
+  if (error || !data) return { erreur: 'Le projet n’a pas pu être dupliqué. Réessaie.', valeurs }
+  const correspondance = new Map<string, string>()
+  for (const p of m.pages) {
+    const { data: page, error: e } = await supabase
+      .from('mission_pages')
+      .insert({
+        mission_id: data.id,
+        genre: p.genre,
+        titre: p.titre,
+        ordre: p.ordre,
+        brief: p.brief,
+        echeance: p.echeance ? ajouterJours(p.echeance, decalage) : null,
+        blocs: p.blocs,
+        videos: p.videos.map((v) => ({ ...v, statut: 'script', pubs: [] })),
+        visuels: p.visuels.map((v) => ({ ...v, statut: 'afaire', date: v.date ? ajouterJours(v.date, decalage) : null })),
+      })
+      .select('id')
+      .single()
+    if (e || !page) return { erreur: 'Le projet est créé, mais une page n’a pas pu être copiée.', valeurs }
+    correspondance.set(p.id, page.id)
+  }
+  if (m.taches.length) {
+    const { error: e } = await supabase.from('mission_taches').insert(
+      m.taches.map((t) => ({
+        mission_id: data.id,
+        page_id: t.page_id ? (correspondance.get(t.page_id) ?? null) : null,
+        titre: t.titre,
+        date: ajouterJours(t.date, decalage),
+        responsable: t.responsable,
+        etat: t.responsable === 'client' ? 'attente' : 'afaire',
+        cle: t.cle,
+      })),
+    )
+    if (e) return { erreur: 'Le projet est créé, mais ses tâches n’ont pas pu être copiées.', valeurs }
+  }
+  rafraichir(m.client_id)
+  redirect(base(m.client_id, data.id))
+}
+
+// ---------- Le brief ----------
+
+export async function modifierBrief(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
+  const brief = Object.fromEntries(BRIEF_CHAMPS.map(([cle]) => [cle, texte(formData.get(cle), 1200)]))
+  const { error } = await supabase.from('missions').update({ brief }).eq('id', m.id)
+  if (error) return { erreur: 'Le brief n’a pas pu être enregistré. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Les objectifs chiffrés : jusqu'à 6 lignes, chacune avec ce qu'on mesure (les résultats d'un genre, ou leur coût en DA).
+export async function modifierObjectifs(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
+  const objectifs: ObjectifMission[] = []
+  for (let i = 0; i < 6; i++) {
+    const label = texte(formData.get(`label_${i}`), 80)
+    const brut = String(formData.get(`cible_${i}`) ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')
+    if (!label && !brut) continue
+    const cible = Number(brut)
+    if (!label) return { erreur: `Donne un nom à l’objectif ${i + 1}.`, valeurs }
+    if (!Number.isFinite(cible) || cible <= 0) return { erreur: `L’objectif « ${label} » s’écrit en chiffres, par exemple 800.`, valeurs }
+    const resultats = texte(formData.get(`resultats_${i}`), 60)
+    if (!resultats) return { erreur: `Choisis ce que mesure l’objectif « ${label} ».`, valeurs }
+    objectifs.push({ id: String(formData.get(`id_${i}`) || nouvelId()).slice(0, 20), label, cible, mesure: formData.get(`mesure_${i}`) === 'cout' ? 'cout' : 'resultats', resultats })
+  }
+  const { error } = await supabase.from('missions').update({ objectifs }).eq('id', m.id)
+  if (error) return { erreur: 'Les objectifs n’ont pas pu être enregistrés. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Publier le brief, ou une page : le client la voit dans son espace.
+export async function publier(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return
+  const m = await missionDe(formData)
+  if (!m) return
+  const page = String(formData.get('page_id') ?? '')
+  const retirer = formData.get('retirer') === '1'
+  const valeur = retirer ? null : aujourdhui()
+  if (page) {
+    if (!m.pages.some((p) => p.id === page)) return
+    await supabase.from('mission_pages').update({ publiee_le: valeur }).eq('id', page)
+  } else {
+    await supabase.from('missions').update({ brief_publie_le: valeur }).eq('id', m.id)
+  }
+  rafraichir(m.client_id)
+}
+
+// ---------- Les pages ----------
+
+// Ajouter une page : une des pages types qui manque, ou une page libre avec son titre.
+export async function ajouterPage(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
+  const genre = (['marketing', 'ads', 'creatives', 'design', 'libre'] as GenrePage[]).find((g) => g === formData.get('genre'))
+  if (!genre) return { erreur: 'Choisis la page à ajouter.', valeurs }
+  const titre = genre === 'libre' ? texte(formData.get('titre'), 80) : (PAGES_TYPES.find((p) => p.genre === genre)?.titre ?? '')
+  if (!titre) return { erreur: 'Donne un titre à la page.', valeurs, champ: 'titre' }
+  const ordre = Math.max(0, ...m.pages.map((p) => p.ordre)) + 1
+  const { data, error } = await supabase.from('mission_pages').insert({ mission_id: m.id, genre, titre, ordre }).select('id').single()
+  if (error || !data) return { erreur: 'La page n’a pas pu être ajoutée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(`${base(m.client_id, m.id)}?page=${data.id}`)
+}
+
+// Le brief d'une page, son titre et son échéance.
+export async function modifierPage(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  if (!m || !page) return { erreur: 'Cette page est introuvable.', valeurs }
+  const titre = texte(formData.get('titre'), 80)
+  if (!titre) return { erreur: 'Donne un titre à la page.', valeurs, champ: 'titre' }
+  const brief = Object.fromEntries(BRIEF_PAGE_CHAMPS.map(([cle]) => [cle, texte(formData.get(cle), 1200)]))
+  const echeance = jour(formData.get('echeance'))
+  const { error } = await supabase.from('mission_pages').update({ titre, brief, echeance: echeance || null }).eq('id', page.id)
+  if (error) return { erreur: 'La page n’a pas pu être enregistrée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Supprimer une page : ses tâches restent, rattachées au brief.
+export async function supprimerPage(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  if (!m || !page) return { erreur: 'Cette page est introuvable.' }
+  const { error } = await supabase.from('mission_pages').delete().eq('id', page.id)
+  if (error) return { erreur: 'La page n’a pas pu être supprimée. Réessaie.' }
+  rafraichir(m.client_id)
+  redirect(base(m.client_id, m.id))
+}
+
+// Les notes internes d'une page, enregistrées en quittant la zone de saisie. Jamais côté client.
+export async function enregistrerNotes(missionId: string, pageId: string, notes: string): Promise<{ ok: boolean }> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi || !estIdentifiant(missionId) || !estIdentifiant(pageId)) return { ok: false }
+  const m = await lireMission(missionId)
+  if (!m?.pages.some((p) => p.id === pageId)) return { ok: false }
+  const { error } = await supabase.from('mission_pages').update({ notes: texte(notes, 4000) }).eq('id', pageId)
+  if (error) return { ok: false }
+  revalidatePath(`/clients/${m.client_id}`, 'layout')
+  return { ok: true }
+}
+
+// ---------- Les tâches ----------
+
+// Ajouter ou modifier une tâche : son titre, sa page, sa date, qui la fait, son état, étape clé ou non.
+export async function enregistrerTache(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
+  const id = String(formData.get('id') ?? '')
+  const avant = id ? m.taches.find((t) => t.id === id) : undefined
+  if (id && !avant) return { erreur: 'Cette tâche est introuvable.', valeurs }
+  const titre = texte(formData.get('titre'), 120)
+  if (!titre) return { erreur: 'Donne un titre à la tâche.', valeurs, champ: 'titre' }
+  const date = jour(formData.get('date'))
+  if (!date) return { erreur: 'Choisis la date de la tâche.', valeurs, champ: 'date' }
+  const page = String(formData.get('page_id') ?? '')
+  if (page && !m.pages.some((p) => p.id === page)) return { erreur: 'Cette page est introuvable.', valeurs }
+  const responsable = formData.get('responsable') === 'client' ? 'client' : 'moi'
+  const etat = (['afaire', 'encours', 'attente', 'fait'] as EtatTache[]).find((e) => e === formData.get('etat')) ?? 'afaire'
+  const champs = {
+    titre,
+    date,
+    page_id: page || null,
+    responsable,
+    etat,
+    cle: formData.get('cle') === 'on',
+    fait_le: etat === 'fait' ? (avant?.fait_le ?? new Date().toISOString()) : null,
+    // Rouverte : la réponse du client reste visible, mais la tâche n'est plus faite.
+    ...(etat !== 'fait' && avant?.faite_par_client ? { faite_par_client: false } : {}),
+  }
+  const { error } = avant ? await supabase.from('mission_taches').update(champs).eq('id', avant.id) : await supabase.from('mission_taches').insert({ mission_id: m.id, ...champs })
+  if (error) return { erreur: 'La tâche n’a pas pu être enregistrée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+export async function supprimerTache(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const t = m?.taches.find((x) => x.id === formData.get('id'))
+  if (!m || !t) return { erreur: 'Cette tâche est introuvable.' }
+  const { error } = await supabase.from('mission_taches').delete().eq('id', t.id)
+  if (error) return { erreur: 'La tâche n’a pas pu être supprimée. Réessaie.' }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Les détails d'une page : texte, image, fichier, lien ----------
+
+export async function enregistrerBloc(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  if (!m || !page) return { erreur: 'Cette page est introuvable.', valeurs }
+  const genre = (['texte', 'image', 'fichier', 'lien'] as GenreBloc[]).find((g) => g === formData.get('genre')) ?? 'texte'
+  const titre = texte(formData.get('titre'), 120)
+  const contenu = texte(formData.get('texte'), 4000)
+  const url = texte(formData.get('url'), 500)
+  if (genre === 'texte' && !contenu && !titre) return { erreur: 'Écris le texte.', valeurs, champ: 'texte' }
+  if (genre !== 'texte' && !lienSur(url)) return { erreur: 'Colle une adresse qui commence par https://.', valeurs, champ: 'url' }
+  const id = String(formData.get('id') ?? '')
+  const bloc: Bloc = { id: id || nouvelId(), genre, titre, texte: genre === 'texte' ? contenu : '', url: genre === 'texte' ? '' : url }
+  const blocs = id ? page.blocs.map((b) => (b.id === id ? bloc : b)) : [...page.blocs, bloc]
+  if (id && !page.blocs.some((b) => b.id === id)) return { erreur: 'Ce bloc est introuvable.', valeurs }
+  const { error } = await supabase.from('mission_pages').update({ blocs }).eq('id', page.id)
+  if (error) return { erreur: 'Le bloc n’a pas pu être enregistré. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+export async function supprimerBloc(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const id = String(formData.get('id') ?? '')
+  if (!m || !page || !page.blocs.some((b) => b.id === id)) return { erreur: 'Ce bloc est introuvable.' }
+  const { error } = await supabase.from('mission_pages').update({ blocs: page.blocs.filter((b) => b.id !== id) }).eq('id', page.id)
+  if (error) return { erreur: 'Le bloc n’a pas pu être supprimé. Réessaie.' }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Stratégie créatives : les vidéos ----------
+
+export async function enregistrerVideo(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  if (!m || !page) return { erreur: 'Cette page est introuvable.', valeurs }
+  const titre = texte(formData.get('titre'), 120)
+  if (!titre) return { erreur: 'Donne un titre à la vidéo.', valeurs, champ: 'titre' }
+  const format = FORMATS_VIDEO.find((f) => f === formData.get('format')) ?? FORMATS_VIDEO[0]
+  const objectif = OBJECTIFS_VIDEO.find((o) => o === formData.get('objectif')) ?? ''
+  const statut = (['script', 'prete', 'publiee'] as StatutVideo[]).find((s) => s === formData.get('statut')) ?? 'script'
+  const duree = parseInt(String(formData.get('duree') ?? ''), 10)
+  const plans: PlanVideo[] = []
+  for (let i = 0; i < 20; i++) {
+    const p = { temps: texte(formData.get(`temps_${i}`), 20), image: texte(formData.get(`image_${i}`), 400), voix: texte(formData.get(`voix_${i}`), 400) }
+    if (p.temps || p.image || p.voix) plans.push(p)
+  }
+  const id = String(formData.get('id') ?? '')
+  const avant = id ? page.videos.find((v) => v.id === id) : undefined
+  if (id && !avant) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const video: Video = {
+    id: avant?.id ?? nouvelId(),
+    titre,
+    format,
+    duree: Number.isFinite(duree) && duree > 0 ? Math.min(duree, 600) : null,
+    objectif,
+    statut,
+    plans,
+    cta: texte(formData.get('cta'), 200),
+    musique: texte(formData.get('musique'), 200),
+    pubs: avant?.pubs ?? [],
+  }
+  const videos = avant ? page.videos.map((v) => (v.id === avant.id ? video : v)) : [...page.videos, video]
+  const { error } = await supabase.from('mission_pages').update({ videos }).eq('id', page.id)
+  if (error) return { erreur: 'La vidéo n’a pas pu être enregistrée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+export async function supprimerVideo(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const id = String(formData.get('id') ?? '')
+  if (!m || !page || !page.videos.some((v) => v.id === id)) return { erreur: 'Cette vidéo est introuvable.' }
+  const { error } = await supabase.from('mission_pages').update({ videos: page.videos.filter((v) => v.id !== id) }).eq('id', page.id)
+  if (error) return { erreur: 'La vidéo n’a pas pu être supprimée. Réessaie.' }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Les pubs qui diffusent une vidéo : choisies parmi les pubs des campagnes du budget du projet.
+export async function lierPubs(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const video = page?.videos.find((v) => v.id === formData.get('id'))
+  if (!m || !page || !video) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const pubs = formData
+    .getAll('pubs')
+    .map(String)
+    .filter((p) => /^[\w-]{1,40}$/.test(p))
+    .slice(0, 30)
+  const videos = page.videos.map((v) => (v.id === video.id ? { ...v, pubs } : v))
+  const { error } = await supabase.from('mission_pages').update({ videos }).eq('id', page.id)
+  if (error) return { erreur: 'Les pubs n’ont pas pu être liées. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Design : les visuels à faire ----------
+
+export async function enregistrerVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  if (!m || !page) return { erreur: 'Cette page est introuvable.', valeurs }
+  const contenu = texte(formData.get('texte'), 300)
+  if (!contenu) return { erreur: 'Écris le texte du visuel.', valeurs, champ: 'texte' }
+  const id = String(formData.get('id') ?? '')
+  const avant = id ? page.visuels.find((v) => v.id === id) : undefined
+  if (id && !avant) return { erreur: 'Ce visuel est introuvable.', valeurs }
+  const visuel: Visuel = {
+    id: avant?.id ?? nouvelId(),
+    date: jour(formData.get('date')) || null,
+    format: FORMATS_VISUEL.find((f) => f === formData.get('format')) ?? FORMATS_VISUEL[0],
+    texte: contenu,
+    statut: (['afaire', 'attente', 'livre'] as StatutVisuel[]).find((s) => s === formData.get('statut')) ?? 'afaire',
+  }
+  const visuels = avant ? page.visuels.map((v) => (v.id === avant.id ? visuel : v)) : [...page.visuels, visuel]
+  visuels.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+  const { error } = await supabase.from('mission_pages').update({ visuels }).eq('id', page.id)
+  if (error) return { erreur: 'Le visuel n’a pas pu être enregistré. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+export async function supprimerVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const id = String(formData.get('id') ?? '')
+  if (!m || !page || !page.visuels.some((v) => v.id === id)) return { erreur: 'Ce visuel est introuvable.' }
+  const { error } = await supabase.from('mission_pages').update({ visuels: page.visuels.filter((v) => v.id !== id) }).eq('id', page.id)
+  if (error) return { erreur: 'Le visuel n’a pas pu être supprimé. Réessaie.' }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Partager la page Design avec le designer (proposition 3) ----------
+
+// Crée (ou retire) le lien sans compte de la page : il ne montre que cette page, sans notes internes.
+export async function partagerPage(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  if (!m || !page) return
+  const retirer = formData.get('retirer') === '1'
+  const jeton = retirer ? null : (page.partage ?? Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url'))
+  await supabase.from('mission_pages').update({ partage: jeton }).eq('id', page.id)
+  rafraichir(m.client_id)
+}

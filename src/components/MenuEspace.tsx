@@ -23,6 +23,8 @@ export const rubriquesEspace = (type: TypeEspace = 'particulier'): Entree[] =>
   type === 'agence'
     ? [{ href: '/espace/clients', label: 'Mes clients', court: 'Clients', icone: 'clients' }, ...COMMUNES]
     : [
+        // Ses projets (maquette validée le 18/12/2026) : en tête du menu.
+        { href: '/espace/projets', label: 'Projets', court: 'Projets', icone: 'dossier' },
         { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
         ...(type === 'pro' ? [{ href: '/espace/demandes', label: 'Mes demandes', court: 'Demandes', icone: 'envoi' } as Entree] : []),
         ...COMMUNES,

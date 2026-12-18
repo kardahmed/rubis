@@ -1,0 +1,582 @@
+// Les morceaux des projets des clients (maquettes validées le 18/12/2026) : jauges, lignes de tâches, cartes, détails d'une
+// page, scripts des vidéos, visuels, planning. Rien ici ne s'enregistre : les fenêtres le font (FormsMissions).
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+import { dateFr, joursEntre } from '@/lib/calculs'
+import {
+  BRIEF_CHAMPS,
+  BRIEF_PAGE_CHAMPS,
+  ICONE_PAGE,
+  avancement,
+  decouper,
+  enAttente,
+  etiquette,
+  jourCourt,
+  jourMois,
+  libelleStatutVideo,
+  libelleStatutVisuel,
+  lienSur,
+  nomStatut,
+  parDate,
+  parMois,
+  type Bloc,
+  type BriefMission,
+  type BriefPage,
+  type Mission,
+  type PageMission,
+  type Tache,
+  type Video,
+  type Visuel,
+} from '@/lib/missions'
+import { Pastille } from './pastilles'
+import { Icone } from './ui'
+
+const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`
+
+// ---------- Petits morceaux ----------
+
+export function JaugeProjet({ fait, total, sansCompte }: { fait: number; total: number; sansCompte?: boolean }) {
+  const pct = total ? Math.round((100 * fait) / total) : 0
+  return (
+    <div className="pj-jauge">
+      <div className="haut">
+        <span className="fort">{pct}&nbsp;%</span>
+        <span className="petit">{sansCompte ? 'Avancement' : `${fait} sur ${pluriel(total, 'tâche')}`}</span>
+      </div>
+      <div className={`rythme-jauge${total && fait === total ? ' fini' : ''}`}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  )
+}
+
+export const DateTache = ({ iso }: { iso: string }) => (
+  <span className="pj-date">
+    <b>{jourMois(iso)}</b>
+    <span>{jourCourt(iso)}</span>
+  </span>
+)
+
+export function PastilleTache({ t, jour }: { t: Pick<Tache, 'etat' | 'date'>; jour: string }) {
+  const e = etiquette(t, jour)
+  return (
+    <Pastille genre={e.genre} icone={e.icone}>
+      {e.label}
+    </Pastille>
+  )
+}
+
+export const MarqueCle = () => (
+  <span className="pj-cle">
+    <Icone nom="oeil" taille={13} />
+    Étape clé
+  </span>
+)
+
+export const MarqueClient = () => (
+  <span className="pj-resp">
+    <Icone nom="personne" taille={13} />
+    Client
+  </span>
+)
+
+export function PastilleStatut({ m }: { m: Pick<Mission, 'statut'> }) {
+  return m.statut === 'termine' ? (
+    <Pastille genre="ok" icone="coche">
+      Terminé
+    </Pastille>
+  ) : (
+    <Pastille genre="neutre" icone="demi">
+      En cours
+    </Pastille>
+  )
+}
+
+export function PastillePage({ p }: { p: Pick<PageMission, 'publiee_le'> }) {
+  return p.publiee_le ? (
+    <Pastille genre="ok" icone="coche">
+      Publiée le {dateFr(p.publiee_le)}
+    </Pastille>
+  ) : (
+    <Pastille genre="discret" icone="crayon">
+      Brouillon
+    </Pastille>
+  )
+}
+
+// Où est une tâche : sa page (ou le brief), et le projet quand la liste en mêle plusieurs.
+export function Chemin({ page, projet }: { page: string; projet?: string }) {
+  if (!projet) return <span className="petit">{page}</span>
+  return (
+    <span className="petit pj-chemin">
+      {projet}
+      <Icone nom="droite" taille={12} />
+      {page}
+    </span>
+  )
+}
+
+// ---------- Lignes de tâches ----------
+
+// Une tâche : sa date, son titre, où elle est, qui la fait et son état. Toute la ligne ouvre la tâche.
+export function LigneTache({ t, jour, href, page, projet }: { t: Tache; jour: string; href: string; page?: string; projet?: string }) {
+  const sous = page !== undefined ? <Chemin page={page} projet={projet} /> : null
+  return (
+    <li className="pj-lien-ligne">
+      <Link href={href} scroll={false}>
+        <DateTache iso={t.date} />
+        <div className="deux-lignes pj-flex">
+          <span className="fort">{t.titre}</span>
+          {(sous || t.cle) && (
+            <span className="ligne" style={{ gap: 10 }}>
+              {sous}
+              {t.cle && <MarqueCle />}
+            </span>
+          )}
+        </div>
+        {t.responsable === 'client' && <MarqueClient />}
+        <PastilleTache t={t} jour={jour} />
+      </Link>
+    </li>
+  )
+}
+
+// Une tâche qui bloque : elle attend le client, ou elle est en retard.
+export function LigneBloque({ t, jour, href, page, projet }: { t: Tache; jour: string; href: string; page: string; projet?: string }) {
+  const attente = enAttente(t)
+  const jours = joursEntre(t.date, jour)
+  const sous = attente ? (jours > 0 ? `depuis ${pluriel(jours, 'jour')}` : `pour le ${jourMois(t.date)}`) : `de ${pluriel(jours, 'jour')}`
+  return (
+    <li className="pj-lien-ligne">
+      <Link href={href} scroll={false}>
+        <span className={`pj-ic ${attente ? 'attention' : 'alerte'}`}>
+          <Icone nom={attente ? 'horloge' : 'alerte'} taille={17} />
+        </span>
+        <div className="deux-lignes pj-flex">
+          <span className="fort">{t.titre}</span>
+          <Chemin page={page} projet={projet} />
+        </div>
+        <div className="pj-droite">
+          {attente ? (
+            <Pastille genre="attention" icone="horloge">
+              En attente du client
+            </Pastille>
+          ) : (
+            <Pastille genre="alerte" icone="alerte">
+              En retard
+            </Pastille>
+          )}
+          <span className="petit">{sous}</span>
+        </div>
+      </Link>
+    </li>
+  )
+}
+
+// Une liste de tâches : les ouvertes d'abord ; les faites se déplient en bas.
+export function ListeTaches({ taches, jour, lien, page, projet }: { taches: Tache[]; jour: string; lien: (t: Tache) => string; page?: (t: Tache) => string; projet?: (t: Tache) => string }) {
+  const ouvertes = taches.filter((t) => t.etat !== 'fait').sort(parDate)
+  const faites = taches.filter((t) => t.etat === 'fait').sort(parDate)
+  const ligne = (t: Tache) => <LigneTache key={t.id} t={t} jour={jour} href={lien(t)} page={page?.(t)} projet={projet?.(t)} />
+  if (!taches.length) return <p className="sous" style={{ padding: '14px 24px' }}>Aucune tâche pour l’instant.</p>
+  return (
+    <>
+      <ul className="pj-liste">{(ouvertes.length ? ouvertes : faites).map(ligne)}</ul>
+      {ouvertes.length > 0 && faites.length > 0 && (
+        <details className="pj-repli">
+          <summary>{faites.length === 1 ? 'Afficher la tâche faite' : `Afficher les ${faites.length} tâches faites`}</summary>
+          <ul className="pj-liste">{faites.map(ligne)}</ul>
+        </details>
+      )}
+    </>
+  )
+}
+
+// Une carte avec son titre, un compte à droite, et sa liste bord à bord.
+export function CarteListe({ titre, compte, action, defile, children }: { titre: ReactNode; compte?: string; action?: ReactNode; defile?: boolean | 'haut'; children: ReactNode }) {
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <h2>{titre}</h2>
+        {action ?? (compte ? <span className="pj-compte">{compte}</span> : null)}
+      </div>
+      <div className={`pj-bord${defile ? ` pj-defile${defile === 'haut' ? ' haut' : ''}` : ''}`}>{children}</div>
+    </section>
+  )
+}
+
+// ---------- Cartes des projets ----------
+
+export function CarteProjet({ m, href, pages, taches, jour, badge }: { m: Mission; href: string; pages: PageMission[]; taches: Tache[]; jour: string; badge?: ReactNode }) {
+  const a = avancement(taches)
+  const bloquees = taches.filter((t) => t.etat === 'attente' || (t.etat !== 'fait' && t.date < jour)).length
+  return (
+    <Link className="carte pj-carte" href={href}>
+      <div className="ligne entre">
+        <span className="pj-ic">
+          <Icone nom="dossier" taille={18} />
+        </span>
+        <PastilleStatut m={m} />
+      </div>
+      <div className="deux-lignes">
+        <span className="pj-titre">{m.nom}</span>
+        <span className="petit">
+          {dateFr(m.debut)}
+          {m.fin ? ` au ${dateFr(m.fin)}` : ''}
+        </span>
+      </div>
+      <JaugeProjet fait={a.fait} total={a.total} />
+      <span className="petit">{pages.length ? pages.map((p) => p.titre).join(', ') : 'Aucune page'}</span>
+      <div className="ligne entre pj-pied">
+        <span />
+        {badge ??
+          (bloquees > 0 && m.statut !== 'termine' ? (
+            <Pastille genre="attention" icone="horloge">
+              {bloquees} à débloquer
+            </Pastille>
+          ) : null)}
+      </div>
+    </Link>
+  )
+}
+
+// ---------- Brief ----------
+
+export function DefinitionsBrief({ brief, champs }: { brief: BriefMission | BriefPage; champs: [string, string][] }) {
+  const remplis = champs.filter(([cle]) => (brief as Record<string, string>)[cle])
+  if (!remplis.length) return <p className="sous">Rien d’écrit pour l’instant.</p>
+  return (
+    <dl className="coordonnees">
+      {remplis.map(([cle, label]) => (
+        <div key={cle}>
+          <dt>{label}</dt>
+          <dd style={{ whiteSpace: 'pre-line' }}>{(brief as Record<string, string>)[cle]}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+export const ChampsBrief = BRIEF_CHAMPS as [string, string][]
+export const ChampsBriefPage = BRIEF_PAGE_CHAMPS as [string, string][]
+
+// ---------- Détails d'une page ----------
+
+function Texte({ texte }: { texte: string }) {
+  return (
+    <>
+      {decouper(texte).map((m, i) =>
+        m.genre === 'paragraphe' ? (
+          <p key={i}>{m.texte}</p>
+        ) : m.genre === 'puces' ? (
+          <ul key={i}>
+            {m.lignes.map((l, j) => (
+              <li key={j}>{l}</li>
+            ))}
+          </ul>
+        ) : (
+          <ul key={i} className="pj-etapes">
+            {m.etapes.map((e, j) => (
+              <li key={j}>
+                <span className="pj-etape">{j + 1}</span>
+                <div className="deux-lignes pj-flex">
+                  <span className="fort">{e.titre}</span>
+                  {e.texte && (
+                    <span className="petit" style={{ fontSize: 14 }}>
+                      {e.texte}
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ),
+      )}
+    </>
+  )
+}
+
+// Le nom d'un fichier ou d'un lien : son titre, sinon l'adresse sans « https:// ».
+const nomDe = (b: Pick<Bloc, 'titre' | 'url'>) => b.titre || b.url.replace(/^https:\/\//, '').slice(0, 60)
+
+// « titreSection » : le titre de la carte ; un bloc qui porte le même titre ne le répète pas.
+export function DetailsBlocs({ blocs, modifier, titreSection }: { blocs: Bloc[]; modifier?: (b: Bloc) => string; titreSection?: string }) {
+  if (!blocs.length) return null
+  return (
+    <>
+      {blocs.map((b) => {
+        const lien = modifier ? (
+          <Link className="modifier" href={modifier(b)} scroll={false}>
+            Modifier
+          </Link>
+        ) : null
+        const url = lienSur(b.url)
+        const titre = b.titre && b.titre.trim().toLowerCase() !== (titreSection ?? '').trim().toLowerCase() ? b.titre : ''
+        if (b.genre === 'texte')
+          return (
+            <div key={b.id} className="pj-bloc">
+              {(titre || lien) && (
+                <div className="pj-bloc-tete">
+                  {titre ? <h3>{titre}</h3> : <span />}
+                  {lien}
+                </div>
+              )}
+              <Texte texte={b.texte} />
+            </div>
+          )
+        if (b.genre === 'image' && url)
+          return (
+            <div key={b.id} className="pj-bloc">
+              <div className="pj-bloc-tete">
+                {b.titre ? <h3>{b.titre}</h3> : <span />}
+                {lien}
+              </div>
+              {/* Une image collée par son adresse : elle s'affiche telle quelle, depuis là où elle est. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={b.titre || 'Image'} loading="lazy" referrerPolicy="no-referrer" />
+            </div>
+          )
+        return (
+          <div key={b.id} className="pj-bloc-tete">
+            {url ? (
+              <a className="pj-lien" href={url} target="_blank" rel="noopener noreferrer">
+                <Icone nom={b.genre === 'fichier' ? 'trombone' : 'lien'} taille={15} />
+                {nomDe(b)}
+              </a>
+            ) : (
+              <span className="sous">{nomDe(b)}</span>
+            )}
+            {lien}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+// ---------- Stratégie créatives : les scripts ----------
+
+export type PubLiee = { id: string; nom: string; campagne: string; depense: string; resultats: string; cout: string }
+
+export function ScriptsVideos({ videos, modifier, lier, pubs }: { videos: Video[]; modifier?: (v: Video) => string; lier?: (v: Video) => string; pubs?: (v: Video) => PubLiee[] }) {
+  if (!videos.length) return <p className="sous">Aucune vidéo pour l’instant.</p>
+  return (
+    <div className="pj-videos">
+      {videos.map((v, i) => {
+        const siennes = pubs?.(v) ?? []
+        return (
+          <details key={v.id} className="pj-video" open={i === 0}>
+            <summary>
+              <span className="pj-etape">{i + 1}</span>
+              <span className="fort pj-flex">{v.titre}</span>
+              {v.format && <span className="pj-puce-info">{v.format}</span>}
+              {v.duree && <span className="pj-puce-info">{v.duree}&nbsp;s</span>}
+              {siennes.length > 0 && (
+                <span className="pj-puce-info">
+                  <Icone nom="megaphone" taille={13} />
+                  {pluriel(siennes.length, 'pub')}
+                </span>
+              )}
+              {v.objectif && (
+                <Pastille genre="neutre" icone="megaphone">
+                  {v.objectif}
+                </Pastille>
+              )}
+              {v.statut === 'publiee' ? (
+                <Pastille genre="ok" icone="coche">
+                  {libelleStatutVideo(v.statut)}
+                </Pastille>
+              ) : (
+                <Pastille genre="discret" icone={v.statut === 'prete' ? 'coche' : 'crayon'}>
+                  {libelleStatutVideo(v.statut)}
+                </Pastille>
+              )}
+              <span className="pj-chevron">
+                <Icone nom="droite" taille={16} />
+              </span>
+            </summary>
+            <div className="pj-script">
+              {v.plans.length > 0 && (
+                <table className="pj-plans">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 90 }}>Temps</th>
+                      <th>À l’image</th>
+                      <th>Voix off et texte</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {v.plans.map((p, j) => (
+                      <tr key={j}>
+                        <td className="fort">{p.temps}</td>
+                        <td>{p.image}</td>
+                        <td>{p.voix}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {siennes.length > 0 && (
+                <div className="pile" style={{ gap: 8 }}>
+                  <span className="petit fort ligne" style={{ gap: 6 }}>
+                    <Icone nom="megaphone" taille={14} />
+                    Pubs liées
+                  </span>
+                  <table className="pj-plans">
+                    <thead>
+                      <tr>
+                        <th>Pub</th>
+                        <th>Campagne</th>
+                        <th className="num">Dépensé</th>
+                        <th className="num">Résultats</th>
+                        <th className="num">Coût par résultat</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {siennes.map((p) => (
+                        <tr key={p.id}>
+                          <td className="fort">{p.nom}</td>
+                          <td>{p.campagne}</td>
+                          <td className="num">{p.depense}</td>
+                          <td className="num">{p.resultats}</td>
+                          <td className="num">{p.cout}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {(v.cta || v.musique) && (
+                <dl className="coordonnees">
+                  {v.cta && (
+                    <div>
+                      <dt>Appel à l’action</dt>
+                      <dd>{v.cta}</dd>
+                    </div>
+                  )}
+                  {v.musique && (
+                    <div>
+                      <dt>Musique</dt>
+                      <dd>{v.musique}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {(modifier || lier) && (
+                <div className="ligne" style={{ gap: 8 }}>
+                  {modifier && (
+                    <Link className="btn controle petit" href={modifier(v)} scroll={false}>
+                      <Icone nom="crayon" taille={15} />
+                      Modifier la vidéo
+                    </Link>
+                  )}
+                  {lier && (
+                    <Link className="btn controle petit" href={lier(v)} scroll={false}>
+                      <Icone nom="megaphone" taille={15} />
+                      Lier ses pubs
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---------- Design : les visuels à faire ----------
+
+export function PastilleVisuel({ v }: { v: Pick<Visuel, 'statut'> }) {
+  if (v.statut === 'livre')
+    return (
+      <Pastille genre="ok" icone="coche">
+        {libelleStatutVisuel(v.statut)}
+      </Pastille>
+    )
+  if (v.statut === 'attente')
+    return (
+      <Pastille genre="attention" icone="horloge">
+        {libelleStatutVisuel(v.statut)}
+      </Pastille>
+    )
+  return (
+    <Pastille genre="discret" icone="horloge">
+      {libelleStatutVisuel(v.statut)}
+    </Pastille>
+  )
+}
+
+export function TableVisuels({ visuels, modifier }: { visuels: Visuel[]; modifier?: (v: Visuel) => string }) {
+  if (!visuels.length) return <p className="sous" style={{ padding: '14px 24px' }}>Aucun visuel pour l’instant.</p>
+  return (
+    <div className="tableau bloc pj-defile" style={{ margin: 0 }}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" style={{ width: 44 }}>
+              N°
+            </th>
+            <th scope="col">Date</th>
+            <th scope="col">Format</th>
+            <th scope="col">Texte sur le visuel</th>
+            <th scope="col">Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visuels.map((v, i) => (
+            <tr key={v.id}>
+              <td>{i + 1}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{v.date ? dateFr(v.date) : <span className="sous">À fixer</span>}</td>
+              <td>{v.format}</td>
+              <td>
+                {modifier ? (
+                  <Link href={modifier(v)} scroll={false} style={{ color: 'inherit' }}>
+                    « {v.texte} »
+                  </Link>
+                ) : (
+                  <>« {v.texte} »</>
+                )}
+              </td>
+              <td>
+                <PastilleVisuel v={v} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ---------- Planning : les tâches par mois ----------
+
+export function PlanningMois({ taches, jour, lien, page, projet }: { taches: Tache[]; jour: string; lien?: (t: Tache) => string; page?: (t: Tache) => string; projet?: (t: Tache) => string }) {
+  if (!taches.length) return <p className="sous" style={{ padding: '14px 24px' }}>Aucune tâche pour l’instant.</p>
+  return (
+    <ul className="pj-liste">
+      {parMois(taches).flatMap((g) => [
+        <li key={g.mois} className="pj-mois">
+          {g.mois}
+        </li>,
+        ...g.taches.map((t) =>
+          lien ? (
+            <LigneTache key={t.id} t={t} jour={jour} href={lien(t)} page={page?.(t)} projet={projet?.(t)} />
+          ) : (
+            <li key={t.id}>
+              <DateTache iso={t.date} />
+              <div className="deux-lignes pj-flex">
+                <span className="fort">{t.titre}</span>
+                {page && <Chemin page={page(t)} projet={projet?.(t)} />}
+              </div>
+              <PastilleTache t={t} jour={jour} />
+            </li>
+          ),
+        ),
+      ])}
+    </ul>
+  )
+}
+
+export const iconePage = (genre: PageMission['genre'] | 'brief' | 'planning') => ICONE_PAGE[genre]
+export const statutMission = nomStatut

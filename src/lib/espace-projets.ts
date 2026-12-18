@@ -1,0 +1,93 @@
+// Les projets vus par le client (maquettes validées le 18/12/2026) : seulement ce qui est publié, sans mes notes internes, sans
+// mes tâches (les siennes et les étapes clés seulement). L'avancement compte toutes les tâches. Lu par la fonction
+// espace_projets de la base ; dans la vue client de sa fiche, par espace_vue.
+import { cache } from 'react'
+import { versBlocs, versBriefMission, versBriefPage, versFichiers, versObjectifs, versVideos, versVisuels, type Bloc, type BriefMission, type BriefPage, type EtatTache, type FichierReponse, type GenrePage, type ObjectifMission, type Video, type Visuel } from './missions'
+import { createClient } from './supabase/server'
+import { clientVu } from './vue-client'
+
+export type PageClient = { id: string; genre: GenrePage; titre: string; ordre: number; publiee_le: string; brief: BriefPage; echeance: string | null; blocs: Bloc[]; videos: Video[]; visuels: Visuel[] }
+export type TacheClient = { id: string; titre: string; date: string; etat: EtatTache; cle: boolean; responsable: 'moi' | 'client'; fait_le: string | null; reponse: string; reponse_fichiers: FichierReponse[] }
+export type ProjetClient = {
+  id: string
+  nom: string
+  statut: 'en_cours' | 'termine'
+  debut: string
+  fin: string | null
+  termine_le: string | null
+  budget_id: string | null
+  devis: string | null
+  devis_date: string | null
+  devis_accepte_le: string | null
+  facture: string | null
+  fait: number
+  total: number
+  // Rien tant que le brief n'est pas publié.
+  brief: BriefMission | null
+  objectifs: ObjectifMission[]
+  pages: PageClient[]
+  taches: TacheClient[]
+}
+
+type Brut = Record<string, unknown>
+const jour = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null)
+const texte = (v: unknown) => (typeof v === 'string' ? v : null)
+
+const versProjet = (p: Brut): ProjetClient => ({
+  id: String(p.id),
+  nom: String(p.nom ?? ''),
+  statut: p.statut === 'termine' ? 'termine' : 'en_cours',
+  debut: String(p.debut ?? '').slice(0, 10),
+  fin: jour(p.fin),
+  termine_le: jour(p.termine_le),
+  budget_id: texte(p.budget_id),
+  devis: texte(p.devis),
+  devis_date: jour(p.devis_date),
+  devis_accepte_le: jour(p.devis_accepte_le),
+  facture: texte(p.facture),
+  fait: Number(p.fait) || 0,
+  total: Number(p.total) || 0,
+  brief: p.brief && typeof p.brief === 'object' ? versBriefMission(p.brief) : null,
+  objectifs: versObjectifs(p.objectifs),
+  pages: (Array.isArray(p.pages) ? (p.pages as Brut[]) : []).map((g) => ({
+    id: String(g.id),
+    genre: (['marketing', 'ads', 'creatives', 'design'] as const).find((x) => x === g.genre) ?? 'libre',
+    titre: String(g.titre ?? ''),
+    ordre: Number(g.ordre) || 0,
+    publiee_le: String(g.publiee_le ?? '').slice(0, 10),
+    brief: versBriefPage(g.brief),
+    echeance: jour(g.echeance),
+    blocs: versBlocs(g.blocs),
+    // Les pubs liées restent chez moi.
+    videos: versVideos(g.videos).map((v) => ({ ...v, pubs: [] })),
+    visuels: versVisuels(g.visuels),
+  })),
+  taches: (Array.isArray(p.taches) ? (p.taches as Brut[]) : []).map((t) => ({
+    id: String(t.id),
+    titre: String(t.titre ?? ''),
+    date: String(t.date ?? '').slice(0, 10),
+    etat: (['encours', 'attente', 'fait'] as const).find((e) => e === t.etat) ?? 'afaire',
+    cle: Boolean(t.cle),
+    responsable: t.responsable === 'client' ? 'client' : 'moi',
+    fait_le: texte(t.fait_le),
+    reponse: String(t.reponse ?? ''),
+    reponse_fichiers: versFichiers(t.reponse_fichiers),
+  })),
+})
+
+// Ses projets, les plus récents d'abord. Sans la fonction en base (migration pas encore passée) : aucun projet.
+export const lireMesProjets = cache(async (): Promise<ProjetClient[]> => {
+  const supabase = await createClient()
+  const vu = clientVu()
+  const { data, error } = vu ? await supabase.rpc('espace_vue', { p_client: vu, p_quoi: 'projets' }) : await supabase.rpc('espace_projets')
+  if (error) {
+    if (/espace_projets|does not exist|Could not find the function|schema cache/i.test(error.message)) return []
+    throw new Error(`Lecture des projets : ${error.message}`)
+  }
+  const brut = (data as { projets?: unknown } | null)?.projets
+  return Array.isArray(brut) ? (brut as Brut[]).map(versProjet) : []
+})
+
+export async function lireMonProjet(id: string): Promise<ProjetClient | null> {
+  return (await lireMesProjets()).find((p) => p.id === id) ?? null
+}

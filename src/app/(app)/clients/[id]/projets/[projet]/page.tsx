@@ -1,0 +1,580 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import type { ReactNode } from 'react'
+import { partagerPage, publier } from '@/app/(app)/clients/projets-actions'
+import { Copier } from '@/components/Copier'
+import { NotesInternes } from '@/components/FormsMissions'
+import { PlanMediaProjet, ObjectifsResultats, pubsDesVideos } from '@/components/AdsProjet'
+import {
+  CarteListe,
+  ChampsBrief,
+  ChampsBriefPage,
+  DefinitionsBrief,
+  DetailsBlocs,
+  JaugeProjet,
+  LigneBloque,
+  ListeTaches,
+  PastillePage,
+  PastilleStatut,
+  PlanningMois,
+  ScriptsVideos,
+  TableVisuels,
+  iconePage,
+} from '@/components/Projets'
+import { Pastille } from '@/components/pastilles'
+import { Entete, Icone, LienBouton, classeBouton } from '@/components/ui'
+import { aujourdhui, dateFr } from '@/lib/calculs'
+import { estIdentifiant, lireClient } from '@/lib/donnees'
+import { origineSite } from '@/lib/donnees-drive'
+import { lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
+import { avancement, bloque, parDate, prochaineEtape, type PageMission, type Tache } from '@/lib/missions'
+
+export const metadata: Metadata = { title: 'Projet' }
+
+type Params = Record<string, string | string[] | undefined>
+const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
+
+// Un projet d'un client (maquettes validées le 18/12/2026) : son en-tête, ses tuiles, ses onglets (Brief, ses pages, Planning).
+// L'onglet est dans l'adresse (?page=…) : une fenêtre ouverte par-dessus revient au même onglet.
+export default async function PageProjet({ params, searchParams }: { params: Promise<{ id: string; projet: string }>; searchParams: Promise<Params> }) {
+  const [{ id, projet }, sp] = await Promise.all([params, searchParams])
+  if (!estIdentifiant(id) || !estIdentifiant(projet)) notFound()
+  const [client, m] = await Promise.all([lireClient(id), lireMission(projet, id)])
+  if (!client || !m) notFound()
+  const liens = await lireLiensMission(m)
+  const jour = aujourdhui()
+  const demande = un(sp.page)
+  const page = m.pages.find((p) => p.id === demande) ?? null
+  const surPlanning = demande === 'planning'
+  const base = `/clients/${id}/projets/${m.id}`
+  const depuis = page ? page.id : surPlanning ? 'planning' : ''
+  const a = avancement(m.taches)
+  const prochaine = prochaineEtape(m.taches)
+
+  const tuileLien = liens.devis ? (
+    <div className="tuile-chiffre">
+      <div className="valeur">{liens.devis.numero}</div>
+      <div className="label">Lié au devis</div>
+      <div className="petit">{liens.devis.statut === 'accepte' && liens.devis.repondu_le ? `Accepté le ${dateFr(liens.devis.repondu_le)}` : `Du ${dateFr(liens.devis.date)}`}</div>
+    </div>
+  ) : liens.facture ? (
+    <div className="tuile-chiffre">
+      <div className="valeur">{liens.facture.numero}</div>
+      <div className="label">Lié à la facture</div>
+      <div className="petit">Du {dateFr(liens.facture.date)}</div>
+    </div>
+  ) : (
+    <div className="tuile-chiffre">
+      <div className="valeur">—</div>
+      <div className="label">Lié au devis ou à la facture</div>
+      <div className="petit">
+        <Link href={`${base}/modifier?depuis=${depuis}`} scroll={false}>
+          Choisir
+        </Link>
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      <Entete
+        retour={{ href: `/clients/${id}?onglet=projets`, label: client.nom }}
+        titre={m.nom}
+        etiquette={<PastilleStatut m={m} />}
+        sous={`${dateFr(m.debut)}${m.fin ? ` au ${dateFr(m.fin)}` : ''}`}
+        actions={
+          <>
+            <LienBouton href={`${base}/dupliquer`} icone="copier">
+              Dupliquer
+            </LienBouton>
+            {client.acces !== false && client.type !== 'agence' && (
+              <LienBouton href={`/clients/${id}?onglet=vue&cadre=${encodeURIComponent(`projets/${m.id}`)}`} icone="oeil">
+                Vue client
+              </LienBouton>
+            )}
+            <LienBouton href={`${base}/modifier?depuis=${depuis}`} icone="crayon">
+              Modifier
+            </LienBouton>
+          </>
+        }
+      />
+      <div className="tuiles">
+        <div className="tuile-chiffre">
+          <div className="valeur">{a.pct}&nbsp;%</div>
+          <div className="label">Avancement</div>
+          <div className="petit">
+            {a.fait} sur {a.total} {a.total > 1 ? 'tâches' : 'tâche'}
+          </div>
+          <div className={`rythme-jauge${a.total && a.fait === a.total ? ' fini' : ''}`} style={{ marginTop: 12 }}>
+            <i style={{ width: `${a.pct}%` }} />
+          </div>
+        </div>
+        {tuileLien}
+        <div className="tuile-chiffre">
+          {m.statut === 'termine' ? (
+            <>
+              <div className="valeur">{m.termine_le ? dateFr(m.termine_le) : '—'}</div>
+              <div className="label">Terminé le</div>
+              <div className="petit">
+                {m.pages.filter((p) => p.publiee_le).length} pages publiées
+              </div>
+            </>
+          ) : prochaine ? (
+            <>
+              <div className="valeur">{dateFr(prochaine.date)}</div>
+              <div className="label">Prochaine étape clé</div>
+              <div className="petit">{prochaine.titre}</div>
+            </>
+          ) : (
+            <>
+              <div className="valeur">—</div>
+              <div className="label">Prochaine étape clé</div>
+              <div className="petit">Aucune étape clé à venir</div>
+            </>
+          )}
+        </div>
+      </div>
+      <nav className="onglets controle" aria-label="Pages du projet" style={{ alignSelf: 'flex-start' }}>
+        <Link href={base} aria-current={!page && !surPlanning ? 'true' : undefined} scroll={false}>
+          Brief
+        </Link>
+        {m.pages.map((p) => (
+          <Link key={p.id} href={`${base}?page=${p.id}`} aria-current={page?.id === p.id ? 'true' : undefined} scroll={false}>
+            {p.titre}
+          </Link>
+        ))}
+        <Link href={`${base}?page=planning`} aria-current={surPlanning ? 'true' : undefined} scroll={false}>
+          Planning
+        </Link>
+      </nav>
+
+      {page ? <OngletPage m={m} page={page} jour={jour} base={base} /> : surPlanning ? <OngletPlanning m={m} jour={jour} base={base} /> : <OngletBrief m={m} jour={jour} base={base} />}
+    </>
+  )
+}
+
+const titreDe = (m: MissionComplete, t: Tache) => (t.page_id ? (m.pages.find((p) => p.id === t.page_id)?.titre ?? 'Brief') : 'Brief')
+
+// Le bouton « Publier » (ou rien, une fois publié) : le client voit alors la page dans son espace.
+function Publier({ m, page }: { m: MissionComplete; page?: PageMission }) {
+  return (
+    <form action={publier}>
+      <input type="hidden" name="mission_id" value={m.id} />
+      {page && <input type="hidden" name="page_id" value={page.id} />}
+      <button type="submit" className={classeBouton('principal', 'petit')}>
+        <Icone nom="envoi" taille={16} />
+        Publier
+      </button>
+    </form>
+  )
+}
+
+// ---------- Brief ----------
+
+async function OngletBrief({ m, jour, base }: { m: MissionComplete; jour: string; base: string }) {
+  const bloquees = m.taches.filter((t) => bloque(t, jour)).sort(parDate)
+  const pageAds = m.pages.find((p) => p.genre === 'ads')
+  const objectifs = m.budget_id || m.objectifs.length ? await ObjectifsResultats({ m, lien: `${base}/objectifs`, lienPlan: pageAds ? `${base}?page=${pageAds.id}` : null }) : null
+  const droite: ReactNode[] = []
+  if (objectifs) droite.push(<div key="objectifs">{objectifs}</div>)
+  if (bloquees.length)
+    droite.push(
+      <CarteListe key="bloque" titre="Ce qui bloque" compte={`${bloquees.length} ${bloquees.length > 1 ? 'tâches' : 'tâche'}`}>
+        <ul className="pj-liste">
+          {bloquees.map((t) => (
+            <LigneBloque key={t.id} t={t} jour={jour} href={`${base}/tache?id=${t.id}`} page={titreDe(m, t)} />
+          ))}
+        </ul>
+      </CarteListe>,
+    )
+  const carteBrief = (
+    <section className="pile">
+      <div className="ligne entre">
+        <div className="ligne" style={{ gap: 10 }}>
+          <h2>Brief</h2>
+          {m.brief_publie_le ? (
+            <Pastille genre="ok" icone="coche">
+              Publié
+            </Pastille>
+          ) : (
+            <Pastille genre="discret" icone="crayon">
+              Brouillon
+            </Pastille>
+          )}
+        </div>
+        <div className="ligne" style={{ gap: 12 }}>
+          {!m.brief_publie_le && <Publier m={m} />}
+          <Link className="lien-rouge" href={`${base}/brief`} scroll={false}>
+            Modifier
+          </Link>
+        </div>
+      </div>
+      <DefinitionsBrief brief={m.brief} champs={ChampsBrief} />
+      {!m.budget_id && !m.objectifs.length && (
+        <Link className="lien-rouge" href={`${base}/objectifs`} scroll={false} style={{ alignSelf: 'flex-start' }}>
+          Ajouter des objectifs chiffrés
+        </Link>
+      )}
+    </section>
+  )
+  return (
+    <>
+      {droite.length ? (
+        <div className="pj-brief-grille">
+          {carteBrief}
+          <div className="pj-colonne">{droite}</div>
+        </div>
+      ) : (
+        carteBrief
+      )}
+      <section className="pile">
+        <div className="ligne entre">
+          <h2>Pages</h2>
+          <LienBouton href={`${base}/nouvelle-page`} icone="plus">
+            Ajouter une page
+          </LienBouton>
+        </div>
+        {m.pages.length === 0 ? (
+          <p className="sous">Aucune page pour l’instant.</p>
+        ) : (
+          <div className="tableau bloc">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Page</th>
+                  <th scope="col">Statut</th>
+                  <th scope="col">Avancement</th>
+                  <th scope="col">Prochaine tâche</th>
+                  <th scope="col">Échéance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.pages.map((p) => {
+                  const siennes = m.taches.filter((t) => t.page_id === p.id)
+                  const av = avancement(siennes)
+                  const suivante = siennes.filter((t) => t.etat !== 'fait').sort(parDate)[0]
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        <Link href={`${base}?page=${p.id}`} className="ligne fort" style={{ gap: 10, color: 'inherit' }} scroll={false}>
+                          <span className="pj-ic" style={{ width: 30, height: 30 }}>
+                            <Icone nom={iconePage(p.genre)} taille={15} />
+                          </span>
+                          {p.titre}
+                        </Link>
+                      </td>
+                      <td>
+                        {p.publiee_le ? (
+                          <Pastille genre="ok" icone="coche">
+                            Publiée
+                          </Pastille>
+                        ) : (
+                          <Pastille genre="discret" icone="crayon">
+                            Brouillon
+                          </Pastille>
+                        )}
+                      </td>
+                      <td style={{ width: 230 }}>{av.total ? <JaugeProjet fait={av.fait} total={av.total} /> : <span className="sous">Aucune tâche</span>}</td>
+                      <td>
+                        {suivante ? (
+                          <div className="deux-lignes">
+                            <span>{suivante.titre}</span>
+                            <span className="petit">{dateFr(suivante.date)}</span>
+                          </div>
+                        ) : (
+                          <span className="sous">{av.total ? 'Tout est fait' : '—'}</span>
+                        )}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{p.echeance ? dateFr(p.echeance) : <span className="sous">—</span>}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  )
+}
+
+// ---------- Une page ----------
+
+function EntetePage({ m, page, base, enPlus }: { m: MissionComplete; page: PageMission; base: string; enPlus?: ReactNode }) {
+  const siennes = m.taches.filter((t) => t.page_id === page.id)
+  const av = avancement(siennes)
+  const brief = { ...page.brief }
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <div className="ligne" style={{ gap: 10 }}>
+          <span className="pj-ic">
+            <Icone nom={iconePage(page.genre)} taille={18} />
+          </span>
+          <h2>{page.titre}</h2>
+          <PastillePage p={page} />
+        </div>
+        <div className="ligne" style={{ gap: 14 }}>
+          {av.total > 0 && (
+            <div style={{ width: 230 }}>
+              <JaugeProjet fait={av.fait} total={av.total} />
+            </div>
+          )}
+          {enPlus}
+          {!page.publiee_le && <Publier m={m} page={page} />}
+          <Link className="lien-rouge" href={`${base}/brief-page?page=${page.id}`} scroll={false}>
+            Modifier
+          </Link>
+        </div>
+      </div>
+      <dl className="coordonnees">
+        {ChampsBriefPage.filter(([cle]) => (brief as Record<string, string>)[cle]).map(([cle, label]) => (
+          <div key={cle}>
+            <dt>{label}</dt>
+            <dd style={{ whiteSpace: 'pre-line' }}>{(brief as Record<string, string>)[cle]}</dd>
+          </div>
+        ))}
+        {page.echeance && (
+          <div>
+            <dt>Échéance</dt>
+            <dd>{dateFr(page.echeance)}</dd>
+          </div>
+        )}
+      </dl>
+      {!page.brief.objectif && !page.brief.livrables && !page.echeance && <p className="sous">Le brief de cette page n’est pas encore écrit.</p>}
+    </section>
+  )
+}
+
+function SectionTaches({ m, page, jour, base }: { m: MissionComplete; page: PageMission | null; jour: string; base: string }) {
+  const siennes = m.taches.filter((t) => t.page_id === (page?.id ?? null))
+  const depuis = page?.id ?? ''
+  return (
+    <CarteListe
+      titre="Tâches"
+      action={
+        <Link className={classeBouton('secondaire', 'petit')} href={`${base}/tache?page=${page?.id ?? ''}&depuis=${depuis}`} scroll={false}>
+          <Icone nom="plus" taille={15} />
+          Ajouter une tâche
+        </Link>
+      }
+    >
+      <ListeTaches taches={siennes} jour={jour} lien={(t) => `${base}/tache?id=${t.id}&depuis=${depuis}`} />
+    </CarteListe>
+  )
+}
+
+function SectionDetails({ page, base, titre = 'Détails' }: { page: PageMission; base: string; titre?: string }) {
+  const lienBloc = (genre: string, idBloc?: string) => `${base}/bloc?page=${page.id}&genre=${genre}${idBloc ? `&id=${idBloc}` : ''}`
+  return (
+    <section className="pile">
+      <h2>{titre}</h2>
+      <div className="pj-doc">
+        <DetailsBlocs blocs={page.blocs} modifier={(b) => lienBloc(b.genre, b.id)} titreSection={titre} />
+        {!page.blocs.length && <p className="sous">Rien pour l’instant.</p>}
+        <div className="pj-ajout">
+          <span className="petit" style={{ alignSelf: 'center' }}>
+            Ajouter
+          </span>
+          {(
+            [
+              ['texte', 'Texte', 'devis'],
+              ['image', 'Image', 'image'],
+              ['fichier', 'Fichier', 'trombone'],
+              ['lien', 'Lien', 'lien'],
+            ] as const
+          ).map(([g, label, icone]) => (
+            <Link key={g} className={classeBouton('secondaire', 'petit')} href={lienBloc(g)} scroll={false}>
+              <Icone nom={icone} taille={15} />
+              {label}
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: PageMission; jour: string; base: string }) {
+  const notes = <NotesInternes missionId={m.id} pageId={page.id} notes={page.notes} />
+  const taches = <SectionTaches m={m} page={page} jour={jour} base={base} />
+  if (page.genre === 'creatives') {
+    const pubs = m.budget_id ? await pubsDesVideos(m.budget_id, page.videos) : null
+    return (
+      <>
+        <EntetePage m={m} page={page} base={base} />
+        <section className="pile">
+          <div className="ligne entre">
+            <h2>Scripts des vidéos</h2>
+            <div className="ligne" style={{ gap: 10 }}>
+              <span className="pj-compte">
+                {page.videos.length} {page.videos.length > 1 ? 'vidéos' : 'vidéo'}
+              </span>
+              <Link className={classeBouton('secondaire', 'petit')} href={`${base}/video?page=${page.id}`} scroll={false}>
+                <Icone nom="plus" taille={15} />
+                Ajouter une vidéo
+              </Link>
+            </div>
+          </div>
+          <ScriptsVideos
+            videos={page.videos}
+            modifier={(v) => `${base}/video?page=${page.id}&id=${v.id}`}
+            lier={m.budget_id ? (v) => `${base}/pubs?page=${page.id}&id=${v.id}` : undefined}
+            pubs={pubs ? (v) => pubs.get(v.id) ?? [] : undefined}
+          />
+        </section>
+        {page.blocs.length > 0 && <SectionDetails page={page} base={base} />}
+        <div className="pj-deux">
+          {taches}
+          {notes}
+        </div>
+      </>
+    )
+  }
+  if (page.genre === 'design') {
+    return (
+      <>
+        <EntetePage m={m} page={page} base={base} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
+        {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
+        <div className="pj-deux-b">
+          <section className="pile">
+            <div className="ligne entre">
+              <h2>Visuels à faire</h2>
+              <div className="ligne" style={{ gap: 10 }}>
+                <span className="pj-compte">
+                  {page.visuels.length} {page.visuels.length > 1 ? 'visuels' : 'visuel'}
+                </span>
+                <Link className={classeBouton('secondaire', 'petit')} href={`${base}/visuel?page=${page.id}`} scroll={false}>
+                  <Icone nom="plus" taille={15} />
+                  Ajouter
+                </Link>
+              </div>
+            </div>
+            <div className="pj-bord">
+              <TableVisuels visuels={page.visuels} modifier={(v) => `${base}/visuel?page=${page.id}&id=${v.id}`} />
+            </div>
+          </section>
+          <SectionDetails page={page} base={base} titre="Charte et formats" />
+        </div>
+        <div className="pj-deux-b">
+          {taches}
+          {notes}
+        </div>
+      </>
+    )
+  }
+  if (page.genre === 'ads') {
+    const plan = m.budget_id ? await PlanMediaProjet({ budgetId: m.budget_id, clientId: m.client_id }) : null
+    return (
+      <>
+        <EntetePage m={m} page={page} base={base} />
+        {plan ?? (
+          <section className="pile">
+            <h2>Plan média lié</h2>
+            <p className="sous">
+              Aucun budget Ads relié à ce projet.{' '}
+              <Link className="lien-rouge" href={`${base}/modifier?depuis=${page.id}`} scroll={false}>
+                Choisir son budget
+              </Link>
+            </p>
+          </section>
+        )}
+        <div className="pj-deux-b">
+          <div className="pj-colonne">
+            <SectionDetails page={page} base={base} />
+            {notes}
+          </div>
+          {taches}
+        </div>
+      </>
+    )
+  }
+  return (
+    <>
+      <EntetePage m={m} page={page} base={base} />
+      <div className="pj-deux-b">
+        <SectionDetails page={page} base={base} />
+        <div className="pj-colonne">
+          {taches}
+          {notes}
+        </div>
+      </div>
+    </>
+  )
+}
+
+// ---------- Partager la page Design avec le designer (proposition 3) ----------
+
+function BoutonPartage({ m, page }: { m: MissionComplete; page: PageMission }) {
+  return (
+    <form action={partagerPage}>
+      <input type="hidden" name="mission_id" value={m.id} />
+      <input type="hidden" name="page_id" value={page.id} />
+      <button type="submit" className={classeBouton('secondaire', 'petit')}>
+        <Icone nom="lien" taille={15} />
+        Partager avec le designer
+      </button>
+    </form>
+  )
+}
+
+async function LienPartage({ m, page, jeton }: { m: MissionComplete; page: PageMission; jeton: string }) {
+  const url = `${await origineSite()}/partage/${jeton}`
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <span className="ligne fort" style={{ gap: 8 }}>
+          <Icone nom="lien" taille={17} />
+          Lien pour le designer
+        </span>
+        <form action={partagerPage}>
+          <input type="hidden" name="mission_id" value={m.id} />
+          <input type="hidden" name="page_id" value={page.id} />
+          <input type="hidden" name="retirer" value="1" />
+          <button type="submit" className="lien petit">
+            Retirer le lien
+          </button>
+        </form>
+      </div>
+      <div className="pj-fichier">
+        <span className="pj-flex" style={{ overflowWrap: 'anywhere' }}>
+          {url}
+        </span>
+        <Copier texte={url} label="Copier le lien" />
+      </div>
+    </section>
+  )
+}
+
+// ---------- Planning du projet ----------
+
+function OngletPlanning({ m, jour, base }: { m: MissionComplete; jour: string; base: string }) {
+  const cles = m.taches.filter((t) => t.cle).length
+  return (
+    <CarteListe
+      titre={
+        <span className="ligne" style={{ gap: 10 }}>
+          <span className="pj-ic">
+            <Icone nom="planning" taille={18} />
+          </span>
+          Planning
+        </span>
+      }
+      action={
+        <div className="ligne" style={{ gap: 10 }}>
+          <span className="pj-compte">
+            {m.taches.length} {m.taches.length > 1 ? 'tâches' : 'tâche'}, {cles} {cles > 1 ? 'étapes clés' : 'étape clé'}
+          </span>
+          <Link className={classeBouton('secondaire', 'petit')} href={`${base}/tache?depuis=planning`} scroll={false}>
+            <Icone nom="plus" taille={15} />
+            Ajouter une tâche
+          </Link>
+        </div>
+      }
+      defile="haut"
+    >
+      <PlanningMois taches={m.taches} jour={jour} lien={(t) => `${base}/tache?id=${t.id}&depuis=planning`} page={(t) => titreDe(m, t)} />
+    </CarteListe>
+  )
+}

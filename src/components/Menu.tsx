@@ -10,7 +10,13 @@ type Entree = { href: string; label: string; icone: NomIcone }
 
 // Le tableau de bord seul en tête, puis les rubriques rangées par famille.
 const GROUPES: { titre?: string; entrees: Entree[] }[] = [
-  { entrees: [{ href: '/tableau-de-bord', label: 'Tableau de bord', icone: 'tableau' }] },
+  {
+    entrees: [
+      { href: '/tableau-de-bord', label: 'Tableau de bord', icone: 'tableau' },
+      // Le planning des projets de tous les clients (maquettes validées le 18/12/2026).
+      { href: '/planning', label: 'Planning', icone: 'planning' },
+    ],
+  },
   {
     titre: 'Ventes',
     entrees: [

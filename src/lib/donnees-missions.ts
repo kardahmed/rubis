@@ -1,0 +1,121 @@
+// Lectures des projets de mes clients (« missions » en base, voir lib/missions.ts). Toujours avec ma session : la base ne
+// rend que ce qui est à moi. Sans la table (migration pas encore passée), les lectures rendent du vide au lieu de casser.
+import { cache } from 'react'
+import { estIdentifiant } from './donnees'
+import { versMission, versPage, versTache, type Mission, type PageMission, type Tache } from './missions'
+import { createClient } from './supabase/server'
+
+const MISSION = 'id,client_id,nom,statut,debut,fin,devis_id,facture_id,budget_id,brief,brief_publie_le,objectifs,termine_le,created_at'
+const PAGE = 'id,mission_id,genre,titre,ordre,brief,echeance,blocs,videos,visuels,notes,publiee_le,partage'
+const PAGE_COURTE = 'id,mission_id,genre,titre,ordre,publiee_le,echeance'
+const TACHE = 'id,mission_id,page_id,titre,date,responsable,etat,cle,fait_le,reponse,reponse_fichiers,faite_par_client'
+
+// La table n'existe pas encore : on fait comme s'il n'y avait rien.
+const absente = (e: { code?: string; message: string }) => e.code === '42P01' || /does not exist|schema cache/i.test(e.message)
+
+export type MissionComplete = Mission & { pages: PageMission[]; taches: Tache[] }
+// Les numéros du devis, de la facture et du budget liés, pour les afficher.
+export type LiensMission = {
+  devis: { id: string; numero: string; statut: string; date: string; repondu_le: string | null } | null
+  facture: { id: string; numero: string; date: string } | null
+}
+
+// Les projets d'un client, avec leurs pages (sans leur contenu) et leurs tâches : pour l'onglet Projets de sa fiche.
+export async function listerMissions(clientId: string): Promise<MissionComplete[]> {
+  if (!estIdentifiant(clientId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('missions').select(MISSION).eq('client_id', clientId).order('debut', { ascending: false })
+  if (error) {
+    if (absente(error)) return []
+    throw new Error(`Lecture des projets : ${error.message}`)
+  }
+  const missions = (data as Record<string, unknown>[]).map(versMission)
+  if (!missions.length) return []
+  const ids = missions.map((m) => m.id)
+  const [pages, taches] = await Promise.all([
+    supabase.from('mission_pages').select(PAGE_COURTE).in('mission_id', ids).order('ordre'),
+    supabase.from('mission_taches').select(TACHE).in('mission_id', ids).order('date'),
+  ])
+  if (pages.error) throw new Error(`Lecture des pages : ${pages.error.message}`)
+  if (taches.error) throw new Error(`Lecture des tâches : ${taches.error.message}`)
+  const lesPages = (pages.data as Record<string, unknown>[]).map(versPage)
+  const lesTaches = (taches.data as Record<string, unknown>[]).map(versTache)
+  return missions.map((m) => ({ ...m, pages: lesPages.filter((p) => p.mission_id === m.id), taches: lesTaches.filter((t) => t.mission_id === m.id) }))
+}
+
+// Un projet, ses pages avec leur contenu et ses tâches. Rien s'il n'est pas à moi, ou s'il n'est pas de ce client.
+export const lireMission = cache(async (id: string, clientId?: string): Promise<MissionComplete | null> => {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('missions').select(MISSION).eq('id', id).maybeSingle()
+  if (error) {
+    if (absente(error)) return null
+    throw new Error(`Lecture du projet : ${error.message}`)
+  }
+  if (!data) return null
+  const mission = versMission(data as Record<string, unknown>)
+  if (clientId && mission.client_id !== clientId) return null
+  const [pages, taches] = await Promise.all([
+    supabase.from('mission_pages').select(PAGE).eq('mission_id', id).order('ordre').order('created_at'),
+    supabase.from('mission_taches').select(TACHE).eq('mission_id', id).order('date'),
+  ])
+  if (pages.error) throw new Error(`Lecture des pages : ${pages.error.message}`)
+  if (taches.error) throw new Error(`Lecture des tâches : ${taches.error.message}`)
+  return { ...mission, pages: (pages.data as Record<string, unknown>[]).map(versPage), taches: (taches.data as Record<string, unknown>[]).map(versTache) }
+})
+
+// Le devis et la facture liés à un projet.
+export async function lireLiensMission(m: Pick<Mission, 'devis_id' | 'facture_id'>): Promise<LiensMission> {
+  const supabase = await createClient()
+  const [devis, facture] = await Promise.all([
+    m.devis_id ? supabase.from('devis').select('id,numero,statut,date,repondu_le').eq('id', m.devis_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    m.facture_id ? supabase.from('factures').select('id,numero,date').eq('id', m.facture_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+  ])
+  if (devis.error) throw new Error(`Lecture du devis : ${devis.error.message}`)
+  if (facture.error) throw new Error(`Lecture de la facture : ${facture.error.message}`)
+  return { devis: (devis.data as LiensMission['devis']) ?? null, facture: (facture.data as LiensMission['facture']) ?? null }
+}
+
+// Les devis et les factures d'un client, pour choisir à quoi un projet se relie.
+export type ChoixLien = { id: string; numero: string; date: string; detail: string }
+export async function listerChoixLiens(clientId: string): Promise<{ devis: ChoixLien[]; factures: ChoixLien[] }> {
+  if (!estIdentifiant(clientId)) return { devis: [], factures: [] }
+  const supabase = await createClient()
+  const [devis, factures] = await Promise.all([
+    supabase.from('devis').select('id,numero,date,statut').eq('client_id', clientId).neq('statut', 'brouillon').order('date', { ascending: false }),
+    supabase.from('factures').select('id,numero,date,objet').eq('client_id', clientId).order('date', { ascending: false }),
+  ])
+  if (devis.error) throw new Error(`Lecture des devis : ${devis.error.message}`)
+  if (factures.error) throw new Error(`Lecture des factures : ${factures.error.message}`)
+  const STATUT: Record<string, string> = { envoye: 'envoyé', accepte: 'accepté', refuse: 'refusé', negociation: 'en négociation' }
+  return {
+    devis: (devis.data as { id: string; numero: string; date: string; statut: string }[]).map((d) => ({ id: d.id, numero: d.numero, date: d.date, detail: STATUT[d.statut] ?? d.statut })),
+    factures: (factures.data as { id: string; numero: string; date: string; objet: string }[]).map((f) => ({ id: f.id, numero: f.numero, date: f.date, detail: f.objet })),
+  }
+}
+
+// Toutes mes tâches de projets, avec le projet et le client : pour le planning de tous les clients.
+export type TachePlanning = Tache & { mission_nom: string; client_id: string; client_nom: string; page_titre: string }
+export async function listerTachesPlanning(): Promise<TachePlanning[]> {
+  const supabase = await createClient()
+  const { data: missions, error } = await supabase.from('missions').select('id,nom,client_id,clients(nom)').eq('statut', 'en_cours')
+  if (error) {
+    if (absente(error)) return []
+    throw new Error(`Lecture des projets : ${error.message}`)
+  }
+  const lignes = missions as unknown as { id: string; nom: string; client_id: string; clients: { nom: string } | null }[]
+  if (!lignes.length) return []
+  const ids = lignes.map((m) => m.id)
+  const [taches, pages] = await Promise.all([
+    supabase.from('mission_taches').select(TACHE).in('mission_id', ids).order('date'),
+    supabase.from('mission_pages').select('id,titre').in('mission_id', ids),
+  ])
+  if (taches.error) throw new Error(`Lecture des tâches : ${taches.error.message}`)
+  if (pages.error) throw new Error(`Lecture des pages : ${pages.error.message}`)
+  const parMission = new Map(lignes.map((m) => [m.id, m]))
+  const titres = new Map((pages.data as { id: string; titre: string }[]).map((p) => [p.id, p.titre]))
+  return (taches.data as Record<string, unknown>[]).map(versTache).map((t) => {
+    const m = parMission.get(t.mission_id)
+    return { ...t, mission_nom: m?.nom ?? '', client_id: m?.client_id ?? '', client_nom: m?.clients?.nom ?? '', page_titre: t.page_id ? (titres.get(t.page_id) ?? '') : 'Brief' }
+  })
+}

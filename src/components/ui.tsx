@@ -168,6 +168,15 @@ const ICONES = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  // Planning : un calendrier coché. Lien et trombone : les détails d'une page de projet.
+  planning: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M8 3v4M16 3v4M3.5 10h17M9 15.2l2.1 2.1 4-4" />
+    </>
+  ),
+  lien: <path d="M10 13.5a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.4 1.4M14 10.5a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4" />,
+  trombone: <path d="M20.5 11.5l-8.3 8.3a5.3 5.3 0 0 1-7.5-7.5l8.3-8.3a3.5 3.5 0 0 1 5 5l-8.3 8.3a1.8 1.8 0 0 1-2.5-2.5l7.7-7.7" />,
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />

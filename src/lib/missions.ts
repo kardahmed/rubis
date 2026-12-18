@@ -1,0 +1,354 @@
+// Le suivi du travail client (maquettes validées le 18/12/2026). À l'écran : des « Projets ». En base : des « missions »,
+// car « projets » est la table de mes projets à moi (menu Finances).
+// Client → Projet (son brief, lié à un devis ou à une facture, et à un budget Ads) → ses pages (Stratégie marketing,
+// Stratégie Ads, Stratégie créatives, Design, ou une page libre), chacune avec son brief, ses détails, ses tâches et ses
+// notes internes. L'avancement se compte sur les tâches. Rien ne se voit côté client avant d'être publié.
+// Ce fichier n'importe rien du serveur : il sert aussi aux fenêtres, dans le navigateur.
+import type { NomIcone } from '@/components/ui'
+
+export type StatutMission = 'en_cours' | 'termine'
+export type GenrePage = 'marketing' | 'ads' | 'creatives' | 'design' | 'libre'
+export type EtatTache = 'afaire' | 'encours' | 'attente' | 'fait'
+export type Responsable = 'moi' | 'client'
+
+// Brief guidé du projet, et celui d'une page.
+export type BriefMission = { objectif: string; positionnement: string; cible: string; message: string; livrables: string }
+export type BriefPage = { objectif: string; livrables: string }
+
+// Un objectif chiffré : un nombre de résultats à atteindre, ou un coût par résultat à ne pas dépasser (en DA).
+export type ObjectifMission = { id: string; label: string; cible: number; mesure: 'resultats' | 'cout'; resultats: string }
+
+// Les détails d'une page : du texte (titre et lignes), une image, un fichier ou un lien.
+export type GenreBloc = 'texte' | 'image' | 'fichier' | 'lien'
+export type Bloc = { id: string; genre: GenreBloc; titre: string; texte: string; url: string }
+
+// Stratégie créatives : le script de chaque vidéo, plan par plan, et les pubs qui la diffusent.
+export type StatutVideo = 'script' | 'prete' | 'publiee'
+export type PlanVideo = { temps: string; image: string; voix: string }
+export type Video = { id: string; titre: string; format: string; duree: number | null; objectif: string; statut: StatutVideo; plans: PlanVideo[]; cta: string; musique: string; pubs: string[] }
+
+// Design : les visuels à faire.
+export type StatutVisuel = 'afaire' | 'attente' | 'livre'
+export type Visuel = { id: string; date: string | null; format: string; texte: string; statut: StatutVisuel }
+
+export type Mission = {
+  id: string
+  client_id: string
+  nom: string
+  statut: StatutMission
+  debut: string
+  fin: string | null
+  devis_id: string | null
+  facture_id: string | null
+  budget_id: string | null
+  brief: BriefMission
+  brief_publie_le: string | null
+  objectifs: ObjectifMission[]
+  termine_le: string | null
+  created_at: string
+}
+
+export type PageMission = {
+  id: string
+  mission_id: string
+  genre: GenrePage
+  titre: string
+  ordre: number
+  brief: BriefPage
+  echeance: string | null
+  blocs: Bloc[]
+  videos: Video[]
+  visuels: Visuel[]
+  notes: string
+  publiee_le: string | null
+  partage: string | null
+}
+
+export type FichierReponse = { nom: string; url: string }
+export type Tache = {
+  id: string
+  mission_id: string
+  page_id: string | null
+  titre: string
+  date: string
+  responsable: Responsable
+  etat: EtatTache
+  cle: boolean
+  fait_le: string | null
+  reponse: string
+  reponse_fichiers: FichierReponse[]
+  faite_par_client: boolean
+}
+
+// ---------- Libellés ----------
+
+// Les pages proposées à la création d'un projet : la même architecture pour chaque projet.
+export const PAGES_TYPES: { genre: Exclude<GenrePage, 'libre'>; titre: string }[] = [
+  { genre: 'marketing', titre: 'Stratégie marketing' },
+  { genre: 'ads', titre: 'Stratégie Ads' },
+  { genre: 'creatives', titre: 'Stratégie créatives' },
+  { genre: 'design', titre: 'Design' },
+]
+export const ICONE_PAGE: Record<GenrePage | 'brief' | 'planning', NomIcone> = {
+  brief: 'devis',
+  marketing: 'tableau',
+  ads: 'megaphone',
+  creatives: 'bulle',
+  design: 'image',
+  libre: 'dossier',
+  planning: 'planning',
+}
+
+export const BRIEF_CHAMPS: [keyof BriefMission, string][] = [
+  ['objectif', 'Objectif'],
+  ['positionnement', 'Positionnement'],
+  ['cible', 'Cible'],
+  ['message', 'Message clé'],
+  ['livrables', 'Ce qu’on livre'],
+]
+export const BRIEF_PAGE_CHAMPS: [keyof BriefPage, string][] = [
+  ['objectif', 'Objectif'],
+  ['livrables', 'Ce qu’on livre'],
+]
+
+export const ETATS_TACHE: [EtatTache, string][] = [
+  ['afaire', 'À faire'],
+  ['encours', 'En cours'],
+  ['attente', 'En attente du client'],
+  ['fait', 'Fait'],
+]
+export const STATUTS_VIDEO: [StatutVideo, string][] = [
+  ['script', 'Script en cours'],
+  ['prete', 'Prête'],
+  ['publiee', 'Publiée'],
+]
+export const STATUTS_VISUEL: [StatutVisuel, string][] = [
+  ['afaire', 'À faire'],
+  ['attente', 'En attente du client'],
+  ['livre', 'Livré'],
+]
+export const FORMATS_VIDEO = ['Reel 9:16', 'Story 9:16', 'Carré 1:1', 'Paysage 16:9']
+export const FORMATS_VISUEL = ['Carré', 'Story', 'Portrait', 'Paysage']
+export const OBJECTIFS_VIDEO = ['Notoriété', 'Considération', 'Action']
+
+export const libelleEtat = (e: EtatTache) => ETATS_TACHE.find(([k]) => k === e)?.[1] ?? e
+export const libelleStatutVideo = (s: StatutVideo) => STATUTS_VIDEO.find(([k]) => k === s)?.[1] ?? s
+export const libelleStatutVisuel = (s: StatutVisuel) => STATUTS_VISUEL.find(([k]) => k === s)?.[1] ?? s
+export const nomStatut = (s: StatutMission) => (s === 'termine' ? 'Terminé' : 'En cours')
+
+// ---------- Lecture des lignes de la base ----------
+
+const chaine = (v: unknown, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : '')
+const objet = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+const liste = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const ident = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : Math.random().toString(36).slice(2, 10))
+const jourOuRien = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null)
+
+export const versBriefMission = (v: unknown): BriefMission => {
+  const o = objet(v)
+  return { objectif: chaine(o.objectif), positionnement: chaine(o.positionnement), cible: chaine(o.cible), message: chaine(o.message), livrables: chaine(o.livrables) }
+}
+export const versBriefPage = (v: unknown): BriefPage => {
+  const o = objet(v)
+  return { objectif: chaine(o.objectif), livrables: chaine(o.livrables) }
+}
+export const versObjectifs = (v: unknown): ObjectifMission[] =>
+  liste(v)
+    .map((x) => {
+      const o = objet(x)
+      const cible = Number(o.cible)
+      return { id: ident(o.id), label: chaine(o.label, 80), cible: Number.isFinite(cible) && cible > 0 ? cible : 0, mesure: o.mesure === 'cout' ? ('cout' as const) : ('resultats' as const), resultats: chaine(o.resultats, 60) }
+    })
+    .filter((o) => o.label && o.cible > 0)
+export const versBlocs = (v: unknown): Bloc[] =>
+  liste(v).map((x) => {
+    const o = objet(x)
+    const genre: GenreBloc = o.genre === 'image' || o.genre === 'fichier' || o.genre === 'lien' ? o.genre : 'texte'
+    return { id: ident(o.id), genre, titre: chaine(o.titre, 120), texte: chaine(o.texte), url: chaine(o.url, 500) }
+  })
+export const versVideos = (v: unknown): Video[] =>
+  liste(v).map((x) => {
+    const o = objet(x)
+    const duree = Number(o.duree)
+    const statut: StatutVideo = o.statut === 'prete' || o.statut === 'publiee' ? o.statut : 'script'
+    return {
+      id: ident(o.id),
+      titre: chaine(o.titre, 120),
+      format: chaine(o.format, 30),
+      duree: Number.isFinite(duree) && duree > 0 ? Math.round(duree) : null,
+      objectif: chaine(o.objectif, 30),
+      statut,
+      plans: liste(o.plans).map((p) => {
+        const q = objet(p)
+        return { temps: chaine(q.temps, 20), image: chaine(q.image, 400), voix: chaine(q.voix, 400) }
+      }),
+      cta: chaine(o.cta, 200),
+      musique: chaine(o.musique, 200),
+      pubs: liste(o.pubs).filter((p): p is string => typeof p === 'string' && /^[\w-]{1,40}$/.test(p)),
+    }
+  })
+export const versVisuels = (v: unknown): Visuel[] =>
+  liste(v).map((x) => {
+    const o = objet(x)
+    const statut: StatutVisuel = o.statut === 'attente' || o.statut === 'livre' ? o.statut : 'afaire'
+    return { id: ident(o.id), date: jourOuRien(o.date), format: chaine(o.format, 30), texte: chaine(o.texte, 300), statut }
+  })
+export const versFichiers = (v: unknown): FichierReponse[] =>
+  liste(v)
+    .map((x) => {
+      const o = objet(x)
+      return { nom: chaine(o.nom, 200), url: chaine(o.url, 500) }
+    })
+    .filter((f) => f.url.startsWith('https://'))
+
+type Ligne = Record<string, unknown>
+export const versMission = (l: Ligne): Mission => ({
+  id: String(l.id),
+  client_id: String(l.client_id),
+  nom: chaine(l.nom, 120),
+  statut: l.statut === 'termine' ? 'termine' : 'en_cours',
+  debut: String(l.debut).slice(0, 10),
+  fin: jourOuRien(l.fin),
+  devis_id: (l.devis_id as string | null) ?? null,
+  facture_id: (l.facture_id as string | null) ?? null,
+  budget_id: (l.budget_id as string | null) ?? null,
+  brief: versBriefMission(l.brief),
+  brief_publie_le: jourOuRien(l.brief_publie_le),
+  objectifs: versObjectifs(l.objectifs),
+  termine_le: jourOuRien(l.termine_le),
+  created_at: String(l.created_at ?? ''),
+})
+export const versPage = (l: Ligne): PageMission => ({
+  id: String(l.id),
+  mission_id: String(l.mission_id),
+  genre: (['marketing', 'ads', 'creatives', 'design'] as const).find((g) => g === l.genre) ?? 'libre',
+  titre: chaine(l.titre, 80),
+  ordre: Number(l.ordre) || 0,
+  brief: versBriefPage(l.brief),
+  echeance: jourOuRien(l.echeance),
+  blocs: versBlocs(l.blocs),
+  videos: versVideos(l.videos),
+  visuels: versVisuels(l.visuels),
+  notes: chaine(l.notes),
+  publiee_le: jourOuRien(l.publiee_le),
+  partage: typeof l.partage === 'string' ? l.partage : null,
+})
+export const versTache = (l: Ligne): Tache => ({
+  id: String(l.id),
+  mission_id: String(l.mission_id),
+  page_id: (l.page_id as string | null) ?? null,
+  titre: chaine(l.titre, 120),
+  date: String(l.date).slice(0, 10),
+  responsable: l.responsable === 'client' ? 'client' : 'moi',
+  etat: (['encours', 'attente', 'fait'] as const).find((e) => e === l.etat) ?? 'afaire',
+  cle: Boolean(l.cle),
+  fait_le: typeof l.fait_le === 'string' ? l.fait_le : null,
+  reponse: chaine(l.reponse, 2000),
+  reponse_fichiers: versFichiers(l.reponse_fichiers),
+  faite_par_client: Boolean(l.faite_par_client),
+})
+
+// ---------- Avancement, retards, attentes ----------
+
+export type Avancement = { fait: number; total: number; pct: number }
+export const avancement = (taches: Pick<Tache, 'etat'>[]): Avancement => {
+  const fait = taches.filter((t) => t.etat === 'fait').length
+  const total = taches.length
+  return { fait, total, pct: total ? Math.round((100 * fait) / total) : 0 }
+}
+
+// Une tâche bloque : elle attend le client, ou sa date est passée sans qu'elle soit faite.
+export const enAttente = (t: Pick<Tache, 'etat'>) => t.etat === 'attente'
+export const enRetard = (t: Pick<Tache, 'etat' | 'date'>, jour: string) => t.etat !== 'fait' && t.etat !== 'attente' && t.date < jour
+export const bloque = (t: Pick<Tache, 'etat' | 'date'>, jour: string) => enAttente(t) || enRetard(t, jour)
+
+// L'étiquette d'une tâche : son état, ou « En retard » quand sa date est passée.
+export type GenreEtiquette = 'ok' | 'attention' | 'alerte' | 'neutre' | 'discret'
+export function etiquette(t: Pick<Tache, 'etat' | 'date'>, jour: string): { genre: GenreEtiquette; icone: NomIcone; label: string } {
+  if (t.etat === 'fait') return { genre: 'ok', icone: 'coche', label: 'Fait' }
+  if (t.etat === 'attente') return { genre: 'attention', icone: 'horloge', label: 'En attente du client' }
+  if (t.date < jour) return { genre: 'alerte', icone: 'alerte', label: 'En retard' }
+  if (t.etat === 'encours') return { genre: 'neutre', icone: 'demi', label: 'En cours' }
+  return { genre: 'discret', icone: 'horloge', label: 'À faire' }
+}
+
+// La prochaine étape clé pas encore faite, la plus proche.
+export const prochaineEtape = (taches: Tache[]) =>
+  taches
+    .filter((t) => t.cle && t.etat !== 'fait')
+    .sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
+
+export const parDate = (a: Pick<Tache, 'date' | 'titre'>, b: Pick<Tache, 'date' | 'titre'>) => a.date.localeCompare(b.date) || a.titre.localeCompare(b.titre)
+
+const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+const JOURS_COURTS = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.']
+export const nomMois = (iso: string) => `${MOIS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
+export const jourCourt = (iso: string) => JOURS_COURTS[new Date(`${iso.slice(0, 10)}T00:00:00Z`).getUTCDay()]
+export const jourMois = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+
+// Des tâches rangées par mois, dans l'ordre des dates.
+export function parMois<T extends Pick<Tache, 'date' | 'titre'>>(taches: T[]): { mois: string; taches: T[] }[] {
+  const groupes: { mois: string; taches: T[] }[] = []
+  for (const t of [...taches].sort(parDate)) {
+    const mois = nomMois(t.date)
+    const dernier = groupes[groupes.length - 1]
+    if (dernier?.mois === mois) dernier.taches.push(t)
+    else groupes.push({ mois, taches: [t] })
+  }
+  return groupes
+}
+
+// ---------- Texte d'un bloc ----------
+
+// Le texte d'un bloc s'écrit comme on parle : « - » ou « • » au début d'une ligne fait une puce ; « 1. » commence une étape
+// numérotée, et les lignes qui suivent la décrivent jusqu'à une ligne vide ; le reste fait des paragraphes.
+export type Morceau = { genre: 'paragraphe'; texte: string } | { genre: 'puces'; lignes: string[] } | { genre: 'etapes'; etapes: { titre: string; texte: string }[] }
+export function decouper(texte: string): Morceau[] {
+  const morceaux: Morceau[] = []
+  let etapeOuverte = false
+  for (const brute of texte.split(/\r?\n/)) {
+    const ligne = brute.trim()
+    const dernier = morceaux[morceaux.length - 1]
+    if (!ligne) {
+      etapeOuverte = false
+      continue
+    }
+    const puce = ligne.match(/^[-•*]\s+(.*)$/)
+    const etape = ligne.match(/^\d{1,2}[.)]\s+(.*)$/)
+    if (puce) {
+      etapeOuverte = false
+      if (dernier?.genre === 'puces') dernier.lignes.push(puce[1])
+      else morceaux.push({ genre: 'puces', lignes: [puce[1]] })
+    } else if (etape) {
+      etapeOuverte = true
+      if (dernier?.genre === 'etapes') dernier.etapes.push({ titre: etape[1], texte: '' })
+      else morceaux.push({ genre: 'etapes', etapes: [{ titre: etape[1], texte: '' }] })
+    } else if (etapeOuverte && dernier?.genre === 'etapes') {
+      const e = dernier.etapes[dernier.etapes.length - 1]
+      e.texte = e.texte ? `${e.texte} ${ligne}` : ligne
+    } else if (dernier?.genre === 'paragraphe') {
+      dernier.texte = `${dernier.texte} ${ligne}`
+    } else {
+      morceaux.push({ genre: 'paragraphe', texte: ligne })
+    }
+  }
+  return morceaux
+}
+
+// Un lien de bloc ou de fichier : seulement https://.
+export const lienSur = (url: string) => (/^https:\/\/[^\s<>"']+$/i.test(url) ? url : null)
+
+// Un identifiant court pour un bloc, une vidéo ou un visuel.
+export const nouvelId = () => Math.random().toString(36).slice(2, 10)
+
+// D'où s'ouvre une fenêtre, et où elle revient : le brief (rien), une page (son id), le planning du projet, l'onglet
+// Projets de la fiche du client, ou le planning de tous les clients.
+export function retourDepuis(clientId: string, missionId: string, depuis: string) {
+  const base = `/clients/${clientId}/projets/${missionId}`
+  if (depuis === 'fiche') return `/clients/${clientId}?onglet=projets`
+  if (depuis === 'fiche-planning') return `/clients/${clientId}?onglet=projets&affichage=planning`
+  if (depuis === 'general') return '/planning'
+  if (depuis === 'planning') return `${base}?page=planning`
+  if (/^[0-9a-f-]{36}$/i.test(depuis)) return `${base}?page=${depuis}`
+  return base
+}

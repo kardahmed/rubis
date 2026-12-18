@@ -1,0 +1,795 @@
+'use client'
+
+// Les fenêtres des projets des clients (maquettes validées le 18/12/2026) : nouveau projet, modifier, dupliquer, supprimer ;
+// le brief et ses objectifs ; une page ; une tâche ; un bloc de détails ; une vidéo ; un visuel ; les pubs d'une vidéo ;
+// et les notes internes, enregistrées en quittant la zone.
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useActionState, useRef, useState } from 'react'
+import {
+  ajouterPage,
+  creerMission,
+  dupliquerMission,
+  enregistrerBloc,
+  enregistrerNotes,
+  enregistrerTache,
+  enregistrerVideo,
+  enregistrerVisuel,
+  lierPubs,
+  modifierBrief,
+  modifierMission,
+  modifierObjectifs,
+  modifierPage,
+  supprimerBloc,
+  supprimerMission,
+  supprimerPage,
+  supprimerTache,
+  supprimerVideo,
+  supprimerVisuel,
+} from '@/app/(app)/clients/projets-actions'
+import {
+  BRIEF_CHAMPS,
+  BRIEF_PAGE_CHAMPS,
+  ETATS_TACHE,
+  FORMATS_VIDEO,
+  FORMATS_VISUEL,
+  OBJECTIFS_VIDEO,
+  PAGES_TYPES,
+  STATUTS_VIDEO,
+  STATUTS_VISUEL,
+  type Bloc,
+  type GenreBloc,
+  type Mission,
+  type PageMission,
+  type Tache,
+  type Video,
+  type Visuel,
+} from '@/lib/missions'
+import type { Etat } from '@/lib/types'
+import { ANeuf } from './ANeuf'
+import { Champ, Icone, Message, Segment, classeBouton, type NomIcone } from './ui'
+
+const dateFr = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
+
+function Actions({ retour, label, enCours, icone = 'coche' }: { retour: string; label: string; enCours: boolean; icone?: NomIcone }) {
+  return (
+    <div className="actions">
+      <Link href={retour} className={classeBouton()} scroll={false}>
+        Annuler
+      </Link>
+      <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+        <Icone nom={icone} />
+        {label}
+      </button>
+    </div>
+  )
+}
+
+function Titre({ titre, sous }: { titre: string; sous?: string }) {
+  return (
+    <div className="pile" style={{ gap: 2 }}>
+      <h1 id="titre">{titre}</h1>
+      {sous && <p className="sous">{sous}</p>}
+    </div>
+  )
+}
+
+// Un bouton « Supprimer » à part, sous la fenêtre (deux formulaires ne s'emboîtent pas).
+function Supprimer({ action, champs, label }: { action: (e: Etat, f: FormData) => Promise<Etat>; champs: Record<string, string>; label: string }) {
+  const [etat, faire, enCours] = useActionState(action, {})
+  const [sur, setSur] = useState(false)
+  return (
+    <form action={faire} className="pile" style={{ gap: 8 }}>
+      {Object.entries(champs).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
+      {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+      {sur ? (
+        <div className="ligne" style={{ gap: 8 }}>
+          <span className="sous">Sûr ?</span>
+          <button type="submit" className={classeBouton('secondaire', 'petit')} disabled={enCours}>
+            <Icone nom="corbeille" taille={15} />
+            Oui, supprimer
+          </button>
+          <button type="button" className={classeBouton('nu', 'petit')} onClick={() => setSur(false)}>
+            Non
+          </button>
+        </div>
+      ) : (
+        <button type="button" className={classeBouton('nu', 'petit')} style={{ alignSelf: 'flex-start' }} onClick={() => setSur(true)}>
+          <Icone nom="corbeille" taille={15} />
+          {label}
+        </button>
+      )}
+    </form>
+  )
+}
+
+// ---------- Choix qui change de page (année des projets) ----------
+
+export function ChoixAnnee({ annees, valeur, lien }: { annees: string[]; valeur: string; lien: string }) {
+  const router = useRouter()
+  return (
+    <select className="choix" style={{ width: 150 }} aria-label="Année" value={valeur} onChange={(e) => router.push(`${lien}${e.target.value}`, { scroll: false })}>
+      {annees.map((a) => (
+        <option key={a} value={a}>
+          {a}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+// ---------- Nouveau projet, modifier, dupliquer, supprimer ----------
+
+export type ChoixLiens = { devis: { id: string; numero: string; date: string; detail: string }[]; factures: { id: string; numero: string; date: string; detail: string }[] }
+export type ChoixBudget = { id: string; libelle: string }
+
+function ChampsProjet({ v, choix, budgets }: { v: Partial<Record<string, string>>; choix: ChoixLiens; budgets: ChoixBudget[] }) {
+  return (
+    <>
+      <div className="rangee">
+        <Champ id="nom" label="Nom du projet" taille="plein" defaultValue={v.nom} maxLength={120} placeholder="Campagne d’été 2027" required />
+      </div>
+      <div className="rangee">
+        <Champ id="debut" label="Début" type="date" taille="court" defaultValue={v.debut} required />
+        <Champ id="fin" label="Fin prévue" type="date" taille="court" defaultValue={v.fin} />
+      </div>
+      <div className="rangee">
+        <div className="champ">
+          <label htmlFor="lien">Lié au devis ou à la facture</label>
+          <select id="lien" name="lien" className="choix" defaultValue={v.lien ?? ''}>
+            <option value="">Aucun pour l’instant</option>
+            {choix.devis.length > 0 && (
+              <optgroup label="Devis">
+                {choix.devis.map((d) => (
+                  <option key={d.id} value={`devis:${d.id}`}>
+                    {d.numero}, {d.detail}, du {dateFr(d.date)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {choix.factures.length > 0 && (
+              <optgroup label="Factures">
+                {choix.factures.map((f) => (
+                  <option key={f.id} value={`facture:${f.id}`}>
+                    {f.numero}, du {dateFr(f.date)}
+                    {f.detail ? `, ${f.detail.slice(0, 40)}` : ''}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </div>
+        <div className="champ">
+          <label htmlFor="budget_id">Budget Ads (plan média)</label>
+          <select id="budget_id" name="budget_id" className="choix" defaultValue={v.budget_id ?? ''}>
+            <option value="">Aucun</option>
+            {budgets.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.libelle}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function FormulaireNouveau({ clientId, clientNom, choix, budgets }: { clientId: string; clientNom: string; choix: ChoixLiens; budgets: ChoixBudget[] }) {
+  const [etat, action, enCours] = useActionState(creerMission, {})
+  const v = etat.valeurs ?? {}
+  // Après une erreur, les pages cochées reviennent cochées (la liste est renvoyée en une ligne).
+  const cochee = (g: string) => (etat.valeurs ? (etat.valeurs.pages ?? '').split(',').includes(g) : true)
+  return (
+    <>
+      <Titre titre="Nouveau projet" sous={clientNom} />
+      <form action={action}>
+        <input type="hidden" name="client_id" value={clientId} />
+        <ChampsProjet v={v} choix={choix} budgets={budgets} />
+        <fieldset className="champ">
+          <legend>Pages du projet</legend>
+          <div className="cases">
+            {PAGES_TYPES.map((p) => (
+              <label key={p.genre} className="case">
+                <input type="checkbox" name="pages" value={p.genre} defaultChecked={cochee(p.genre)} />
+                {p.titre}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={`/clients/${clientId}?onglet=projets`} label="Créer le projet" enCours={enCours} icone="plus" />
+      </form>
+    </>
+  )
+}
+export function FormNouvelleMission(props: { clientId: string; clientNom: string; choix: ChoixLiens; budgets: ChoixBudget[] }) {
+  return (
+    <ANeuf>
+      <FormulaireNouveau {...props} />
+    </ANeuf>
+  )
+}
+
+export function FormModifierMission({ m, choix, budgets, retour }: { m: Mission; choix: ChoixLiens; budgets: ChoixBudget[]; retour: string }) {
+  const [etat, action, enCours] = useActionState(modifierMission, {})
+  const v = etat.valeurs ?? {
+    nom: m.nom,
+    debut: m.debut,
+    fin: m.fin ?? '',
+    lien: m.devis_id ? `devis:${m.devis_id}` : m.facture_id ? `facture:${m.facture_id}` : '',
+    budget_id: m.budget_id ?? '',
+    statut: m.statut,
+  }
+  return (
+    <>
+      <Titre titre="Modifier le projet" sous={m.nom} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="retour" value={retour} />
+        <ChampsProjet v={v} choix={choix} budgets={budgets} />
+        <div className="rangee">
+          <Segment
+            nom="statut"
+            label="Statut"
+            options={[
+              ['en_cours', 'En cours'],
+              ['termine', 'Terminé'],
+            ]}
+            valeur={v.statut === 'termine' ? 'termine' : 'en_cours'}
+          />
+        </div>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Enregistrer" enCours={enCours} />
+      </form>
+      <Link href={`/clients/${m.client_id}/projets/${m.id}/supprimer`} className={classeBouton('nu', 'petit')} style={{ alignSelf: 'flex-start' }} scroll={false}>
+        <Icone nom="corbeille" taille={15} />
+        Supprimer ce projet
+      </Link>
+    </>
+  )
+}
+
+export function FormSupprimerMission({ m }: { m: Mission }) {
+  const [etat, action, enCours] = useActionState(supprimerMission, {})
+  return (
+    <>
+      <Titre titre="Supprimer le projet" sous={m.nom} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <p className="remarque">
+          <Icone nom="alerte" taille={16} />
+          <span>Ses pages, ses détails et ses tâches partent avec lui, et le client ne le voit plus. Le devis, la facture et le budget restent.</span>
+        </p>
+        <div className="rangee">
+          <Champ id="confirmation" label={`Écris « ${m.nom} » pour confirmer`} taille="plein" autoComplete="off" required />
+        </div>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={`/clients/${m.client_id}/projets/${m.id}`} label="Supprimer" enCours={enCours} icone="corbeille" />
+      </form>
+    </>
+  )
+}
+
+export function FormDupliquerMission({ m, debutPropose }: { m: Mission; debutPropose: string }) {
+  const [etat, action, enCours] = useActionState(dupliquerMission, {})
+  const v = etat.valeurs ?? { nom: m.nom, debut: debutPropose }
+  return (
+    <>
+      <Titre titre="Dupliquer le projet" sous={`${m.nom} : son brief, ses pages, leurs détails et ses tâches`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <div className="rangee">
+          <Champ id="nom" label="Nom du nouveau projet" taille="plein" defaultValue={v.nom} maxLength={120} required />
+        </div>
+        <div className="rangee">
+          <Champ id="debut" label="Début" type="date" taille="court" defaultValue={v.debut} required />
+        </div>
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Les dates des tâches suivent le nouveau début. Tout repart à faire, en brouillon, sans pubs liées.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={`/clients/${m.client_id}/projets/${m.id}`} label="Dupliquer" enCours={enCours} icone="copier" />
+      </form>
+    </>
+  )
+}
+
+// ---------- Le brief et les objectifs ----------
+
+export function FormBrief({ m, retour }: { m: Mission; retour: string }) {
+  const [etat, action, enCours] = useActionState(modifierBrief, {})
+  const v = etat.valeurs ?? (m.brief as unknown as Record<string, string>)
+  const aides: Record<string, string> = {
+    objectif: 'Ce que le projet doit faire pour le client.',
+    positionnement: 'Comment la marque doit être perçue.',
+    cible: 'À qui on parle.',
+    message: 'La phrase qu’on veut faire retenir.',
+    livrables: 'Ce que le client reçoit.',
+  }
+  return (
+    <>
+      <Titre titre="Brief du projet" sous={m.nom} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {BRIEF_CHAMPS.map(([cle, label]) => (
+          <div key={cle} className="champ plein">
+            <label htmlFor={cle}>{label}</label>
+            <textarea id={cle} name={cle} className="saisie basse" rows={2} maxLength={1200} defaultValue={v[cle] ?? ''} placeholder={aides[cle]} />
+          </div>
+        ))}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Enregistrer" enCours={enCours} />
+      </form>
+    </>
+  )
+}
+
+// Les objectifs chiffrés : ce qu'on vise, et ce que ça mesure parmi les résultats des campagnes du budget.
+export function FormObjectifs({ m, genres, retour }: { m: Mission; genres: string[]; retour: string }) {
+  const [etat, action, enCours] = useActionState(modifierObjectifs, {})
+  const lignes = Array.from({ length: 6 }, (_, i) => m.objectifs[i] ?? null)
+  const v = etat.valeurs
+  const choix = Array.from(new Set([...genres, ...m.objectifs.map((o) => o.resultats)].filter(Boolean)))
+  const [nb, setNb] = useState(Math.max(1, Math.min(6, m.objectifs.length + (m.objectifs.length < 6 ? 1 : 0))))
+  return (
+    <>
+      <Titre titre="Objectifs chiffrés" sous={`${m.nom} : comparés aux résultats des campagnes du budget du projet`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {lignes.slice(0, nb).map((o, i) => (
+          <div key={i} className="rangee en-ligne">
+            <input type="hidden" name={`id_${i}`} value={o?.id ?? ''} />
+            <Champ id={`label_${i}`} label="Objectif" defaultValue={v?.[`label_${i}`] ?? o?.label ?? ''} maxLength={80} placeholder="Messages WhatsApp" />
+            <Champ id={`cible_${i}`} label="Cible" taille="court" inputMode="decimal" defaultValue={v?.[`cible_${i}`] ?? (o ? String(o.cible) : '')} placeholder="800" />
+            <div className="champ">
+              <label htmlFor={`mesure_${i}`}>Mesure</label>
+              <select id={`mesure_${i}`} name={`mesure_${i}`} className="choix" defaultValue={v?.[`mesure_${i}`] ?? o?.mesure ?? 'resultats'}>
+                <option value="resultats">Nombre de résultats</option>
+                <option value="cout">Coût par résultat (DA, au plus)</option>
+              </select>
+            </div>
+            <div className="champ">
+              <label htmlFor={`resultats_${i}`}>Résultats</label>
+              <select id={`resultats_${i}`} name={`resultats_${i}`} className="choix" defaultValue={v?.[`resultats_${i}`] ?? o?.resultats ?? choix[0] ?? ''}>
+                {choix.length === 0 && <option value="">Aucune campagne dans le budget</option>}
+                {choix.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        ))}
+        {nb < 6 && (
+          <button type="button" className={classeBouton('nu', 'petit')} style={{ alignSelf: 'flex-start' }} onClick={() => setNb(nb + 1)}>
+            <Icone nom="plus" taille={15} />
+            Ajouter un objectif
+          </button>
+        )}
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Laisse une ligne vide pour la retirer.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Enregistrer" enCours={enCours} />
+      </form>
+    </>
+  )
+}
+
+// ---------- Les pages ----------
+
+export function FormAjouterPage({ m, retour }: { m: Mission & { pages: PageMission[] }; retour: string }) {
+  const [etat, action, enCours] = useActionState(ajouterPage, {})
+  const manquantes = PAGES_TYPES.filter((p) => !m.pages.some((x) => x.genre === p.genre))
+  const [genre, setGenre] = useState<string>(etat.valeurs?.genre ?? manquantes[0]?.genre ?? 'libre')
+  return (
+    <>
+      <Titre titre="Ajouter une page" sous={m.nom} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <fieldset className="champ">
+          <legend>Page</legend>
+          <div className="pile" style={{ gap: 8 }}>
+            {manquantes.map((p) => (
+              <label key={p.genre} className="case">
+                <input type="radio" name="genre" value={p.genre} checked={genre === p.genre} onChange={() => setGenre(p.genre)} />
+                {p.titre}
+              </label>
+            ))}
+            <label className="case">
+              <input type="radio" name="genre" value="libre" checked={genre === 'libre'} onChange={() => setGenre('libre')} />
+              Une page libre
+            </label>
+          </div>
+        </fieldset>
+        {genre === 'libre' && (
+          <div className="rangee">
+            <Champ id="titre" label="Titre de la page" taille="plein" defaultValue={etat.valeurs?.titre} maxLength={80} placeholder="Contenu organique" required />
+          </div>
+        )}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Ajouter la page" enCours={enCours} icone="plus" />
+      </form>
+    </>
+  )
+}
+
+export function FormModifierPage({ m, page, retour }: { m: Mission; page: PageMission; retour: string }) {
+  const [etat, action, enCours] = useActionState(modifierPage, {})
+  const v = etat.valeurs ?? { titre: page.titre, echeance: page.echeance ?? '', ...(page.brief as unknown as Record<string, string>) }
+  return (
+    <>
+      <Titre titre="Brief de la page" sous={`${m.nom} : ${page.titre}`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="retour" value={retour} />
+        <div className="rangee">
+          <Champ id="titre" label="Titre de la page" defaultValue={v.titre} maxLength={80} required />
+          <Champ id="echeance" label="Échéance" type="date" taille="court" defaultValue={v.echeance} />
+        </div>
+        {BRIEF_PAGE_CHAMPS.map(([cle, label]) => (
+          <div key={cle} className="champ plein">
+            <label htmlFor={cle}>{label}</label>
+            <textarea id={cle} name={cle} className="saisie basse" rows={2} maxLength={1200} defaultValue={v[cle] ?? ''} />
+          </div>
+        ))}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Enregistrer" enCours={enCours} />
+      </form>
+      <Supprimer action={supprimerPage} champs={{ mission_id: m.id, page_id: page.id }} label="Supprimer cette page" />
+    </>
+  )
+}
+
+// ---------- Les tâches ----------
+
+export function FormTache({ m, tache, pageDefaut, retour }: { m: Mission & { pages: PageMission[] }; tache: Tache | null; pageDefaut: string; retour: string }) {
+  const [etat, action, enCours] = useActionState(enregistrerTache, {})
+  const v = etat.valeurs
+  const [responsable, setResponsable] = useState(v?.responsable ?? tache?.responsable ?? 'moi')
+  const [etatTache, setEtatTache] = useState(v?.etat ?? tache?.etat ?? 'afaire')
+  const changerResponsable = (r: string) => {
+    setResponsable(r)
+    // Une nouvelle tâche du client attend sa réponse.
+    if (!tache && r === 'client' && etatTache === 'afaire') setEtatTache('attente')
+    if (!tache && r === 'moi' && etatTache === 'attente') setEtatTache('afaire')
+  }
+  return (
+    <>
+      <Titre titre={tache ? 'Modifier la tâche' : 'Nouvelle tâche'} sous={m.nom} />
+      {tache?.faite_par_client && (tache.reponse || tache.reponse_fichiers.length > 0) && (
+        <div className="pj-fichier" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 8 }}>
+          <span className="petit fort">Réponse du client{tache.fait_le ? `, le ${dateFr(tache.fait_le.slice(0, 10))}` : ''}</span>
+          {tache.reponse && <span style={{ whiteSpace: 'pre-line' }}>{tache.reponse}</span>}
+          {tache.reponse_fichiers.map((f) => (
+            <a key={f.url} className="pj-lien" href={f.url} target="_blank" rel="noopener noreferrer">
+              <Icone nom="trombone" taille={15} />
+              {f.nom || 'Fichier'}
+            </a>
+          ))}
+        </div>
+      )}
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {tache && <input type="hidden" name="id" value={tache.id} />}
+        <div className="rangee">
+          <Champ id="titre" label="Tâche" taille="plein" defaultValue={v?.titre ?? tache?.titre} maxLength={120} placeholder="Envoyer les photos de l’équipe" required />
+        </div>
+        <div className="rangee">
+          <div className="champ">
+            <label htmlFor="page_id">Page</label>
+            <select id="page_id" name="page_id" className="choix" defaultValue={v?.page_id ?? (tache ? (tache.page_id ?? '') : pageDefaut)}>
+              <option value="">Brief</option>
+              {m.pages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.titre}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Champ id="date" label="Date" type="date" taille="court" defaultValue={v?.date ?? tache?.date} required />
+        </div>
+        <div className="rangee">
+          <Segment
+            nom="responsable"
+            label="Qui la fait"
+            options={[
+              ['moi', 'Moi'],
+              ['client', 'Le client'],
+            ]}
+            valeur={responsable}
+            surChoix={changerResponsable}
+          />
+          <div className="champ">
+            <label htmlFor="etat">État</label>
+            <select id="etat" name="etat" className="choix" value={etatTache} onChange={(e) => setEtatTache(e.target.value as typeof etatTache)}>
+              {ETATS_TACHE.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <label className="case">
+          <input type="checkbox" name="cle" defaultChecked={v ? v.cle === 'on' : (tache?.cle ?? false)} />
+          Étape clé : le client la voit dans son planning
+        </label>
+        {responsable === 'client' && (
+          <p className="remarque">
+            <Icone nom="info" taille={16} />
+            <span>Le client la voit dans son espace et la marque « C’est fait », avec un message ou un fichier s’il veut.</span>
+          </p>
+        )}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label={tache ? 'Enregistrer' : 'Ajouter la tâche'} enCours={enCours} icone={tache ? 'coche' : 'plus'} />
+      </form>
+      {tache && <Supprimer action={supprimerTache} champs={{ mission_id: m.id, id: tache.id, retour }} label="Supprimer la tâche" />}
+    </>
+  )
+}
+
+// ---------- Les détails d'une page ----------
+
+const GENRES_BLOC: [GenreBloc, string][] = [
+  ['texte', 'Texte'],
+  ['image', 'Image'],
+  ['fichier', 'Fichier'],
+  ['lien', 'Lien'],
+]
+
+export function FormBloc({ m, page, bloc, genre, retour }: { m: Mission; page: PageMission; bloc: Bloc | null; genre: GenreBloc; retour: string }) {
+  const [etat, action, enCours] = useActionState(enregistrerBloc, {})
+  const v = etat.valeurs
+  const [choix, setChoix] = useState<GenreBloc>(((v?.genre as GenreBloc) ?? bloc?.genre ?? genre) || 'texte')
+  return (
+    <>
+      <Titre titre={bloc ? 'Modifier le bloc' : 'Ajouter aux détails'} sous={`${m.nom} : ${page.titre}`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {bloc && <input type="hidden" name="id" value={bloc.id} />}
+        <div className="rangee">
+          <Segment nom="genre" label="Genre" options={GENRES_BLOC} valeur={choix} surChoix={(g) => setChoix(g as GenreBloc)} />
+        </div>
+        <div className="rangee">
+          <Champ id="titre" label={choix === 'texte' ? 'Titre (facultatif)' : 'Nom'} taille="plein" defaultValue={v?.titre ?? bloc?.titre} maxLength={120} placeholder={choix === 'texte' ? 'Le plan en 3 temps' : choix === 'image' ? 'Visuel de référence' : choix === 'fichier' ? 'Charte graphique (PDF)' : 'Dossier de la charte'} />
+        </div>
+        {choix === 'texte' ? (
+          <>
+            <div className="champ plein">
+              <label htmlFor="texte">Texte</label>
+              <textarea id="texte" name="texte" className="saisie" rows={7} maxLength={4000} defaultValue={v?.texte ?? bloc?.texte ?? ''} placeholder={'1. Décembre : Partager\nCoulisses de fin d’année, questions fréquentes.\n\n- Facebook et Instagram : 3 publications par semaine'} />
+            </div>
+            <p className="remarque">
+              <Icone nom="info" taille={16} />
+              <span>« - » au début d’une ligne fait une puce ; « 1. » commence une étape numérotée, décrite par les lignes qui suivent.</span>
+            </p>
+          </>
+        ) : (
+          <div className="rangee">
+            <Champ id="url" label={choix === 'image' ? 'Adresse de l’image' : choix === 'fichier' ? 'Adresse du fichier (Drive…)' : 'Adresse du lien'} taille="plein" type="url" defaultValue={v?.url ?? bloc?.url} maxLength={500} placeholder="https://" required />
+          </div>
+        )}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label={bloc ? 'Enregistrer' : 'Ajouter'} enCours={enCours} icone={bloc ? 'coche' : 'plus'} />
+      </form>
+      {bloc && <Supprimer action={supprimerBloc} champs={{ mission_id: m.id, page_id: page.id, id: bloc.id, retour }} label="Supprimer ce bloc" />}
+    </>
+  )
+}
+
+// ---------- Stratégie créatives : une vidéo ----------
+
+export function FormVideo({ m, page, video, retour }: { m: Mission; page: PageMission; video: Video | null; retour: string }) {
+  const [etat, action, enCours] = useActionState(enregistrerVideo, {})
+  const v = etat.valeurs
+  const depart = video?.plans.length ? video.plans : [{ temps: '0–3 s', image: '', voix: '' }]
+  const [nb, setNb] = useState(Math.min(20, depart.length + 1))
+  return (
+    <>
+      <Titre titre={video ? 'Modifier la vidéo' : 'Ajouter une vidéo'} sous={`${m.nom} : ${page.titre}`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {video && <input type="hidden" name="id" value={video.id} />}
+        <div className="rangee">
+          <Champ id="titre" label="Titre de la vidéo" taille="plein" defaultValue={v?.titre ?? video?.titre} maxLength={120} required />
+        </div>
+        <div className="rangee en-ligne">
+          <div className="champ">
+            <label htmlFor="format">Format</label>
+            <select id="format" name="format" className="choix" defaultValue={v?.format ?? video?.format ?? FORMATS_VIDEO[0]}>
+              {FORMATS_VIDEO.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          </div>
+          <Champ id="duree" label="Durée" taille="court" inputMode="numeric" unite="s" defaultValue={v?.duree ?? (video?.duree ? String(video.duree) : '')} />
+          <div className="champ">
+            <label htmlFor="objectif">Objectif</label>
+            <select id="objectif" name="objectif" className="choix" defaultValue={v?.objectif ?? video?.objectif ?? ''}>
+              <option value="">Aucun</option>
+              {OBJECTIFS_VIDEO.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+          </div>
+          <div className="champ">
+            <label htmlFor="statut">Statut</label>
+            <select id="statut" name="statut" className="choix" defaultValue={v?.statut ?? video?.statut ?? 'script'}>
+              {STATUTS_VIDEO.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <fieldset className="champ plein">
+          <legend>Plan par plan</legend>
+          <div className="pj-plans-saisie">
+            {Array.from({ length: nb }, (_, i) => {
+              const p = depart[i]
+              return (
+                <div key={i} className="pj-plan-ligne">
+                  <input name={`temps_${i}`} className="saisie" aria-label={`Temps du plan ${i + 1}`} placeholder="3–12 s" maxLength={20} defaultValue={v?.[`temps_${i}`] ?? p?.temps ?? ''} />
+                  <input name={`image_${i}`} className="saisie" aria-label={`Image du plan ${i + 1}`} placeholder="À l’image" maxLength={400} defaultValue={v?.[`image_${i}`] ?? p?.image ?? ''} />
+                  <input name={`voix_${i}`} className="saisie" aria-label={`Voix off et texte du plan ${i + 1}`} placeholder="Voix off et texte" maxLength={400} defaultValue={v?.[`voix_${i}`] ?? p?.voix ?? ''} />
+                </div>
+              )
+            })}
+            {nb < 20 && (
+              <button type="button" className={classeBouton('nu', 'petit')} style={{ alignSelf: 'flex-start' }} onClick={() => setNb(nb + 1)}>
+                <Icone nom="plus" taille={15} />
+                Ajouter un plan
+              </button>
+            )}
+          </div>
+        </fieldset>
+        <div className="rangee">
+          <Champ id="cta" label="Appel à l’action" defaultValue={v?.cta ?? video?.cta} maxLength={200} />
+          <Champ id="musique" label="Musique" defaultValue={v?.musique ?? video?.musique} maxLength={200} />
+        </div>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label={video ? 'Enregistrer' : 'Ajouter la vidéo'} enCours={enCours} icone={video ? 'coche' : 'plus'} />
+      </form>
+      {video && <Supprimer action={supprimerVideo} champs={{ mission_id: m.id, page_id: page.id, id: video.id, retour }} label="Supprimer cette vidéo" />}
+    </>
+  )
+}
+
+// Les pubs d'une vidéo, parmi celles des campagnes du budget du projet.
+export function FormLierPubs({ m, page, video, pubs, retour }: { m: Mission; page: PageMission; video: Video; pubs: { id: string; nom: string; campagne: string }[]; retour: string }) {
+  const [etat, action, enCours] = useActionState(lierPubs, {})
+  return (
+    <>
+      <Titre titre="Pubs de la vidéo" sous={`${video.titre} : les pubs qui la diffusent`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="id" value={video.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {pubs.length === 0 ? (
+          <p className="sous">Aucune pub dans les campagnes du budget de ce projet pour l’instant.</p>
+        ) : (
+          <div className="pj-pubs">
+            {pubs.map((p) => (
+              <label key={p.id} className="case">
+                <input type="checkbox" name="pubs" value={p.id} defaultChecked={video.pubs.includes(p.id)} />
+                <span className="deux-lignes">
+                  <span className="fort">{p.nom}</span>
+                  <span className="petit">{p.campagne}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Enregistrer" enCours={enCours} />
+      </form>
+    </>
+  )
+}
+
+// ---------- Design : un visuel ----------
+
+export function FormVisuel({ m, page, visuel, retour }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string }) {
+  const [etat, action, enCours] = useActionState(enregistrerVisuel, {})
+  const v = etat.valeurs
+  return (
+    <>
+      <Titre titre={visuel ? 'Modifier le visuel' : 'Ajouter un visuel'} sous={`${m.nom} : ${page.titre}`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {visuel && <input type="hidden" name="id" value={visuel.id} />}
+        <div className="rangee">
+          <Champ id="texte" label="Texte sur le visuel" taille="plein" defaultValue={v?.texte ?? visuel?.texte} maxLength={300} required />
+        </div>
+        <div className="rangee en-ligne">
+          <Champ id="date" label="Date de publication" type="date" taille="court" defaultValue={v?.date ?? visuel?.date ?? ''} />
+          <div className="champ">
+            <label htmlFor="format">Format</label>
+            <select id="format" name="format" className="choix" defaultValue={v?.format ?? visuel?.format ?? FORMATS_VISUEL[0]}>
+              {FORMATS_VISUEL.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          </div>
+          <div className="champ">
+            <label htmlFor="statut">Statut</label>
+            <select id="statut" name="statut" className="choix" defaultValue={v?.statut ?? visuel?.statut ?? 'afaire'}>
+              {STATUTS_VISUEL.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label={visuel ? 'Enregistrer' : 'Ajouter le visuel'} enCours={enCours} icone={visuel ? 'coche' : 'plus'} />
+      </form>
+      {visuel && <Supprimer action={supprimerVisuel} champs={{ mission_id: m.id, page_id: page.id, id: visuel.id, retour }} label="Supprimer ce visuel" />}
+    </>
+  )
+}
+
+// ---------- Notes internes ----------
+
+// Enregistrées en quittant la zone. Jamais côté client.
+export function NotesInternes({ missionId, pageId, notes }: { missionId: string; pageId: string; notes: string }) {
+  const [etat, setEtat] = useState<'' | 'envoi' | 'ok' | 'erreur'>('')
+  const dernier = useRef(notes)
+  const enregistrer = async (texte: string) => {
+    if (texte === dernier.current) return
+    setEtat('envoi')
+    const r = await enregistrerNotes(missionId, pageId, texte)
+    if (r.ok) dernier.current = texte
+    setEtat(r.ok ? 'ok' : 'erreur')
+  }
+  return (
+    <section className="pile">
+      <div className="ligne entre">
+        <h2 className="ligne" style={{ gap: 8 }}>
+          <Icone nom="cadenas" taille={17} />
+          Notes internes
+        </h2>
+        <span className="pj-compte" aria-live="polite">
+          {etat === 'envoi' ? 'Enregistrement…' : etat === 'ok' ? 'Enregistré' : etat === 'erreur' ? 'Pas enregistré, réessaie' : ''}
+        </span>
+      </div>
+      <textarea className="saisie pj-notes" rows={3} maxLength={4000} aria-label="Notes internes" defaultValue={notes} placeholder="Ce que le client ne voit pas." onBlur={(e) => enregistrer(e.target.value)} />
+    </section>
+  )
+}
+
+// ---------- Filtre du planning : un client ----------
+
+export function ChoixClient({ clients, valeur }: { clients: [string, string][]; valeur: string }) {
+  const router = useRouter()
+  return (
+    <select className="choix" style={{ width: 260 }} aria-label="Client" value={valeur} onChange={(e) => router.push(e.target.value ? `/planning?client=${e.target.value}` : '/planning', { scroll: false })}>
+      <option value="">Tous les clients</option>
+      {clients.map(([id, nom]) => (
+        <option key={id} value={id}>
+          {nom}
+        </option>
+      ))}
+    </select>
+  )
+}

@@ -11,6 +11,7 @@ import { CorpsDevis } from '@/app/(app)/devis/corps'
 import { CorpsFactures } from '@/app/(app)/factures/corps'
 import { CadreVueClient } from '@/components/CadreVueClient'
 import { OngletRapport } from '@/components/OngletRapport'
+import { OngletProjets } from '@/components/OngletProjets'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
 import { utilisateur } from '@/lib/supabase/server'
 import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
@@ -261,7 +262,9 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
 
   // La fiche en onglets (maquette validée le 17/12/2026) : le haut reste ; le reste se range par sujet, un onglet à la fois.
   // Une agence a « Ses clients » à la place de « Ads ». Le retour de Google Drive ouvre « Informations », où est le dossier.
+  // Projets (maquette validée le 18/12/2026) : le premier onglet ; la fiche s'ouvre toujours sur Ads.
   const onglets: [string, string][] = [
+    ...(client.type === 'agence' ? [] : [['projets', 'Projets'] as [string, string]]),
     client.type === 'agence' ? ['clients', 'Ses clients'] : ['ads', 'Ads'],
     ['factures', 'Factures'],
     ['devis', 'Devis'],
@@ -275,8 +278,9 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     ['infos', 'Informations'],
   ]
   const demande = typeof ongletDemande === 'string' ? ongletDemande : ''
-  const onglet = onglets.some(([cle]) => cle === demande) ? demande : etatDrive ? 'infos' : onglets[0][0]
-  const lienOnglet = (cle: string) => (cle === onglets[0][0] ? `/clients/${client.id}` : `/clients/${client.id}?onglet=${cle}`)
+  const defaut = client.type === 'agence' ? 'clients' : 'ads'
+  const onglet = onglets.some(([cle]) => cle === demande) ? demande : etatDrive ? 'infos' : defaut
+  const lienOnglet = (cle: string) => (cle === defaut ? `/clients/${client.id}` : `/clients/${client.id}?onglet=${cle}`)
 
   return (
     <>
@@ -416,6 +420,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           <Remarque>Ses clients finaux ne voient pas Rubis. Les chiffres sont ceux que l’agence voit dans son espace, à son prix.</Remarque>
         </>
       )}
+      {onglet === 'projets' && <OngletProjets client={client} sp={sp} />}
       {onglet === 'ads' && (
         <>
           {sectionBudgets}
@@ -457,7 +462,13 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
         <EspaceClient client={client} espace={espace} acces={acces} invitationSeule={client.type === 'agence'} />
         </>
       )}
-      {onglet === 'vue' && <CadreVueClient src={`/apercu/${client.id}/ads`} titre={`Espace de ${client.nom}`} />}
+      {onglet === 'vue' && (
+        // « cadre » : une rubrique de son espace à ouvrir dans la vue (le bouton « Vue client » d'un projet : projets/<id>).
+        <CadreVueClient
+          src={`/apercu/${client.id}/${typeof sp.cadre === 'string' && /^projets(\/[0-9a-f-]{36})?$/i.test(sp.cadre) ? sp.cadre : 'ads'}`}
+          titre={`Espace de ${client.nom}`}
+        />
+      )}
       {onglet === 'rapport' && <OngletRapport client={client} sp={sp} />}
       {onglet === 'infos' && (
         <>
