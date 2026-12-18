@@ -88,6 +88,7 @@ export async function creerMission(_: Etat, formData: FormData): Promise<Etat> {
     .insert({ client_id: clientId, nom, debut, fin: fin || null, ...lien, budget_id: budget || null })
     .select('id')
     .single()
+  if (error && (error.code === '42P01' || /does not exist|schema cache/i.test(error.message))) return { erreur: 'La base des projets n’est pas encore prête : je la crée dans Supabase, puis tu pourras créer tes projets.', valeurs }
   if (error || !data) return { erreur: 'Le projet n’a pas pu être créé. Réessaie.', valeurs }
   if (genres.length) {
     const { error: e } = await supabase.from('mission_pages').insert(genres.map((p, i) => ({ mission_id: data.id, genre: p.genre, titre: p.titre, ordre: i + 1 })))
