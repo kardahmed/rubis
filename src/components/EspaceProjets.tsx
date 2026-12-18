@@ -73,8 +73,9 @@ const aFaireDe = (p: ProjetClient) => p.taches.filter((t) => t.responsable === '
 
 export function CorpsProjets({ projets, base, vue }: Base & { projets: ProjetClient[]; vue?: boolean }) {
   const aFaire = projets.flatMap((p) => aFaireDe(p).map((t) => ({ p, t })))
+  // Les étapes clés à venir, sans ses propres tâches : elles sont déjà dans « À faire de votre côté ».
   const etapes = projets
-    .flatMap((p) => p.taches.filter((t) => t.cle && t.etat !== 'fait').map((t) => ({ p, t })))
+    .flatMap((p) => p.taches.filter((t) => t.cle && t.etat !== 'fait' && t.responsable !== 'client').map((t) => ({ p, t })))
     .sort((a, b) => a.t.date.localeCompare(b.t.date))
   const livrables = projets.flatMap((p) => p.pages.map((g) => ({ p, g }))).sort((a, b) => b.g.publiee_le.localeCompare(a.g.publiee_le))
   return (

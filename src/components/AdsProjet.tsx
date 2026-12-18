@@ -201,10 +201,15 @@ export async function PlanMediaProjet({ budgetId, clientId }: { budgetId: string
                     <td className="num">{coutDit({ depense, resultat: lignes.reduce((s, l) => s + l.resultat, 0), cpm: lignes[0].cpm })}</td>
                   </>
                 ) : (
+                  // Plusieurs genres de résultats : « Plusieurs conversions » une seule fois, sous Résultats.
                   <>
                     <td className="num">{plusieurs}</td>
-                    <td className="num">{plusieurs}</td>
-                    <td className="num">{plusieurs}</td>
+                    <td className="num">
+                      <span className="sous">—</span>
+                    </td>
+                    <td className="num">
+                      <span className="sous">—</span>
+                    </td>
                   </>
                 )}
               </tr>
