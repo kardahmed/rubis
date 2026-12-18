@@ -7,6 +7,7 @@ import { Copier } from '@/components/Copier'
 import { NotesInternes } from '@/components/FormsMissions'
 import { PlanMediaProjet, ObjectifsResultats, pubsDesVideos } from '@/components/AdsProjet'
 import {
+  CalendrierMois,
   CarteListe,
   ChampsBrief,
   ChampsBriefPage,
@@ -149,7 +150,7 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
         </Link>
       </nav>
 
-      {page ? <OngletPage m={m} page={page} jour={jour} base={base} /> : surPlanning ? <OngletPlanning m={m} jour={jour} base={base} /> : <OngletBrief m={m} jour={jour} base={base} />}
+      {page ? <OngletPage m={m} page={page} jour={jour} base={base} /> : surPlanning ? <OngletPlanning m={m} jour={jour} base={base} sp={sp} /> : <OngletBrief m={m} jour={jour} base={base} />}
     </>
   )
 }
@@ -549,8 +550,43 @@ async function LienPartage({ m, page, jeton }: { m: MissionComplete; page: PageM
 
 // ---------- Planning du projet ----------
 
-function OngletPlanning({ m, jour, base }: { m: MissionComplete; jour: string; base: string }) {
+function OngletPlanning({ m, jour, base, sp }: { m: MissionComplete; jour: string; base: string; sp: Params }) {
   const cles = m.taches.filter((t) => t.cle).length
+  // Liste (par défaut) ou calendrier d'un mois (?vue=calendrier&mois=AAAA-MM).
+  const calendrier = un(sp.vue) === 'calendrier'
+  const premiere = m.taches.filter((t) => t.etat !== 'fait').sort(parDate)[0]?.date ?? jour
+  const mois = /^\d{4}-(0[1-9]|1[0-2])$/.test(un(sp.mois)) ? un(sp.mois) : (premiere > jour ? premiere : jour).slice(0, 7)
+  const segment = (
+    <nav className="segment controle pj-segment" aria-label="Affichage du planning">
+      <Link href={`${base}?page=planning`} aria-current={calendrier ? undefined : 'true'} scroll={false}>
+        Liste
+      </Link>
+      <Link href={`${base}?page=planning&vue=calendrier`} aria-current={calendrier ? 'true' : undefined} scroll={false}>
+        Calendrier
+      </Link>
+    </nav>
+  )
+  if (calendrier)
+    return (
+      <section className="pile">
+        <div className="ligne entre">
+          <div className="ligne" style={{ gap: 10 }}>
+            <span className="pj-ic">
+              <Icone nom="planning" taille={18} />
+            </span>
+            <h2>Planning</h2>
+          </div>
+          <div className="ligne" style={{ gap: 10 }}>
+            {segment}
+            <Link className={classeBouton('secondaire', 'petit')} href={`${base}/tache?depuis=planning`} scroll={false}>
+              <Icone nom="plus" taille={15} />
+              Ajouter une tâche
+            </Link>
+          </div>
+        </div>
+        <CalendrierMois taches={m.taches} jour={jour} mois={mois} lien={(t) => `${base}/tache?id=${t.id}&depuis=planning`} lienMois={(x) => `${base}?page=planning&vue=calendrier&mois=${x}`} />
+      </section>
+    )
   return (
     <CarteListe
       titre={
@@ -566,6 +602,7 @@ function OngletPlanning({ m, jour, base }: { m: MissionComplete; jour: string; b
           <span className="pj-compte">
             {m.taches.length} {m.taches.length > 1 ? 'tâches' : 'tâche'}, {cles} {cles > 1 ? 'étapes clés' : 'étape clé'}
           </span>
+          {segment}
           <Link className={classeBouton('secondaire', 'petit')} href={`${base}/tache?depuis=planning`} scroll={false}>
             <Icone nom="plus" taille={15} />
             Ajouter une tâche

@@ -352,3 +352,9 @@ export function retourDepuis(clientId: string, missionId: string, depuis: string
   if (/^[0-9a-f-]{36}$/i.test(depuis)) return `${base}?page=${depuis}`
   return base
 }
+
+// Les initiales d'un client pour le planning : sans la forme de la société (« SARL BENZAMIA PROMOTION » → « BP »).
+export function initialesDe(nom: string) {
+  const mots = nom.split(/[\s'’-]+/).filter((m) => m && !/^(sarl|eurl|spa|snc|sas|ets|ste|société|societe|groupe|la|le|les|de|du|des|l|d)$/i.test(m))
+  return (mots.slice(0, 2).map((m) => m[0]).join('') || nom.slice(0, 2)).toUpperCase()
+}

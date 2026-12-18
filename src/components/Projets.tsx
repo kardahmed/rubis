@@ -14,6 +14,7 @@ import {
   jourCourt,
   jourMois,
   libelleStatutVideo,
+  nomMois as nomMoisDe,
   libelleStatutVisuel,
   lienSur,
   nomStatut,
@@ -580,3 +581,103 @@ export function PlanningMois({ taches, jour, lien, page, projet }: { taches: Tac
 
 export const iconePage = (genre: PageMission['genre'] | 'brief' | 'planning') => ICONE_PAGE[genre]
 export const statutMission = nomStatut
+
+// ---------- Planning en calendrier (un mois) ----------
+
+const NOMS_JOURS = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.']
+const versIso = (d: Date) => d.toISOString().slice(0, 10)
+export const moisVoisin = (mois: string, n: number) => {
+  const d = new Date(`${mois}-01T00:00:00Z`)
+  d.setUTCMonth(d.getUTCMonth() + n)
+  return versIso(d).slice(0, 7)
+}
+
+// Le mois en semaines du dimanche au samedi ; vendredi et samedi, le week-end en Algérie, en colonnes étroites.
+// « initiales » : le client de chaque tâche, quand le planning en mêle plusieurs.
+export function CalendrierMois({
+  taches,
+  jour,
+  mois,
+  lien,
+  initiales,
+  lienMois,
+}: {
+  taches: Tache[]
+  jour: string
+  mois: string
+  lien?: (t: Tache) => string
+  initiales?: (t: Tache) => string
+  lienMois: (m: string) => string
+}) {
+  const premier = new Date(`${mois}-01T00:00:00Z`)
+  const debut = new Date(premier)
+  debut.setUTCDate(premier.getUTCDate() - premier.getUTCDay())
+  const dernier = new Date(Date.UTC(premier.getUTCFullYear(), premier.getUTCMonth() + 1, 0))
+  const fin = new Date(dernier)
+  fin.setUTCDate(dernier.getUTCDate() + (6 - dernier.getUTCDay()))
+  const jours: string[] = []
+  for (const d = new Date(debut); d <= fin; d.setUTCDate(d.getUTCDate() + 1)) jours.push(versIso(d))
+  const parJour = new Map<string, Tache[]>()
+  for (const t of [...taches].sort((a, b) => Number(a.etat === 'fait') - Number(b.etat === 'fait') || a.titre.localeCompare(b.titre))) parJour.set(t.date, [...(parJour.get(t.date) ?? []), t])
+  const puce = (t: Tache) => {
+    const cls = t.etat === 'fait' ? 'fait' : t.etat === 'attente' ? 'attente' : t.date < jour ? 'retard' : ''
+    const contenu = (
+      <>
+        {initiales && <b>{initiales(t)}</b>}
+        {t.cle && <Icone nom="oeil" taille={13} />}
+        <span className="t">{t.titre}</span>
+      </>
+    )
+    return lien ? (
+      <Link key={t.id} className={`pj-puce ${cls}${t.cle ? ' cle' : ''}`} href={lien(t)} scroll={false} title={t.titre}>
+        {contenu}
+      </Link>
+    ) : (
+      <span key={t.id} className={`pj-puce ${cls}${t.cle ? ' cle' : ''}`} title={t.titre}>
+        {contenu}
+      </span>
+    )
+  }
+  return (
+    <div className="pile" style={{ gap: 12 }}>
+      <div className="ligne" style={{ gap: 8, justifyContent: 'flex-end' }}>
+        <Link className="btn controle petit" href={lienMois(jour.slice(0, 7))} scroll={false}>
+          Aujourd’hui
+        </Link>
+        <Link className="btn-icone controle" href={lienMois(moisVoisin(mois, -1))} aria-label="Mois précédent" scroll={false}>
+          <Icone nom="gauche" taille={18} />
+        </Link>
+        <span className="fort" style={{ minWidth: 140, textAlign: 'center', fontSize: 17 }}>
+          {nomMoisCalendrier(mois)}
+        </span>
+        <Link className="btn-icone controle" href={lienMois(moisVoisin(mois, 1))} aria-label="Mois suivant" scroll={false}>
+          <Icone nom="droite" taille={18} />
+        </Link>
+      </div>
+      <div className="pj-cal-cadre">
+        <div className="pj-cal-tete">
+          {NOMS_JOURS.map((j, i) => (
+            <div key={j} className={i >= 5 ? 'we' : undefined}>
+              {j}
+            </div>
+          ))}
+        </div>
+        <div className="pj-cal">
+          {jours.map((d) => {
+            const liste = parJour.get(d) ?? []
+            const semaine = new Date(`${d}T00:00:00Z`).getUTCDay()
+            const cls = ['pj-jour', d.slice(0, 7) !== mois ? 'hors' : '', semaine >= 5 ? 'we' : '', d === jour ? 'auj' : ''].filter(Boolean).join(' ')
+            return (
+              <div key={d} className={cls}>
+                <span className="num">{Number(d.slice(8, 10))}</span>
+                {liste.slice(0, 3).map(puce)}
+                {liste.length > 3 && <span className="pj-plus">+{liste.length - 3} {liste.length > 4 ? 'autres' : 'autre'}</span>}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+const nomMoisCalendrier = (mois: string) => nomMoisDe(`${mois}-01`)

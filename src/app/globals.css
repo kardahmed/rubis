@@ -7249,3 +7249,147 @@ details.pj-repli .pj-liste {
   font-size: 15px;
   font-weight: 400;
 }
+/* Planning en calendrier : vendredi et samedi, le week-end en Algérie, en colonnes plus étroites. */
+.pj-cal-cadre {
+  border: 1px solid var(--filet);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.pj-cal-tete,
+.pj-cal {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.55fr));
+}
+.pj-cal-tete div {
+  padding: 12px 12px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gris);
+  border-bottom: 1px solid var(--filet);
+}
+.pj-cal-tete div.we,
+.pj-cal .we {
+  background: var(--surface-2);
+}
+.pj-jour {
+  min-height: 118px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-right: 1px solid var(--filet);
+  border-bottom: 1px solid var(--filet);
+  min-width: 0;
+}
+.pj-jour:nth-child(7n) {
+  border-right: 0;
+}
+.pj-cal > .pj-jour:nth-last-child(-n + 7) {
+  border-bottom: 0;
+}
+.pj-jour .num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pj-jour.hors .num {
+  color: #b0b0b8;
+}
+.pj-jour.auj .num {
+  background: var(--rouge);
+  color: #fff;
+}
+.pj-puce {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  padding: 0 8px 0 4px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--filet);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--encre);
+  text-decoration: none;
+}
+.pj-puce b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--remplissage);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gris);
+  flex: none;
+}
+.pj-puce .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pj-puce svg {
+  flex: none;
+}
+.pj-puce.fait {
+  background: transparent;
+  box-shadow: none;
+  color: var(--gris);
+}
+.pj-puce.attente {
+  background: var(--ambre-fond);
+  box-shadow: none;
+  color: var(--ambre);
+}
+.pj-puce.retard {
+  background: var(--sombre-fond);
+  box-shadow: none;
+  color: var(--sombre);
+}
+.pj-puce.attente b,
+.pj-puce.retard b {
+  background: rgba(255, 255, 255, 0.7);
+}
+.pj-puce.cle {
+  font-weight: 700;
+}
+.pj-plus {
+  padding-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gris);
+}
+.pj-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--gris);
+}
+.pj-legende span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pj-legende b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--remplissage);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gris);
+}
