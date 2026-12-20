@@ -192,7 +192,8 @@ export async function dupliquerMission(_: Etat, formData: FormData): Promise<Eta
     .single()
   if (error || !data) return { erreur: 'Le projet n’a pas pu être dupliqué. Réessaie.', valeurs }
   const correspondance = new Map<string, string>()
-  for (const p of m.pages) {
+  // Les traces des pages parties dans un autre projet ne se copient pas.
+  for (const p of m.pages.filter((x) => x.suivi !== 'reattribuee')) {
     const { data: page, error: e } = await supabase
       .from('mission_pages')
       .insert({
@@ -567,7 +568,7 @@ export async function reattribuerVideo(_: Etat, formData: FormData): Promise<Eta
   if (deja) return { erreur: deja, valeurs }
   const versMission = String(formData.get('vers_mission') ?? '')
   const autre = estIdentifiant(versMission) && versMission !== m.id ? await lireMission(versMission, m.client_id) : null
-  const versPage = autre?.pages.find((p) => p.id === formData.get('vers_page') && p.genre === 'creatives')
+  const versPage = autre?.pages.find((p) => p.id === formData.get('vers_page') && p.genre === 'creatives' && !p.suivi)
   if (!autre || !versPage) return { erreur: 'Choisis le projet et la page qui reçoivent la vidéo.', valeurs }
   const raison = texte(formData.get('raison'), 2000)
   if (!raison) return { erreur: 'Écris la raison de la réattribution.', valeurs, champ: 'raison' }
@@ -631,6 +632,87 @@ export async function annulerVideo(_: Etat, formData: FormData): Promise<Etat> {
   if (r === 'ecriture') return { erreur: 'La vidéo n’a pas pu être annulée. Réessaie.', valeurs }
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Le suivi d'une page entière (menu ⋯ de la page, maquette validée le 20/12/2026) ----------
+
+// La page visée, encore à suivre : ni annulée, ni partie dans un autre projet.
+async function pageDe(formData: FormData) {
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  return m && page ? { m, page } : null
+}
+const pageDejaSuivie = (p: { suivi: string | null }) => (p.suivi === 'annulee' ? 'Cette page est annulée.' : p.suivi === 'reattribuee' ? 'Cette page est déjà dans un autre projet.' : null)
+
+// Reporter une page : une nouvelle échéance et la raison ; la première échéance est gardée.
+export async function reporterPage(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await pageDe(formData)
+  if (!cible) return { erreur: 'Cette page est introuvable.', valeurs }
+  const { m, page } = cible
+  const deja = pageDejaSuivie(page)
+  if (deja) return { erreur: deja, valeurs }
+  const date = jour(formData.get('date'))
+  if (!date) return { erreur: 'Choisis la nouvelle échéance.', valeurs, champ: 'date' }
+  if (date === page.echeance) return { erreur: 'Choisis une autre date que l’échéance actuelle.', valeurs, champ: 'date' }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison du report.', valeurs, champ: 'raison' }
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: null, quoi: 'report', avant: page.echeance ?? '', apres: date, texte: raison }], () =>
+    supabase
+      .from('mission_pages')
+      .update({ echeance: date, echeance_depart: page.echeance_depart ?? page.echeance })
+      .eq('id', page.id),
+  )
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'La page n’a pas pu être reportée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Annuler une page : la raison est obligatoire. Elle reste visible, barrée ; le client la voit annulée, sans la raison.
+export async function annulerPage(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await pageDe(formData)
+  if (!cible) return { erreur: 'Cette page est introuvable.', valeurs }
+  const { m, page } = cible
+  const deja = pageDejaSuivie(page)
+  if (deja) return { erreur: deja, valeurs }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison de l’annulation.', valeurs, champ: 'raison' }
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: null, quoi: 'annulation', texte: raison }], () =>
+    supabase.from('mission_pages').update({ suivi: 'annulee', suivi_le: aujourdhui() }).eq('id', page.id),
+  )
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'La page n’a pas pu être annulée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Réattribuer une page : elle passe dans un autre projet du client avec ses tâches et son journal ; une trace reste à sa
+// place, marquée « Réattribuée ». Tout se fait d'un seul tenant dans la base (reattribuer_page).
+export async function reattribuerPage(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await pageDe(formData)
+  if (!cible) return { erreur: 'Cette page est introuvable.', valeurs }
+  const { m, page } = cible
+  const deja = pageDejaSuivie(page)
+  if (deja) return { erreur: deja, valeurs }
+  const vers = String(formData.get('vers_mission') ?? '')
+  const autre = estIdentifiant(vers) && vers !== m.id ? await lireMission(vers, m.client_id) : null
+  if (!autre) return { erreur: 'Choisis le projet qui reçoit la page.', valeurs }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison de la réattribution.', valeurs, champ: 'raison' }
+  const { data, error } = await supabase.rpc('reattribuer_page', { p_page: page.id, p_vers: autre.id, p_raison: raison })
+  if (error || typeof data !== 'string') return { erreur: 'La page n’a pas pu être réattribuée. Rien n’a changé. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  // Retour sur la trace laissée à sa place.
+  redirect(`${base(m.client_id, m.id)}?page=${data}`)
 }
 
 // Un commentaire dans le journal d'une vidéo, depuis son onglet Journal (sans fenêtre).

@@ -168,9 +168,9 @@ export function CorpsProjets({ projets, base, vue }: Base & { projets: ProjetCli
                           <Icone nom={ICONE_PAGE[g.genre]} taille={17} />
                         </span>
                         <div className="deux-lignes pj-flex">
-                          <span className="fort">{g.titre}</span>
+                          <span className={g.annulee ? 'fort barre' : 'fort'}>{g.titre}</span>
                           <span className="petit">
-                            {p.nom}, le {dateFr(g.publiee_le)}
+                            {p.nom}, {g.annulee ? 'annulée' : `le ${dateFr(g.publiee_le)}`}
                           </span>
                         </div>
                         <Link className={classeBouton('secondaire', 'petit')} href={`${base}/projets/${p.id}?page=${g.id}`}>
@@ -440,10 +440,16 @@ function EntetePageClient({ g }: { g: PageClient }) {
         <span className="pj-ic">
           <Icone nom={ICONE_PAGE[g.genre]} taille={18} />
         </span>
-        <h2>{g.titre}</h2>
-        <Pastille genre="ok" icone="coche">
-          Publiée le {dateFr(g.publiee_le)}
-        </Pastille>
+        <h2 className={g.annulee ? 'barre' : undefined}>{g.titre}</h2>
+        {g.annulee ? (
+          <Pastille genre="discret" icone="croix">
+            Annulée
+          </Pastille>
+        ) : (
+          <Pastille genre="ok" icone="coche">
+            Publiée le {dateFr(g.publiee_le)}
+          </Pastille>
+        )}
       </div>
       {(remplis.length > 0 || g.echeance) && (
         <dl className="coordonnees">
@@ -527,7 +533,7 @@ export function CorpsProjet({ p, ads, base, onglet, vue }: Base & { p: ProjetCli
           Brief
         </Link>
         {p.pages.map((g) => (
-          <Link key={g.id} href={`${lien}?page=${g.id}`} aria-current={page?.id === g.id ? 'true' : undefined} scroll={false}>
+          <Link key={g.id} href={`${lien}?page=${g.id}`} aria-current={page?.id === g.id ? 'true' : undefined} className={g.annulee ? 'sv-onglet-annule' : undefined} scroll={false}>
             {g.titre}
           </Link>
         ))}

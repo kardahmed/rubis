@@ -6,8 +6,8 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { commenterVideo } from '@/app/(app)/clients/projets-actions'
-import { dateFr, jourDe } from '@/lib/calculs'
-import { jourMois, libelleStatutVideo, publieeApresReport, videoReportee, type EntreeJournal, type StatutVideo, type Video } from '@/lib/missions'
+import { jourMois, publieeApresReport, videoReportee, type EntreeJournal, type Video } from '@/lib/missions'
+import { ListeJournal } from './JournalSuivi'
 import { Pastille } from './pastilles'
 import { EtatVideo, PlansVideo, TablePubs, type PubLiee } from './Projets'
 import { Icone, Message, classeBouton, type NomIcone } from './ui'
@@ -21,7 +21,6 @@ export type VideoSuivie = {
 type Onglet = 'script' | 'pubs' | 'journal'
 
 const pluriel = (n: number, mot: string) => `${n} ${n > 1 ? `${mot}s` : mot}`
-const statutEnMots = (s: string) => libelleStatutVideo((['script', 'prete', 'publiee'] as StatutVideo[]).find((x) => x === s) ?? 'script')
 
 // Sous le titre : d'où elle vient, où elle est partie, quand elle a été annulée, ou sa première date quand elle a été reportée.
 function Trace({ v, liens }: { v: Video; liens: VideoSuivie['liens'] }) {
@@ -65,52 +64,6 @@ function Trace({ v, liens }: { v: Video; liens: VideoSuivie['liens'] }) {
   return null
 }
 
-function Changement({ avant, apres }: { avant: string; apres: string }) {
-  return (
-    <ul className="changements">
-      <li>
-        <span className="valeurs">
-          {avant && (
-            <span className="barre">
-              <span className="hors-ecran">avant : </span>
-              {avant}
-            </span>
-          )}
-          {avant && apres && <span aria-hidden="true">→</span>}
-          {apres && (
-            <span className="fort">
-              <span className="hors-ecran">{avant ? 'après : ' : ''}</span>
-              {apres}
-            </span>
-          )}
-        </span>
-      </li>
-    </ul>
-  )
-}
-
-const Citation = ({ texte }: { texte: string }) => (texte ? <blockquote className="citation">« {texte} »</blockquote> : null)
-
-function Entree({ e }: { e: EntreeJournal }) {
-  const titre = {
-    ajout: `Ajoutée, ${statutEnMots(e.apres).toLowerCase()}`,
-    statut: statutEnMots(e.apres),
-    date: 'Date prévue changée',
-    report: 'Reportée',
-    reattribution: `Réattribuée vers ${e.apres}`,
-    arrivee: `Réattribuée depuis ${e.avant}`,
-    annulation: 'Annulée',
-    commentaire: 'Commentaire',
-  }[e.quoi]
-  return (
-    <>
-      <span className="fort">{titre}</span>
-      {(e.quoi === 'date' || e.quoi === 'report') && <Changement avant={dateFr(e.avant)} apres={dateFr(e.apres)} />}
-      {e.quoi !== 'ajout' && e.quoi !== 'statut' && e.quoi !== 'date' && <Citation texte={e.texte} />}
-    </>
-  )
-}
-
 function Commenter({ missionId, pageId, id }: { missionId: string; pageId: string; id: string }) {
   const [etat, action, enCours] = useActionState(commenterVideo, {})
   return (
@@ -137,28 +90,7 @@ function Journal({ v, entrees, jour, missionId, pageId }: { v: Video; entrees: E
     <>
       <Commenter missionId={missionId} pageId={pageId} id={v.id} />
       {attente || entrees.length ? (
-        <div className="sv-defile">
-          <ol className="historique">
-            {attente && (
-              <li className="attente">
-                <span className="point" aria-hidden="true" />
-                <div className="pile" style={{ gap: 4, minWidth: 0 }}>
-                  <span className="petit chiffres">{dateFr(attente)}</span>
-                  <span className="fort titre-attente">Publication prévue</span>
-                </div>
-              </li>
-            )}
-            {entrees.map((e) => (
-              <li key={e.id}>
-                <span className="point" aria-hidden="true" />
-                <div className="pile" style={{ gap: 4, minWidth: 0 }}>
-                  <span className="petit chiffres">{dateFr(jourDe(e.le))}</span>
-                  <Entree e={e} />
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <ListeJournal entrees={entrees} attente={attente ? { date: attente, titre: 'Publication prévue' } : null} />
       ) : (
         <p className="sous">Rien dans le journal pour l’instant.</p>
       )}

@@ -90,6 +90,13 @@ export type PageMission = {
   notes: string
   publiee_le: string | null
   partage: string | null
+  // Son suivi (maquette validée le 20/12/2026), comme celui d'une vidéo : la première échéance gardée au premier report ;
+  // annulée ; ou réattribuée : la page est partie dans un autre projet (vers) et ceci n'est que la trace laissée à sa place.
+  echeance_depart: string | null
+  suivi: SuiviElement | null
+  suivi_le: string | null
+  vers: LienProjet | null
+  vient_de: LienProjet | null
 }
 
 export type FichierReponse = { nom: string; url: string }
@@ -274,6 +281,11 @@ export const versPage = (l: Ligne): PageMission => ({
   notes: chaine(l.notes),
   publiee_le: jourOuRien(l.publiee_le),
   partage: typeof l.partage === 'string' ? l.partage : null,
+  echeance_depart: jourOuRien(l.echeance_depart),
+  suivi: l.suivi === 'reattribuee' || l.suivi === 'annulee' ? l.suivi : null,
+  suivi_le: jourOuRien(l.suivi_le),
+  vers: lienProjet(l.vers),
+  vient_de: lienProjet(l.vient_de),
 })
 const QUOI_JOURNAL: QuoiJournal[] = ['ajout', 'statut', 'date', 'report', 'reattribution', 'arrivee', 'annulation', 'commentaire']
 export const versEntreeJournal = (l: Ligne): EntreeJournal => ({
@@ -357,6 +369,8 @@ export function parMois<T extends Pick<Tache, 'date' | 'titre'>>(taches: T[]): {
 // Reportée : sa date prévue a changé depuis la première, et elle n'est pas encore publiée.
 export const videoReportee = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
   !v.suivi && v.statut !== 'publiee' && Boolean(v.prevue && v.prevue_depart && v.prevue !== v.prevue_depart)
+// Une page reportée : son échéance a changé depuis la première.
+export const pageReportee = (p: Pick<PageMission, 'suivi' | 'echeance' | 'echeance_depart'>) => !p.suivi && Boolean(p.echeance && p.echeance_depart && p.echeance !== p.echeance_depart)
 // Publiée après un report.
 export const publieeApresReport = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
   !v.suivi && v.statut === 'publiee' && Boolean(v.prevue_depart && v.prevue !== v.prevue_depart)

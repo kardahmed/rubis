@@ -228,7 +228,8 @@ export function CarteProjet({ m, href, pages, taches, jour, badge }: { m: Missio
         </span>
       </div>
       <JaugeProjet fait={a.fait} total={a.total} />
-      <span className="petit">{pages.length ? pages.map((p) => p.titre).join(', ') : 'Aucune page'}</span>
+      {/* Sans les traces des pages parties dans un autre projet. */}
+      <span className="petit">{pages.some((p) => p.suivi !== 'reattribuee') ? pages.filter((p) => p.suivi !== 'reattribuee').map((p) => p.titre).join(', ') : 'Aucune page'}</span>
       <div className="ligne entre pj-pied">
         <span />
         {badge ??

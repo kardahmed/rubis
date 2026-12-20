@@ -6,8 +6,8 @@ import { versEntreeJournal, versMission, versPage, versTache, type EntreeJournal
 import { createClient } from './supabase/server'
 
 const MISSION = 'id,client_id,nom,statut,debut,fin,devis_id,facture_id,budget_id,brief,brief_publie_le,objectifs,termine_le,created_at'
-const PAGE = 'id,mission_id,genre,titre,ordre,brief,echeance,blocs,videos,visuels,notes,publiee_le,partage'
-const PAGE_COURTE = 'id,mission_id,genre,titre,ordre,publiee_le,echeance'
+const PAGE = 'id,mission_id,genre,titre,ordre,brief,echeance,blocs,videos,visuels,notes,publiee_le,partage,echeance_depart,suivi,suivi_le,vers,vient_de'
+const PAGE_COURTE = 'id,mission_id,genre,titre,ordre,publiee_le,echeance,suivi'
 const TACHE = 'id,mission_id,page_id,titre,date,responsable,etat,cle,fait_le,reponse,reponse_fichiers,faite_par_client'
 
 // La table n'existe pas encore : on fait comme s'il n'y avait rien.

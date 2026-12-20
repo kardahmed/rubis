@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { useActionState, useRef, useState } from 'react'
 import {
   ajouterPage,
+  annulerPage,
   annulerVideo,
   creerMission,
   dupliquerMission,
@@ -21,7 +22,9 @@ import {
   modifierMission,
   modifierObjectifs,
   modifierPage,
+  reattribuerPage,
   reattribuerVideo,
+  reporterPage,
   reporterVideo,
   supprimerBloc,
   supprimerMission,
@@ -391,7 +394,8 @@ export function FormObjectifs({ m, genres, retour }: { m: Mission; genres: strin
 
 export function FormAjouterPage({ m, retour }: { m: Mission & { pages: PageMission[] }; retour: string }) {
   const [etat, action, enCours] = useActionState(ajouterPage, {})
-  const manquantes = PAGES_TYPES.filter((p) => !m.pages.some((x) => x.genre === p.genre))
+  // Une page partie dans un autre projet ne laisse qu'une trace : sa place se reprend.
+  const manquantes = PAGES_TYPES.filter((p) => !m.pages.some((x) => x.genre === p.genre && x.suivi !== 'reattribuee'))
   const [genre, setGenre] = useState<string>(etat.valeurs?.genre ?? manquantes[0]?.genre ?? 'libre')
   return (
     <>
@@ -812,6 +816,124 @@ export function FormAnnulerVideo({ m, page, video, retour }: { m: Mission; page:
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>
             <Icone nom="croix" />
             Annuler la vidéo
+          </button>
+        </div>
+      </form>
+    </>
+  )
+}
+
+// ---------- Le suivi d'une page entière (maquette validée le 20/12/2026) ----------
+
+function ChampsPage({ m, page, retour }: { m: Mission; page: PageMission; retour: string }) {
+  return (
+    <>
+      <input type="hidden" name="mission_id" value={m.id} />
+      <input type="hidden" name="page_id" value={page.id} />
+      <input type="hidden" name="retour" value={retour} />
+    </>
+  )
+}
+
+// Reporter une page : la nouvelle échéance et la raison.
+export function FormReporterPage({ m, page, retour }: { m: Mission; page: PageMission; retour: string }) {
+  const [etat, action, enCours] = useActionState(reporterPage, {})
+  const v = etat.valeurs
+  return (
+    <>
+      <Titre titre="Reporter la page" sous={page.titre} />
+      <form action={action}>
+        <ChampsPage m={m} page={page} retour={retour} />
+        {page.echeance && (
+          <p className="remarque">
+            <Icone nom="horloge" taille={16} />
+            <span>Échéance le {dateFr(page.echeance)}.</span>
+          </p>
+        )}
+        <div className="rangee">
+          <Champ id="date" label="Nouvelle échéance" type="date" taille="court" defaultValue={v?.date ?? ''} required />
+        </div>
+        <ChampRaison valeur={v?.raison} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Elle reste dans le projet {m.nom}. Le client voit la nouvelle échéance.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Reporter" enCours={enCours} icone="horloge" />
+      </form>
+    </>
+  )
+}
+
+// Réattribuer une page : le projet qui la reçoit, et la raison. Elle y passe avec ses tâches et son journal.
+export function FormReattribuerPage({ m, page, projets, retour }: { m: Mission; page: PageMission; projets: { id: string; nom: string }[]; retour: string }) {
+  const [etat, action, enCours] = useActionState(reattribuerPage, {})
+  const v = etat.valeurs
+  if (!projets.length)
+    return (
+      <>
+        <Titre titre="Réattribuer la page" sous={page.titre} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Ce client n’a pas d’autre projet.</span>
+        </p>
+        <div className="actions">
+          <Link href={retour} className={classeBouton()} scroll={false}>
+            Fermer
+          </Link>
+        </div>
+      </>
+    )
+  return (
+    <>
+      <Titre titre="Réattribuer la page" sous={page.titre} />
+      <form action={action}>
+        <ChampsPage m={m} page={page} retour={retour} />
+        <div className="rangee">
+          <div className="champ">
+            <label htmlFor="vers_mission">Vers le projet</label>
+            <select id="vers_mission" name="vers_mission" className="choix" defaultValue={v?.vers_mission ?? projets[0].id}>
+              {projets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nom}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <ChampRaison valeur={v?.raison} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Elle part avec ses tâches et son journal. Une trace reste dans le projet {m.nom}, marquée « Réattribuée ».</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Réattribuer" enCours={enCours} icone="cycle" />
+      </form>
+    </>
+  )
+}
+
+// Annuler une page : la raison est obligatoire. « Garder la page » ferme la fenêtre, comme pour une vidéo.
+export function FormAnnulerPage({ m, page, retour }: { m: Mission; page: PageMission; retour: string }) {
+  const [etat, action, enCours] = useActionState(annulerPage, {})
+  return (
+    <>
+      <Titre titre="Annuler la page" sous={page.titre} />
+      <form action={action}>
+        <ChampsPage m={m} page={page} retour={retour} />
+        <p className="remarque">
+          <Icone nom="alerte" taille={16} />
+          <span>Elle reste visible, barrée. Le client la voit annulée, sans la raison.</span>
+        </p>
+        <ChampRaison valeur={etat.valeurs?.raison} />
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <div className="actions">
+          <Link href={retour} className={classeBouton()} scroll={false}>
+            Garder la page
+          </Link>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+            <Icone nom="croix" />
+            Annuler la page
           </button>
         </div>
       </form>

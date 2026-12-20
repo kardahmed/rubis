@@ -6,7 +6,8 @@ import { versBlocs, versBriefMission, versBriefPage, versFichiers, versObjectifs
 import { createClient } from './supabase/server'
 import { clientVu } from './vue-client'
 
-export type PageClient = { id: string; genre: GenrePage; titre: string; ordre: number; publiee_le: string; brief: BriefPage; echeance: string | null; blocs: Bloc[]; videos: Video[]; visuels: Visuel[] }
+// suivi : une page annulée reste visible du client, barrée, sans la raison (maquette validée le 20/12/2026).
+export type PageClient = { id: string; genre: GenrePage; titre: string; ordre: number; publiee_le: string; brief: BriefPage; echeance: string | null; blocs: Bloc[]; videos: Video[]; visuels: Visuel[]; annulee: boolean }
 export type TacheClient = { id: string; titre: string; date: string; etat: EtatTache; cle: boolean; responsable: 'moi' | 'client'; fait_le: string | null; reponse: string; reponse_fichiers: FichierReponse[] }
 export type ProjetClient = {
   id: string
@@ -62,6 +63,7 @@ const versProjet = (p: Brut): ProjetClient => ({
     // ne voit que son état et sa date (maquette validée le 20/12/2026).
     videos: versVideos(g.videos).map((v) => ({ ...v, pubs: [], prevue_depart: null, vient_de: null })),
     visuels: versVisuels(g.visuels),
+    annulee: g.suivi === 'annulee',
   })),
   taches: (Array.isArray(p.taches) ? (p.taches as Brut[]) : []).map((t) => ({
     id: String(t.id),

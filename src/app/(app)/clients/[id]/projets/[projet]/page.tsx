@@ -22,6 +22,8 @@ import {
   TableVisuels,
   iconePage,
 } from '@/components/Projets'
+import { ListeJournal } from '@/components/JournalSuivi'
+import { MenuPage } from '@/components/MenuPage'
 import { SuiviVideos, type VideoSuivie } from '@/components/SuiviVideos'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, LienBouton, classeBouton } from '@/components/ui'
@@ -29,7 +31,7 @@ import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant, lireClient } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
-import { avancement, bloque, parDate, prochaineEtape, resumeVideos, type PageMission, type Tache } from '@/lib/missions'
+import { avancement, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Projet' }
 
@@ -141,7 +143,13 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
           Brief
         </Link>
         {m.pages.map((p) => (
-          <Link key={p.id} href={`${base}?page=${p.id}`} aria-current={page?.id === p.id ? 'true' : undefined} scroll={false}>
+          <Link
+            key={p.id}
+            href={`${base}?page=${p.id}`}
+            aria-current={page?.id === p.id ? 'true' : undefined}
+            className={p.suivi === 'annulee' ? 'sv-onglet-annule' : p.suivi === 'reattribuee' ? 'sv-onglet-parti' : undefined}
+            scroll={false}
+          >
             {p.titre}
           </Link>
         ))}
@@ -262,11 +270,19 @@ async function OngletBrief({ m, jour, base }: { m: MissionComplete; jour: string
                           <span className="pj-ic" style={{ width: 30, height: 30 }}>
                             <Icone nom={iconePage(p.genre)} taille={15} />
                           </span>
-                          {p.titre}
+                          <span className={p.suivi === 'annulee' ? 'barre' : undefined}>{p.titre}</span>
                         </Link>
                       </td>
                       <td>
-                        {p.publiee_le ? (
+                        {p.suivi === 'annulee' ? (
+                          <Pastille genre="discret" icone="croix">
+                            Annulée
+                          </Pastille>
+                        ) : p.suivi === 'reattribuee' ? (
+                          <Pastille genre="discret" icone="cycle">
+                            Réattribuée
+                          </Pastille>
+                        ) : p.publiee_le ? (
                           <Pastille genre="ok" icone="coche">
                             Publiée
                           </Pastille>
@@ -302,10 +318,12 @@ async function OngletBrief({ m, jour, base }: { m: MissionComplete; jour: string
 
 // ---------- Une page ----------
 
-function EntetePage({ m, page, base, enPlus }: { m: MissionComplete; page: PageMission; base: string; enPlus?: ReactNode }) {
+function EntetePage({ m, page, base, enPlus, journal = [] }: { m: MissionComplete; page: PageMission; base: string; enPlus?: ReactNode; journal?: EntreeJournal[] }) {
   const siennes = m.taches.filter((t) => t.page_id === page.id)
   const av = avancement(siennes)
   const brief = { ...page.brief }
+  const reportee = pageReportee(page)
+  const suivi = (quoi: string) => `${base}/suivi?quoi=${quoi}&page=${page.id}`
   return (
     <section className="pile">
       <div className="ligne entre">
@@ -313,8 +331,18 @@ function EntetePage({ m, page, base, enPlus }: { m: MissionComplete; page: PageM
           <span className="pj-ic">
             <Icone nom={iconePage(page.genre)} taille={18} />
           </span>
-          <h2>{page.titre}</h2>
+          <h2 className={page.suivi === 'annulee' ? 'barre' : undefined}>{page.titre}</h2>
           <PastillePage p={page} />
+          {page.suivi === 'annulee' && (
+            <Pastille genre="discret" icone="croix">
+              Annulée
+            </Pastille>
+          )}
+          {reportee && page.echeance && (
+            <Pastille genre="attention" icone="horloge">
+              Reportée au {jourMois(page.echeance)}
+            </Pastille>
+          )}
         </div>
         <div className="ligne" style={{ gap: 14 }}>
           {av.total > 0 && (
@@ -327,8 +355,26 @@ function EntetePage({ m, page, base, enPlus }: { m: MissionComplete; page: PageM
           <Link className="lien-rouge" href={`${base}/brief-page?page=${page.id}`} scroll={false}>
             Modifier
           </Link>
+          {!page.suivi && (
+            <MenuPage
+              choix={[
+                { label: 'Reporter la page', href: suivi('reporter'), icone: 'horloge' },
+                { label: 'Réattribuer la page', href: suivi('reattribuer'), icone: 'cycle' },
+                { label: 'Annuler la page', href: suivi('annuler'), icone: 'croix' },
+              ]}
+            />
+          )}
         </div>
       </div>
+      {page.vient_de && (
+        <p className="sv-trace">
+          Vient de{' '}
+          <Link className="lien-rouge" href={`/clients/${m.client_id}/projets/${page.vient_de.mission_id}?page=${page.vient_de.page_id}`} scroll={false}>
+            {page.vient_de.nom}
+          </Link>
+          {page.vient_de.le ? `, depuis le ${jourMois(page.vient_de.le)}` : ''}
+        </p>
+      )}
       <dl className="coordonnees">
         {ChampsBriefPage.filter(([cle]) => (brief as Record<string, string>)[cle]).map(([cle, label]) => (
           <div key={cle}>
@@ -339,12 +385,57 @@ function EntetePage({ m, page, base, enPlus }: { m: MissionComplete; page: PageM
         {page.echeance && (
           <div>
             <dt>Échéance</dt>
-            <dd>{dateFr(page.echeance)}</dd>
+            <dd>
+              {dateFr(page.echeance)}
+              {reportee && page.echeance_depart && <span className="sv-trace">Prévue au départ le {dateFr(page.echeance_depart)}</span>}
+            </dd>
           </div>
         )}
       </dl>
       {!page.brief.objectif && !page.brief.livrables && !page.echeance && <p className="sous">Le brief de cette page n’est pas encore écrit.</p>}
+      {journal.length > 0 && (
+        <details className="sv-replie">
+          <summary>
+            Journal de la page<span>{journal.length}</span>
+          </summary>
+          <ListeJournal entrees={journal} />
+        </details>
+      )}
     </section>
+  )
+}
+
+// La trace d'une page partie dans un autre projet : où elle est, depuis quand, et son journal.
+function TracePage({ m, page, journal }: { m: MissionComplete; page: PageMission; journal: EntreeJournal[] }) {
+  return (
+    <>
+      <section className="pile">
+        <div className="ligne" style={{ gap: 10 }}>
+          <span className="pj-ic">
+            <Icone nom={iconePage(page.genre)} taille={18} />
+          </span>
+          <h2>{page.titre}</h2>
+          <Pastille genre="discret" icone="cycle">
+            Réattribuée
+          </Pastille>
+        </div>
+        {page.vers && (
+          <p>
+            Cette page est maintenant dans{' '}
+            <Link className="lien-rouge" href={`/clients/${m.client_id}/projets/${page.vers.mission_id}?page=${page.vers.page_id}`} scroll={false}>
+              {page.vers.nom}
+            </Link>
+            {page.suivi_le ? ` depuis le ${dateFr(page.suivi_le)}` : ''}, avec ses tâches et son journal.
+          </p>
+        )}
+      </section>
+      {journal.length > 0 && (
+        <section className="pile">
+          <h2>Journal de la page</h2>
+          <ListeJournal entrees={journal} />
+        </section>
+      )}
+    </>
   )
 }
 
@@ -398,11 +489,14 @@ function SectionDetails({ page, base, titre = 'Détails' }: { page: PageMission;
 }
 
 async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: PageMission; jour: string; base: string }) {
+  const journal = await lireJournal(page.id)
+  const journalPage = journal.filter((e) => !e.element)
+  if (page.suivi === 'reattribuee') return <TracePage m={m} page={page} journal={journalPage} />
   const notes = <NotesInternes missionId={m.id} pageId={page.id} notes={page.notes} />
   const taches = <SectionTaches m={m} page={page} jour={jour} base={base} />
   if (page.genre === 'creatives') {
     // Chaque vidéo avec ses pubs, son journal et les adresses de ses fenêtres (suivi : maquette validée le 20/12/2026).
-    const [pubs, journal] = await Promise.all([m.budget_id ? pubsDesVideos(m.budget_id, page.videos) : null, lireJournal(page.id)])
+    const pubs = m.budget_id ? await pubsDesVideos(m.budget_id, page.videos) : null
     const projet = (missionId: string, pageId: string) => `/clients/${m.client_id}/projets/${missionId}?page=${pageId}`
     const fenetre = (quoi: string, videoId: string) => `${base}/suivi?quoi=${quoi}&page=${page.id}&id=${videoId}`
     const videos: VideoSuivie[] = page.videos.map((v) => ({
@@ -421,7 +515,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
     }))
     return (
       <>
-        <EntetePage m={m} page={page} base={base} />
+        <EntetePage m={m} page={page} base={base} journal={journalPage} />
         <section className="pile">
           <div className="ligne entre">
             <h2>Scripts des vidéos</h2>
@@ -446,7 +540,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
   if (page.genre === 'design') {
     return (
       <>
-        <EntetePage m={m} page={page} base={base} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
+        <EntetePage m={m} page={page} base={base} journal={journalPage} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
         {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
         <div className="pj-deux-b">
           <section className="pile">
@@ -479,7 +573,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
     const plan = m.budget_id ? await PlanMediaProjet({ budgetId: m.budget_id, clientId: m.client_id }) : null
     return (
       <>
-        <EntetePage m={m} page={page} base={base} />
+        <EntetePage m={m} page={page} base={base} journal={journalPage} />
         {plan ?? (
           <section className="pile">
             <h2>Plan média lié</h2>
@@ -503,7 +597,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
   }
   return (
     <>
-      <EntetePage m={m} page={page} base={base} />
+      <EntetePage m={m} page={page} base={base} journal={journalPage} />
       <div className="pj-deux-b">
         <SectionDetails page={page} base={base} />
         <div className="pj-colonne">
