@@ -55,9 +55,21 @@ export type Video = {
 export type QuoiJournal = 'ajout' | 'statut' | 'date' | 'report' | 'reattribution' | 'arrivee' | 'annulation' | 'commentaire'
 export type EntreeJournal = { id: string; mission_id: string; page_id: string | null; element: string | null; quoi: QuoiJournal; avant: string; apres: string; texte: string; le: string }
 
-// Design : les visuels à faire.
+// Design : les visuels à faire. Leur suivi (maquette validée le 20/12/2026), comme celui d'une vidéo : la première date gardée
+// au premier report, réattribué à un autre projet ou annulé (il reste dans son projet d'origine, marqué).
 export type StatutVisuel = 'afaire' | 'attente' | 'livre'
-export type Visuel = { id: string; date: string | null; format: string; texte: string; statut: StatutVisuel }
+export type Visuel = {
+  id: string
+  date: string | null
+  format: string
+  texte: string
+  statut: StatutVisuel
+  date_depart: string | null
+  suivi: SuiviElement | null
+  suivi_le: string | null
+  vers: LienProjet | null
+  vient_de: LienProjet | null
+}
 
 export type Mission = {
   id: string
@@ -240,7 +252,18 @@ export const versVisuels = (v: unknown): Visuel[] =>
   liste(v).map((x) => {
     const o = objet(x)
     const statut: StatutVisuel = o.statut === 'attente' || o.statut === 'livre' ? o.statut : 'afaire'
-    return { id: ident(o.id), date: jourOuRien(o.date), format: chaine(o.format, 30), texte: chaine(o.texte, 300), statut }
+    return {
+      id: ident(o.id),
+      date: jourOuRien(o.date),
+      format: chaine(o.format, 30),
+      texte: chaine(o.texte, 300),
+      statut,
+      date_depart: jourOuRien(o.date_depart),
+      suivi: o.suivi === 'reattribuee' || o.suivi === 'annulee' ? o.suivi : null,
+      suivi_le: jourOuRien(o.suivi_le),
+      vers: lienProjet(o.vers),
+      vient_de: lienProjet(o.vient_de),
+    }
   })
 export const versFichiers = (v: unknown): FichierReponse[] =>
   liste(v)
@@ -369,6 +392,8 @@ export function parMois<T extends Pick<Tache, 'date' | 'titre'>>(taches: T[]): {
 // Reportée : sa date prévue a changé depuis la première, et elle n'est pas encore publiée.
 export const videoReportee = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
   !v.suivi && v.statut !== 'publiee' && Boolean(v.prevue && v.prevue_depart && v.prevue !== v.prevue_depart)
+// Un visuel reporté : sa date a changé depuis la première, et il n'est pas encore livré.
+export const visuelReporte = (v: Pick<Visuel, 'statut' | 'suivi' | 'date' | 'date_depart'>) => !v.suivi && v.statut !== 'livre' && Boolean(v.date && v.date_depart && v.date !== v.date_depart)
 // Une page reportée : son échéance a changé depuis la première.
 export const pageReportee = (p: Pick<PageMission, 'suivi' | 'echeance' | 'echeance_depart'>) => !p.suivi && Boolean(p.echeance && p.echeance_depart && p.echeance !== p.echeance_depart)
 // Publiée après un report.

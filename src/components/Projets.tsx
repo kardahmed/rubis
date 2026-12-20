@@ -27,8 +27,10 @@ import {
   type PageMission,
   type Tache,
   type Video,
+  type LienProjet,
   type Visuel,
   videoReportee,
+  visuelReporte,
 } from '@/lib/missions'
 import { Pastille } from './pastilles'
 import { Icone } from './ui'
@@ -535,8 +537,45 @@ export function PastilleVisuel({ v }: { v: Pick<Visuel, 'statut'> }) {
   )
 }
 
-export function TableVisuels({ visuels, modifier }: { visuels: Visuel[]; modifier?: (v: Visuel) => string }) {
+// L'état d'un visuel (maquette validée le 20/12/2026) : annulé, réattribué, reporté au… (de mon côté), ou son statut.
+export function EtatVisuel({ v, proprio }: { v: Visuel; proprio?: boolean }) {
+  if (v.suivi === 'annulee')
+    return (
+      <Pastille genre="discret" icone="croix">
+        Annulé
+      </Pastille>
+    )
+  if (v.suivi === 'reattribuee')
+    return (
+      <Pastille genre="discret" icone="cycle">
+        Réattribué
+      </Pastille>
+    )
+  if (proprio && v.date && visuelReporte(v))
+    return (
+      <div className="ligne" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <Pastille genre="attention" icone="horloge">
+          Reporté au {jourMois(v.date)}
+        </Pastille>
+        <PastilleVisuel v={v} />
+      </div>
+    )
+  return <PastilleVisuel v={v} />
+}
+
+// Les visuels d'une page Design. De mon côté (modifier donné) : la première date d'un visuel reporté, d'où il vient, où il
+// est parti ; côté client et designer : son état et sa date seulement.
+export function TableVisuels({ visuels, modifier, lienProjet }: { visuels: Visuel[]; modifier?: (v: Visuel) => string; lienProjet?: (l: LienProjet) => string }) {
   if (!visuels.length) return <p className="sous" style={{ padding: '14px 24px' }}>Aucun visuel pour l’instant.</p>
+  const proprio = Boolean(modifier)
+  const projet = (l: LienProjet) =>
+    lienProjet ? (
+      <Link className="lien-rouge" href={lienProjet(l)} scroll={false}>
+        {l.nom}
+      </Link>
+    ) : (
+      l.nom
+    )
   return (
     <div className="tableau bloc pj-defile" style={{ margin: 0 }}>
       <table>
@@ -553,21 +592,39 @@ export function TableVisuels({ visuels, modifier }: { visuels: Visuel[]; modifie
         </thead>
         <tbody>
           {visuels.map((v, i) => (
-            <tr key={v.id}>
+            <tr key={v.id} className={v.suivi ? 'sv-ligne-suivie' : undefined}>
               <td>{i + 1}</td>
-              <td style={{ whiteSpace: 'nowrap' }}>{v.date ? dateFr(v.date) : <span className="sous">À fixer</span>}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>
+                {v.date ? dateFr(v.date) : <span className="sous">À fixer</span>}
+                {proprio && visuelReporte(v) && v.date_depart && <span className="sv-trace">Prévu au départ le {jourMois(v.date_depart)}</span>}
+              </td>
               <td>{v.format}</td>
               <td>
-                {modifier ? (
-                  <Link href={modifier(v)} scroll={false} style={{ color: 'inherit' }}>
-                    « {v.texte} »
-                  </Link>
-                ) : (
-                  <>« {v.texte} »</>
+                <span className={v.suivi === 'annulee' ? 'barre' : undefined}>
+                  {modifier ? (
+                    <Link href={modifier(v)} scroll={false} style={{ color: 'inherit' }}>
+                      « {v.texte} »
+                    </Link>
+                  ) : (
+                    <>« {v.texte} »</>
+                  )}
+                </span>
+                {v.suivi === 'reattribuee' && v.vers && (
+                  <span className="sv-trace">
+                    {proprio ? 'Dans ' : 'Dans le projet '}
+                    {projet(v.vers)}
+                    {proprio && v.suivi_le ? ` depuis le ${jourMois(v.suivi_le)}` : ''}
+                  </span>
+                )}
+                {proprio && v.vient_de && (
+                  <span className="sv-trace">
+                    Vient de {projet(v.vient_de)}
+                    {v.vient_de.le ? `, depuis le ${jourMois(v.vient_de.le)}` : ''}
+                  </span>
                 )}
               </td>
               <td>
-                <PastilleVisuel v={v} />
+                <EtatVisuel v={v} proprio={proprio} />
               </td>
             </tr>
           ))}

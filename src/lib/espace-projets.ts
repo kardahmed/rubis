@@ -62,7 +62,7 @@ const versProjet = (p: Brut): ProjetClient => ({
     // Les pubs liées restent chez moi, comme la première date d'une vidéo reportée et le projet d'où elle vient : le client
     // ne voit que son état et sa date (maquette validée le 20/12/2026).
     videos: versVideos(g.videos).map((v) => ({ ...v, pubs: [], prevue_depart: null, vient_de: null })),
-    visuels: versVisuels(g.visuels),
+    visuels: versVisuels(g.visuels).map((v) => ({ ...v, date_depart: null, vient_de: null })),
     annulee: g.suivi === 'annulee',
   })),
   taches: (Array.isArray(p.taches) ? (p.taches as Brut[]) : []).map((t) => ({

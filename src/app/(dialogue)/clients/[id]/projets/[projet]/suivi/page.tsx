@@ -1,6 +1,16 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { FormAnnulerPage, FormAnnulerVideo, FormReattribuerPage, FormReattribuerVideo, FormReporterPage, FormReporterVideo } from '@/components/FormsMissions'
+import {
+  FormAnnulerPage,
+  FormAnnulerVideo,
+  FormAnnulerVisuel,
+  FormReattribuerPage,
+  FormReattribuerVideo,
+  FormReattribuerVisuel,
+  FormReporterPage,
+  FormReporterVideo,
+  FormReporterVisuel,
+} from '@/components/FormsMissions'
 import { listerMissions, lireMission } from '@/lib/donnees-missions'
 import { retourDepuis } from '@/lib/missions'
 
@@ -19,6 +29,21 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
   if (!page || page.suivi === 'reattribuee') notFound()
   const retour = retourDepuis(id, m.id, page.id)
   const quoi = un(sp.quoi)
+  // Un visuel de la page Design.
+  if (un(sp.visuel)) {
+    const visuel = page.visuels.find((v) => v.id === un(sp.visuel))
+    if (!visuel) notFound()
+    if (quoi === 'reporter') return <FormReporterVisuel m={m} page={page} visuel={visuel} retour={retour} />
+    if (quoi === 'annuler') return <FormAnnulerVisuel m={m} page={page} visuel={visuel} retour={retour} />
+    if (quoi === 'reattribuer') {
+      const projets = (await listerMissions(id))
+        .filter((x) => x.id !== m.id)
+        .map((x) => ({ id: x.id, nom: x.nom, pages: x.pages.filter((p) => p.genre === 'design' && !p.suivi).map((p) => ({ id: p.id, titre: p.titre })) }))
+        .filter((x) => x.pages.length)
+      return <FormReattribuerVisuel m={m} page={page} visuel={visuel} projets={projets} retour={retour} />
+    }
+    notFound()
+  }
   if (!un(sp.id)) {
     if (page.suivi) notFound()
     if (quoi === 'reporter') return <FormReporterPage m={m} page={page} retour={retour} />

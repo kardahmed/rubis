@@ -557,7 +557,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
               </div>
             </div>
             <div className="pj-bord">
-              <TableVisuels visuels={page.visuels} modifier={(v) => `${base}/visuel?page=${page.id}&id=${v.id}`} />
+              <TableVisuels visuels={page.visuels} modifier={(v) => `${base}/visuel?page=${page.id}&id=${v.id}`} lienProjet={(l) => `/clients/${m.client_id}/projets/${l.mission_id}?page=${l.page_id}`} />
             </div>
           </section>
           <SectionDetails page={page} base={base} titre="Charte et formats" />

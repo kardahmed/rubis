@@ -211,7 +211,12 @@ export async function dupliquerMission(_: Etat, formData: FormData): Promise<Eta
             const prevue = v.prevue_depart ?? v.prevue
             return { ...v, statut: 'script', pubs: [], prevue: prevue ? ajouterJours(prevue, decalage) : null, prevue_depart: null, publiee_le: null, suivi: null, suivi_le: null, vers: null, vient_de: null }
           }),
-        visuels: p.visuels.map((v) => ({ ...v, statut: 'afaire', date: v.date ? ajouterJours(v.date, decalage) : null })),
+        visuels: p.visuels
+          .filter((v) => v.suivi !== 'reattribuee')
+          .map((v) => {
+            const date = v.date_depart ?? v.date
+            return { ...v, statut: 'afaire', date: date ? ajouterJours(date, decalage) : null, date_depart: null, suivi: null, suivi_le: null, vers: null, vient_de: null }
+          }),
       })
       .select('id')
       .single()
@@ -772,11 +777,24 @@ export async function enregistrerVisuel(_: Etat, formData: FormData): Promise<Et
     format: FORMATS_VISUEL.find((f) => f === formData.get('format')) ?? FORMATS_VISUEL[0],
     texte: contenu,
     statut: (['afaire', 'attente', 'livre'] as StatutVisuel[]).find((s) => s === formData.get('statut')) ?? 'afaire',
+    date_depart: avant?.date_depart ?? null,
+    suivi: avant?.suivi ?? null,
+    suivi_le: avant?.suivi_le ?? null,
+    vers: avant?.vers ?? null,
+    vient_de: avant?.vient_de ?? null,
   }
   const visuels = avant ? page.visuels.map((v) => (v.id === avant.id ? visuel : v)) : [...page.visuels, visuel]
   visuels.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
   const { error } = await supabase.from('mission_pages').update({ visuels }).eq('id', page.id)
   if (error) return { erreur: 'Le visuel n’a pas pu être enregistré. Réessaie.', valeurs }
+  const ici = { mission_id: m.id, page_id: page.id, element: visuel.id }
+  const notes: Note[] = []
+  if (!avant) notes.push({ ...ici, quoi: 'ajout', apres: visuel.statut })
+  else {
+    if (avant.statut !== visuel.statut) notes.push({ ...ici, quoi: 'statut', avant: avant.statut, apres: visuel.statut })
+    if ((avant.date ?? '') !== (visuel.date ?? '')) notes.push({ ...ici, quoi: 'date', avant: avant.date ?? '', apres: visuel.date ?? '' })
+  }
+  await noter(supabase, notes)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
 }
@@ -790,8 +808,122 @@ export async function supprimerVisuel(_: Etat, formData: FormData): Promise<Etat
   if (!m || !page || !page.visuels.some((v) => v.id === id)) return { erreur: 'Ce visuel est introuvable.' }
   const { error } = await supabase.from('mission_pages').update({ visuels: page.visuels.filter((v) => v.id !== id) }).eq('id', page.id)
   if (error) return { erreur: 'Le visuel n’a pas pu être supprimé. Réessaie.' }
+  await supabase.from('mission_journal').delete().eq('page_id', page.id).eq('element', id)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Le suivi d'un visuel (maquette validée le 20/12/2026), comme celui d'une vidéo ----------
+
+async function visuelDe(formData: FormData) {
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const visuel = page?.visuels.find((v) => v.id === formData.get('id'))
+  return m && page && visuel ? { m, page, visuel } : null
+}
+const visuelDejaSuivi = (v: Visuel) => (v.suivi === 'annulee' ? 'Ce visuel est annulé.' : v.suivi === 'reattribuee' ? 'Ce visuel est déjà dans un autre projet.' : null)
+
+export async function reporterVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.', valeurs }
+  const { m, page, visuel } = cible
+  const deja = visuelDejaSuivi(visuel) ?? (visuel.statut === 'livre' ? 'Ce visuel est déjà livré.' : null)
+  if (deja) return { erreur: deja, valeurs }
+  const date = jour(formData.get('date'))
+  if (!date) return { erreur: 'Choisis la nouvelle date.', valeurs, champ: 'date' }
+  if (date === visuel.date) return { erreur: 'Choisis une autre date que celle prévue.', valeurs, champ: 'date' }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison du report.', valeurs, champ: 'raison' }
+  const visuels = page.visuels.map((v) => (v.id === visuel.id ? { ...v, date, date_depart: v.date_depart ?? v.date } : v))
+  visuels.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'report', avant: visuel.date ?? '', apres: date, texte: raison }], () =>
+    supabase.from('mission_pages').update({ visuels }).eq('id', page.id),
+  )
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'Le visuel n’a pas pu être reporté. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Réattribuer : il passe dans la page Design d'un autre projet du client, avec son journal ; il reste visible ici, marqué.
+export async function reattribuerVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.', valeurs }
+  const { m, page, visuel } = cible
+  const deja = visuelDejaSuivi(visuel)
+  if (deja) return { erreur: deja, valeurs }
+  const versMission = String(formData.get('vers_mission') ?? '')
+  const autre = estIdentifiant(versMission) && versMission !== m.id ? await lireMission(versMission, m.client_id) : null
+  const versPage = autre?.pages.find((p) => p.id === formData.get('vers_page') && p.genre === 'design' && !p.suivi)
+  if (!autre || !versPage) return { erreur: 'Choisis le projet et la page qui reçoivent le visuel.', valeurs }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison de la réattribution.', valeurs, champ: 'raison' }
+  const le = aujourdhui()
+  const copie: Visuel = { ...visuel, id: nouvelId(), suivi: null, suivi_le: null, vers: null, vient_de: { mission_id: m.id, page_id: page.id, nom: m.nom, le } }
+  const marque: Visuel = { ...visuel, suivi: 'reattribuee', suivi_le: le, vers: { mission_id: autre.id, page_id: versPage.id, nom: autre.nom, le } }
+  const { data: passe, error: e } = await supabase.from('mission_journal').select('quoi,avant,apres,texte,le').eq('page_id', page.id).eq('element', visuel.id)
+  if (e) return { erreur: ECHEC_JOURNAL, valeurs }
+  const notes: Note[] = [
+    ...(passe as Pick<Note, 'quoi' | 'avant' | 'apres' | 'texte' | 'le'>[]).map((n) => ({ ...n, mission_id: autre.id, page_id: versPage.id, element: copie.id })),
+    { mission_id: autre.id, page_id: versPage.id, element: copie.id, quoi: 'arrivee', avant: m.nom, texte: raison },
+    { mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'reattribution', apres: autre.nom, texte: raison },
+  ]
+  const recus = [...versPage.visuels, copie].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+  const r = await noterPuis(supabase, notes, async () => {
+    const recue = await supabase.from('mission_pages').update({ visuels: recus }).eq('id', versPage.id)
+    if (recue.error) return recue
+    const partie = await supabase
+      .from('mission_pages')
+      .update({ visuels: page.visuels.map((v) => (v.id === visuel.id ? marque : v)) })
+      .eq('id', page.id)
+    if (partie.error) await supabase.from('mission_pages').update({ visuels: versPage.visuels }).eq('id', versPage.id)
+    return partie
+  })
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'Le visuel n’a pas pu être réattribué. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+export async function annulerVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.', valeurs }
+  const { m, page, visuel } = cible
+  const deja = visuelDejaSuivi(visuel)
+  if (deja) return { erreur: deja, valeurs }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison de l’annulation.', valeurs, champ: 'raison' }
+  const visuels = page.visuels.map((v) => (v.id === visuel.id ? { ...v, suivi: 'annulee' as const, suivi_le: aujourdhui() } : v))
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'annulation', texte: raison }], () =>
+    supabase.from('mission_pages').update({ visuels }).eq('id', page.id),
+  )
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'Le visuel n’a pas pu être annulé. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Un commentaire dans le journal d'un visuel, depuis sa fenêtre.
+export async function commenterVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.' }
+  const mot = texte(formData.get('texte'), 2000)
+  if (!mot) return { erreur: 'Écris ton commentaire.' }
+  const { error } = await supabase.from('mission_journal').insert(ligneNote({ mission_id: cible.m.id, page_id: cible.page.id, element: cible.visuel.id, quoi: 'commentaire', texte: mot }))
+  if (error) return { erreur: 'Le commentaire n’a pas pu être ajouté. Réessaie.' }
+  revalidatePath(`/clients/${cible.m.client_id}`, 'layout')
+  return { ok: 'Ajouté' }
 }
 
 // ---------- Partager la page Design avec le designer (proposition 3) ----------

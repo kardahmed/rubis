@@ -10,6 +10,8 @@ import {
   ajouterPage,
   annulerPage,
   annulerVideo,
+  annulerVisuel,
+  commenterVisuel,
   creerMission,
   dupliquerMission,
   enregistrerBloc,
@@ -24,8 +26,10 @@ import {
   modifierPage,
   reattribuerPage,
   reattribuerVideo,
+  reattribuerVisuel,
   reporterPage,
   reporterVideo,
+  reporterVisuel,
   supprimerBloc,
   supprimerMission,
   supprimerPage,
@@ -44,6 +48,7 @@ import {
   STATUTS_VIDEO,
   STATUTS_VISUEL,
   type Bloc,
+  type EntreeJournal,
   type GenreBloc,
   type Mission,
   type PageMission,
@@ -53,6 +58,7 @@ import {
 } from '@/lib/missions'
 import type { Etat } from '@/lib/types'
 import { ANeuf } from './ANeuf'
+import { ListeJournal } from './JournalSuivi'
 import { Champ, Icone, Message, Segment, classeBouton, type NomIcone } from './ui'
 
 const dateFr = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
@@ -823,6 +829,134 @@ export function FormAnnulerVideo({ m, page, video, retour }: { m: Mission; page:
   )
 }
 
+// ---------- Le suivi d'un visuel (maquette validée le 20/12/2026), comme celui d'une vidéo ----------
+
+function ChampsVisuel({ m, page, visuel, retour }: { m: Mission; page: PageMission; visuel: Visuel; retour: string }) {
+  return (
+    <>
+      <input type="hidden" name="mission_id" value={m.id} />
+      <input type="hidden" name="page_id" value={page.id} />
+      <input type="hidden" name="id" value={visuel.id} />
+      <input type="hidden" name="retour" value={retour} />
+    </>
+  )
+}
+
+export function FormReporterVisuel({ m, page, visuel, retour }: { m: Mission; page: PageMission; visuel: Visuel; retour: string }) {
+  const [etat, action, enCours] = useActionState(reporterVisuel, {})
+  const v = etat.valeurs
+  return (
+    <>
+      <Titre titre="Reporter le visuel" sous={`« ${visuel.texte} »`} />
+      <form action={action}>
+        <ChampsVisuel m={m} page={page} visuel={visuel} retour={retour} />
+        {visuel.date && (
+          <p className="remarque">
+            <Icone nom="horloge" taille={16} />
+            <span>Prévu le {dateFr(visuel.date)}.</span>
+          </p>
+        )}
+        <div className="rangee">
+          <Champ id="date" label="Nouvelle date" type="date" taille="court" defaultValue={v?.date ?? ''} required />
+        </div>
+        <ChampRaison valeur={v?.raison} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Il reste dans le projet {m.nom}. Le client voit la nouvelle date.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Reporter" enCours={enCours} icone="horloge" />
+      </form>
+    </>
+  )
+}
+
+export function FormReattribuerVisuel({ m, page, visuel, projets, retour }: { m: Mission; page: PageMission; visuel: Visuel; projets: ProjetCible[]; retour: string }) {
+  const [etat, action, enCours] = useActionState(reattribuerVisuel, {})
+  const v = etat.valeurs
+  const [projet, setProjet] = useState(v?.vers_mission ?? projets[0]?.id ?? '')
+  const pages = projets.find((p) => p.id === projet)?.pages ?? []
+  if (!projets.length)
+    return (
+      <>
+        <Titre titre="Réattribuer le visuel" sous={`« ${visuel.texte} »`} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Aucun autre projet de ce client n’a de page Design.</span>
+        </p>
+        <div className="actions">
+          <Link href={retour} className={classeBouton()} scroll={false}>
+            Fermer
+          </Link>
+        </div>
+      </>
+    )
+  return (
+    <>
+      <Titre titre="Réattribuer le visuel" sous={`« ${visuel.texte} »`} />
+      <form action={action}>
+        <ChampsVisuel m={m} page={page} visuel={visuel} retour={retour} />
+        <div className="rangee">
+          <div className="champ">
+            <label htmlFor="vers_mission">Vers le projet</label>
+            <select id="vers_mission" name="vers_mission" className="choix" value={projet} onChange={(e) => setProjet(e.target.value)}>
+              {projets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nom}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="champ">
+            <label htmlFor="vers_page">Dans la page</label>
+            <select key={projet} id="vers_page" name="vers_page" className="choix" defaultValue={v?.vers_page ?? pages[0]?.id}>
+              {pages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.titre}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <ChampRaison valeur={v?.raison} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Il reste visible dans le projet {m.nom}, marqué « Réattribué ». Son journal le suit.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Réattribuer" enCours={enCours} icone="cycle" />
+      </form>
+    </>
+  )
+}
+
+export function FormAnnulerVisuel({ m, page, visuel, retour }: { m: Mission; page: PageMission; visuel: Visuel; retour: string }) {
+  const [etat, action, enCours] = useActionState(annulerVisuel, {})
+  return (
+    <>
+      <Titre titre="Annuler le visuel" sous={`« ${visuel.texte} »`} />
+      <form action={action}>
+        <ChampsVisuel m={m} page={page} visuel={visuel} retour={retour} />
+        <p className="remarque">
+          <Icone nom="alerte" taille={16} />
+          <span>Il reste visible, barré, et ne compte plus dans les visuels à livrer. Le client le voit annulé, sans la raison.</span>
+        </p>
+        <ChampRaison valeur={etat.valeurs?.raison} />
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <div className="actions">
+          <Link href={retour} className={classeBouton()} scroll={false}>
+            Garder le visuel
+          </Link>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+            <Icone nom="croix" />
+            Annuler le visuel
+          </button>
+        </div>
+      </form>
+    </>
+  )
+}
+
 // ---------- Le suivi d'une page entière (maquette validée le 20/12/2026) ----------
 
 function ChampsPage({ m, page, retour }: { m: Mission; page: PageMission; retour: string }) {
@@ -976,7 +1110,54 @@ export function FormLierPubs({ m, page, video, pubs, retour }: { m: Mission; pag
 
 // ---------- Design : un visuel ----------
 
-export function FormVisuel({ m, page, visuel, retour }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string }) {
+// Ce qui suit un visuel dans sa fenêtre : ses actions de suivi, son journal et un commentaire.
+export type SuiviVisuel = { journal: EntreeJournal[]; reporter: string; reattribuer: string; annuler: string }
+function CommenterVisuel({ m, page, visuel }: { m: Mission; page: PageMission; visuel: Visuel }) {
+  const [etat, action, enCours] = useActionState(commenterVisuel, {})
+  return (
+    <form action={action} className="pile" style={{ gap: 8 }}>
+      <input type="hidden" name="mission_id" value={m.id} />
+      <input type="hidden" name="page_id" value={page.id} />
+      <input type="hidden" name="id" value={visuel.id} />
+      <div className="sv-commenter">
+        <textarea name="texte" className="saisie basse" rows={2} maxLength={2000} aria-label="Commentaire" placeholder="Ajouter un commentaire" required />
+        <button type="submit" className={classeBouton()} disabled={enCours}>
+          <Icone nom="plus" taille={16} />
+          Ajouter
+        </button>
+      </div>
+      {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+    </form>
+  )
+}
+function BlocSuiviVisuel({ m, page, visuel, suivi }: { m: Mission; page: PageMission; visuel: Visuel; suivi: SuiviVisuel }) {
+  const aSuivre = !visuel.suivi && visuel.statut !== 'livre'
+  return (
+    <div className="pile" style={{ gap: 12 }}>
+      <h2 style={{ fontSize: 17 }}>Suivi du visuel</h2>
+      {aSuivre && (
+        <div className="ligne" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Link className={classeBouton('secondaire', 'petit')} href={suivi.reporter} scroll={false}>
+            <Icone nom="horloge" taille={15} />
+            Reporter
+          </Link>
+          <Link className={classeBouton('secondaire', 'petit')} href={suivi.reattribuer} scroll={false}>
+            <Icone nom="cycle" taille={15} />
+            Réattribuer
+          </Link>
+          <Link className={classeBouton('secondaire', 'petit')} href={suivi.annuler} scroll={false}>
+            <Icone nom="croix" taille={15} />
+            Annuler le visuel
+          </Link>
+        </div>
+      )}
+      <CommenterVisuel m={m} page={page} visuel={visuel} />
+      {suivi.journal.length > 0 ? <ListeJournal entrees={suivi.journal} sujet="visuel" /> : <p className="sous">Rien dans le journal pour l’instant.</p>}
+    </div>
+  )
+}
+
+export function FormVisuel({ m, page, visuel, retour, suivi }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string; suivi?: SuiviVisuel }) {
   const [etat, action, enCours] = useActionState(enregistrerVisuel, {})
   const v = etat.valeurs
   return (
@@ -1014,6 +1195,7 @@ export function FormVisuel({ m, page, visuel, retour }: { m: Mission; page: Page
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label={visuel ? 'Enregistrer' : 'Ajouter le visuel'} enCours={enCours} icone={visuel ? 'coche' : 'plus'} />
       </form>
+      {visuel && suivi && <BlocSuiviVisuel m={m} page={page} visuel={visuel} suivi={suivi} />}
       {visuel && <Supprimer action={supprimerVisuel} champs={{ mission_id: m.id, page_id: page.id, id: visuel.id, retour }} label="Supprimer ce visuel" />}
     </>
   )

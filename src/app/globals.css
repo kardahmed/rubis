@@ -7215,6 +7215,11 @@ a.pj-lien:hover {
   border-radius: 16px;
   background: var(--surface);
 }
+/* Un visuel annulé ou parti dans un autre projet : sa ligne en gris. */
+tr.sv-ligne-suivie td {
+  background: var(--surface-2);
+  color: var(--gris);
+}
 /* Une page annulée : barrée dans les onglets ; la trace d'une page partie : en gris. */
 .onglets a.sv-onglet-annule {
   text-decoration: line-through;

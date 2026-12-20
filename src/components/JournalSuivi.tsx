@@ -1,9 +1,14 @@
 // Le journal d'une vidéo, d'un visuel ou d'une page (maquette validée le 20/12/2026) : daté, du plus récent au plus ancien,
 // avec ce qui a changé et la raison écrite. Toujours de mon côté, jamais côté client.
 import { dateFr, jourDe } from '@/lib/calculs'
-import { libelleStatutVideo, type EntreeJournal, type StatutVideo } from '@/lib/missions'
+import { libelleStatutVideo, libelleStatutVisuel, type EntreeJournal, type StatutVideo, type StatutVisuel } from '@/lib/missions'
 
-const statutEnMots = (s: string) => libelleStatutVideo((['script', 'prete', 'publiee'] as StatutVideo[]).find((x) => x === s) ?? 'script')
+// De quoi parle le journal : une vidéo ou une page (au féminin), un visuel (au masculin, avec ses propres statuts).
+export type SujetJournal = 'video' | 'visuel' | 'page'
+const statutEnMots = (s: string, sujet: SujetJournal) =>
+  sujet === 'visuel'
+    ? libelleStatutVisuel((['afaire', 'attente', 'livre'] as StatutVisuel[]).find((x) => x === s) ?? 'afaire')
+    : libelleStatutVideo((['script', 'prete', 'publiee'] as StatutVideo[]).find((x) => x === s) ?? 'script')
 
 function Changement({ avant, apres }: { avant: string; apres: string }) {
   return (
@@ -29,15 +34,16 @@ function Changement({ avant, apres }: { avant: string; apres: string }) {
   )
 }
 
-function Entree({ e }: { e: EntreeJournal }) {
+function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
+  const f = sujet === 'visuel' ? '' : 'e'
   const titre = {
-    ajout: `Ajoutée, ${statutEnMots(e.apres).toLowerCase()}`,
-    statut: statutEnMots(e.apres),
+    ajout: `Ajouté${f}, ${statutEnMots(e.apres, sujet).toLowerCase()}`,
+    statut: statutEnMots(e.apres, sujet),
     date: 'Date prévue changée',
-    report: 'Reportée',
-    reattribution: `Réattribuée vers ${e.apres}`,
-    arrivee: `Réattribuée depuis ${e.avant}`,
-    annulation: 'Annulée',
+    report: `Reporté${f}`,
+    reattribution: `Réattribué${f} vers ${e.apres}`,
+    arrivee: `Réattribué${f} depuis ${e.avant}`,
+    annulation: `Annulé${f}`,
     commentaire: 'Commentaire',
   }[e.quoi]
   return (
@@ -50,7 +56,7 @@ function Entree({ e }: { e: EntreeJournal }) {
 }
 
 // attente : ce qui est prévu et pas encore fait (« Publication prévue »), en tête, avec sa date.
-export function ListeJournal({ entrees, attente }: { entrees: EntreeJournal[]; attente?: { date: string; titre: string } | null }) {
+export function ListeJournal({ entrees, attente, sujet = 'video' }: { entrees: EntreeJournal[]; attente?: { date: string; titre: string } | null; sujet?: SujetJournal }) {
   return (
     <div className="sv-defile">
       <ol className="historique">
@@ -68,7 +74,7 @@ export function ListeJournal({ entrees, attente }: { entrees: EntreeJournal[]; a
             <span className="point" aria-hidden="true" />
             <div className="pile" style={{ gap: 4, minWidth: 0 }}>
               <span className="petit chiffres">{dateFr(jourDe(e.le))}</span>
-              <Entree e={e} />
+              <Entree e={e} sujet={sujet} />
             </div>
           </li>
         ))}
