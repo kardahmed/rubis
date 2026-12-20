@@ -57,7 +57,8 @@ async function missionDe(formData: FormData) {
 // daté, avec sa raison. Jamais côté client.
 type Supabase = Awaited<ReturnType<typeof utilisateur>>['supabase']
 type Note = { mission_id: string; page_id: string | null; element: string | null; quoi: QuoiJournal; avant?: string; apres?: string; texte?: string; le?: string }
-const ligneNote = (n: Note) => ({ ...n, avant: (n.avant ?? '').slice(0, 200), apres: (n.apres ?? '').slice(0, 200), texte: (n.texte ?? '').slice(0, 2000) })
+// Toutes les lignes portent les mêmes colonnes : dans un envoi groupé, une colonne absente partirait vide (le jour compris).
+const ligneNote = (n: Note) => ({ ...n, avant: (n.avant ?? '').slice(0, 200), apres: (n.apres ?? '').slice(0, 200), texte: (n.texte ?? '').slice(0, 2000), le: n.le ?? new Date().toISOString() })
 
 // Ce qui se note tout seul (ajout, statut, date) : un échec n'empêche pas d'enregistrer.
 async function noter(supabase: Supabase, notes: Note[]) {
