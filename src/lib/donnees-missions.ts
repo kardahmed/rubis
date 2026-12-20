@@ -2,7 +2,7 @@
 // rend que ce qui est à moi. Sans la table (migration pas encore passée), les lectures rendent du vide au lieu de casser.
 import { cache } from 'react'
 import { estIdentifiant } from './donnees'
-import { versMission, versPage, versTache, type Mission, type PageMission, type Tache } from './missions'
+import { versEntreeJournal, versMission, versPage, versTache, type EntreeJournal, type Mission, type PageMission, type Tache } from './missions'
 import { createClient } from './supabase/server'
 
 const MISSION = 'id,client_id,nom,statut,debut,fin,devis_id,facture_id,budget_id,brief,brief_publie_le,objectifs,termine_le,created_at'
@@ -63,6 +63,19 @@ export const lireMission = cache(async (id: string, clientId?: string): Promise<
   if (taches.error) throw new Error(`Lecture des tâches : ${taches.error.message}`)
   return { ...mission, pages: (pages.data as Record<string, unknown>[]).map(versPage), taches: (taches.data as Record<string, unknown>[]).map(versTache) }
 })
+
+// Le journal d'une page (ses vidéos, ses visuels et la page elle-même), le plus récent d'abord. Sans la table : rien.
+const JOURNAL = 'id,mission_id,page_id,element,quoi,avant,apres,texte,le'
+export async function lireJournal(pageId: string): Promise<EntreeJournal[]> {
+  if (!estIdentifiant(pageId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('mission_journal').select(JOURNAL).eq('page_id', pageId).order('le', { ascending: false }).limit(1000)
+  if (error) {
+    if (absente(error)) return []
+    throw new Error(`Lecture du journal : ${error.message}`)
+  }
+  return (data as Record<string, unknown>[]).map(versEntreeJournal)
+}
 
 // Le devis et la facture liés à un projet.
 export async function lireLiensMission(m: Pick<Mission, 'devis_id' | 'facture_id'>): Promise<LiensMission> {

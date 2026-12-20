@@ -2,12 +2,13 @@
 
 // Les fenêtres des projets des clients (maquettes validées le 18/12/2026) : nouveau projet, modifier, dupliquer, supprimer ;
 // le brief et ses objectifs ; une page ; une tâche ; un bloc de détails ; une vidéo ; un visuel ; les pubs d'une vidéo ;
-// et les notes internes, enregistrées en quittant la zone.
+// le suivi d'une vidéo (reporter, réattribuer, annuler) ; et les notes internes, enregistrées en quittant la zone.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useActionState, useRef, useState } from 'react'
 import {
   ajouterPage,
+  annulerVideo,
   creerMission,
   dupliquerMission,
   enregistrerBloc,
@@ -20,6 +21,8 @@ import {
   modifierMission,
   modifierObjectifs,
   modifierPage,
+  reattribuerVideo,
+  reporterVideo,
   supprimerBloc,
   supprimerMission,
   supprimerPage,
@@ -638,6 +641,10 @@ export function FormVideo({ m, page, video, retour }: { m: Mission; page: PageMi
             </select>
           </div>
         </div>
+        <div className="rangee">
+          <Champ id="prevue" label="Prévue le" type="date" taille="court" defaultValue={v?.prevue ?? video?.prevue ?? ''} />
+          <Champ id="publiee_le" label="Publiée le" type="date" taille="court" defaultValue={v?.publiee_le ?? video?.publiee_le ?? ''} />
+        </div>
         <fieldset className="champ plein">
           <legend>Plan par plan</legend>
           <div className="pj-plans-saisie">
@@ -667,6 +674,147 @@ export function FormVideo({ m, page, video, retour }: { m: Mission; page: PageMi
         <Actions retour={retour} label={video ? 'Enregistrer' : 'Ajouter la vidéo'} enCours={enCours} icone={video ? 'coche' : 'plus'} />
       </form>
       {video && <Supprimer action={supprimerVideo} champs={{ mission_id: m.id, page_id: page.id, id: video.id, retour }} label="Supprimer cette vidéo" />}
+    </>
+  )
+}
+
+// ---------- Le suivi d'une vidéo (maquette validée le 20/12/2026) ----------
+
+function ChampsVideo({ m, page, video, retour }: { m: Mission; page: PageMission; video: Video; retour: string }) {
+  return (
+    <>
+      <input type="hidden" name="mission_id" value={m.id} />
+      <input type="hidden" name="page_id" value={page.id} />
+      <input type="hidden" name="id" value={video.id} />
+      <input type="hidden" name="retour" value={retour} />
+    </>
+  )
+}
+
+function ChampRaison({ valeur }: { valeur?: string }) {
+  return (
+    <div className="champ">
+      <label htmlFor="raison">Raison</label>
+      <textarea id="raison" name="raison" className="saisie" rows={3} maxLength={2000} defaultValue={valeur} required />
+    </div>
+  )
+}
+
+// Reporter : la nouvelle date et la raison. Elle reste dans son projet.
+export function FormReporterVideo({ m, page, video, retour }: { m: Mission; page: PageMission; video: Video; retour: string }) {
+  const [etat, action, enCours] = useActionState(reporterVideo, {})
+  const v = etat.valeurs
+  return (
+    <>
+      <Titre titre="Reporter la vidéo" sous={video.titre} />
+      <form action={action}>
+        <ChampsVideo m={m} page={page} video={video} retour={retour} />
+        {video.prevue && (
+          <p className="remarque">
+            <Icone nom="horloge" taille={16} />
+            <span>Prévue le {dateFr(video.prevue)}.</span>
+          </p>
+        )}
+        <div className="rangee">
+          <Champ id="date" label="Nouvelle date" type="date" taille="court" defaultValue={v?.date ?? ''} required />
+        </div>
+        <ChampRaison valeur={v?.raison} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Elle reste dans le projet {m.nom}. Le client voit la nouvelle date.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Reporter" enCours={enCours} icone="horloge" />
+      </form>
+    </>
+  )
+}
+
+// Réattribuer : le projet et la page qui la reçoivent, et la raison. Elle reste visible ici, marquée « Réattribuée ».
+export type ProjetCible = { id: string; nom: string; pages: { id: string; titre: string }[] }
+export function FormReattribuerVideo({ m, page, video, projets, retour }: { m: Mission; page: PageMission; video: Video; projets: ProjetCible[]; retour: string }) {
+  const [etat, action, enCours] = useActionState(reattribuerVideo, {})
+  const v = etat.valeurs
+  const [projet, setProjet] = useState(v?.vers_mission ?? projets[0]?.id ?? '')
+  const pages = projets.find((p) => p.id === projet)?.pages ?? []
+  if (!projets.length)
+    return (
+      <>
+        <Titre titre="Réattribuer la vidéo" sous={video.titre} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Aucun autre projet de ce client n’a de page Stratégie créatives.</span>
+        </p>
+        <div className="actions">
+          <Link href={retour} className={classeBouton()} scroll={false}>
+            Fermer
+          </Link>
+        </div>
+      </>
+    )
+  return (
+    <>
+      <Titre titre="Réattribuer la vidéo" sous={video.titre} />
+      <form action={action}>
+        <ChampsVideo m={m} page={page} video={video} retour={retour} />
+        <div className="rangee">
+          <div className="champ">
+            <label htmlFor="vers_mission">Vers le projet</label>
+            <select id="vers_mission" name="vers_mission" className="choix" value={projet} onChange={(e) => setProjet(e.target.value)}>
+              {projets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nom}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="champ">
+            <label htmlFor="vers_page">Dans la page</label>
+            <select key={projet} id="vers_page" name="vers_page" className="choix" defaultValue={v?.vers_page ?? pages[0]?.id}>
+              {pages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.titre}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <ChampRaison valeur={v?.raison} />
+        <p className="remarque">
+          <Icone nom="info" taille={16} />
+          <span>Elle reste visible dans le projet {m.nom}, marquée « Réattribuée ». Son journal la suit.</span>
+        </p>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Réattribuer" enCours={enCours} icone="cycle" />
+      </form>
+    </>
+  )
+}
+
+// Annuler : la raison est obligatoire. « Garder la vidéo » ferme la fenêtre (proposition 5, validée le 20/12/2026).
+export function FormAnnulerVideo({ m, page, video, retour }: { m: Mission; page: PageMission; video: Video; retour: string }) {
+  const [etat, action, enCours] = useActionState(annulerVideo, {})
+  return (
+    <>
+      <Titre titre="Annuler la vidéo" sous={video.titre} />
+      <form action={action}>
+        <ChampsVideo m={m} page={page} video={video} retour={retour} />
+        <p className="remarque">
+          <Icone nom="alerte" taille={16} />
+          <span>Elle reste visible, barrée, et ne compte plus dans les vidéos à livrer. Le client la voit annulée, sans la raison.</span>
+        </p>
+        <ChampRaison valeur={etat.valeurs?.raison} />
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <div className="actions">
+          <Link href={retour} className={classeBouton()} scroll={false}>
+            Garder la vidéo
+          </Link>
+          <button type="submit" className={classeBouton('principal')} disabled={enCours}>
+            <Icone nom="croix" />
+            Annuler la vidéo
+          </button>
+        </div>
+      </form>
     </>
   )
 }

@@ -23,6 +23,7 @@ import {
   type GenrePage,
   type ObjectifMission,
   type PlanVideo,
+  type QuoiJournal,
   type StatutVideo,
   type StatutVisuel,
   type Video,
@@ -50,6 +51,36 @@ const rafraichir = (clientId: string) => {
 async function missionDe(formData: FormData) {
   const id = String(formData.get('mission_id') ?? '')
   return estIdentifiant(id) ? lireMission(id) : null
+}
+
+// Le journal (maquette validée le 20/12/2026) : chaque ajout, changement, report, réattribution, annulation et commentaire,
+// daté, avec sa raison. Jamais côté client.
+type Supabase = Awaited<ReturnType<typeof utilisateur>>['supabase']
+type Note = { mission_id: string; page_id: string | null; element: string | null; quoi: QuoiJournal; avant?: string; apres?: string; texte?: string; le?: string }
+const ligneNote = (n: Note) => ({ ...n, avant: (n.avant ?? '').slice(0, 200), apres: (n.apres ?? '').slice(0, 200), texte: (n.texte ?? '').slice(0, 2000) })
+
+// Ce qui se note tout seul (ajout, statut, date) : un échec n'empêche pas d'enregistrer.
+async function noter(supabase: Supabase, notes: Note[]) {
+  if (notes.length) await supabase.from('mission_journal').insert(notes.map(ligneNote))
+}
+
+// Ce qui porte une raison (report, réattribution, annulation) : la raison s'écrit d'abord ; si l'écriture qui suit échoue,
+// elle est retirée, pour que le journal ne raconte rien qui n'a pas eu lieu.
+async function noterPuis(supabase: Supabase, notes: Note[], ecrire: () => PromiseLike<{ error: unknown }>): Promise<'ok' | 'journal' | 'ecriture'> {
+  const { data, error } = await supabase.from('mission_journal').insert(notes.map(ligneNote)).select('id')
+  if (error || !data) return 'journal'
+  const { error: e } = await ecrire()
+  if (e) {
+    await supabase
+      .from('mission_journal')
+      .delete()
+      .in(
+        'id',
+        (data as { id: string }[]).map((x) => x.id),
+      )
+    return 'ecriture'
+  }
+  return 'ok'
 }
 
 // Le devis ou la facture choisi : « devis:<id> » ou « facture:<id> ».
@@ -171,7 +202,13 @@ export async function dupliquerMission(_: Etat, formData: FormData): Promise<Eta
         brief: p.brief,
         echeance: p.echeance ? ajouterJours(p.echeance, decalage) : null,
         blocs: p.blocs,
-        videos: p.videos.map((v) => ({ ...v, statut: 'script', pubs: [] })),
+        // Les vidéos parties dans un autre projet restent là-bas ; les autres repartent en script, sans suivi.
+        videos: p.videos
+          .filter((v) => v.suivi !== 'reattribuee')
+          .map((v) => {
+            const prevue = v.prevue_depart ?? v.prevue
+            return { ...v, statut: 'script', pubs: [], prevue: prevue ? ajouterJours(prevue, decalage) : null, prevue_depart: null, publiee_le: null, suivi: null, suivi_le: null, vers: null, vient_de: null }
+          }),
         visuels: p.visuels.map((v) => ({ ...v, statut: 'afaire', date: v.date ? ajouterJours(v.date, decalage) : null })),
       })
       .select('id')
@@ -428,6 +465,8 @@ export async function enregistrerVideo(_: Etat, formData: FormData): Promise<Eta
   const id = String(formData.get('id') ?? '')
   const avant = id ? page.videos.find((v) => v.id === id) : undefined
   if (id && !avant) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const prevue = jour(formData.get('prevue')) || null
+  const publiee = jour(formData.get('publiee_le')) || null
   const video: Video = {
     id: avant?.id ?? nouvelId(),
     titre,
@@ -439,10 +478,26 @@ export async function enregistrerVideo(_: Etat, formData: FormData): Promise<Eta
     cta: texte(formData.get('cta'), 200),
     musique: texte(formData.get('musique'), 200),
     pubs: avant?.pubs ?? [],
+    prevue,
+    prevue_depart: avant?.prevue_depart ?? null,
+    // Publiée sans date : aujourd'hui.
+    publiee_le: statut === 'publiee' ? (publiee ?? avant?.publiee_le ?? aujourdhui()) : null,
+    suivi: avant?.suivi ?? null,
+    suivi_le: avant?.suivi_le ?? null,
+    vers: avant?.vers ?? null,
+    vient_de: avant?.vient_de ?? null,
   }
   const videos = avant ? page.videos.map((v) => (v.id === avant.id ? video : v)) : [...page.videos, video]
   const { error } = await supabase.from('mission_pages').update({ videos }).eq('id', page.id)
   if (error) return { erreur: 'La vidéo n’a pas pu être enregistrée. Réessaie.', valeurs }
+  const ici = { mission_id: m.id, page_id: page.id, element: video.id }
+  const notes: Note[] = []
+  if (!avant) notes.push({ ...ici, quoi: 'ajout', apres: statut })
+  else {
+    if (avant.statut !== statut) notes.push({ ...ici, quoi: 'statut', avant: avant.statut, apres: statut })
+    if ((avant.prevue ?? '') !== (prevue ?? '')) notes.push({ ...ici, quoi: 'date', avant: avant.prevue ?? '', apres: prevue ?? '' })
+  }
+  await noter(supabase, notes)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
 }
@@ -456,8 +511,141 @@ export async function supprimerVideo(_: Etat, formData: FormData): Promise<Etat>
   if (!m || !page || !page.videos.some((v) => v.id === id)) return { erreur: 'Cette vidéo est introuvable.' }
   const { error } = await supabase.from('mission_pages').update({ videos: page.videos.filter((v) => v.id !== id) }).eq('id', page.id)
   if (error) return { erreur: 'La vidéo n’a pas pu être supprimée. Réessaie.' }
+  await supabase.from('mission_journal').delete().eq('page_id', page.id).eq('element', id)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Le suivi d'une vidéo (maquette validée le 20/12/2026) : reporter, réattribuer, annuler, commenter ----------
+
+// La vidéo visée, encore à suivre : ni annulée, ni partie dans un autre projet.
+async function videoDe(formData: FormData) {
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const video = page?.videos.find((v) => v.id === formData.get('id'))
+  return m && page && video ? { m, page, video } : null
+}
+const dejaSuivie = (v: Video) => (v.suivi === 'annulee' ? 'Cette vidéo est annulée.' : v.suivi === 'reattribuee' ? 'Cette vidéo est déjà dans un autre projet.' : null)
+const ECHEC_JOURNAL = 'La raison n’a pas pu être notée. Rien n’a changé. Réessaie.'
+
+// Reporter : une nouvelle date et la raison. Elle reste dans son projet ; la première date prévue est gardée.
+export async function reporterVideo(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await videoDe(formData)
+  if (!cible) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const { m, page, video } = cible
+  const deja = dejaSuivie(video) ?? (video.statut === 'publiee' ? 'Cette vidéo est déjà publiée.' : null)
+  if (deja) return { erreur: deja, valeurs }
+  const date = jour(formData.get('date'))
+  if (!date) return { erreur: 'Choisis la nouvelle date.', valeurs, champ: 'date' }
+  if (date === video.prevue) return { erreur: 'Choisis une autre date que celle prévue.', valeurs, champ: 'date' }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison du report.', valeurs, champ: 'raison' }
+  const videos = page.videos.map((v) => (v.id === video.id ? { ...v, prevue: date, prevue_depart: v.prevue_depart ?? v.prevue } : v))
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'report', avant: video.prevue ?? '', apres: date, texte: raison }], () =>
+    supabase.from('mission_pages').update({ videos }).eq('id', page.id),
+  )
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'La vidéo n’a pas pu être reportée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Réattribuer : la vidéo passe dans une page Stratégie créatives d'un autre projet du client, avec son journal. Elle reste
+// visible dans son projet d'origine, marquée « Réattribuée », avec le lien vers celui qui la reçoit.
+export async function reattribuerVideo(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await videoDe(formData)
+  if (!cible) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const { m, page, video } = cible
+  const deja = dejaSuivie(video)
+  if (deja) return { erreur: deja, valeurs }
+  const versMission = String(formData.get('vers_mission') ?? '')
+  const autre = estIdentifiant(versMission) && versMission !== m.id ? await lireMission(versMission, m.client_id) : null
+  const versPage = autre?.pages.find((p) => p.id === formData.get('vers_page') && p.genre === 'creatives')
+  if (!autre || !versPage) return { erreur: 'Choisis le projet et la page qui reçoivent la vidéo.', valeurs }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison de la réattribution.', valeurs, champ: 'raison' }
+  const le = aujourdhui()
+  const copie: Video = {
+    ...video,
+    id: nouvelId(),
+    // Ses pubs sont celles du budget de son projet d'origine : elles y restent.
+    pubs: [],
+    suivi: null,
+    suivi_le: null,
+    vers: null,
+    vient_de: { mission_id: m.id, page_id: page.id, nom: m.nom, le },
+  }
+  const marquee: Video = { ...video, suivi: 'reattribuee', suivi_le: le, vers: { mission_id: autre.id, page_id: versPage.id, nom: autre.nom, le } }
+  // Son journal la suit : copié dans la page qui la reçoit, avec son arrivée.
+  const { data: passe, error: e } = await supabase.from('mission_journal').select('quoi,avant,apres,texte,le').eq('page_id', page.id).eq('element', video.id)
+  if (e) return { erreur: ECHEC_JOURNAL, valeurs }
+  const notes: Note[] = [
+    ...(passe as Pick<Note, 'quoi' | 'avant' | 'apres' | 'texte' | 'le'>[]).map((n) => ({ ...n, mission_id: autre.id, page_id: versPage.id, element: copie.id })),
+    { mission_id: autre.id, page_id: versPage.id, element: copie.id, quoi: 'arrivee', avant: m.nom, texte: raison },
+    { mission_id: m.id, page_id: page.id, element: video.id, quoi: 'reattribution', apres: autre.nom, texte: raison },
+  ]
+  const r = await noterPuis(supabase, notes, async () => {
+    const recue = await supabase
+      .from('mission_pages')
+      .update({ videos: [...versPage.videos, copie] })
+      .eq('id', versPage.id)
+    if (recue.error) return recue
+    const partie = await supabase
+      .from('mission_pages')
+      .update({ videos: page.videos.map((v) => (v.id === video.id ? marquee : v)) })
+      .eq('id', page.id)
+    // L'origine n'a pas pu être marquée : la page qui la recevait revient comme avant.
+    if (partie.error) await supabase.from('mission_pages').update({ videos: versPage.videos }).eq('id', versPage.id)
+    return partie
+  })
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'La vidéo n’a pas pu être réattribuée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Annuler : la raison est obligatoire. Elle reste visible, barrée ; le client la voit annulée, sans la raison.
+export async function annulerVideo(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await videoDe(formData)
+  if (!cible) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const { m, page, video } = cible
+  const deja = dejaSuivie(video)
+  if (deja) return { erreur: deja, valeurs }
+  const raison = texte(formData.get('raison'), 2000)
+  if (!raison) return { erreur: 'Écris la raison de l’annulation.', valeurs, champ: 'raison' }
+  const videos = page.videos.map((v) => (v.id === video.id ? { ...v, suivi: 'annulee' as const, suivi_le: aujourdhui() } : v))
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'annulation', texte: raison }], () =>
+    supabase.from('mission_pages').update({ videos }).eq('id', page.id),
+  )
+  if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
+  if (r === 'ecriture') return { erreur: 'La vidéo n’a pas pu être annulée. Réessaie.', valeurs }
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// Un commentaire dans le journal d'une vidéo, depuis son onglet Journal (sans fenêtre).
+export async function commenterVideo(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id'))
+  const video = page?.videos.find((v) => v.id === formData.get('id'))
+  if (!m || !page || !video) return { erreur: 'Cette vidéo est introuvable.' }
+  const mot = texte(formData.get('texte'), 2000)
+  if (!mot) return { erreur: 'Écris ton commentaire.' }
+  const { error } = await supabase.from('mission_journal').insert(ligneNote({ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'commentaire', texte: mot }))
+  if (error) return { erreur: 'Le commentaire n’a pas pu être ajouté. Réessaie.' }
+  revalidatePath(`/clients/${m.client_id}`, 'layout')
+  return { ok: 'Ajouté' }
 }
 
 // Les pubs qui diffusent une vidéo : choisies parmi les pubs des campagnes du budget du projet.

@@ -25,7 +25,35 @@ export type Bloc = { id: string; genre: GenreBloc; titre: string; texte: string;
 // Stratégie créatives : le script de chaque vidéo, plan par plan, et les pubs qui la diffusent.
 export type StatutVideo = 'script' | 'prete' | 'publiee'
 export type PlanVideo = { temps: string; image: string; voix: string }
-export type Video = { id: string; titre: string; format: string; duree: number | null; objectif: string; statut: StatutVideo; plans: PlanVideo[]; cta: string; musique: string; pubs: string[] }
+// Son suivi (maquette validée le 20/12/2026) : sa date prévue (la première est gardée au premier report), sa vraie date de
+// publication ; réattribuée à un autre projet du client ou annulée, elle reste dans son projet d'origine, marquée.
+// Les raisons et les commentaires sont dans le journal (mission_journal), jamais ici : le client lit ces vidéos.
+export type SuiviElement = 'reattribuee' | 'annulee'
+export type LienProjet = { mission_id: string; page_id: string; nom: string; le: string | null }
+export type Video = {
+  id: string
+  titre: string
+  format: string
+  duree: number | null
+  objectif: string
+  statut: StatutVideo
+  plans: PlanVideo[]
+  cta: string
+  musique: string
+  pubs: string[]
+  prevue: string | null
+  prevue_depart: string | null
+  publiee_le: string | null
+  suivi: SuiviElement | null
+  suivi_le: string | null
+  // Réattribuée : le projet qui la reçoit. Arrivée d'un autre projet : celui d'où elle vient.
+  vers: LienProjet | null
+  vient_de: LienProjet | null
+}
+
+// Le journal d'une vidéo, d'un visuel ou d'une page : daté, avec la raison écrite. Jamais côté client.
+export type QuoiJournal = 'ajout' | 'statut' | 'date' | 'report' | 'reattribution' | 'arrivee' | 'annulation' | 'commentaire'
+export type EntreeJournal = { id: string; mission_id: string; page_id: string | null; element: string | null; quoi: QuoiJournal; avant: string; apres: string; texte: string; le: string }
 
 // Design : les visuels à faire.
 export type StatutVisuel = 'afaire' | 'attente' | 'livre'
@@ -143,6 +171,13 @@ const objet = (v: unknown): Record<string, unknown> => (v && typeof v === 'objec
 const liste = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const ident = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : Math.random().toString(36).slice(2, 10))
 const jourOuRien = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null)
+const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
+const lienProjet = (v: unknown): LienProjet | null => {
+  const o = objet(v)
+  const mission = uuid(o.mission_id)
+  const page = uuid(o.page_id)
+  return mission && page ? { mission_id: mission, page_id: page, nom: chaine(o.nom, 120), le: jourOuRien(o.le) } : null
+}
 
 export const versBriefMission = (v: unknown): BriefMission => {
   const o = objet(v)
@@ -185,6 +220,13 @@ export const versVideos = (v: unknown): Video[] =>
       cta: chaine(o.cta, 200),
       musique: chaine(o.musique, 200),
       pubs: liste(o.pubs).filter((p): p is string => typeof p === 'string' && /^[\w-]{1,40}$/.test(p)),
+      prevue: jourOuRien(o.prevue),
+      prevue_depart: jourOuRien(o.prevue_depart),
+      publiee_le: jourOuRien(o.publiee_le),
+      suivi: o.suivi === 'reattribuee' || o.suivi === 'annulee' ? o.suivi : null,
+      suivi_le: jourOuRien(o.suivi_le),
+      vers: lienProjet(o.vers),
+      vient_de: lienProjet(o.vient_de),
     }
   })
 export const versVisuels = (v: unknown): Visuel[] =>
@@ -232,6 +274,18 @@ export const versPage = (l: Ligne): PageMission => ({
   notes: chaine(l.notes),
   publiee_le: jourOuRien(l.publiee_le),
   partage: typeof l.partage === 'string' ? l.partage : null,
+})
+const QUOI_JOURNAL: QuoiJournal[] = ['ajout', 'statut', 'date', 'report', 'reattribution', 'arrivee', 'annulation', 'commentaire']
+export const versEntreeJournal = (l: Ligne): EntreeJournal => ({
+  id: String(l.id),
+  mission_id: String(l.mission_id),
+  page_id: (l.page_id as string | null) ?? null,
+  element: typeof l.element === 'string' ? l.element : null,
+  quoi: QUOI_JOURNAL.find((q) => q === l.quoi) ?? 'commentaire',
+  avant: chaine(l.avant, 200),
+  apres: chaine(l.apres, 200),
+  texte: chaine(l.texte, 2000),
+  le: String(l.le ?? ''),
 })
 export const versTache = (l: Ligne): Tache => ({
   id: String(l.id),
@@ -296,6 +350,39 @@ export function parMois<T extends Pick<Tache, 'date' | 'titre'>>(taches: T[]): {
     else groupes.push({ mois, taches: [t] })
   }
   return groupes
+}
+
+// ---------- Suivi des vidéos (maquette validée le 20/12/2026) ----------
+
+// Reportée : sa date prévue a changé depuis la première, et elle n'est pas encore publiée.
+export const videoReportee = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
+  !v.suivi && v.statut !== 'publiee' && Boolean(v.prevue && v.prevue_depart && v.prevue !== v.prevue_depart)
+// Publiée après un report.
+export const publieeApresReport = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
+  !v.suivi && v.statut === 'publiee' && Boolean(v.prevue_depart && v.prevue !== v.prevue_depart)
+
+// « 7 vidéos : 4 publiées, 1 reportée, 1 réattribuée, 1 annulée » ; une seule : « 1 vidéo ».
+export function resumeVideos(videos: Video[]): string {
+  const n = videos.length
+  if (n <= 1) return `${n} vidéo`
+  const c = { publiee: 0, prete: 0, script: 0, reportee: 0, reattribuee: 0, annulee: 0 }
+  for (const v of videos) {
+    if (v.suivi) c[v.suivi]++
+    else if (videoReportee(v)) c.reportee++
+    else c[v.statut]++
+  }
+  const mots: [keyof typeof c, string, string][] = [
+    ['publiee', 'publiée', 'publiées'],
+    ['prete', 'prête', 'prêtes'],
+    ['script', 'en cours', 'en cours'],
+    ['reportee', 'reportée', 'reportées'],
+    ['reattribuee', 'réattribuée', 'réattribuées'],
+    ['annulee', 'annulée', 'annulées'],
+  ]
+  return `${n} vidéos : ${mots
+    .filter(([k]) => c[k])
+    .map(([k, un, plusieurs]) => `${c[k]} ${c[k] > 1 ? plusieurs : un}`)
+    .join(', ')}`
 }
 
 // ---------- Texte d'un bloc ----------

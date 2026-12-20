@@ -19,17 +19,17 @@ import {
   PastillePage,
   PastilleStatut,
   PlanningMois,
-  ScriptsVideos,
   TableVisuels,
   iconePage,
 } from '@/components/Projets'
+import { SuiviVideos, type VideoSuivie } from '@/components/SuiviVideos'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, LienBouton, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant, lireClient } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
-import { lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
-import { avancement, bloque, parDate, prochaineEtape, type PageMission, type Tache } from '@/lib/missions'
+import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
+import { avancement, bloque, parDate, prochaineEtape, resumeVideos, type PageMission, type Tache } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Projet' }
 
@@ -401,7 +401,24 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
   const notes = <NotesInternes missionId={m.id} pageId={page.id} notes={page.notes} />
   const taches = <SectionTaches m={m} page={page} jour={jour} base={base} />
   if (page.genre === 'creatives') {
-    const pubs = m.budget_id ? await pubsDesVideos(m.budget_id, page.videos) : null
+    // Chaque vidéo avec ses pubs, son journal et les adresses de ses fenêtres (suivi : maquette validée le 20/12/2026).
+    const [pubs, journal] = await Promise.all([m.budget_id ? pubsDesVideos(m.budget_id, page.videos) : null, lireJournal(page.id)])
+    const projet = (missionId: string, pageId: string) => `/clients/${m.client_id}/projets/${missionId}?page=${pageId}`
+    const fenetre = (quoi: string, videoId: string) => `${base}/suivi?quoi=${quoi}&page=${page.id}&id=${videoId}`
+    const videos: VideoSuivie[] = page.videos.map((v) => ({
+      video: v,
+      journal: journal.filter((e) => e.element === v.id),
+      pubs: pubs?.get(v.id) ?? [],
+      liens: {
+        modifier: `${base}/video?page=${page.id}&id=${v.id}`,
+        lier: m.budget_id ? `${base}/pubs?page=${page.id}&id=${v.id}` : null,
+        reporter: fenetre('reporter', v.id),
+        reattribuer: fenetre('reattribuer', v.id),
+        annuler: fenetre('annuler', v.id),
+        vers: v.vers ? projet(v.vers.mission_id, v.vers.page_id) : null,
+        vientDe: v.vient_de ? projet(v.vient_de.mission_id, v.vient_de.page_id) : null,
+      },
+    }))
     return (
       <>
         <EntetePage m={m} page={page} base={base} />
@@ -409,21 +426,14 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
           <div className="ligne entre">
             <h2>Scripts des vidéos</h2>
             <div className="ligne" style={{ gap: 10 }}>
-              <span className="pj-compte">
-                {page.videos.length} {page.videos.length > 1 ? 'vidéos' : 'vidéo'}
-              </span>
+              <span className="pj-compte">{resumeVideos(page.videos)}</span>
               <Link className={classeBouton('secondaire', 'petit')} href={`${base}/video?page=${page.id}`} scroll={false}>
                 <Icone nom="plus" taille={15} />
                 Ajouter une vidéo
               </Link>
             </div>
           </div>
-          <ScriptsVideos
-            videos={page.videos}
-            modifier={(v) => `${base}/video?page=${page.id}&id=${v.id}`}
-            lier={m.budget_id ? (v) => `${base}/pubs?page=${page.id}&id=${v.id}` : undefined}
-            pubs={pubs ? (v) => pubs.get(v.id) ?? [] : undefined}
-          />
+          {videos.length ? <SuiviVideos videos={videos} missionId={m.id} pageId={page.id} jour={jour} /> : <p className="sous">Aucune vidéo pour l’instant.</p>}
         </section>
         {page.blocs.length > 0 && <SectionDetails page={page} base={base} />}
         <div className="pj-deux">

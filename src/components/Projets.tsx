@@ -28,6 +28,7 @@ import {
   type Tache,
   type Video,
   type Visuel,
+  videoReportee,
 } from '@/lib/missions'
 import { Pastille } from './pastilles'
 import { Icone } from './ui'
@@ -358,130 +359,155 @@ export function DetailsBlocs({ blocs, modifier, titreSection }: { blocs: Bloc[];
 
 export type PubLiee = { id: string; nom: string; campagne: string; depense: string; resultats: string; cout: string }
 
-export function ScriptsVideos({ videos, modifier, lier, pubs }: { videos: Video[]; modifier?: (v: Video) => string; lier?: (v: Video) => string; pubs?: (v: Video) => PubLiee[] }) {
+// Le script d'une vidéo, plan par plan, avec son appel à l'action et sa musique.
+export function PlansVideo({ v }: { v: Video }) {
+  if (!v.plans.length && !v.cta && !v.musique) return <p className="sous">Pas encore de script.</p>
+  return (
+    <>
+      {v.plans.length > 0 && (
+        <table className="pj-plans">
+          <thead>
+            <tr>
+              <th style={{ width: 90 }}>Temps</th>
+              <th>À l’image</th>
+              <th>Voix off et texte</th>
+            </tr>
+          </thead>
+          <tbody>
+            {v.plans.map((p, j) => (
+              <tr key={j}>
+                <td className="fort">{p.temps}</td>
+                <td>{p.image}</td>
+                <td>{p.voix}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {(v.cta || v.musique) && (
+        <dl className="coordonnees">
+          {v.cta && (
+            <div>
+              <dt>Appel à l’action</dt>
+              <dd>{v.cta}</dd>
+            </div>
+          )}
+          {v.musique && (
+            <div>
+              <dt>Musique</dt>
+              <dd>{v.musique}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </>
+  )
+}
+
+// Les pubs qui diffusent une vidéo, avec leurs chiffres.
+export function TablePubs({ pubs }: { pubs: PubLiee[] }) {
+  if (!pubs.length) return <p className="sous">Aucune pub liée.</p>
+  return (
+    <table className="pj-plans">
+      <thead>
+        <tr>
+          <th>Pub</th>
+          <th>Campagne</th>
+          <th className="num">Dépensé</th>
+          <th className="num">Résultats</th>
+          <th className="num">Coût par résultat</th>
+        </tr>
+      </thead>
+      <tbody>
+        {pubs.map((p) => (
+          <tr key={p.id}>
+            <td className="fort">{p.nom}</td>
+            <td>{p.campagne}</td>
+            <td className="num">{p.depense}</td>
+            <td className="num">{p.resultats}</td>
+            <td className="num">{p.cout}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+// L'état d'une vidéo et sa date (maquette validée le 20/12/2026) : annulée, réattribuée, publiée le…, reportée au… (de mon
+// côté ; le client ne voit que la nouvelle date), ou prévue le… avec son statut.
+export function EtatVideo({ v, client }: { v: Video; client?: boolean }) {
+  if (v.suivi === 'annulee')
+    return (
+      <Pastille genre="discret" icone="croix">
+        Annulée
+      </Pastille>
+    )
+  if (v.suivi === 'reattribuee')
+    return (
+      <Pastille genre="discret" icone="cycle">
+        Réattribuée
+      </Pastille>
+    )
+  if (v.statut === 'publiee')
+    return (
+      <Pastille genre="ok" icone="coche">
+        {v.publiee_le ? `Publiée le ${jourMois(v.publiee_le)}` : libelleStatutVideo(v.statut)}
+      </Pastille>
+    )
+  const statut = (
+    <Pastille genre="discret" icone={v.statut === 'prete' ? 'coche' : 'crayon'}>
+      {libelleStatutVideo(v.statut)}
+    </Pastille>
+  )
+  if (v.prevue && !client && videoReportee(v))
+    return (
+      <>
+        <Pastille genre="attention" icone="horloge">
+          Reportée au {jourMois(v.prevue)}
+        </Pastille>
+        {statut}
+      </>
+    )
+  if (v.prevue)
+    return (
+      <>
+        <span className="pj-puce-info">Prévue le {jourMois(v.prevue)}</span>
+        {statut}
+      </>
+    )
+  return statut
+}
+
+// Côté client : les vidéos de la page, chacune avec son état et sa date ; ouverte, son script.
+export function ScriptsVideos({ videos }: { videos: Video[] }) {
   if (!videos.length) return <p className="sous">Aucune vidéo pour l’instant.</p>
   return (
     <div className="pj-videos">
-      {videos.map((v, i) => {
-        const siennes = pubs?.(v) ?? []
-        return (
-          <details key={v.id} className="pj-video" open={i === 0}>
-            <summary>
-              <span className="pj-etape">{i + 1}</span>
-              <span className="fort pj-flex">{v.titre}</span>
-              {v.format && <span className="pj-puce-info">{v.format}</span>}
-              {v.duree && <span className="pj-puce-info">{v.duree}&nbsp;s</span>}
-              {siennes.length > 0 && (
-                <span className="pj-puce-info">
-                  <Icone nom="megaphone" taille={13} />
-                  {pluriel(siennes.length, 'pub')}
-                </span>
-              )}
-              {v.objectif && (
-                <Pastille genre="neutre" icone="megaphone">
-                  {v.objectif}
-                </Pastille>
-              )}
-              {v.statut === 'publiee' ? (
-                <Pastille genre="ok" icone="coche">
-                  {libelleStatutVideo(v.statut)}
-                </Pastille>
-              ) : (
-                <Pastille genre="discret" icone={v.statut === 'prete' ? 'coche' : 'crayon'}>
-                  {libelleStatutVideo(v.statut)}
-                </Pastille>
-              )}
-              <span className="pj-chevron">
-                <Icone nom="droite" taille={16} />
-              </span>
-            </summary>
-            <div className="pj-script">
-              {v.plans.length > 0 && (
-                <table className="pj-plans">
-                  <thead>
-                    <tr>
-                      <th style={{ width: 90 }}>Temps</th>
-                      <th>À l’image</th>
-                      <th>Voix off et texte</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {v.plans.map((p, j) => (
-                      <tr key={j}>
-                        <td className="fort">{p.temps}</td>
-                        <td>{p.image}</td>
-                        <td>{p.voix}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {siennes.length > 0 && (
-                <div className="pile" style={{ gap: 8 }}>
-                  <span className="petit fort ligne" style={{ gap: 6 }}>
-                    <Icone nom="megaphone" taille={14} />
-                    Pubs liées
-                  </span>
-                  <table className="pj-plans">
-                    <thead>
-                      <tr>
-                        <th>Pub</th>
-                        <th>Campagne</th>
-                        <th className="num">Dépensé</th>
-                        <th className="num">Résultats</th>
-                        <th className="num">Coût par résultat</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {siennes.map((p) => (
-                        <tr key={p.id}>
-                          <td className="fort">{p.nom}</td>
-                          <td>{p.campagne}</td>
-                          <td className="num">{p.depense}</td>
-                          <td className="num">{p.resultats}</td>
-                          <td className="num">{p.cout}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {(v.cta || v.musique) && (
-                <dl className="coordonnees">
-                  {v.cta && (
-                    <div>
-                      <dt>Appel à l’action</dt>
-                      <dd>{v.cta}</dd>
-                    </div>
-                  )}
-                  {v.musique && (
-                    <div>
-                      <dt>Musique</dt>
-                      <dd>{v.musique}</dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-              {(modifier || lier) && (
-                <div className="ligne" style={{ gap: 8 }}>
-                  {modifier && (
-                    <Link className="btn controle petit" href={modifier(v)} scroll={false}>
-                      <Icone nom="crayon" taille={15} />
-                      Modifier la vidéo
-                    </Link>
-                  )}
-                  {lier && (
-                    <Link className="btn controle petit" href={lier(v)} scroll={false}>
-                      <Icone nom="megaphone" taille={15} />
-                      Lier ses pubs
-                    </Link>
-                  )}
-                </div>
-              )}
-            </div>
-          </details>
-        )
-      })}
+      {videos.map((v, i) => (
+        <details key={v.id} className={`pj-video${v.suivi === 'annulee' ? ' sv-annulee' : v.suivi === 'reattribuee' ? ' sv-partie' : ''}`} open={i === 0}>
+          <summary>
+            <span className="pj-etape">{i + 1}</span>
+            <span className="sv-nom">
+              <span className={v.suivi === 'annulee' ? 'fort barre' : 'fort'}>{v.titre}</span>
+              {v.suivi === 'reattribuee' && v.vers && <span className="sv-trace">Dans le projet {v.vers.nom}</span>}
+            </span>
+            {v.format && <span className="pj-puce-info">{v.format}</span>}
+            {v.duree && <span className="pj-puce-info">{v.duree}&nbsp;s</span>}
+            {v.objectif && (
+              <Pastille genre="neutre" icone="megaphone">
+                {v.objectif}
+              </Pastille>
+            )}
+            <EtatVideo v={v} client />
+            <span className="pj-chevron">
+              <Icone nom="droite" taille={16} />
+            </span>
+          </summary>
+          <div className="pj-script">
+            <PlansVideo v={v} />
+          </div>
+        </details>
+      ))}
     </div>
   )
 }
