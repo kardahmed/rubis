@@ -710,7 +710,29 @@ function ChampRaison({ valeur }: { valeur?: string }) {
   )
 }
 
-// Reporter : la nouvelle date et la raison. Elle reste dans son projet.
+// La nouvelle date d'un report ou « Date ouverte » (décidé le 20/12/2026 : cochée, la date n'est pas demandée), la raison, et
+// ce que voit le client.
+function ChampsReport({ label, valeurs, client }: { label: string; valeurs?: Record<string, string>; client: (ouverte: boolean) => string }) {
+  const [ouverte, setOuverte] = useState(valeurs?.ouverte === '1')
+  return (
+    <>
+      <div className="rangee">
+        <Champ id="date" label={label} type="date" taille="court" defaultValue={valeurs?.date ?? ''} required={!ouverte} disabled={ouverte} />
+        <label className="sv-ouverte">
+          <input type="checkbox" name="ouverte" value="1" checked={ouverte} onChange={(e) => setOuverte(e.target.checked)} />
+          Date ouverte
+        </label>
+      </div>
+      <ChampRaison valeur={valeurs?.raison} />
+      <p className="remarque">
+        <Icone nom="info" taille={16} />
+        <span>{client(ouverte)}</span>
+      </p>
+    </>
+  )
+}
+
+// Reporter : la nouvelle date (ou « Date ouverte ») et la raison. Elle reste dans son projet.
 export function FormReporterVideo({ m, page, video, retour }: { m: Mission; page: PageMission; video: Video; retour: string }) {
   const [etat, action, enCours] = useActionState(reporterVideo, {})
   const v = etat.valeurs
@@ -725,14 +747,11 @@ export function FormReporterVideo({ m, page, video, retour }: { m: Mission; page
             <span>Prévue le {dateFr(video.prevue)}.</span>
           </p>
         )}
-        <div className="rangee">
-          <Champ id="date" label="Nouvelle date" type="date" taille="court" defaultValue={v?.date ?? ''} required />
-        </div>
-        <ChampRaison valeur={v?.raison} />
-        <p className="remarque">
-          <Icone nom="info" taille={16} />
-          <span>Elle reste dans le projet {m.nom}. Le client voit la nouvelle date.</span>
-        </p>
+        <ChampsReport
+          label="Nouvelle date"
+          valeurs={v}
+          client={(ouverte) => `Elle reste dans le projet ${m.nom}. ${ouverte ? 'Le client la voit sans date.' : 'Le client voit la nouvelle date.'}`}
+        />
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label="Reporter" enCours={enCours} icone="horloge" />
       </form>
@@ -856,14 +875,11 @@ export function FormReporterVisuel({ m, page, visuel, retour }: { m: Mission; pa
             <span>Prévu le {dateFr(visuel.date)}.</span>
           </p>
         )}
-        <div className="rangee">
-          <Champ id="date" label="Nouvelle date" type="date" taille="court" defaultValue={v?.date ?? ''} required />
-        </div>
-        <ChampRaison valeur={v?.raison} />
-        <p className="remarque">
-          <Icone nom="info" taille={16} />
-          <span>Il reste dans le projet {m.nom}. Le client voit la nouvelle date.</span>
-        </p>
+        <ChampsReport
+          label="Nouvelle date"
+          valeurs={v}
+          client={(ouverte) => `Il reste dans le projet ${m.nom}. ${ouverte ? 'Le client le voit sans date.' : 'Le client voit la nouvelle date.'}`}
+        />
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label="Reporter" enCours={enCours} icone="horloge" />
       </form>
@@ -984,14 +1000,11 @@ export function FormReporterPage({ m, page, retour }: { m: Mission; page: PageMi
             <span>Échéance le {dateFr(page.echeance)}.</span>
           </p>
         )}
-        <div className="rangee">
-          <Champ id="date" label="Nouvelle échéance" type="date" taille="court" defaultValue={v?.date ?? ''} required />
-        </div>
-        <ChampRaison valeur={v?.raison} />
-        <p className="remarque">
-          <Icone nom="info" taille={16} />
-          <span>Elle reste dans le projet {m.nom}. Le client voit la nouvelle échéance.</span>
-        </p>
+        <ChampsReport
+          label="Nouvelle échéance"
+          valeurs={v}
+          client={(ouverte) => `Elle reste dans le projet ${m.nom}. ${ouverte ? 'Le client la voit sans échéance.' : 'Le client voit la nouvelle échéance.'}`}
+        />
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label="Reporter" enCours={enCours} icone="horloge" />
       </form>

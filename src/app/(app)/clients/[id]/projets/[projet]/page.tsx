@@ -303,7 +303,7 @@ async function OngletBrief({ m, jour, base }: { m: MissionComplete; jour: string
                           <span className="sous">{av.total ? 'Tout est fait' : '—'}</span>
                         )}
                       </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{p.echeance ? dateFr(p.echeance) : <span className="sous">—</span>}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{p.echeance ? dateFr(p.echeance) : <span className="sous">{pageReportee(p) ? 'Date ouverte' : '—'}</span>}</td>
                     </tr>
                   )
                 })}
@@ -338,9 +338,9 @@ function EntetePage({ m, page, base, enPlus, journal = [] }: { m: MissionComplet
               Annulée
             </Pastille>
           )}
-          {reportee && page.echeance && (
+          {reportee && (
             <Pastille genre="attention" icone="horloge">
-              Reportée au {jourMois(page.echeance)}
+              {page.echeance ? `Reportée au ${jourMois(page.echeance)}` : 'Reportée, date ouverte'}
             </Pastille>
           )}
         </div>
@@ -382,11 +382,11 @@ function EntetePage({ m, page, base, enPlus, journal = [] }: { m: MissionComplet
             <dd style={{ whiteSpace: 'pre-line' }}>{(brief as Record<string, string>)[cle]}</dd>
           </div>
         ))}
-        {page.echeance && (
+        {(page.echeance || reportee) && (
           <div>
             <dt>Échéance</dt>
             <dd>
-              {dateFr(page.echeance)}
+              {page.echeance ? dateFr(page.echeance) : 'Date ouverte'}
               {reportee && page.echeance_depart && <span className="sv-trace">Prévue au départ le {dateFr(page.echeance_depart)}</span>}
             </dd>
           </div>

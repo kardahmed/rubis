@@ -389,13 +389,14 @@ export function parMois<T extends Pick<Tache, 'date' | 'titre'>>(taches: T[]): {
 
 // ---------- Suivi des vidéos (maquette validée le 20/12/2026) ----------
 
-// Reportée : sa date prévue a changé depuis la première, et elle n'est pas encore publiée.
+// Reportée : sa date prévue a changé depuis la première, et elle n'est pas encore publiée. Sans date, elle est reportée en
+// « date ouverte » (décidé le 20/12/2026) : la première date reste, la nouvelle n'est pas encore fixée.
 export const videoReportee = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
-  !v.suivi && v.statut !== 'publiee' && Boolean(v.prevue && v.prevue_depart && v.prevue !== v.prevue_depart)
-// Un visuel reporté : sa date a changé depuis la première, et il n'est pas encore livré.
-export const visuelReporte = (v: Pick<Visuel, 'statut' | 'suivi' | 'date' | 'date_depart'>) => !v.suivi && v.statut !== 'livre' && Boolean(v.date && v.date_depart && v.date !== v.date_depart)
-// Une page reportée : son échéance a changé depuis la première.
-export const pageReportee = (p: Pick<PageMission, 'suivi' | 'echeance' | 'echeance_depart'>) => !p.suivi && Boolean(p.echeance && p.echeance_depart && p.echeance !== p.echeance_depart)
+  !v.suivi && v.statut !== 'publiee' && Boolean(v.prevue_depart && v.prevue !== v.prevue_depart)
+// Un visuel reporté : sa date a changé depuis la première (ou elle est ouverte), et il n'est pas encore livré.
+export const visuelReporte = (v: Pick<Visuel, 'statut' | 'suivi' | 'date' | 'date_depart'>) => !v.suivi && v.statut !== 'livre' && Boolean(v.date_depart && v.date !== v.date_depart)
+// Une page reportée : son échéance a changé depuis la première (ou elle est ouverte).
+export const pageReportee = (p: Pick<PageMission, 'suivi' | 'echeance' | 'echeance_depart'>) => !p.suivi && Boolean(p.echeance_depart && p.echeance !== p.echeance_depart)
 // Publiée après un report.
 export const publieeApresReport = (v: Pick<Video, 'statut' | 'suivi' | 'prevue' | 'prevue_depart'>) =>
   !v.suivi && v.statut === 'publiee' && Boolean(v.prevue_depart && v.prevue !== v.prevue_depart)

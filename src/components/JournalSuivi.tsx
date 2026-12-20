@@ -49,7 +49,9 @@ function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
   return (
     <>
       <span className="fort">{titre}</span>
-      {(e.quoi === 'date' || e.quoi === 'report') && <Changement avant={dateFr(e.avant)} apres={dateFr(e.apres)} />}
+      {e.quoi === 'date' && <Changement avant={dateFr(e.avant)} apres={dateFr(e.apres)} />}
+      {/* Un report sans date : « Date ouverte » (décidé le 20/12/2026). */}
+      {e.quoi === 'report' && <Changement avant={e.avant ? dateFr(e.avant) : 'Date ouverte'} apres={e.apres ? dateFr(e.apres) : 'Date ouverte'} />}
       {e.texte && e.quoi !== 'ajout' && e.quoi !== 'statut' && e.quoi !== 'date' && <blockquote className="citation">« {e.texte} »</blockquote>}
     </>
   )

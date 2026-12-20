@@ -462,11 +462,11 @@ export function EtatVideo({ v, client }: { v: Video; client?: boolean }) {
       {libelleStatutVideo(v.statut)}
     </Pastille>
   )
-  if (v.prevue && !client && videoReportee(v))
+  if (!client && videoReportee(v))
     return (
       <>
         <Pastille genre="attention" icone="horloge">
-          Reportée au {jourMois(v.prevue)}
+          {v.prevue ? `Reportée au ${jourMois(v.prevue)}` : 'Reportée, date ouverte'}
         </Pastille>
         {statut}
       </>
@@ -551,11 +551,11 @@ export function EtatVisuel({ v, proprio }: { v: Visuel; proprio?: boolean }) {
         Réattribué
       </Pastille>
     )
-  if (proprio && v.date && visuelReporte(v))
+  if (proprio && visuelReporte(v))
     return (
       <div className="ligne" style={{ gap: 6, flexWrap: 'nowrap' }}>
         <Pastille genre="attention" icone="horloge">
-          Reporté au {jourMois(v.date)}
+          {v.date ? `Reporté au ${jourMois(v.date)}` : 'Reporté, date ouverte'}
         </Pastille>
         <PastilleVisuel v={v} />
       </div>
@@ -595,7 +595,7 @@ export function TableVisuels({ visuels, modifier, lienProjet }: { visuels: Visue
             <tr key={v.id} className={v.suivi ? 'sv-ligne-suivie' : undefined}>
               <td>{i + 1}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
-                {v.date ? dateFr(v.date) : <span className="sous">À fixer</span>}
+                {v.date ? dateFr(v.date) : <span className="sous">{proprio && visuelReporte(v) ? 'Date ouverte' : 'À fixer'}</span>}
                 {proprio && visuelReporte(v) && v.date_depart && <span className="sv-trace">Prévu au départ le {jourMois(v.date_depart)}</span>}
               </td>
               <td>{v.format}</td>

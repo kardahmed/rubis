@@ -7288,6 +7288,21 @@ tr.sv-ligne-suivie td {
 .sv-replie[open] > summary {
   margin-bottom: 12px;
 }
+/* « Date ouverte » dans la fenêtre Reporter (décidé le 20/12/2026) : à côté de la nouvelle date, à sa hauteur. */
+.sv-ouverte {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-end;
+  height: 44px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.sv-ouverte input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rouge);
+}
 .pj-liste > li.pj-mois {
   padding: 14px 24px 8px;
   background: var(--surface-2);

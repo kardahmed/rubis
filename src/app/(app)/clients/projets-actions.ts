@@ -202,7 +202,8 @@ export async function dupliquerMission(_: Etat, formData: FormData): Promise<Eta
         titre: p.titre,
         ordre: p.ordre,
         brief: p.brief,
-        echeance: p.echeance ? ajouterJours(p.echeance, decalage) : null,
+        // Une échéance ouverte repart de la première.
+        echeance: (p.echeance ?? p.echeance_depart) ? ajouterJours((p.echeance ?? p.echeance_depart) as string, decalage) : null,
         blocs: p.blocs,
         // Les vidéos parties dans un autre projet restent là-bas ; les autres repartent en script, sans suivi.
         videos: p.videos
@@ -535,7 +536,18 @@ async function videoDe(formData: FormData) {
 const dejaSuivie = (v: Video) => (v.suivi === 'annulee' ? 'Cette vidéo est annulée.' : v.suivi === 'reattribuee' ? 'Cette vidéo est déjà dans un autre projet.' : null)
 const ECHEC_JOURNAL = 'La raison n’a pas pu être notée. Rien n’a changé. Réessaie.'
 
-// Reporter : une nouvelle date et la raison. Elle reste dans son projet ; la première date prévue est gardée.
+// La nouvelle date d'un report, ou « Date ouverte » (décidé le 20/12/2026) : la nouvelle date n'est pas encore fixée. Il faut
+// alors une date à reporter ; la première reste gardée.
+type MotsReport = { manque: string; meme: string; deja: string; rien: string }
+function dateDuReport(formData: FormData, actuelle: string | null, depart: string | null, mots: MotsReport): { ok: true; date: string | null } | { ok: false; erreur: string; champ?: string } {
+  if (formData.get('ouverte') === '1') return actuelle ? { ok: true, date: null } : { ok: false, erreur: depart ? mots.deja : mots.rien }
+  const date = jour(formData.get('date'))
+  if (!date) return { ok: false, erreur: mots.manque, champ: 'date' }
+  if (date === actuelle) return { ok: false, erreur: mots.meme, champ: 'date' }
+  return { ok: true, date }
+}
+
+// Reporter : une nouvelle date (ou « Date ouverte ») et la raison. Elle reste dans son projet ; la première date est gardée.
 export async function reporterVideo(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
@@ -545,13 +557,18 @@ export async function reporterVideo(_: Etat, formData: FormData): Promise<Etat> 
   const { m, page, video } = cible
   const deja = dejaSuivie(video) ?? (video.statut === 'publiee' ? 'Cette vidéo est déjà publiée.' : null)
   if (deja) return { erreur: deja, valeurs }
-  const date = jour(formData.get('date'))
-  if (!date) return { erreur: 'Choisis la nouvelle date.', valeurs, champ: 'date' }
-  if (date === video.prevue) return { erreur: 'Choisis une autre date que celle prévue.', valeurs, champ: 'date' }
+  const nouvelle = dateDuReport(formData, video.prevue, video.prevue_depart, {
+    manque: 'Choisis la nouvelle date, ou coche « Date ouverte ».',
+    meme: 'Choisis une autre date que celle prévue.',
+    deja: 'Sa date est déjà ouverte.',
+    rien: 'Elle n’a pas encore de date : il n’y a rien à reporter.',
+  })
+  if (!nouvelle.ok) return { erreur: nouvelle.erreur, valeurs, champ: nouvelle.champ }
+  const date = nouvelle.date
   const raison = texte(formData.get('raison'), 2000)
   if (!raison) return { erreur: 'Écris la raison du report.', valeurs, champ: 'raison' }
   const videos = page.videos.map((v) => (v.id === video.id ? { ...v, prevue: date, prevue_depart: v.prevue_depart ?? v.prevue } : v))
-  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'report', avant: video.prevue ?? '', apres: date, texte: raison }], () =>
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'report', avant: video.prevue ?? '', apres: date ?? '', texte: raison }], () =>
     supabase.from('mission_pages').update({ videos }).eq('id', page.id),
   )
   if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
@@ -649,7 +666,7 @@ async function pageDe(formData: FormData) {
 }
 const pageDejaSuivie = (p: { suivi: string | null }) => (p.suivi === 'annulee' ? 'Cette page est annulée.' : p.suivi === 'reattribuee' ? 'Cette page est déjà dans un autre projet.' : null)
 
-// Reporter une page : une nouvelle échéance et la raison ; la première échéance est gardée.
+// Reporter une page : une nouvelle échéance (ou « Date ouverte ») et la raison ; la première échéance est gardée.
 export async function reporterPage(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
@@ -659,12 +676,17 @@ export async function reporterPage(_: Etat, formData: FormData): Promise<Etat> {
   const { m, page } = cible
   const deja = pageDejaSuivie(page)
   if (deja) return { erreur: deja, valeurs }
-  const date = jour(formData.get('date'))
-  if (!date) return { erreur: 'Choisis la nouvelle échéance.', valeurs, champ: 'date' }
-  if (date === page.echeance) return { erreur: 'Choisis une autre date que l’échéance actuelle.', valeurs, champ: 'date' }
+  const nouvelle = dateDuReport(formData, page.echeance, page.echeance_depart, {
+    manque: 'Choisis la nouvelle échéance, ou coche « Date ouverte ».',
+    meme: 'Choisis une autre date que l’échéance actuelle.',
+    deja: 'Son échéance est déjà ouverte.',
+    rien: 'Elle n’a pas encore d’échéance : il n’y a rien à reporter.',
+  })
+  if (!nouvelle.ok) return { erreur: nouvelle.erreur, valeurs, champ: nouvelle.champ }
+  const date = nouvelle.date
   const raison = texte(formData.get('raison'), 2000)
   if (!raison) return { erreur: 'Écris la raison du report.', valeurs, champ: 'raison' }
-  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: null, quoi: 'report', avant: page.echeance ?? '', apres: date, texte: raison }], () =>
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: null, quoi: 'report', avant: page.echeance ?? '', apres: date ?? '', texte: raison }], () =>
     supabase
       .from('mission_pages')
       .update({ echeance: date, echeance_depart: page.echeance_depart ?? page.echeance })
@@ -832,14 +854,19 @@ export async function reporterVisuel(_: Etat, formData: FormData): Promise<Etat>
   const { m, page, visuel } = cible
   const deja = visuelDejaSuivi(visuel) ?? (visuel.statut === 'livre' ? 'Ce visuel est déjà livré.' : null)
   if (deja) return { erreur: deja, valeurs }
-  const date = jour(formData.get('date'))
-  if (!date) return { erreur: 'Choisis la nouvelle date.', valeurs, champ: 'date' }
-  if (date === visuel.date) return { erreur: 'Choisis une autre date que celle prévue.', valeurs, champ: 'date' }
+  const nouvelle = dateDuReport(formData, visuel.date, visuel.date_depart, {
+    manque: 'Choisis la nouvelle date, ou coche « Date ouverte ».',
+    meme: 'Choisis une autre date que celle prévue.',
+    deja: 'Sa date est déjà ouverte.',
+    rien: 'Il n’a pas encore de date : il n’y a rien à reporter.',
+  })
+  if (!nouvelle.ok) return { erreur: nouvelle.erreur, valeurs, champ: nouvelle.champ }
+  const date = nouvelle.date
   const raison = texte(formData.get('raison'), 2000)
   if (!raison) return { erreur: 'Écris la raison du report.', valeurs, champ: 'raison' }
   const visuels = page.visuels.map((v) => (v.id === visuel.id ? { ...v, date, date_depart: v.date_depart ?? v.date } : v))
   visuels.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
-  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'report', avant: visuel.date ?? '', apres: date, texte: raison }], () =>
+  const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'report', avant: visuel.date ?? '', apres: date ?? '', texte: raison }], () =>
     supabase.from('mission_pages').update({ visuels }).eq('id', page.id),
   )
   if (r === 'journal') return { erreur: ECHEC_JOURNAL, valeurs }
