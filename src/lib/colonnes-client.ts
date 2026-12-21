@@ -1,7 +1,7 @@
 import { joursRestants, trouverObjectif, type Objectif } from './ads'
 import { partDe } from './budgets'
 import { dateFr } from './calculs'
-import { COLONNES, PREREGLAGES } from './colonnes'
+import { COLONNES, PREREGLAGES, deplier } from './colonnes'
 import type { BudgetClient, CampagneClient } from './espace-client'
 import { da, nombre } from './format'
 import { decimal } from './meta-libelles'
@@ -55,7 +55,12 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('vues_3s', 'video', ['vues_3s']),
   repris('thruplays', 'video', ['thruplays']),
   repris('cout_thruplay', 'video', ['thruplays']),
-  repris('video_pct', 'video', ['p25', 'p50', 'p75', 'p95', 'p100']),
+  // Une colonne par seuil, comme chez Meta et TikTok (21/12/2026) : je peux en cacher une sans cacher les autres.
+  repris('p25', 'video', ['p25']),
+  repris('p50', 'video', ['p50']),
+  repris('p75', 'video', ['p75']),
+  repris('p95', 'video', ['p95']),
+  repris('p100', 'video', ['p100']),
   repris('accroche', 'video', ['vues_3s', 'impressions']),
   repris('tenue', 'video', ['thruplays', 'vues_3s']),
   repris('reactions', 'interactions', ['reactions']),
@@ -75,9 +80,12 @@ export const estIndicateurClient = (cle: unknown): cle is string => typeof cle =
 // Les indicateurs que j'ai décochés pour un client : des clés connues, sans doublon. Vide : il a droit à tout.
 export function lireCaches(v: unknown): string[] {
   if (!Array.isArray(v)) return []
-  return [...new Set(v.filter(estIndicateurClient))]
+  return [...new Set(deplier(v).filter(estIndicateurClient))]
 }
-export const indicateursAutorises = (caches: string[]) => INDICATEURS_CLIENT.filter((i) => !caches.includes(i.cle))
+export const indicateursAutorises = (caches: string[]) => {
+  const cachees = deplier(caches)
+  return INDICATEURS_CLIENT.filter((i) => !cachees.includes(i.cle))
+}
 
 // ---------- Les colonnes affichées ----------
 
@@ -102,11 +110,12 @@ export const COLONNES_CLIENT_DEPART = ['etat', 'resultats', 'objectif_calcule', 
 export type ChoixColonnes = { prereglage: string; colonnes: string[] }
 export const lireChoix = (v: unknown): ChoixColonnes => {
   const x = (v ?? {}) as { prereglage?: unknown; colonnes?: unknown }
-  return { prereglage: typeof x.prereglage === 'string' ? x.prereglage : '', colonnes: Array.isArray(x.colonnes) ? x.colonnes.filter((c): c is string => typeof c === 'string').slice(0, 40) : [] }
+  return { prereglage: typeof x.prereglage === 'string' ? x.prereglage : '', colonnes: Array.isArray(x.colonnes) ? deplier(x.colonnes).filter((c): c is string => typeof c === 'string').slice(0, 40) : [] }
 }
 // Les colonnes du tableau, dans l'ordre : celles qu'il a choisies, moins celles que je ne lui montre pas.
 export function colonnesDuClient(choix: ChoixColonnes, caches: string[]): { prereglage: string; nom: string; cles: string[] } {
-  const permis = (cles: string[]) => [...new Set(cles)].filter((c) => PAR_CLE.has(c) && !caches.includes(c))
+  const cachees = deplier(caches)
+  const permis = (cles: string[]) => [...new Set(deplier(cles) as string[])].filter((c) => PAR_CLE.has(c) && !cachees.includes(c))
   const voulu = PREREGLAGES_CLIENT.find((p) => p.cle === choix.prereglage)
   if (voulu) return { prereglage: voulu.cle, nom: voulu.nom, cles: permis(voulu.colonnes) }
   // Ses colonnes à lui ; sinon, ou si je les ai toutes cachées depuis, celles de départ ; à défaut, tout ce qu'il a le droit de voir.

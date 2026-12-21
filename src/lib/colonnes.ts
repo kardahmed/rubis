@@ -39,20 +39,12 @@ export const COLONNES: Colonne[] = [
   { cle: 'vues_3s', nom: 'Vues de 3 secondes', famille: 'video', droite: true, plus: true },
   { cle: 'thruplays', nom: 'ThruPlays', famille: 'video', droite: true, plus: true },
   { cle: 'cout_thruplay', nom: 'Coût par ThruPlay', famille: 'video', droite: true, plus: true },
-  {
-    cle: 'video_pct',
-    nom: 'Vidéo vue à 25, 50, 75, 95, 100 %',
-    famille: 'video',
-    droite: true,
-    plus: true,
-    titres: [
-      ['p25', 'Vue à 25 %'],
-      ['p50', 'Vue à 50 %'],
-      ['p75', 'Vue à 75 %'],
-      ['p95', 'Vue à 95 %'],
-      ['p100', 'Vue à 100 %'],
-    ],
-  },
+  // Une colonne par seuil, comme chez Meta et TikTok (Ahmad, 21/12/2026) : on coche 25 % sans prendre les quatre autres.
+  { cle: 'p25', nom: 'Vidéo vue à 25 %', famille: 'video', droite: true, plus: true },
+  { cle: 'p50', nom: 'Vidéo vue à 50 %', famille: 'video', droite: true, plus: true },
+  { cle: 'p75', nom: 'Vidéo vue à 75 %', famille: 'video', droite: true, plus: true },
+  { cle: 'p95', nom: 'Vidéo vue à 95 %', famille: 'video', droite: true, plus: true },
+  { cle: 'p100', nom: 'Vidéo vue à 100 %', famille: 'video', droite: true, plus: true },
   { cle: 'accroche', nom: 'Accroche', famille: 'video', droite: true, plus: true },
   { cle: 'tenue', nom: 'Tenue', famille: 'video', droite: true, plus: true },
   { cle: 'reactions', nom: 'Réactions', famille: 'interactions', droite: true, plus: true },
@@ -78,9 +70,14 @@ export const PREREGLAGES: { cle: string; nom: string; colonnes: string[] }[] = [
   { cle: 'performance_clics', nom: 'Performance et clics', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'clics_lien', 'cpc_lien', 'ctr_lien', 'clics', 'ctr', 'fin'] },
   { cle: 'interactions', nom: 'Interactions', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'clics_lien', 'ctr'] },
   { cle: 'appels', nom: 'Appels', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s', 'clics_lien', 'ctr'] },
-  { cle: 'video', nom: 'Vidéo', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'vues_3s', 'accroche', 'thruplays', 'cout_thruplay', 'tenue', 'video_pct'] },
+  { cle: 'video', nom: 'Vidéo', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'vues_3s', 'accroche', 'thruplays', 'cout_thruplay', 'tenue', 'p25', 'p50', 'p75', 'p95', 'p100'] },
 ]
 export const PREREGLAGE_DEFAUT = 'performance'
+
+// Une ancienne colonne qui en donnait plusieurs, et les colonnes qu'elle donne aujourd'hui : un choix enregistré avant le
+// 21/12/2026 (préréglage, colonnes d'un client, colonnes cachées) garde ses cinq colonnes.
+export const ANCIENNES_COLONNES: Record<string, string[]> = { video_pct: ['p25', 'p50', 'p75', 'p95', 'p100'] }
+export const deplier = (cles: unknown[]): unknown[] => cles.flatMap((c) => (typeof c === 'string' && ANCIENNES_COLONNES[c]) || [c])
 
 // ---------- Mes indicateurs ----------
 
@@ -201,7 +198,7 @@ export const cleIndicateur = (id: string) => `i:${id}`
 export function colonnesValables(cles: unknown, indicateurs: Indicateur[]): string[] {
   if (!Array.isArray(cles)) return []
   const miens = new Set(indicateurs.map((i) => cleIndicateur(i.id)))
-  return [...new Set(cles.filter((c): c is string => typeof c === 'string' && (PAR_CLE.has(c) || miens.has(c))))].slice(0, 40)
+  return [...new Set(deplier(cles).filter((c): c is string => typeof c === 'string' && (PAR_CLE.has(c) || miens.has(c))))].slice(0, 40)
 }
 
 // Le préréglage en cours : son nom dans la pilule, et ses colonnes dans l'ordre.
@@ -215,7 +212,7 @@ export function colonnesAffichees(reglages: ReglagesColonnes, miens: MonPreregla
   return mien ? { prereglage: `p:${mien.id}`, nom: mien.nom, cles } : { prereglage: 'libre', nom: 'Personnalisé', cles }
 }
 
-// Une colonne du tableau, une fois le choix « Vidéo vue à… » déplié et les colonnes d'un autre niveau retirées.
+// Une colonne du tableau, une fois un choix à plusieurs colonnes (« titres ») déplié et les colonnes d'un autre niveau retirées.
 export type ColonneTableau = { cle: string; nom: string; droite: boolean; indicateur?: Indicateur }
 export function colonnesDuTableau(cles: string[], niveau: NiveauColonne, indicateurs: Indicateur[]): ColonneTableau[] {
   const parId = new Map(indicateurs.map((i) => [cleIndicateur(i.id), i]))
