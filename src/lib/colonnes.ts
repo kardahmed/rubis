@@ -36,6 +36,8 @@ export const COLONNES: Colonne[] = [
   { cle: 'clics', nom: 'Clics (tous)', famille: 'clics', droite: true },
   { cle: 'ctr_lien', nom: 'CTR du lien', famille: 'clics', droite: true },
   { cle: 'cpc_lien', nom: 'Coût par clic sur le lien', famille: 'clics', droite: true },
+  // Les lectures de la vidéo (21/12/2026) : Rubis les lit chez Meta depuis le début, comme Meta et TikTok elles ont leur colonne.
+  { cle: 'lectures', nom: 'Lectures de la vidéo', famille: 'video', droite: true, plus: true },
   { cle: 'vues_3s', nom: 'Vues de 3 secondes', famille: 'video', droite: true, plus: true },
   { cle: 'thruplays', nom: 'ThruPlays', famille: 'video', droite: true, plus: true },
   { cle: 'cout_thruplay', nom: 'Coût par ThruPlay', famille: 'video', droite: true, plus: true },
@@ -89,6 +91,7 @@ export const MESURES: [string, string, boolean][] = [
   ['resultats', 'Résultats', false],
   ['clics', 'Clics (tous)', false],
   ['clics_lien', 'Clics sur le lien', false],
+  ['lectures', 'Lectures de la vidéo', true],
   ['vues_3s', 'Vues de 3 secondes', true],
   ['thruplays', 'ThruPlays', true],
   ['p25', 'Vidéo vue à 25 %', true],

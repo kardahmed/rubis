@@ -20,7 +20,7 @@ export const FAMILLES_CLIENT: [FamilleClient, string][] = [
 ]
 
 // Ce que la base rend d'une campagne suivie sur Meta : des nombres qui s'additionnent d'une campagne à l'autre, sauf la couverture.
-export const MESURES = ['impressions', 'couverture', 'clics', 'clics_lien', 'vues_3s', 'thruplays', 'p25', 'p50', 'p75', 'p95', 'p100', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s'] as const
+export const MESURES = ['impressions', 'couverture', 'clics', 'clics_lien', 'lectures', 'vues_3s', 'thruplays', 'p25', 'p50', 'p75', 'p95', 'p100', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s'] as const
 export type Mesure = (typeof MESURES)[number]
 export type Mesures = Partial<Record<Mesure, number>>
 const EST_MESURE = new Set<string>(MESURES)
@@ -52,6 +52,7 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('clics', 'clics', ['clics']),
   repris('ctr_lien', 'clics', ['clics_lien', 'impressions']),
   repris('cpc_lien', 'clics', ['clics_lien']),
+  repris('lectures', 'video', ['lectures']),
   repris('vues_3s', 'video', ['vues_3s']),
   repris('thruplays', 'video', ['thruplays']),
   repris('cout_thruplay', 'video', ['thruplays']),

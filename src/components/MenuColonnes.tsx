@@ -194,6 +194,7 @@ const UNITES: Record<string, string> = {
   resultats: 'résultats',
   clics: 'clics',
   clics_lien: 'clics sur le lien',
+  lectures: 'lectures de la vidéo',
   vues_3s: 'vues de 3 secondes',
   thruplays: 'ThruPlays',
   p25: 'vues à 25 %',
