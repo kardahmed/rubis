@@ -564,7 +564,7 @@ as $$
     union all
     select 'facture:' || f.id, 'facture', f.date, greatest(f.date, (f.created_at at time zone 'Africa/Algiers')::date),
       f.numero, null, s.nom, f.total, '/espace/factures'
-    from public.factures f join public.clients s on s.id = f.client_id
+    from public.factures_vue f join public.clients s on s.id = f.client_id
     where f.client_id in (select id from groupe) and f.statut = 'validee'
     union all
     select 'paiement:' || p.id, 'paiement', p.date, greatest(p.date, (p.created_at at time zone 'Africa/Algiers')::date),
