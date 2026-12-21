@@ -2,15 +2,16 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { appliquerColonnesClient, choisirPrereglageClient } from '@/app/(espace)/espace/actions'
+import { appliquerColonnesClient, choisirPrereglageClient, colonnesVueClient } from '@/app/(espace)/espace/actions'
 import { FAMILLES_CLIENT, INDICATEURS_CLIENT, PREREGLAGES_CLIENT, nomIndicateurClient } from '@/lib/colonnes-client'
 import { Coche, ColonnesChoisies, Fenetre, sansAccent } from './colonnes-commun'
 
 // L'espace d'un client, « Colonnes » (maquettes validées le 17/12/2026) : la pilule, son menu de préréglages, et la fenêtre
 // « Personnaliser les colonnes ». La même que dans mon Media buying, avec ce que je lui autorise : ni dollars, ni indicateur maison.
 // « caches » : les indicateurs que j'ai décochés pour ce client. Ils n'apparaissent ni dans le tableau ni dans la fenêtre.
+// « vue » : le client, dans la vue client de sa fiche. Le choix n'y vaut que pour moi (colonnesVueClient), rien ne s'envoie au client.
 
-export function MenuColonnesClient({ actuel, caches }: { actuel: { prereglage: string; nom: string; cles: string[] }; caches: string[] }) {
+export function MenuColonnesClient({ actuel, caches, vue = '' }: { actuel: { prereglage: string; nom: string; cles: string[] }; caches: string[]; vue?: string }) {
   const router = useRouter()
   const [ouvert, setOuvert] = useState(false)
   const [perso, setPerso] = useState(false)
@@ -31,7 +32,7 @@ export function MenuColonnesClient({ actuel, caches }: { actuel: { prereglage: s
     setOuvert(false)
     if (cle === actuel.prereglage) return
     demarrer(async () => {
-      const r = await choisirPrereglageClient(cle)
+      const r = await (vue ? colonnesVueClient(vue, cle, []) : choisirPrereglageClient(cle))
       if ('ok' in r) router.refresh()
     })
   }
@@ -66,12 +67,12 @@ export function MenuColonnesClient({ actuel, caches }: { actuel: { prereglage: s
           </div>
         </div>
       )}
-      {perso && <PersonnaliserClient depart={actuel.cles} caches={caches} fermer={() => setPerso(false)} />}
+      {perso && <PersonnaliserClient depart={actuel.cles} caches={caches} vue={vue} fermer={() => setPerso(false)} />}
     </div>
   )
 }
 
-function PersonnaliserClient({ depart, caches, fermer }: { depart: string[]; caches: string[]; fermer: () => void }) {
+function PersonnaliserClient({ depart, caches, vue, fermer }: { depart: string[]; caches: string[]; vue: string; fermer: () => void }) {
   const router = useRouter()
   const [choisies, setChoisies] = useState(depart)
   const [cherche, setCherche] = useState('')
@@ -82,7 +83,8 @@ function PersonnaliserClient({ depart, caches, fermer }: { depart: string[]; cac
   const appliquer = () =>
     demarrer(async () => {
       setProbleme('')
-      const r = await appliquerColonnesClient(choisies).catch(() => ({ probleme: 'Rubis n’a pas pu enregistrer. Réessayez.' }))
+      const envoi = vue ? colonnesVueClient(vue, 'libre', choisies) : appliquerColonnesClient(choisies)
+      const r = await envoi.catch(() => ({ probleme: 'Rubis n’a pas pu enregistrer. Réessayez.' }))
       if ('probleme' in r) return setProbleme(r.probleme)
       router.refresh()
       fermer()

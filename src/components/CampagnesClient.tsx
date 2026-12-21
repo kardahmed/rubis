@@ -155,6 +155,7 @@ export function CampagnesClient({
   choix,
   rapport = false,
   garde = [],
+  vue = '',
 }: {
   ads: MesAds
   // Les campagnes dans l'ordre de la page : celles des budgets en cours d'abord, les terminées à la fin.
@@ -169,6 +170,8 @@ export function CampagnesClient({
   rapport?: boolean
   // Les autres choix de l'adresse que les filtres gardent (la société choisie d'un espace de groupe).
   garde?: [string, string][]
+  // Le client, dans la vue client de sa fiche : le choix des colonnes n'y vaut que pour moi.
+  vue?: string
 }) {
   const actuel = colonnesDuClient(choix, ads.indicateurs_caches)
   const cols = colonnesTableauClient(actuel.cles)
@@ -200,7 +203,7 @@ export function CampagnesClient({
     <section className="pile" id="campagnes">
       <div className="ligne entre">
         <h2>Campagnes</h2>
-        {campagnes.length > 0 && !rapport && <MenuColonnesClient actuel={actuel} caches={ads.indicateurs_caches} />}
+        {campagnes.length > 0 && !rapport && <MenuColonnesClient actuel={actuel} caches={ads.indicateurs_caches} vue={vue} />}
       </div>
       {campagnes.length === 0 ? (
         <p className="sous">{rapport ? 'Aucune campagne sur cette période.' : vous ? 'Aucune campagne pour l’instant. Votre agence prépare votre plan média : vos campagnes apparaîtront ici.' : 'Aucune campagne pour ce client pour l’instant.'}</p>

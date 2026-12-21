@@ -20,9 +20,10 @@ export function budgetsMontres(budgets: BudgetClient[], bc: boolean): BudgetClie
     .slice(0, 1)
 }
 
-// Le nom d'un budget pour le client : le projet qui lui est lié (avec l'année du budget si son nom n'en a pas), sinon son numéro.
-export function nomPourClient(b: BudgetClient, projets: Pick<ProjetClient, 'nom' | 'budget_id'>[]): string {
-  const projet = projets.find((p) => p.budget_id === b.id)
+// Le nom d'un budget pour le client : le projet qui lui est lié, ou à défaut celui du même devis (avec l'année du budget si son
+// nom n'en a pas), sinon son numéro.
+export function nomPourClient(b: BudgetClient, projets: Pick<ProjetClient, 'nom' | 'budget_id' | 'devis'>[]): string {
+  const projet = projets.find((p) => p.budget_id === b.id) ?? (b.devis_numero ? projets.find((p) => p.devis === b.devis_numero) : undefined)
   if (!projet) return nomBudgetClient(b)
   return /\b\d{4}\b/.test(projet.nom) ? projet.nom : `${projet.nom} ${b.date.slice(0, 4)}`
 }

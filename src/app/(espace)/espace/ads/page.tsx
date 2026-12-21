@@ -12,14 +12,14 @@ import { lireMesAds, lireMonEspace, nomBudgetClient, societesDeLEspace, type Mes
 import { lireMesProjets } from '@/lib/espace-projets'
 import { budgetRegarde, nomPourClient, resultatsDuBudget } from '@/lib/espace-resume'
 import { nombre } from '@/lib/format'
-import { cheminEspace } from '@/lib/vue-client'
+import { cheminEspace, clientVu, colonnesDeLaVue } from '@/lib/vue-client'
 
 export const metadata: Metadata = { title: 'Ads' }
 
 // L'espace Ads d'un client : son budget, ce qu'il a consommé, et ses campagnes avec leur objectif et leur résultat.
 // Un particulier regarde. Une entreprise en mode « Bon de commande » crée aussi ses bons de commande et demande une campagne.
 export default async function AdsClient({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [espace, toutes, params, projets] = await Promise.all([lireMonEspace(), lireMesAds(), searchParams, lireMesProjets()])
+  const [espace, toutes, params, projets, colonnesVue] = await Promise.all([lireMonEspace(), lireMesAds(), searchParams, lireMesProjets(), colonnesDeLaVue()])
   // Une agence suit ses campagnes et ses demandes client par client, dans « Mes clients ».
   if (espace?.client.type === 'agence') redirect('/espace/clients')
   if (!espace) notFound()
@@ -83,7 +83,7 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
         budgetAds={client.budget_ads}
         ads={ads}
         jour={jour}
-        tableau={{ base: cheminEspace('/espace/ads'), filtres: lireFiltres(params), choix: espace.colonnes, garde: choisie ? [['societe', choisie]] : [] }}
+        tableau={{ base: cheminEspace('/espace/ads'), filtres: lireFiltres(params), choix: colonnesVue ?? espace.colonnes, garde: choisie ? [['societe', choisie]] : [], vue: clientVu() }}
       />
       {quiRepond && regarde && <QuiRepond q={quiRepond} sous={regarde.genre === 'bc' ? `Bon de commande ${nomBudgetClient(regarde).replace(/^BC\s*/i, '')}` : `Budget ${nomBudgetClient(regarde)}`} />}
     </>

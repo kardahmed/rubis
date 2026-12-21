@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { OBJECTIFS, PAYS, PLATEFORMES, WILAYAS, ecrireZone, lireZone, partiesObjectif, performancesDe } from '@/lib/ads'
 import { estIdentifiant } from '@/lib/donnees'
@@ -10,6 +11,7 @@ import { lireAdsClientAgence, lirePlanBC } from '@/lib/espace-client'
 import { LIEN_SUR, lirePlan } from '@/lib/plan-agence'
 import { estLien, estNombre, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
+import { temoinColonnesVue } from '@/lib/vue-client'
 import type { Etat } from '@/lib/types'
 
 const SESSION = 'Votre session a expiré. Reconnectez-vous, puis réessayez.'
@@ -368,5 +370,28 @@ export async function appliquerColonnesClient(colonnes: string[]): Promise<Fait>
   const { error } = await supabase.rpc('espace_choisir_colonnes', { p_prereglage: 'libre', p_colonnes: cles })
   if (error) return { probleme: REFUS }
   revalidatePath('/espace', 'layout')
+  return { ok: true }
+}
+
+// Dans la vue client de sa fiche (maquette validée le 17/12/2026, rien ne s'y envoie) : mon choix de colonnes, préréglage ou
+// colonnes cochées, pour mon regard seulement. Il va dans un témoin de mon navigateur, valable sur la vue de ce client ;
+// le client garde son propre choix.
+export async function colonnesVueClient(client: string, prereglage: string, colonnes: string[]): Promise<Fait> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { probleme: SESSION }
+  if (!estIdentifiant(client)) return { probleme: 'Ce client est introuvable.' }
+  const libre = prereglage === 'libre'
+  if (!libre && !PREREGLAGES_CLIENT.some((p) => p.cle === prereglage)) return { probleme: 'Préréglage inconnu.' }
+  const cles = libre ? [...new Set((Array.isArray(colonnes) ? colonnes : []).filter(estIndicateurClient))].slice(0, 40) : []
+  if (libre && cles.length === 0) return { probleme: 'Cochez au moins une colonne.' }
+  const { data, error } = await supabase.from('clients').select('id').eq('id', client).maybeSingle()
+  if (error || !data) return { probleme: 'Ce client est introuvable.' }
+  ;(await cookies()).set(temoinColonnesVue(client), JSON.stringify({ prereglage, colonnes: cles }), {
+    path: `/apercu/${client}`,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: true,
+    maxAge: 60 * 60 * 24 * 180,
+  })
   return { ok: true }
 }
