@@ -54,5 +54,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // « carte/ » : les fonds de la carte de la page Ads (public/carte), sans donnée privée, lus aussi par le compte d'un client.
+  matcher: ['/((?!_next/static|_next/image|carte/|favicon.ico|icon.png|apple-icon.png|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 }

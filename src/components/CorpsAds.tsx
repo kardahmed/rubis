@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CampagnesClient } from '@/components/CampagnesClient'
 import { TableAdsetsClient, TableBudgetsClient } from '@/components/espace'
 import { Remarque } from '@/components/plan'
@@ -12,7 +13,9 @@ import type { Client } from '@/lib/types'
 // Le corps de la page Ads d'un client : son budget, ce qu'il a consommé, ses bons de commande, la répartition,
 // ses campagnes, et ses ad sets si je les rends visibles. Le client le voit pour lui-même ; l'agence, pour chacun de ses clients.
 // « tableau » : l'adresse de la page, la recherche et les filtres pris, et les colonnes choisies par le compte connecté.
-export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes; garde?: [string, string][]; vue?: string } }) {
+// « carte » : la carte animée (maquette validée le 21/12/2026), à la place de « Répartition du budget » ; rien quand la page
+// n'a pas de carte à montrer. Sans « carte », la répartition reste (pages qui n'ont pas encore la carte).
+export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau, carte }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes; garde?: [string, string][]; vue?: string }; carte?: ReactNode }) {
   const bc = budgetAds === 'bc'
   const ouverts = ads.budgets.filter((b) => b.etat === 'ouvert')
   // Payé d'avance, sans budget en cours : les chiffres sont ceux de son dernier budget terminé (proposition du 17/12/2026).
@@ -65,7 +68,7 @@ export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budge
         </Remarque>
       )}
 
-      {ouverts.length > 0 && (
+      {carte !== undefined ? carte : ouverts.length > 0 && (
         <section className="pile">
           <h2>Répartition du budget</h2>
           <div className="tableau bloc">

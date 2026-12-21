@@ -1,12 +1,14 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { lireFiltres } from '@/components/CampagnesClient'
+import { CarteAds } from '@/components/CarteAds'
 import { CorpsAds } from '@/components/CorpsAds'
 import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
 import { Pastille } from '@/components/pastilles'
 import { Entete, LienBouton, Tuiles } from '@/components/ui'
 import { aujourdhui } from '@/lib/calculs'
 import { QuiRepond } from '@/components/QuiRepond'
+import { lireCarte } from '@/lib/donnees-carte'
 import { lireQuiRepond } from '@/lib/donnees-qui-repond'
 import { lireMesAds, lireMonEspace, nomBudgetClient, societesDeLEspace, type MesAds } from '@/lib/espace-client'
 import { lireMesProjets } from '@/lib/espace-projets'
@@ -44,7 +46,8 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
   const courant = ads.budgets.find((b) => b.etat === 'ouvert')
   // « Qui répond le mieux » (ligne 9) : pour son budget en cours, sinon le dernier terminé.
   const regarde = courant ?? ads.budgets.find((b) => b.etat === 'termine')
-  const quiRepond = regarde ? await lireQuiRepond(regarde.id) : null
+  // La carte animée (maquette validée le 21/12/2026) : à la place de « Répartition du budget », pour le même budget.
+  const [quiRepond, carte] = regarde ? await Promise.all([lireQuiRepond(regarde.id), lireCarte(regarde, ads)]) : [null, null]
   // « Vos résultats » (maquette validée le 21/12/2026) : les résultats du budget regardé, en clair, avant les chiffres du budget.
   const resume = budgetRegarde(ads.budgets)
   const resultats = resume ? resultatsDuBudget(ads, resume) : []
@@ -84,8 +87,9 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
         ads={ads}
         jour={jour}
         tableau={{ base: cheminEspace('/espace/ads'), filtres: lireFiltres(params), choix: colonnesVue ?? espace.colonnes, garde: choisie ? [['societe', choisie]] : [], vue: clientVu() }}
+        carte={carte ? <CarteAds carte={carte} /> : null}
       />
-      {quiRepond && regarde && <QuiRepond q={quiRepond} sous={regarde.genre === 'bc' ? `Bon de commande ${nomBudgetClient(regarde).replace(/^BC\s*/i, '')}` : `Budget ${nomBudgetClient(regarde)}`} />}
+      {quiRepond && regarde && <QuiRepond q={quiRepond} sous={regarde.genre === 'bc' ? `Bon de commande ${nomBudgetClient(regarde).replace(/^BC\s*/i, '')}` : `Budget ${nomBudgetClient(regarde)}`} carte={Boolean(carte)} />}
     </>
   )
 }

@@ -39,7 +39,10 @@ function Barres({ lignes }: { lignes: Barre[] }) {
 }
 
 // « sous » : de quel budget on parle (« Bon de commande 202523409 »). « pourMoi » : la note qui me dit ce que le client voit.
-export function QuiRepond({ q, sous, pourMoi = false }: { q: Lu; sous: string; pourMoi?: boolean }) {
+// « carte » : la page montre déjà la carte animée (Ads de l'espace client), qui a l'âge et le genre, les wilayas et les heures :
+// il ne reste que « Meilleur créatif » (ce qui fait doublon se retire).
+export function QuiRepond({ q: lu, sous, pourMoi = false, carte = false }: { q: Lu; sous: string; pourMoi?: boolean; carte?: boolean }) {
+  const q = carte ? { ...lu, ageGenre: null, wilayas: null, heures: null } : lu
   if (!q.ageGenre && !q.wilayas && !q.heures && !q.meilleur) return null
   const vignette = q.meilleur ? sure(q.meilleur.vignette) : ''
   const max = q.heures ? Math.max(...q.heures.parts, 1) : 1
