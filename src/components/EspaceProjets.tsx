@@ -67,6 +67,18 @@ function AFaire({ lignes, base, vue }: Base & { lignes: { p: ProjetClient; t: Ta
   )
 }
 
+// Un projet dont rien n'est encore publié (ni son brief ni une page) : « En préparation » pour le client (maquette du 21/12/2026).
+export const rienDePublie = (p: Pick<ProjetClient, 'statut' | 'brief' | 'pages'>) => p.statut !== 'termine' && !p.brief && p.pages.length === 0
+export function PastilleProjetClient({ p }: { p: Pick<ProjetClient, 'statut' | 'brief' | 'pages'> }) {
+  return rienDePublie(p) ? (
+    <Pastille genre="discret" icone="horloge">
+      En préparation
+    </Pastille>
+  ) : (
+    <PastilleStatut m={p} />
+  )
+}
+
 const aFaireDe = (p: ProjetClient) => p.taches.filter((t) => t.responsable === 'client' && t.etat !== 'fait').sort((a, b) => a.date.localeCompare(b.date))
 
 // ---------- La page « Projets » ----------
@@ -92,13 +104,41 @@ export function CorpsProjets({ projets, base, vue }: Base & { projets: ProjetCli
           <div className="pj-galerie">
             {projets.map((p) => {
               const n = aFaireDe(p).length
+              // Rien n'est encore publié : la carte le dit, sans avancement ni lien.
+              if (rienDePublie(p))
+                return (
+                  <div key={p.id} className="carte pj-carte">
+                    <div className="ligne entre">
+                      <span className="pj-ic">
+                        <Icone nom="dossier" taille={18} />
+                      </span>
+                      <PastilleProjetClient p={p} />
+                    </div>
+                    <div className="deux-lignes">
+                      <span className="pj-titre">{p.nom}</span>
+                      <span className="petit">
+                        {dateFr(p.debut)}
+                        {p.fin ? ` au ${dateFr(p.fin)}` : ''}
+                      </span>
+                    </div>
+                    <span className="petit">Rien n’est encore publié</span>
+                    {n > 0 && (
+                      <div className="ligne entre pj-pied">
+                        <span />
+                        <Pastille genre="attention" icone="horloge">
+                          {n} à faire
+                        </Pastille>
+                      </div>
+                    )}
+                  </div>
+                )
               return (
                 <Link key={p.id} className="carte pj-carte" href={`${base}/projets/${p.id}`}>
                   <div className="ligne entre">
                     <span className="pj-ic">
                       <Icone nom="dossier" taille={18} />
                     </span>
-                    <PastilleStatut m={p} />
+                    <PastilleProjetClient p={p} />
                   </div>
                   <div className="deux-lignes">
                     <span className="pj-titre">{p.nom}</span>
@@ -494,7 +534,7 @@ export function CorpsProjet({ p, ads, base, onglet, vue }: Base & { p: ProjetCli
   const etapes = p.taches.filter((t) => t.cle)
   return (
     <>
-      <Entete retour={{ href: `${base}/projets`, label: 'Projets' }} titre={p.nom} etiquette={<PastilleStatut m={p} />} sous={`${dateFr(p.debut)}${p.fin ? ` au ${dateFr(p.fin)}` : ''}`} />
+      <Entete retour={{ href: `${base}/projets`, label: 'Projets' }} titre={p.nom} etiquette={<PastilleProjetClient p={p} />} sous={`${dateFr(p.debut)}${p.fin ? ` au ${dateFr(p.fin)}` : ''}`} />
       <div className="tuiles">
         <div className="tuile-chiffre">
           <div className="valeur">{pct(p)}&nbsp;%</div>

@@ -40,8 +40,9 @@ export async function inviterClient(_: EtatInvitation, formData: FormData): Prom
   const empreinte = createHash('sha256').update(jeton).digest('hex')
   const jusqua = new Date(Date.now() + JOURS * 86400000).toISOString()
 
+  // Un seul espace par groupe : s'il est ouvert depuis une autre société du groupe, c'est lui que le lien rouvre.
   if (espace) {
-    const { error } = await supabase.from('espaces').update({ jeton: empreinte, jeton_jusqua: jusqua, invite_le: new Date().toISOString() }).eq('client_id', client.id)
+    const { error } = await supabase.from('espaces').update({ jeton: empreinte, jeton_jusqua: jusqua, invite_le: new Date().toISOString() }).eq('client_id', espace.client_id)
     if (error) return { erreur: 'Le lien n’a pas pu être créé. Réessaie.' }
   } else {
     const email = client.email.trim().toLowerCase()
@@ -83,8 +84,10 @@ export async function retirerAcces(formData: FormData) {
   const { supabase, id: moi } = await utilisateur()
   const clientId = String(formData.get('id') ?? '')
   if (!moi || !estIdentifiant(clientId) || !adminPret()) return
-  // La lecture passe par mes règles : je ne trouve que l'espace d'un de mes clients.
-  const { data } = await supabase.from('espaces').select('user_id').eq('client_id', clientId).maybeSingle()
+  // La lecture passe par mes règles : je ne trouve que l'espace d'un de mes clients (celui de son groupe s'il y en a un).
+  const espace = await lireEspace(clientId)
+  if (!espace) return
+  const { data } = await supabase.from('espaces').select('user_id').eq('client_id', espace.client_id).maybeSingle()
   if (!data) return
   await adminClient().auth.admin.deleteUser((data as { user_id: string }).user_id)
   revalidatePath('/clients', 'layout')

@@ -295,6 +295,24 @@ export async function ouvrirNotification(formData: FormData) {
   redirect(lien)
 }
 
+// Une notification de son espace (tous les clients, maquette validée le 21/12/2026) : lue, puis sa page s'ouvre.
+export async function ouvrirEvenement(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  const cle = String(formData.get('cle') ?? '').slice(0, 120)
+  const lien = String(formData.get('lien') ?? '')
+  if (moi && cle) await supabase.rpc('espace_evenement_lu', { p_cle: cle })
+  revalidatePath('/espace', 'layout')
+  redirect(/^\/espace(\/[\w/-]*)?$/.test(lien) ? lien : '/espace/notifications')
+}
+
+// « Tout marquer comme lu », pour les notifications de son espace.
+export async function toutMarquerEvenementsLus() {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return
+  await supabase.rpc('espace_evenement_lu', { p_cle: null })
+  revalidatePath('/espace', 'layout')
+}
+
 // « Tout marquer comme lu ».
 export async function toutMarquerLu() {
   const { supabase, id: moi } = await utilisateur()

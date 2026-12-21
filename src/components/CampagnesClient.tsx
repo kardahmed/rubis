@@ -154,6 +154,7 @@ export function CampagnesClient({
   filtres,
   choix,
   rapport = false,
+  garde = [],
 }: {
   ads: MesAds
   // Les campagnes dans l'ordre de la page : celles des budgets en cours d'abord, les terminées à la fin.
@@ -166,6 +167,8 @@ export function CampagnesClient({
   choix: ChoixColonnes
   // Le rapport d'un client (maquette validée le 17/12/2026) : ni recherche, ni filtres, ni choix des colonnes.
   rapport?: boolean
+  // Les autres choix de l'adresse que les filtres gardent (la société choisie d'un espace de groupe).
+  garde?: [string, string][]
 }) {
   const actuel = colonnesDuClient(choix, ads.indicateurs_caches)
   const cols = colonnesTableauClient(actuel.cles)
@@ -182,7 +185,7 @@ export function CampagnesClient({
     type: types.includes(filtres.type) ? filtres.type : '',
     etat: etats.some(([e]) => e === filtres.etat) ? filtres.etat : '',
   }
-  const pris = (x: FiltresCampagnes) => (['budget', 'plateforme', 'type', 'etat'] as const).flatMap((k): [string, string][] => (x[k] ? [[k, x[k]]] : []))
+  const pris = (x: FiltresCampagnes) => [...garde, ...(['budget', 'plateforme', 'type', 'etat'] as const).flatMap((k): [string, string][] => (x[k] ? [[k, x[k]]] : []))]
   const lien = (change: Partial<FiltresCampagnes>) => {
     const x = { ...f, ...change }
     const p = new URLSearchParams(pris(x))

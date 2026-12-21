@@ -11,16 +11,18 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const [espace, emetteur, tous] = await Promise.all([lireMonEspace(), lireEmetteur(), lireMesDevis()])
   const lu = tous.find((d) => d.id === id)
   if (!espace || !emetteur || !lu) return new Response('Devis introuvable', { status: 404 })
+  // Un espace de groupe : le devis est au nom de sa société.
+  const societe = lu.societe ?? espace.client
   const devis = {
     ...lu,
-    client_id: espace.client.id,
-    client_nom: espace.client.nom,
+    client_id: societe.id,
+    client_nom: societe.nom,
     created_at: lu.date,
     lignes: lu.lignes.map((l) => ({ ...l, service_id: null })),
     annuels: lu.annuels.map((a) => ({ ...a, cout_an: 0 })),
     plan: lirePlan(lu.plan),
   } as Devis
   const logo = await logoPourClient(emetteur.logo)
-  const pdf = await renderToBuffer(devisPdf(devis, clientPourPdf(espace.client, null), profilPourPdf(emetteur), logo, lu.version))
+  const pdf = await renderToBuffer(devisPdf(devis, clientPourPdf(societe, null), profilPourPdf(emetteur), logo, lu.version))
   return reponsePdf(pdf, `Devis ${devis.numero}`)
 }

@@ -23,8 +23,11 @@ export type ProjetClient = {
   facture: string | null
   fait: number
   total: number
-  // Rien tant que le brief n'est pas publié.
+  // Rien tant que le brief n'est pas publié ; le jour où il l'a été.
   brief: BriefMission | null
+  brief_publie_le: string | null
+  // La société du groupe à qui est ce projet.
+  societe: string
   objectifs: ObjectifMission[]
   pages: PageClient[]
   taches: TacheClient[]
@@ -49,6 +52,8 @@ const versProjet = (p: Brut): ProjetClient => ({
   fait: Number(p.fait) || 0,
   total: Number(p.total) || 0,
   brief: p.brief && typeof p.brief === 'object' ? versBriefMission(p.brief) : null,
+  brief_publie_le: jour(p.brief_publie_le),
+  societe: String(p.societe ?? ''),
   objectifs: versObjectifs(p.objectifs),
   pages: (Array.isArray(p.pages) ? (p.pages as Brut[]) : []).map((g) => ({
     id: String(g.id),

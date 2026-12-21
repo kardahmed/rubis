@@ -11,11 +11,13 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const [espace, emetteur, mes] = await Promise.all([lireMonEspace(), lireEmetteur(), lireMesFactures()])
   const lue = mes.factures.find((f) => f.id === id)
   if (!espace || !emetteur || !lue) return new Response('Facture introuvable', { status: 404 })
+  // Un espace de groupe : la facture est au nom de sa société.
+  const societe = lue.societe ?? espace.client
   const facture = {
     ...lue,
     statut: 'validee',
-    client_id: espace.client.id,
-    client_nom: espace.client.nom,
+    client_id: societe.id,
+    client_nom: societe.nom,
     abonnement_id: null,
     created_at: lue.date,
     lignes: lue.lignes.map((l) => ({ ...l, service_id: null })),
@@ -23,6 +25,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     avoirs: lue.avoirs.map((a) => ({ ...a, id: a.numero, facture_id: lue.id, motif: '' })),
   } as unknown as Facture
   const logo = await logoPourClient(emetteur.logo)
-  const pdf = await renderToBuffer(documentPdf(pdfFacture(facture, clientPourPdf(espace.client, lue.mode_paiement ?? mes.mode_paiement), profilPourPdf(emetteur), logo)))
+  const pdf = await renderToBuffer(documentPdf(pdfFacture(facture, clientPourPdf(societe, lue.mode_paiement ?? lue.societe?.mode_paiement ?? mes.mode_paiement), profilPourPdf(emetteur), logo)))
   return reponsePdf(pdf, `Facture ${facture.numero ?? ''}`)
 }

@@ -75,7 +75,15 @@ export async function lireEspace(clientId: string): Promise<Espace | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('espaces').select('client_id,email,invite_le,connecte_le,jeton_jusqua').eq('client_id', clientId).maybeSingle()
   if (error) throw new Error(`Lecture de l’espace client : ${error.message}`)
-  return data as Espace | null
+  if (data) return data as Espace
+  // Un seul espace par groupe (21/12/2026) : celui ouvert depuis une autre société de son groupe vaut pour elle.
+  const client = await lireClient(clientId)
+  if (!client?.groupe_id) return null
+  const autres = (await listerClientsDuGroupe(client.groupe_id)).map((c) => c.id).filter((id) => id !== clientId)
+  if (!autres.length) return null
+  const { data: du, error: echec } = await supabase.from('espaces').select('client_id,email,invite_le,connecte_le,jeton_jusqua').in('client_id', autres).order('invite_le').limit(1)
+  if (echec) throw new Error(`Lecture de l’espace client : ${echec.message}`)
+  return ((du as Espace[] | null) ?? [])[0] ?? null
 }
 
 // Le partage des accès d'un client, plateforme par plateforme.

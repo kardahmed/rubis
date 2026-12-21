@@ -2,13 +2,15 @@ import { Suspense, type ReactNode } from 'react'
 import { RouvrirFenetre } from '@/components/FenetreDirecte'
 import { BarreBasEspace, BarreHautEspace, BarreHautEspaceActive, CompteEspace, MenuEspaceActif, MenuEspaceLiens } from '@/components/MenuEspace'
 import { BaseAbsente, Logo } from '@/components/ui'
-import { compterNotifications, lireMonEspace } from '@/lib/espace-client'
+import { lienWhatsApp } from '@/lib/espace'
+import { identiteEspace, lireMonEspace, nonLuesDe } from '@/lib/espace-client'
 import { basePrete } from '@/lib/supabase/config'
 
-// Nom du client connecté et de son agence, pour le bas du menu.
+// Bas du menu : le client connecté et son agence ; un espace de groupe, le groupe et ses sociétés (maquette du 21/12/2026).
 async function CompteConnecte() {
   const espace = await lireMonEspace()
-  return <CompteEspace nom={espace?.client.nom ?? ''} agence={espace?.agence?.nom ?? ''} />
+  const { nom, role } = identiteEspace(espace)
+  return <CompteEspace nom={nom} agence={espace?.agence?.nom ?? ''} role={role} />
 }
 
 // Le menu, la barre du haut et la barre du bas suivent le type de client : une agence a « Mes clients ».
@@ -18,13 +20,11 @@ async function MenuConnecte() {
 }
 async function BarreHautConnectee() {
   const espace = await lireMonEspace()
-  // La cloche, pour une agence seulement : le nombre de notifications non lues.
-  const nonLues = espace?.client.type === 'agence' ? await compterNotifications() : 0
-  return <BarreHautEspaceActive type={espace?.client.type} nonLues={nonLues} />
+  return <BarreHautEspaceActive type={espace?.client.type} nonLues={await nonLuesDe(espace)} whatsapp={lienWhatsApp(espace?.agence?.telephone)} />
 }
 async function BarreBasConnectee() {
   const espace = await lireMonEspace()
-  return <BarreBasEspace type={espace?.client.type} />
+  return <BarreBasEspace type={espace?.client.type} nonLues={await nonLuesDe(espace)} whatsapp={lienWhatsApp(espace?.agence?.telephone)} />
 }
 
 // L'espace d'un client : son menu à gauche, son nom en bas, sa page à droite. Même cadre que mon côté, autre contenu.

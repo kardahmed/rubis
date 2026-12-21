@@ -13,12 +13,15 @@ import type { Ad, Budget, Campagne, Client, Devise, Ligne, ModePaiement } from '
 
 // Une lecture de l'espace : celle du client connecté ; dans la vue client de sa fiche (lib/vue-client), la même pour ce
 // client, lue par moi avec espace_vue.
-type Lecture = 'moi' | 'ads' | 'demandes' | 'devis' | 'factures' | 'abonnements' | 'emetteur'
+type Lecture = 'moi' | 'ads' | 'demandes' | 'devis' | 'factures' | 'abonnements' | 'emetteur' | 'evenements'
 async function appelEspace(quoi: Lecture) {
   const supabase = await createClient()
   const vu = clientVu()
   return vu ? supabase.rpc('espace_vue', { p_client: vu, p_quoi: quoi }) : supabase.rpc(`espace_${quoi}`)
 }
+
+// Une société de son groupe, telle que ses documents l'écrivent (en-tête de ses devis et de ses factures).
+export type SocieteEspace = Pick<Client, 'id' | 'type' | 'nom' | 'nif' | 'nis' | 'rc' | 'article_imposition' | 'contact' | 'adresse' | 'telephone' | 'email' | 'mode_paiement'>
 
 export type MonEspace = {
   client: Pick<
@@ -29,6 +32,8 @@ export type MonEspace = {
   acces: AccesPlateforme[]
   // Les colonnes qu'il a choisies pour le tableau de ses campagnes (rien : les colonnes de départ).
   colonnes: ChoixColonnes
+  // Un seul espace par groupe (maquette validée le 21/12/2026) : son groupe et ses sociétés, lui d'abord. Rien sans groupe.
+  groupe: { id: string; nom: string; societes: SocieteEspace[] } | null
 }
 
 // Le client connecté, son agence et où en sont ses accès. Rien si le compte n'est relié à aucun client.
@@ -36,9 +41,14 @@ export type MonEspace = {
 export const lireMonEspace = cache(async (): Promise<MonEspace | null> => {
   const { data, error } = await appelEspace('moi')
   if (error) throw new Error(`Lecture de l’espace : ${error.message}`)
-  const espace = (data as (Omit<MonEspace, 'colonnes'> & { colonnes?: unknown }) | null) ?? null
-  return espace ? { ...espace, colonnes: lireChoix(espace.colonnes) } : null
+  const espace = (data as (Omit<MonEspace, 'colonnes' | 'groupe'> & { colonnes?: unknown; groupe?: MonEspace['groupe'] }) | null) ?? null
+  if (!espace) return null
+  const groupe = espace.groupe && Array.isArray(espace.groupe.societes) ? espace.groupe : null
+  return { ...espace, colonnes: lireChoix(espace.colonnes), groupe }
 })
+
+// Les sociétés de son espace, pour le filtre par société : celles de son groupe quand il en a plusieurs, sinon aucune.
+export const societesDeLEspace = (e: Pick<MonEspace, 'groupe'> | null): SocieteEspace[] => (e?.groupe && e.groupe.societes.length > 1 ? e.groupe.societes : [])
 
 // Un budget vu par le client : en dinars, sans levier. La commission n'apparaît qu'une fois le budget ouvert.
 export type BudgetClient = {
@@ -62,6 +72,9 @@ export type BudgetClient = {
   paye_le: string | null
   // Le devis d'où vient sa facture, quand il y en a un : il sert à chercher et à filtrer ses campagnes.
   devis_numero?: string | null
+  // La société du groupe à qui est ce budget.
+  societe_id?: string
+  societe?: string
 }
 export type AdClient = { ordre: number; lien_type: Ad['lien_type']; lien_url: string; drive_url: string; creatif: Ad['creatif']; resultat: number | null }
 export type AdSetClient = { ordre: number; ciblage: string; objectif_calcule: number | null; resultat: number | null; ads: AdClient[] }
@@ -85,8 +98,10 @@ export type CampagneClient = {
   adsets: AdSetClient[] | null
   // Campagne suivie sur Meta : ses mesures (impressions, clics, vues…), celles que mes indicateurs autorisés demandent. Sinon rien.
   mesures?: Record<string, number | string | null> | null
+  societe_id?: string
+  societe?: string
 }
-export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'preparee' | 'classee' | 'traitee'; date: string; traitee_le: string | null; campagne?: string | null }
+export type DemandeClient = { id: string; texte: string; etat: 'envoyee' | 'preparee' | 'classee' | 'traitee'; date: string; traitee_le: string | null; campagne?: string | null; societe_id?: string; societe?: string }
 // « indicateurs_caches » : les indicateurs que j'ai décochés pour ce client (fiche client, « Indicateurs dans son espace »).
 export type MesAds = { budgets: BudgetClient[]; demandes: DemandeClient[]; campagnes: CampagneClient[]; indicateurs_caches: string[] }
 
@@ -126,8 +141,14 @@ export function plafonneAuBudget(ads: MesAds): MesAds {
 // Les Ads d'un de mes clients, comme il les voit (rapport de sa fiche) : la base vérifie qu'il est à moi.
 export async function lireAdsDuClient(client: string): Promise<MesAds> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_vue', { p_client: client, p_quoi: 'ads' })
+  // Le rapport d'une fiche : les Ads de cette société seule, même dans un groupe (sans la lecture « ads_societe » en base : « ads »).
+  const { data, error } = await supabase.rpc('espace_vue', { p_client: client, p_quoi: 'ads_societe' })
   if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  if (data === null) {
+    const avant = await supabase.rpc('espace_vue', { p_client: client, p_quoi: 'ads' })
+    if (avant.error) throw new Error(`Lecture des campagnes : ${avant.error.message}`)
+    return versAds(avant.data)
+  }
   return versAds(data)
 }
 
@@ -282,6 +303,8 @@ export type DevisClient = {
   total_annuel: number
   lignes: LigneClient[]
   annuels: { nom: string; prix_an: number }[]
+  // La société du groupe à qui est ce devis : son nom figure sur le PDF.
+  societe?: SocieteEspace
 }
 export type FactureClient = {
   id: string
@@ -308,9 +331,12 @@ export type FactureClient = {
   lignes: LigneClient[]
   paiements: { id: string; date: string; libelle: string; mode: ModePaiement; montant: number; timbre: number }[]
   avoirs: { numero: string; date: string; montant: number }[]
+  // La société du groupe facturée : son nom figure sur le PDF.
+  societe?: SocieteEspace
 }
 export type MesFactures = { mode_paiement: ModePaiement | null; factures: FactureClient[] }
-export type AbonnementClient = { id: string; echeance: string; elements: { nom: string; devise: Devise; prix: number }[] }
+// prix_da : le prix par an en DA (le client ne voit jamais de dollars) ; rien tant que mon taux du dollar n'est pas saisi.
+export type AbonnementClient = { id: string; echeance: string; societe_id?: string; societe?: string; elements: { nom: string; devise: Devise; prix: number; prix_da: number | null }[] }
 // Ce qui figure en tête et en pied de ses devis et de ses factures.
 export type Emetteur = {
   nom: string
@@ -372,7 +398,10 @@ export async function lireMesFactures(): Promise<MesFactures> {
 export async function lireMesAbonnements(): Promise<AbonnementClient[]> {
   const { data, error } = await appelEspace('abonnements')
   if (error) throw new Error(`Lecture des abonnements : ${error.message}`)
-  return ((data as AbonnementClient[] | null) ?? []).map((a) => ({ ...a, elements: a.elements.map((e) => ({ ...e, prix: Number(e.prix) })) }))
+  return ((data as AbonnementClient[] | null) ?? []).map((a) => ({
+    ...a,
+    elements: a.elements.map((e) => ({ ...e, prix: Number(e.prix), prix_da: e.prix_da === null || e.prix_da === undefined ? (e.devise === 'USD' ? null : Math.round(Number(e.prix))) : Number(e.prix_da) })),
+  }))
 }
 
 export async function lireEmetteur(): Promise<Emetteur | null> {
@@ -393,4 +422,56 @@ export async function lireMesDemandes(): Promise<DemandeClient[]> {
   // Tant que la base n'a pas la fonction, les demandes viennent de la lecture des Ads.
   if (error) return (await lireMesAds()).demandes
   return (data as DemandeClient[] | null) ?? []
+}
+
+// ---------- Notifications de tous les clients (la cloche, maquette validée le 21/12/2026) ----------
+
+// Ce qui s'est passé sur ses projets, ses factures, ses abonnements et ses campagnes, lu dans ses documents par la base.
+// detail : le projet d'un livrable, la plateforme d'une campagne. L'échéance d'un abonnement tombe 30 jours après « le ».
+export type EvenementClient = {
+  cle: string
+  genre: 'livrable' | 'facture' | 'paiement' | 'abonnement' | 'resultats'
+  le: string
+  titre: string
+  detail: string | null
+  societe: string | null
+  montant: number | null
+  lien: string
+  nouvelle: boolean
+}
+const GENRES_EVENEMENT = ['livrable', 'facture', 'paiement', 'abonnement', 'resultats'] as const
+export const lireMesEvenements = cache(async (): Promise<EvenementClient[]> => {
+  const { data, error } = await appelEspace('evenements')
+  // Tant que la base n'a pas la fonction : aucune notification.
+  if (error || !Array.isArray(data)) return []
+  return (data as Record<string, unknown>[]).flatMap((e) => {
+    const genre = GENRES_EVENEMENT.find((g) => g === e.genre)
+    if (!genre || typeof e.cle !== 'string') return []
+    return [
+      {
+        cle: e.cle,
+        genre,
+        le: String(e.le ?? '').slice(0, 10),
+        titre: String(e.titre ?? ''),
+        detail: typeof e.detail === 'string' ? e.detail : null,
+        societe: typeof e.societe === 'string' ? e.societe : null,
+        montant: e.montant === null || e.montant === undefined ? null : Number(e.montant),
+        lien: typeof e.lien === 'string' && /^\/espace(\/[\w/-]*)?$/.test(e.lien) ? e.lien : '/espace',
+        nouvelle: e.nouvelle === true,
+      },
+    ]
+  })
+})
+
+// Bas du menu : le client et son agence ; un espace de groupe, le groupe et ses sociétés (maquette validée le 21/12/2026).
+export const identiteEspace = (espace: MonEspace | null): { nom: string; role?: string } => {
+  const societes = societesDeLEspace(espace)
+  return societes.length > 1 && espace?.groupe ? { nom: espace.groupe.nom, role: `${societes.length} sociétés, espace client` } : { nom: espace?.client.nom ?? '' }
+}
+
+// Les notifications non lues : celles de l'agence (sa cloche d'avant), sinon celles de son espace.
+export async function nonLuesDe(espace: MonEspace | null): Promise<number> {
+  if (!espace) return 0
+  if (espace.client.type === 'agence') return compterNotifications()
+  return (await lireMesEvenements()).filter((e) => e.nouvelle).length
 }

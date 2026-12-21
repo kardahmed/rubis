@@ -183,6 +183,20 @@ const ICONES = {
       <path d="M12 11v5M12 7.8v.3" />
     </>
   ),
+  // L'accueil de l'espace client, et « Écrire à l'agence » sur WhatsApp (maquette validée le 21/12/2026).
+  maison: (
+    <>
+      <path d="M3.5 11 12 4l8.5 7" />
+      <path d="M5.5 9.5V20h13V9.5" />
+      <path d="M10 20v-5.5h4V20" />
+    </>
+  ),
+  whatsapp: (
+    <>
+      <path d="M4 20l1.3-3.9A8.2 8.2 0 1 1 8.2 19z" />
+      <path d="M9.2 8.4c.3-.5.8-.5 1.1 0l.6 1.3c.1.3 0 .6-.2.8l-.5.5c.4 1 1.3 1.9 2.3 2.3l.5-.5c.2-.2.5-.3.8-.2l1.3.6c.5.2.5.8 0 1.1-.6.5-1.4.7-2.2.4a6.4 6.4 0 0 1-3.9-3.9c-.3-.8-.1-1.6.2-2.4z" />
+    </>
+  ),
 } as const
 
 export type NomIcone = keyof typeof ICONES

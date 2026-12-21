@@ -1,22 +1,27 @@
 import type { Metadata } from 'next'
+import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
 import { PastilleEcheance } from '@/components/pastilles'
-import { Remarque } from '@/components/plan'
 import { Entete, Tuiles, type Chiffre } from '@/components/ui'
 import { aujourdhui, dateFr, joursEntre } from '@/lib/calculs'
-import { lireMesAbonnements } from '@/lib/espace-client'
-import { da, usd } from '@/lib/format'
+import { lireMesAbonnements, lireMonEspace, societesDeLEspace } from '@/lib/espace-client'
+import { da } from '@/lib/format'
+import { cheminEspace } from '@/lib/vue-client'
 
 export const metadata: Metadata = { title: 'Abonnements' }
 
 // Ce que le client renouvelle chaque année : son domaine, ses e-mails, son hébergement… avec le prix et la prochaine échéance.
-export default async function Abonnements() {
-  const abonnements = await lireMesAbonnements()
+// Le prix est en DA, jamais en dollars (21/12/2026). Un espace de groupe : le filtre par société et la société de chaque élément.
+export default async function Abonnements({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const [espace, abonnements, params] = await Promise.all([lireMonEspace(), lireMesAbonnements(), searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>)])
   const jour = aujourdhui()
-  const elements = abonnements
-    .flatMap((a) => a.elements.map((e) => ({ ...e, echeance: a.echeance, dans: joursEntre(jour, a.echeance) })))
+  const societes = societesDeLEspace(espace)
+  const groupe = societes.length > 1
+  const choisie = societeChoisie(societes, params.societe)
+  const tous = abonnements
+    .flatMap((a) => a.elements.map((e) => ({ ...e, echeance: a.echeance, dans: joursEntre(jour, a.echeance), societe_id: a.societe_id, societe: a.societe })))
     .sort((a, b) => (a.echeance < b.echeance ? -1 : 1))
+  const elements = choisie ? tous.filter((e) => e.societe_id === choisie) : tous
   const prochain = elements[0]
-  const enDollars = elements.some((e) => e.devise === 'USD')
   const dans = (n: number) => (n < 0 ? `en retard de ${-n} ${-n > 1 ? 'jours' : 'jour'}` : n === 0 ? 'aujourd’hui' : `dans ${n} ${n > 1 ? 'jours' : 'jour'}`)
 
   const chiffres: Chiffre[] = [
@@ -27,6 +32,7 @@ export default async function Abonnements() {
   return (
     <>
       <Entete titre="Abonnements" sous="Votre domaine, vos e-mails et votre hébergement." />
+      <FiltreSocietes societes={societes} comptes={compterParSociete(tous, (e) => e.societe_id)} choisie={choisie} base={cheminEspace('/espace/abonnements')} params={params} />
       <Tuiles chiffres={chiffres} />
       <section className="pile">
         <h2>Vos abonnements</h2>
@@ -48,8 +54,19 @@ export default async function Abonnements() {
               <tbody>
                 {elements.map((e, i) => (
                   <tr key={i}>
-                    <td className="fort">{e.nom}</td>
-                    <td className="num">{e.devise === 'USD' ? usd(e.prix) : da(e.prix)}</td>
+                    <td className="fort">
+                      {groupe && e.societe ? (
+                        <div className="deux-lignes">
+                          <span>{e.nom}</span>
+                          <span className="petit" style={{ fontWeight: 400 }}>
+                            {e.societe}
+                          </span>
+                        </div>
+                      ) : (
+                        e.nom
+                      )}
+                    </td>
+                    <td className="num">{e.prix_da === null ? '—' : da(e.prix_da)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dateFr(e.echeance)}</td>
                     <td>
                       <PastilleEcheance dans={e.dans} alerte={30} />
@@ -60,7 +77,6 @@ export default async function Abonnements() {
             </table>
           </div>
         )}
-        {enDollars && <Remarque>Les prix en dollars sont facturés en DA, au taux du jour de la facture.</Remarque>}
       </section>
     </>
   )

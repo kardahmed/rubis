@@ -40,3 +40,14 @@ export const estSociete = (client: Pick<Client, 'type'>) => client.type !== 'par
 
 // Pourcentage écrit à la française : « 10 % », « 12,5 % ».
 export const pourcent = (n: number) => `${String(n).replace('.', ',')} %`
+
+// « Écrire à l'agence » (maquette validée le 21/12/2026) : le lien WhatsApp du numéro de l'agence. Un numéro en 0… est un
+// numéro algérien (indicatif 213). Rien sans numéro valable.
+export function lienWhatsApp(telephone: string | null | undefined): string | null {
+  let n = (telephone ?? '').trim().replace(/[^\d+]/g, '')
+  if (n.startsWith('+')) n = n.slice(1)
+  else if (n.startsWith('00')) n = n.slice(2)
+  else if (/^0\d{9}$/.test(n)) n = `213${n.slice(1)}`
+  n = n.replace(/\D/g, '')
+  return n.length >= 8 && n.length <= 15 ? `https://wa.me/${n}` : null
+}

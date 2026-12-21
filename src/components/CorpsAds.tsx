@@ -12,7 +12,7 @@ import type { Client } from '@/lib/types'
 // Le corps de la page Ads d'un client : son budget, ce qu'il a consommé, ses bons de commande, la répartition,
 // ses campagnes, et ses ad sets si je les rends visibles. Le client le voit pour lui-même ; l'agence, pour chacun de ses clients.
 // « tableau » : l'adresse de la page, la recherche et les filtres pris, et les colonnes choisies par le compte connecté.
-export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes } }) {
+export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes; garde?: [string, string][] } }) {
   const bc = budgetAds === 'bc'
   const ouverts = ads.budgets.filter((b) => b.etat === 'ouvert')
   // Payé d'avance, sans budget en cours : les chiffres sont ceux de son dernier budget terminé (proposition du 17/12/2026).
@@ -110,7 +110,7 @@ export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau }: { budge
         </section>
       )}
 
-      <CampagnesClient ads={ads} campagnes={campagnes} jour={jour} vous={vous} base={tableau.base} filtres={tableau.filtres} choix={tableau.choix} />
+      <CampagnesClient ads={ads} campagnes={campagnes} jour={jour} vous={vous} base={tableau.base} filtres={tableau.filtres} choix={tableau.choix} garde={tableau.garde} />
 
       {avecAdsets.length > 0 && (
         <section className="pile">

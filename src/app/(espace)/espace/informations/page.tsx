@@ -3,11 +3,10 @@ import { notFound } from 'next/navigation'
 import { accesFait } from '@/app/(espace)/espace/actions'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
-import { Remarque } from '@/components/plan'
 import { Entete, classeBouton } from '@/components/ui'
 import { CE_QUI_EST_PARTAGE, etapesDe, etatAcces, partenaireDe, plateformesDemandees } from '@/lib/acces'
 import { dateFr } from '@/lib/calculs'
-import { lireMonEspace } from '@/lib/espace-client'
+import { lireMonEspace, societesDeLEspace, type SocieteEspace } from '@/lib/espace-client'
 import { estSociete } from '@/lib/espace'
 
 export const metadata: Metadata = { title: 'Informations et accès' }
@@ -20,6 +19,23 @@ const Ligne = ({ label, valeur }: { label: string; valeur: string }) =>
     </div>
   ) : null
 
+// Les informations d'une société : sa raison sociale (ou son nom), ses identifiants, son adresse et son contact.
+function Coordonnees({ c, sansNom = false }: { c: Pick<SocieteEspace, 'type' | 'nom' | 'nif' | 'nis' | 'rc' | 'article_imposition' | 'adresse' | 'contact' | 'telephone' | 'email'>; sansNom?: boolean }) {
+  return (
+    <dl className="coordonnees">
+      {!sansNom && <Ligne label={estSociete(c) ? 'Raison sociale' : 'Nom'} valeur={c.nom} />}
+      <Ligne label="NIF" valeur={c.nif} />
+      <Ligne label="NIS" valeur={c.nis} />
+      <Ligne label="Registre du commerce" valeur={c.rc} />
+      <Ligne label="Article d’imposition" valeur={c.article_imposition} />
+      <Ligne label="Adresse" valeur={c.adresse} />
+      <Ligne label="Contact" valeur={c.contact} />
+      <Ligne label="Téléphone" valeur={c.telephone} />
+      <Ligne label="E-mail" valeur={c.email} />
+    </dl>
+  )
+}
+
 // Le client vérifie ses informations (en lecture seule : moi seul les modifie) et partage ses accès,
 // plateforme par plateforme. Il dit « C'est fait », puis son agence confirme.
 export default async function InformationsEtAcces() {
@@ -29,25 +45,26 @@ export default async function InformationsEtAcces() {
   const demandees = plateformesDemandees(client.plateformes)
   const de = (p: string) => acces.find((a) => a.plateforme === p)
   const recus = demandees.filter((p) => de(p)?.recu_le).length
-  const societe = estSociete(client)
+  // Un espace de groupe (maquette validée le 21/12/2026) : les informations de chacune de ses sociétés.
+  const societes = societesDeLEspace(espace)
 
   return (
     <>
       <Entete titre="Informations et accès" sous="Vérifiez vos informations et partagez vos accès : votre agence peut ensuite démarrer." />
       <section className="pile">
         <h2>Vos informations</h2>
-        <dl className="coordonnees">
-          <Ligne label={societe ? 'Raison sociale' : 'Nom'} valeur={client.nom} />
-          <Ligne label="NIF" valeur={client.nif} />
-          <Ligne label="NIS" valeur={client.nis} />
-          <Ligne label="Registre du commerce" valeur={client.rc} />
-          <Ligne label="Article d’imposition" valeur={client.article_imposition} />
-          <Ligne label="Adresse" valeur={client.adresse} />
-          <Ligne label="Contact" valeur={client.contact} />
-          <Ligne label="Téléphone" valeur={client.telephone} />
-          <Ligne label="E-mail" valeur={client.email} />
-        </dl>
-        <Remarque>Une erreur ? Signalez-la à votre agence : elle seule peut modifier ces informations.</Remarque>
+        {societes.length > 1 ? (
+          <div className="infos-societes">
+            {societes.map((s) => (
+              <div key={s.id} className="bloc pile" style={{ padding: 20 }}>
+                <h3 style={{ margin: 0, fontSize: 16 }}>{s.nom}</h3>
+                <Coordonnees c={s} sansNom />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Coordonnees c={client} />
+        )}
       </section>
 
       <section className="pile">

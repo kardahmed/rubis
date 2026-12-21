@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { seDeconnecter } from '@/app/(acces)/actions'
-import { Icone, type NomIcone } from './ui'
+import { Icone, classeBouton, type NomIcone } from './ui'
 
 type Entree = { href: string; label: string; court: string; icone: NomIcone }
 export type TypeEspace = 'pro' | 'particulier' | 'agence'
@@ -19,18 +19,22 @@ const COMMUNES: Entree[] = [
   { href: '/espace/factures', label: 'Factures et paiements', court: 'Factures', icone: 'facture' },
   { href: '/espace/informations', label: 'Informations et accès', court: 'Accès', icone: 'cadenas' },
 ]
+// L'accueil « Mon espace » (maquette validée le 21/12/2026), en tête du menu, sauf pour une agence : elle arrive sur ses clients.
+const ACCUEIL: Entree = { href: '/espace', label: 'Accueil', court: 'Accueil', icone: 'maison' }
 export const rubriquesEspace = (type: TypeEspace = 'particulier'): Entree[] =>
   type === 'agence'
     ? [{ href: '/espace/clients', label: 'Mes clients', court: 'Clients', icone: 'clients' }, ...COMMUNES]
     : [
-        // Ses projets (maquette validée le 18/12/2026) : en tête du menu.
+        ACCUEIL,
+        // Ses projets (maquette validée le 18/12/2026) : en tête du menu, après l'accueil.
         { href: '/espace/projets', label: 'Projets', court: 'Projets', icone: 'dossier' },
         { href: '/espace/ads', label: 'Ads', court: 'Ads', icone: 'megaphone' },
         ...(type === 'pro' ? [{ href: '/espace/demandes', label: 'Mes demandes', court: 'Demandes', icone: 'envoi' } as Entree] : []),
         ...COMMUNES,
       ]
 
-const estActif = (chemin: string, href: string) => chemin === href || chemin.startsWith(`${href}/`)
+// L'accueil n'est actif que sur sa propre adresse : toutes les autres commencent par la sienne.
+const estActif = (chemin: string, href: string, exact = false) => chemin === href || (!exact && chemin.startsWith(`${href}/`))
 // « base » : la vue client de sa fiche (/apercu/<client>), où ses rubriques restent dans la vue.
 const vers = (href: string, base?: string) => (base ? href.replace(/^\/espace/, base) : href)
 
@@ -39,7 +43,7 @@ export function MenuEspaceLiens({ chemin, type, base }: { chemin: string; type?:
     <div className="groupes">
       <div className="groupe">
         {rubriquesEspace(type).map((e) => (
-          <Link key={e.href} href={vers(e.href, base)} className="lien" aria-current={estActif(chemin, vers(e.href, base)) ? 'page' : undefined}>
+          <Link key={e.href} href={vers(e.href, base)} className="lien" aria-current={estActif(chemin, vers(e.href, base), e.href === '/espace') ? 'page' : undefined}>
             <span className="ic">
               <Icone nom={e.icone} taille={19} />
             </span>
@@ -63,15 +67,15 @@ const initiales = (nom: string) =>
     .map((m) => m[0].toUpperCase())
     .join('')
 
-// Bas du menu : le client connecté, son agence dessous, et la déconnexion.
-export function CompteEspace({ nom, agence, base }: { nom: string; agence: string; base?: string }) {
+// Bas du menu : le client connecté, son agence dessous, et la déconnexion. Un espace de groupe : le groupe et ses sociétés (role).
+export function CompteEspace({ nom, agence, base, role }: { nom: string; agence: string; base?: string; role?: string }) {
   return (
     <div className="compte">
       <Link href={vers('/espace/informations', base)} className="compte-lien">
         <span className="avatar">{initiales(nom) || <Icone nom="personne" />}</span>
         <span className="compte-texte">
           <span className="nom">{nom || 'Mon espace'}</span>
-          <span className="role">{agence ? `Espace client, ${agence}` : 'Espace client'}</span>
+          <span className="role">{role ?? (agence ? `Espace client, ${agence}` : 'Espace client')}</span>
         </span>
       </Link>
       {/* Dans la vue client, pas de déconnexion : c'est moi qui suis connecté. */}
@@ -86,9 +90,12 @@ export function CompteEspace({ nom, agence, base }: { nom: string; agence: strin
   )
 }
 
-// Barre du haut : où l'on se trouve dans l'espace.
-export function BarreHautEspace({ chemin = '', type, nonLues = 0, base }: { chemin?: string; type?: TypeEspace; nonLues?: number; base?: string }) {
-  const rubrique = rubriquesEspace(type).find((e) => estActif(chemin, vers(e.href, base)))
+// Barre du haut : où l'on se trouve dans l'espace, la cloche de ses notifications (tous les clients, maquette validée le
+// 21/12/2026) et « Écrire à l'agence » sur WhatsApp quand l'agence a un numéro.
+export function BarreHautEspace({ chemin = '', type, nonLues = 0, base, whatsapp }: { chemin?: string; type?: TypeEspace; nonLues?: number; base?: string; whatsapp?: string | null }) {
+  const rubrique = rubriquesEspace(type)
+    .filter((e) => e.href !== '/espace')
+    .find((e) => estActif(chemin, vers(e.href, base)))
   const dedans = rubrique && chemin !== vers(rubrique.href, base)
   return (
     <header className="barre-haut">
@@ -107,29 +114,43 @@ export function BarreHautEspace({ chemin = '', type, nonLues = 0, base }: { chem
           </>
         )}
       </nav>
-      {type === 'agence' && (
-        <Link href="/espace/notifications" className="btn-icone cloche" aria-label={nonLues ? `Notifications, ${nonLues} non lues` : 'Notifications'} title="Notifications">
+      <div className="haut-espace">
+        <Link
+          href={vers('/espace/notifications', base)}
+          className="btn-icone cloche"
+          aria-label={nonLues ? `Notifications, ${nonLues} non lues` : 'Notifications'}
+          aria-current={estActif(chemin, vers('/espace/notifications', base)) ? 'page' : undefined}
+          title="Notifications"
+        >
           <Icone nom="cloche" taille={20} />
           {nonLues > 0 && <span className="compteur-cloche">{nonLues > 99 ? '99+' : nonLues}</span>}
         </Link>
-      )}
+        {whatsapp && (
+          <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={classeBouton('secondaire', 'ecrire-agence')}>
+            <Icone nom="whatsapp" />
+            Écrire à l’agence
+          </a>
+        )}
+      </div>
     </header>
   )
 }
 
-export function BarreHautEspaceActive({ type, nonLues, base }: { type?: TypeEspace; nonLues?: number; base?: string }) {
-  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} base={base} />
+export function BarreHautEspaceActive({ type, nonLues, base, whatsapp }: { type?: TypeEspace; nonLues?: number; base?: string; whatsapp?: string | null }) {
+  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} base={base} whatsapp={whatsapp} />
 }
 
-// Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste et la déconnexion.
-const PRINCIPALES = ['/espace/ads', '/espace/clients', '/espace/devis', '/espace/factures', '/espace/informations']
+// Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste, les notifications, WhatsApp et la déconnexion.
+const PRINCIPALES = ['/espace', '/espace/ads', '/espace/clients', '/espace/devis', '/espace/factures']
+const PRINCIPALES_AGENCE = ['/espace/clients', '/espace/devis', '/espace/factures', '/espace/informations']
 
-export function BarreBasEspace({ type }: { type?: TypeEspace }) {
+export function BarreBasEspace({ type, nonLues = 0, whatsapp }: { type?: TypeEspace; nonLues?: number; whatsapp?: string | null }) {
   const chemin = usePathname()
   const [ouvert, setOuvert] = useState(false)
   const rubriques = rubriquesEspace(type)
-  const principales = rubriques.filter((e) => PRINCIPALES.includes(e.href))
-  const autres = rubriques.filter((e) => !PRINCIPALES.includes(e.href))
+  const liste = type === 'agence' ? PRINCIPALES_AGENCE : PRINCIPALES
+  const principales = rubriques.filter((e) => liste.includes(e.href))
+  const autres = rubriques.filter((e) => !liste.includes(e.href))
   return (
     <>
       {ouvert && (
@@ -141,6 +162,16 @@ export function BarreBasEspace({ type }: { type?: TypeEspace }) {
                 {e.label}
               </Link>
             ))}
+            <Link href="/espace/notifications" className="lien" aria-current={estActif(chemin, '/espace/notifications') ? 'page' : undefined} onClick={() => setOuvert(false)}>
+              <Icone nom="cloche" taille={20} />
+              {nonLues > 0 ? `Notifications (${nonLues})` : 'Notifications'}
+            </Link>
+            {whatsapp && (
+              <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="lien" onClick={() => setOuvert(false)}>
+                <Icone nom="whatsapp" taille={20} />
+                Écrire à l’agence
+              </a>
+            )}
             <form action={seDeconnecter}>
               <button type="submit" className="lien">
                 <Icone nom="sortie" taille={20} />
@@ -152,7 +183,7 @@ export function BarreBasEspace({ type }: { type?: TypeEspace }) {
       )}
       <nav className="barre-bas" aria-label="Menu">
         {principales.map((e) => (
-          <Link key={e.href} href={e.href} aria-current={estActif(chemin, e.href) ? 'page' : undefined} onClick={() => setOuvert(false)}>
+          <Link key={e.href} href={e.href} aria-current={estActif(chemin, e.href, e.href === '/espace') ? 'page' : undefined} onClick={() => setOuvert(false)}>
             <Icone nom={e.icone} taille={22} />
             {e.court}
           </Link>

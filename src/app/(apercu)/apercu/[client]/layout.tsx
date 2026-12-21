@@ -5,7 +5,8 @@ import { ApercuClient } from '@/components/ApercuClient'
 import { BarreHautEspaceActive, CompteEspace, MenuEspaceActif } from '@/components/MenuEspace'
 import { Logo } from '@/components/ui'
 import { estIdentifiant } from '@/lib/donnees'
-import { lireMonEspace } from '@/lib/espace-client'
+import { lienWhatsApp } from '@/lib/espace'
+import { identiteEspace, lireMonEspace, nonLuesDe } from '@/lib/espace-client'
 import { definirVue } from '@/lib/vue-client'
 
 export const metadata: Metadata = { title: 'Vue client' }
@@ -20,15 +21,17 @@ async function Coque({ params, children }: { params: Promise<{ client: string }>
   const espace = await lireMonEspace()
   if (!espace) notFound()
   const base = `/apercu/${client}`
+  const { nom, role } = identiteEspace(espace)
+  const whatsapp = lienWhatsApp(espace.agence?.telephone)
   return (
     <div className="fond app">
       <nav className="menu" aria-label="Menu de son espace">
         <Logo href={base} />
         <MenuEspaceActif type={espace.client.type} base={base} />
-        <CompteEspace nom={espace.client.nom} agence={espace.agence?.nom ?? ''} base={base} />
+        <CompteEspace nom={nom} agence={espace.agence?.nom ?? ''} base={base} role={role} />
       </nav>
       <div className="scene-app">
-        <BarreHautEspaceActive type={espace.client.type} base={base} />
+        <BarreHautEspaceActive type={espace.client.type} base={base} nonLues={await nonLuesDe(espace)} whatsapp={whatsapp} />
         <main className="panneau">{children}</main>
       </div>
       <ApercuClient base={base} />

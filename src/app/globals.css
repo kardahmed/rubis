@@ -3056,9 +3056,21 @@ table input[type='checkbox']:focus-visible {
   color: var(--gris);
 }
 
-/* La cloche de l'agence, en haut à droite de son espace, avec ses notifications non lues. */
+/* La cloche de l'espace (tous les clients), en haut à droite, avec ses notifications non lues, puis « Écrire à l'agence ». */
 .btn-icone.cloche {
   position: relative;
+}
+.btn-icone.cloche[aria-current='page'] {
+  background: var(--remplissage);
+}
+.haut-espace {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.ecrire-agence svg {
+  color: #1f9d55;
 }
 .compteur-cloche {
   position: absolute;
@@ -6805,6 +6817,40 @@ button.creatif-vignette {
 }
 .pj-liste > li:first-child {
   border-top: 0;
+}
+/* Informations et accès d'un espace de groupe (21/12/2026) : une carte par société, côte à côte. */
+.infos-societes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+/* Les notifications de l'espace client (21/12/2026) : chaque ligne s'ouvre sur sa page et se marque lue. */
+.pj-liste.notifications-client > li {
+  padding: 0;
+}
+.notifications-client form {
+  flex: 1;
+  min-width: 0;
+}
+.ligne-notification {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 24px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ligne-notification:hover {
+  background: var(--surface-2);
+}
+.ligne-notification .point-nouveau {
+  margin-top: 0;
 }
 /* Une ligne qui s'ouvre (une tâche) : tout la ligne est le lien. */
 .pj-liste > li.pj-lien-ligne {
