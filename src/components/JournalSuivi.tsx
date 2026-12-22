@@ -1,14 +1,17 @@
 // Le journal d'une vidéo, d'un visuel ou d'une page (maquette validée le 20/12/2026) : daté, du plus récent au plus ancien,
 // avec ce qui a changé et la raison écrite. Toujours de mon côté, jamais côté client.
 import { dateFr, jourDe } from '@/lib/calculs'
-import { estStatutVisuel, libelleStatutVideo, libelleStatutVisuel, type EntreeJournal, type StatutVideo } from '@/lib/missions'
+import { STATUTS_PUBLICATION, estStatutVisuel, libelleStatutPublication, libelleStatutVideo, libelleStatutVisuel, type EntreeJournal, type StatutVideo } from '@/lib/missions'
 
-// De quoi parle le journal : une vidéo ou une page (au féminin), un visuel (au masculin, avec ses propres statuts).
-export type SujetJournal = 'video' | 'visuel' | 'page'
+// De quoi parle le journal : une vidéo, une page ou une publication (au féminin), un visuel (au masculin, avec ses propres
+// statuts).
+export type SujetJournal = 'video' | 'visuel' | 'page' | 'publication'
 const statutEnMots = (s: string, sujet: SujetJournal) =>
   sujet === 'visuel'
     ? libelleStatutVisuel(estStatutVisuel(s) ? s : 'afaire')
-    : libelleStatutVideo((['script', 'prete', 'publiee'] as StatutVideo[]).find((x) => x === s) ?? 'script')
+    : sujet === 'publication'
+      ? libelleStatutPublication(STATUTS_PUBLICATION.find(([k]) => k === s)?.[0] ?? 'prete')
+      : libelleStatutVideo((['script', 'prete', 'publiee'] as StatutVideo[]).find((x) => x === s) ?? 'script')
 
 function Changement({ avant, apres }: { avant: string; apres: string }) {
   return (
@@ -36,9 +39,11 @@ function Changement({ avant, apres }: { avant: string; apres: string }) {
 
 function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
   const f = sujet === 'visuel' ? '' : 'e'
+  // Une publication marquée publiée depuis le lien du community manager porte la marque « cm » (22/12/2026).
+  const parLeCm = sujet === 'publication' && e.quoi === 'statut' && e.texte === 'cm'
   const titre = {
-    ajout: `Ajouté${f}, ${statutEnMots(e.apres, sujet).toLowerCase()}`,
-    statut: statutEnMots(e.apres, sujet),
+    ajout: `${sujet === 'publication' ? 'Créée' : `Ajouté${f}`}, ${statutEnMots(e.apres, sujet).toLowerCase()}`,
+    statut: parLeCm ? `${statutEnMots(e.apres, sujet)} par le community manager` : statutEnMots(e.apres, sujet),
     date: 'Date prévue changée',
     report: `Reporté${f}`,
     reattribution: `Réattribué${f} vers ${e.apres}`,
@@ -53,7 +58,7 @@ function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
       {/* Un report sans date : « Date ouverte » (décidé le 20/12/2026). */}
       {e.quoi === 'report' && <Changement avant={e.avant ? dateFr(e.avant) : 'Date ouverte'} apres={e.apres ? dateFr(e.apres) : 'Date ouverte'} />}
       {/* Un statut porte un texte quand je demande une retouche : ce qu'il faut reprendre (22/12/2026). */}
-      {e.texte && e.quoi !== 'ajout' && e.quoi !== 'date' && <blockquote className="citation">« {e.texte} »</blockquote>}
+      {e.texte && !parLeCm && e.quoi !== 'ajout' && e.quoi !== 'date' && <blockquote className="citation">« {e.texte} »</blockquote>}
     </>
   )
 }

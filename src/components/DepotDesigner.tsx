@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
-import { enregistrerDepot, ouvrirDepot } from '@/app/partage/actions'
+import { enregistrerDepot, marquerPubliee, ouvrirDepot } from '@/app/partage/actions'
 import { Icone, classeBouton } from './ui'
 
 type Envoi = { nom: string; fait: number; rang: number; total: number }
@@ -117,6 +117,41 @@ export function DeposerFichiers({ jeton, visuel }: { jeton: string; visuel: stri
           </span>
         </div>
       )}
+      {erreur && (
+        <span className="sous petit" role="alert">
+          {erreur}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// Le community manager a publié : il colle le lien du post (s'il l'a) et marque la publication publiée.
+export function MarquerPubliee({ jeton, publication }: { jeton: string; publication: string }) {
+  const router = useRouter()
+  const [lien, setLien] = useState('')
+  const [enCours, setEnCours] = useState(false)
+  const [erreur, setErreur] = useState('')
+  async function marquer() {
+    setEnCours(true)
+    setErreur('')
+    const r = await marquerPubliee({ jeton, publication, lien }).catch(() => ({ erreur: 'La publication n’a pas pu être marquée. Réessayez.' }))
+    setEnCours(false)
+    if (r.erreur) setErreur(r.erreur)
+    else router.refresh()
+  }
+  return (
+    <div className="pile" style={{ gap: 8 }}>
+      <div className="pu-envoi">
+        <div className="champ">
+          <label htmlFor={`post-${publication}`}>Lien du post, une fois publié</label>
+          <input id={`post-${publication}`} type="url" placeholder="Coller le lien ici" maxLength={500} value={lien} onChange={(e) => setLien(e.target.value)} />
+        </div>
+        <button type="button" className={classeBouton('principal')} disabled={enCours} onClick={marquer}>
+          <Icone nom="coche" />
+          Marquer publiée
+        </button>
+      </div>
       {erreur && (
         <span className="sous petit" role="alert">
           {erreur}

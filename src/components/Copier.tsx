@@ -1,16 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { Icone } from './ui'
+import { Icone, classeBouton } from './ui'
 
-// Copie un texte dans le presse-papiers et le dit.
-export function Copier({ texte, label }: { texte: string; label: string }) {
+// Copie un texte dans le presse-papiers et le dit. « bouton » : un vrai bouton (la légende pour le community manager).
+export function Copier({ texte, label, bouton = false }: { texte: string; label: string; bouton?: boolean }) {
   const [copie, setCopie] = useState(false)
   return (
     <button
       type="button"
-      className="lien petit"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
+      className={bouton ? classeBouton('secondaire', 'petit') : 'lien petit'}
+      style={bouton ? undefined : { display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(texte)
@@ -21,7 +21,7 @@ export function Copier({ texte, label }: { texte: string; label: string }) {
         }
       }}
     >
-      <Icone nom={copie ? 'coche' : 'devis'} taille={14} />
+      <Icone nom={copie ? 'coche' : bouton ? 'copier' : 'devis'} taille={14} />
       {copie ? 'Copié' : label}
     </button>
   )

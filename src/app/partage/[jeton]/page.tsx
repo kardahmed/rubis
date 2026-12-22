@@ -1,14 +1,170 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { DeposerFichiers } from '@/components/DepotDesigner'
+import { Copier } from '@/components/Copier'
+import { DeposerFichiers, MarquerPubliee } from '@/components/DepotDesigner'
 import { ChampsBriefPage, DetailsBlocs, EtatVisuel, FichiersVisuel } from '@/components/Projets'
+import { Icone, classeBouton } from '@/components/ui'
 import { dateFr } from '@/lib/calculs'
 import { depotOuvert } from '@/lib/depot-designer'
-import { jourMois, versBlocs, versBriefPage, versVisuels, type Visuel } from '@/lib/missions'
+import { formatDuFichier, jourMois, nomPlateforme, versBlocs, versBriefPage, versVisuels, type Visuel } from '@/lib/missions'
+import { publicationsPartagees, type PublicationCm } from '@/lib/partage-publications'
 import { createClient } from '@/lib/supabase/server'
 
-export const metadata: Metadata = { title: 'Design', robots: { index: false, follow: false } }
+// Le titre de l'onglet : « Design » pour le designer, « Publications » pour le community manager.
+export async function generateMetadata({ params }: { params: Promise<{ jeton: string }> }): Promise<Metadata> {
+  const { jeton } = await params
+  let titre = 'Design'
+  if (/^[A-Za-z0-9_-]{20,64}$/.test(jeton)) {
+    const supabase = await createClient()
+    const { data } = await supabase.rpc('projet_partage', { p_jeton: jeton })
+    if ((data as { genre?: string } | null)?.genre === 'publications') titre = 'Publications'
+  }
+  return { title: titre, robots: { index: false, follow: false } }
+}
+
+// ---------- Le lien du community manager (maquette validée le 22/12/2026) ----------
+
+const quand = (x: PublicationCm) => {
+  if (!x.date) return 'Date à fixer'
+  const jour = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${x.date}T00:00:00Z`))
+  return `${jour.charAt(0).toUpperCase()}${jour.slice(1)}${x.heure ? ` à ${x.heure}` : ''}`
+}
+
+// Une publication à faire : le média à télécharger, quand et où, la légende à copier, le lien ou le bouton, puis le lien du
+// post à coller et « Marquer publiée ».
+function UnePublication({ x, jeton }: { x: PublicationCm; jeton: string }) {
+  const vignette = x.fichiers[0] ? `/partage/${jeton}/vignette?id=${x.fichiers[0].id}` : ''
+  return (
+    <div className="pu-publication">
+      <div className="pu-media">
+        <span className="pu-grande-vignette" style={vignette ? { backgroundImage: `url("${vignette}")` } : undefined} aria-hidden="true">
+          {x.video ? (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5.5v13l10.5-6.5z" />
+            </svg>
+          ) : !vignette ? (
+            <Icone nom="image" taille={18} />
+          ) : null}
+        </span>
+        {x.fichiers.map((f) => {
+          const forme = formatDuFichier(f)
+          return (
+            <a key={f.id} className={classeBouton('secondaire', 'petit')} href={`/partage/${jeton}/fichier?id=${f.id}`} download>
+              <Icone nom="telecharger" taille={15} />
+              {x.fichiers.length > 1 ? (forme ? `${forme.charAt(0).toUpperCase()}${forme.slice(1)}` : f.nom) : 'Télécharger'}
+            </a>
+          )
+        })}
+      </div>
+      <div className="pile" style={{ gap: 12, minWidth: 0 }}>
+        <div className="deux-lignes" style={{ gap: 6 }}>
+          <span className="fort" style={{ fontSize: 17 }}>
+            {quand(x)}
+          </span>
+          <span className="ligne" style={{ gap: 6, flexWrap: 'wrap' }}>
+            {x.plateformes.map((p) => (
+              <span key={p} className="pj-puce-info">
+                {nomPlateforme(p)}
+              </span>
+            ))}
+            {x.format && <span className="pj-puce-info">{x.format}</span>}
+            <span className="petit">{x.titre}</span>
+          </span>
+        </div>
+        {x.legende && (
+          <div className="pile" style={{ gap: 6 }}>
+            <div className="ligne entre">
+              <span className="pu-titre-champ">Légende</span>
+              <Copier texte={x.legende} label="Copier la légende" bouton />
+            </div>
+            <p className="pu-texte-boite">{x.legende}</p>
+          </div>
+        )}
+        {x.lien && (
+          <div className="deux-lignes" style={{ gap: 2 }}>
+            <span className="pu-titre-champ">Lien ou bouton</span>
+            <span style={{ overflowWrap: 'anywhere' }}>{x.lien}</span>
+          </div>
+        )}
+        <MarquerPubliee jeton={jeton} publication={x.id} />
+      </div>
+    </div>
+  )
+}
+
+async function PublicationsCm({ jeton }: { jeton: string }) {
+  const lu = await publicationsPartagees(jeton)
+  if (!lu) notFound()
+  const aPublier = lu.liste.filter((x) => x.statut !== 'publiee')
+  const publiees = lu.liste.filter((x) => x.statut === 'publiee').sort((a, b) => (b.publiee_le ?? '').localeCompare(a.publiee_le ?? ''))
+  return (
+    <div className="pile" style={{ gap: 24 }}>
+      <div className="deux-lignes" style={{ gap: 4 }}>
+        <h1 style={{ fontSize: 26 }}>Publications à faire</h1>
+        <span className="sous">
+          {lu.client}, {lu.projet}
+        </span>
+      </div>
+      <section className="carte pile">
+        <div className="ligne entre">
+          <h2>À publier</h2>
+          <span className="pj-compte">
+            {aPublier.length} {aPublier.length > 1 ? 'publications' : 'publication'}
+          </span>
+        </div>
+        {aPublier.length ? (
+          aPublier.map((x) => <UnePublication key={x.id} x={x} jeton={jeton} />)
+        ) : (
+          <p className="sous" style={{ margin: 0 }}>
+            Rien à publier pour l’instant.
+          </p>
+        )}
+      </section>
+      <section className="carte pile">
+        <h2>Publiées</h2>
+        {publiees.length ? (
+          <div className="tableau bloc" style={{ margin: 0 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Publiée le</th>
+                  <th scope="col">Contenu</th>
+                  <th scope="col">Où</th>
+                  <th scope="col">Post</th>
+                </tr>
+              </thead>
+              <tbody>
+                {publiees.map((x) => (
+                  <tr key={x.id}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{x.publiee_le ? dateFr(x.publiee_le) : '—'}</td>
+                    <td>{x.titre}</td>
+                    <td>{x.plateformes.map(nomPlateforme).join(', ') || '—'}</td>
+                    <td>
+                      {x.lien_post ? (
+                        <a className="lien-rouge" href={x.lien_post} target="_blank" rel="noreferrer">
+                          Voir le post
+                        </a>
+                      ) : (
+                        <span className="sous">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="sous" style={{ margin: 0 }}>
+            Rien de publié pour l’instant.
+          </p>
+        )}
+      </section>
+    </div>
+  )
+}
+
+// ---------- Le lien du designer ----------
 
 // Les visuels à faire, côté designer, avec ses fichiers (dépôt : maquette validée le 22/12/2026) : il dépose ceux d'un
 // visuel, qui attend alors ma validation ; une retouche demandée montre ce qu'il faut reprendre et rouvre le dépôt.
@@ -77,8 +233,9 @@ async function PageDesign({ params }: { params: Promise<{ jeton: string }> }) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(jeton)) notFound()
   const supabase = await createClient()
   const { data } = await supabase.rpc('projet_partage', { p_jeton: jeton })
-  const lu = data as { projet: string; client: string; titre: string; brief: unknown; echeance: string | null; blocs: unknown; visuels: unknown } | null
+  const lu = data as { projet: string; client: string; titre: string; genre: string; brief: unknown; echeance: string | null; blocs: unknown; visuels: unknown } | null
   if (!lu) notFound()
+  if (lu.genre === 'publications') return <PublicationsCm jeton={jeton} />
   const brief = versBriefPage(lu.brief)
   const blocs = versBlocs(lu.blocs)
   const visuels = versVisuels(lu.visuels)

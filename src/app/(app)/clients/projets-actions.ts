@@ -11,10 +11,13 @@ import { saisies, texte } from '@/lib/format'
 import {
   BRIEF_CHAMPS,
   BRIEF_PAGE_CHAMPS,
+  FORMATS_PUBLICATION,
   FORMATS_VIDEO,
   FORMATS_VISUEL,
   OBJECTIFS_VIDEO,
   PAGES_TYPES,
+  PLATEFORMES,
+  STATUTS_PUBLICATION,
   STATUTS_VISUEL,
   lienSur,
   nouvelId,
@@ -24,6 +27,7 @@ import {
   type GenrePage,
   type ObjectifMission,
   type PlanVideo,
+  type Publication,
   type QuoiJournal,
   type StatutVideo,
   type Video,
@@ -309,7 +313,7 @@ export async function ajouterPage(_: Etat, formData: FormData): Promise<Etat> {
   if (!moi) return { erreur: SESSION, valeurs }
   const m = await missionDe(formData)
   if (!m) return { erreur: 'Ce projet est introuvable.', valeurs }
-  const genre = (['marketing', 'ads', 'creatives', 'design', 'libre'] as GenrePage[]).find((g) => g === formData.get('genre'))
+  const genre = (['marketing', 'ads', 'creatives', 'design', 'publications', 'libre'] as GenrePage[]).find((g) => g === formData.get('genre'))
   if (!genre) return { erreur: 'Choisis la page à ajouter.', valeurs }
   const titre = genre === 'libre' ? texte(formData.get('titre'), 80) : (PAGES_TYPES.find((p) => p.genre === genre)?.titre ?? '')
   if (!titre) return { erreur: 'Donne un titre à la page.', valeurs, champ: 'titre' }
@@ -994,6 +998,80 @@ export async function demanderRetouche(_: Etat, formData: FormData): Promise<Eta
   const { error } = await supabase.from('mission_pages').update({ visuels }).eq('id', page.id)
   if (error) return { erreur: 'La retouche n’a pas pu être demandée. Réessaie.', valeurs }
   await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'statut', avant: 'avalider', apres: 'retouche', texte: remarque }])
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Publications (maquette validée le 22/12/2026) ----------
+
+// Une publication de la page Publications : son contenu (une vidéo ou un visuel du projet), organique ou pub, où, le format,
+// quand, la légende, les hashtags, le lien ou le bouton, le statut et le lien du post.
+export async function enregistrerPublication(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = { ...saisies(formData), plateformes: formData.getAll('plateformes').map(String).join(',') }
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id') && p.genre === 'publications')
+  if (!m || !page) return { erreur: 'Cette page est introuvable.', valeurs }
+  const id = String(formData.get('id') ?? '')
+  const avant = id ? page.publications.find((p) => p.id === id) : undefined
+  if (id && !avant) return { erreur: 'Cette publication est introuvable.', valeurs }
+  // Le contenu : « video:<page>:<id> » ou « visuel:<page>:<id> », une vidéo ou un visuel de ce projet.
+  const [genre, pageContenu, idContenu] = String(formData.get('contenu') ?? '').split(':')
+  const source = m.pages.find((p) => p.id === pageContenu)
+  const contenu =
+    genre === 'video' && source?.genre === 'creatives' && source.videos.some((v) => v.id === idContenu)
+      ? { genre: 'video' as const, page: source.id, id: idContenu }
+      : genre === 'visuel' && source?.genre === 'design' && source.visuels.some((v) => v.id === idContenu)
+        ? { genre: 'visuel' as const, page: source.id, id: idContenu }
+        : null
+  if (formData.get('contenu') && !contenu) return { erreur: 'Ce contenu n’est plus dans le projet.', valeurs, champ: 'contenu' }
+  const heure = String(formData.get('heure') ?? '')
+  if (heure && !/^\d{2}:\d{2}$/.test(heure)) return { erreur: 'Écris l’heure comme 19:00.', valeurs, champ: 'heure' }
+  const statut = STATUTS_PUBLICATION.map(([k]) => k).find((k) => k === formData.get('statut')) ?? 'prete'
+  const date = jour(formData.get('date')) || null
+  const aujourd = aujourdhui()
+  const publication: Publication = {
+    id: avant?.id ?? nouvelId(),
+    contenu,
+    diffusion: formData.get('diffusion') === 'pub' ? 'pub' : 'organique',
+    plateformes: PLATEFORMES.map(([k]) => k).filter((k) => formData.getAll('plateformes').includes(k)),
+    format: FORMATS_PUBLICATION.find((f) => f === formData.get('format')) ?? '',
+    date,
+    heure,
+    legende: texte(formData.get('legende'), 5000),
+    hashtags: texte(formData.get('hashtags'), 500),
+    lien: texte(formData.get('lien'), 300),
+    statut,
+    lien_post: texte(formData.get('lien_post'), 500),
+    // Publiée : le jour où elle l'a été (la date prévue si elle est passée, sinon aujourd'hui), gardé ensuite.
+    publiee_le: statut === 'publiee' ? (avant?.publiee_le ?? (date && date <= aujourd ? date : aujourd)) : null,
+  }
+  const publications = avant ? page.publications.map((p) => (p.id === avant.id ? publication : p)) : [...page.publications, publication]
+  const { error } = await supabase.from('mission_pages').update({ publications }).eq('id', page.id)
+  if (error) return { erreur: 'La publication n’a pas pu être enregistrée. Réessaie.', valeurs }
+  const ici = { mission_id: m.id, page_id: page.id, element: publication.id }
+  const notes: Note[] = []
+  if (!avant) notes.push({ ...ici, quoi: 'ajout', apres: publication.statut })
+  else {
+    if (avant.statut !== publication.statut) notes.push({ ...ici, quoi: 'statut', avant: avant.statut, apres: publication.statut })
+    if ((avant.date ?? '') !== (publication.date ?? '')) notes.push({ ...ici, quoi: 'date', avant: avant.date ?? '', apres: publication.date ?? '' })
+  }
+  await noter(supabase, notes)
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
+export async function supprimerPublication(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id') && p.genre === 'publications')
+  const id = String(formData.get('id') ?? '')
+  if (!m || !page || !page.publications.some((p) => p.id === id)) return { erreur: 'Cette publication est introuvable.' }
+  const { error } = await supabase.from('mission_pages').update({ publications: page.publications.filter((p) => p.id !== id) }).eq('id', page.id)
+  if (error) return { erreur: 'La publication n’a pas pu être supprimée. Réessaie.' }
+  await supabase.from('mission_journal').delete().eq('page_id', page.id).eq('element', id)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
 }

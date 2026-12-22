@@ -17,6 +17,7 @@ import {
   dupliquerMission,
   enregistrerBloc,
   enregistrerNotes,
+  enregistrerPublication,
   enregistrerTache,
   enregistrerVideo,
   enregistrerVisuel,
@@ -34,6 +35,7 @@ import {
   supprimerBloc,
   supprimerMission,
   supprimerPage,
+  supprimerPublication,
   supprimerTache,
   supprimerVideo,
   supprimerVisuel,
@@ -43,10 +45,13 @@ import {
   BRIEF_CHAMPS,
   BRIEF_PAGE_CHAMPS,
   ETATS_TACHE,
+  FORMATS_PUBLICATION,
   FORMATS_VIDEO,
   FORMATS_VISUEL,
   OBJECTIFS_VIDEO,
   PAGES_TYPES,
+  PLATEFORMES,
+  STATUTS_PUBLICATION,
   STATUTS_VIDEO,
   STATUTS_VISUEL,
   type Bloc,
@@ -54,6 +59,7 @@ import {
   type GenreBloc,
   type Mission,
   type PageMission,
+  type Publication,
   type Tache,
   type Video,
   type Visuel,
@@ -1309,6 +1315,187 @@ export function NotesInternes({ missionId, pageId, notes }: { missionId: string;
       </div>
       <textarea className="saisie pj-notes" rows={3} maxLength={4000} aria-label="Notes internes" defaultValue={notes} placeholder="Ce que le client ne voit pas." onBlur={(e) => enregistrer(e.target.value)} />
     </section>
+  )
+}
+
+// ---------- Publications (maquette validée le 22/12/2026) ----------
+
+// Les filtres de la page : une plateforme, un statut.
+export function FiltresPublications({ adresse, pf, st, plateformes, statuts }: { adresse: string; pf: string; st: string; plateformes: [string, string][]; statuts: [string, string][] }) {
+  const router = useRouter()
+  const aller = (p: string, s: string) => router.push(`${adresse}${p ? `&pf=${p}` : ''}${s ? `&st=${s}` : ''}`, { scroll: false })
+  return (
+    <>
+      <select className="choix" aria-label="Plateforme" value={pf} onChange={(e) => aller(e.target.value, st)}>
+        <option value="">Toutes les plateformes</option>
+        {plateformes.map(([k, l]) => (
+          <option key={k} value={k}>
+            {l}
+          </option>
+        ))}
+      </select>
+      <select className="choix" aria-label="Statut" value={st} onChange={(e) => aller(pf, e.target.value)}>
+        <option value="">Tous les statuts</option>
+        {statuts.map(([k, l]) => (
+          <option key={k} value={k}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </>
+  )
+}
+
+// Un contenu du projet qu'on peut publier : « video:<page>:<id> » ou « visuel:<page>:<id> ».
+export type ContenuChoix = { valeur: string; titre: string; sous: string; genre: 'video' | 'visuel' }
+
+function CarteContenu({ c, changer }: { c: ContenuChoix; changer: () => void }) {
+  return (
+    <div className="pu-contenu">
+      <span className="pu-vignette" aria-hidden="true">
+        {c.genre === 'video' ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.5v13l10.5-6.5z" />
+          </svg>
+        ) : (
+          <Icone nom="image" taille={18} />
+        )}
+      </span>
+      <span className="deux-lignes" style={{ flex: 1, minWidth: 0 }}>
+        <span className="fort">{c.titre}</span>
+        <span className="petit">{c.sous}</span>
+      </span>
+      <button type="button" className="lien-rouge" onClick={changer}>
+        Changer
+      </button>
+    </div>
+  )
+}
+
+// Une publication : son contenu, organique ou pub, où, le format, quand, la légende, les hashtags, le lien ou le bouton, le
+// statut et le lien du post ; puis son suivi.
+export function FormPublication({
+  m,
+  page,
+  publication,
+  contenus,
+  contenu,
+  retour,
+  journal,
+  pubs,
+}: {
+  m: Mission
+  page: PageMission
+  publication: Publication | null
+  contenus: ContenuChoix[]
+  contenu: string
+  retour: string
+  journal: EntreeJournal[]
+  pubs?: ReactNode
+}) {
+  const [etat, action, enCours] = useActionState(enregistrerPublication, {})
+  const v = etat.valeurs
+  const [choisi, setChoisi] = useState(v?.contenu ?? contenu)
+  const [changer, setChanger] = useState(!contenu)
+  const carte = contenus.find((c) => c.valeur === choisi)
+  const plateformes = v ? (v.plateformes ?? '').split(',') : (publication?.plateformes ?? [])
+  return (
+    <>
+      <Titre titre="Publication" sous={m.nom} />
+      <form action={action} className="pile" style={{ gap: 16 }}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="retour" value={retour} />
+        {publication && <input type="hidden" name="id" value={publication.id} />}
+        <div className="champ">
+          <label htmlFor="contenu">Contenu</label>
+          {carte && !changer ? (
+            <>
+              <input type="hidden" name="contenu" value={choisi} />
+              <CarteContenu c={carte} changer={() => setChanger(true)} />
+            </>
+          ) : (
+            <select id="contenu" name="contenu" className="choix" value={choisi} onChange={(e) => setChoisi(e.target.value)}>
+              <option value="">Sans contenu du projet</option>
+              {(['video', 'visuel'] as const).map((g) =>
+                contenus.some((c) => c.genre === g) ? (
+                  <optgroup key={g} label={g === 'video' ? 'Vidéos' : 'Visuels'}>
+                    {contenus
+                      .filter((c) => c.genre === g)
+                      .map((c) => (
+                        <option key={c.valeur} value={c.valeur}>
+                          {c.titre}
+                        </option>
+                      ))}
+                  </optgroup>
+                ) : null,
+              )}
+            </select>
+          )}
+        </div>
+        <Segment
+          nom="diffusion"
+          label="Diffusion"
+          options={[
+            ['organique', 'Organique'],
+            ['pub', 'Pub'],
+          ]}
+          valeur={v?.diffusion ?? publication?.diffusion ?? 'organique'}
+        />
+        <fieldset className="champ">
+          <legend>Où</legend>
+          <div className="pu-plateformes">
+            {PLATEFORMES.map(([k, l]) => (
+              <label key={k} className="pu-plateforme">
+                <input type="checkbox" name="plateformes" value={k} defaultChecked={plateformes.includes(k)} />
+                {l}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="rangee en-ligne">
+          <div className="champ">
+            <label htmlFor="format">Format</label>
+            <select id="format" name="format" className="choix" defaultValue={v?.format ?? publication?.format ?? FORMATS_PUBLICATION[0]}>
+              {FORMATS_PUBLICATION.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          </div>
+          <Champ id="date" label="Date" type="date" taille="court" defaultValue={v?.date ?? publication?.date ?? ''} />
+          <Champ id="heure" label="Heure" type="time" taille="court" defaultValue={v?.heure ?? publication?.heure ?? ''} />
+        </div>
+        <div className="champ">
+          <label htmlFor="legende">Légende</label>
+          <textarea id="legende" name="legende" className="saisie" rows={8} maxLength={5000} defaultValue={v?.legende ?? publication?.legende ?? ''} />
+        </div>
+        <Champ id="hashtags" label="Hashtags" placeholder="Ajouter des hashtags" maxLength={500} defaultValue={v?.hashtags ?? publication?.hashtags ?? ''} />
+        <Champ id="lien" label="Lien ou bouton" maxLength={300} defaultValue={v?.lien ?? publication?.lien ?? ''} />
+        <div className="rangee en-ligne">
+          <div className="champ">
+            <label htmlFor="statut">Statut</label>
+            <select id="statut" name="statut" className="choix" defaultValue={v?.statut ?? publication?.statut ?? 'prete'}>
+              {STATUTS_PUBLICATION.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Champ id="lien_post" label="Lien du post" placeholder="Collé par le community manager" maxLength={500} defaultValue={v?.lien_post ?? publication?.lien_post ?? ''} />
+        </div>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label={publication ? 'Enregistrer' : 'Ajouter la publication'} enCours={enCours} icone={publication ? 'coche' : 'plus'} />
+      </form>
+      {publication && pubs}
+      {publication && (
+        <div className="pile" style={{ gap: 10 }}>
+          <h2 style={{ fontSize: 17 }}>Suivi de la publication</h2>
+          {journal.length > 0 ? <ListeJournal entrees={journal} sujet="publication" /> : <p className="sous">Rien dans le journal pour l’instant.</p>}
+        </div>
+      )}
+      {publication && <Supprimer action={supprimerPublication} champs={{ mission_id: m.id, page_id: page.id, id: publication.id, retour }} label="Supprimer cette publication" />}
+    </>
   )
 }
 

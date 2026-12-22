@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { partagerPage, publier } from '@/app/(app)/clients/projets-actions'
 import { Copier } from '@/components/Copier'
-import { NotesInternes, ValiderVisuel } from '@/components/FormsMissions'
+import { FiltresPublications, NotesInternes, ValiderVisuel } from '@/components/FormsMissions'
 import { PlanMediaProjet, ObjectifsResultats, pubsDesElements } from '@/components/AdsProjet'
 import {
   CalendrierMois,
@@ -23,6 +23,7 @@ import {
   iconePage,
 } from '@/components/Projets'
 import { ListeJournal } from '@/components/JournalSuivi'
+import { APlanifier, CalendrierPublications, LegendePublications, ListePublications, MoisPublications } from '@/components/Publications'
 import { MenuPage } from '@/components/MenuPage'
 import { SuiviVideos, type VideoSuivie } from '@/components/SuiviVideos'
 import { Pastille } from '@/components/pastilles'
@@ -31,7 +32,8 @@ import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant, lireClient } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
-import { avancement, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
+import { PLATEFORMES, avancement, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
+import { construirePublications, pubsDatees, resumePublications, type Categorie } from '@/lib/publications'
 
 export const metadata: Metadata = { title: 'Projet' }
 
@@ -158,7 +160,7 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
         </Link>
       </nav>
 
-      {page ? <OngletPage m={m} page={page} jour={jour} base={base} /> : surPlanning ? <OngletPlanning m={m} jour={jour} base={base} sp={sp} /> : <OngletBrief m={m} jour={jour} base={base} />}
+      {page ? <OngletPage m={m} page={page} jour={jour} base={base} sp={sp} /> : surPlanning ? <OngletPlanning m={m} jour={jour} base={base} sp={sp} /> : <OngletBrief m={m} jour={jour} base={base} />}
     </>
   )
 }
@@ -488,7 +490,7 @@ function SectionDetails({ page, base, titre = 'Détails' }: { page: PageMission;
   )
 }
 
-async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: PageMission; jour: string; base: string }) {
+async function OngletPage({ m, page, jour, base, sp }: { m: MissionComplete; page: PageMission; jour: string; base: string; sp: Params }) {
   const journal = await lireJournal(page.id)
   const journalPage = journal.filter((e) => !e.element)
   if (page.suivi === 'reattribuee') return <TracePage m={m} page={page} journal={journalPage} />
@@ -575,6 +577,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
       </>
     )
   }
+  if (page.genre === 'publications') return <PagePublications m={m} page={page} jour={jour} base={base} sp={sp} journal={journalPage} taches={taches} notes={notes} />
   if (page.genre === 'ads') {
     const plan = m.budget_id ? await PlanMediaProjet({ budgetId: m.budget_id, clientId: m.client_id }) : null
     return (
@@ -617,6 +620,8 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
 
 // ---------- Partager la page Design avec le designer (proposition 3) ----------
 
+// Le lien sans compte d'une page : pour le designer (Design) ou le community manager (Publications).
+const pourQui = (page: PageMission) => (page.genre === 'publications' ? 'le community manager' : 'le designer')
 function BoutonPartage({ m, page }: { m: MissionComplete; page: PageMission }) {
   return (
     <form action={partagerPage}>
@@ -624,7 +629,7 @@ function BoutonPartage({ m, page }: { m: MissionComplete; page: PageMission }) {
       <input type="hidden" name="page_id" value={page.id} />
       <button type="submit" className={classeBouton('secondaire', 'petit')}>
         <Icone nom="lien" taille={15} />
-        Partager avec le designer
+        Partager avec {pourQui(page)}
       </button>
     </form>
   )
@@ -637,7 +642,7 @@ async function LienPartage({ m, page, jeton }: { m: MissionComplete; page: PageM
       <div className="ligne entre">
         <span className="ligne fort" style={{ gap: 8 }}>
           <Icone nom="lien" taille={17} />
-          Lien pour le designer
+          Lien pour {pourQui(page)}
         </span>
         <form action={partagerPage}>
           <input type="hidden" name="mission_id" value={m.id} />
@@ -655,6 +660,81 @@ async function LienPartage({ m, page, jeton }: { m: MissionComplete; page: PageM
         <Copier texte={url} label="Copier le lien" />
       </div>
     </section>
+  )
+}
+
+// ---------- Publications (maquette validée le 22/12/2026) ----------
+
+const CATEGORIES: [Categorie, string][] = [
+  ['publiee', 'Publiées'],
+  ['programmee', 'Programmées'],
+  ['prete', 'Prêtes'],
+  ['pub', 'Pubs'],
+  ['relier', 'À relier'],
+  ['sansdate', 'Sans date'],
+]
+
+async function PagePublications({ m, page, jour, base, sp, journal, taches, notes }: { m: MissionComplete; page: PageMission; jour: string; base: string; sp: Params; journal: EntreeJournal[]; taches: ReactNode; notes: ReactNode }) {
+  const pubs = m.budget_id ? await pubsDatees(m.budget_id).catch(() => []) : []
+  const creatives = m.pages.find((p) => p.genre === 'creatives' && !p.suivi)
+  const { lignes, aPlanifier } = construirePublications(page, m.pages, pubs, jour, {
+    publication: (id) => `${base}/publication?page=${page.id}&id=${id}`,
+    planifier: (c) => `${base}/publication?page=${page.id}&contenu=${c.genre}:${c.page}:${c.id}`,
+    contenu: (c) => (c.genre === 'visuel' ? `${base}/visuel?page=${c.page}&id=${c.id}` : `${base}?page=${c.page}`),
+    lier: creatives ? `${base}?page=${creatives.id}` : `${base}?page=${page.id}`,
+  })
+  // Calendrier (par défaut) ou liste ; le mois : celui de la prochaine publication, sinon de la dernière.
+  const vue = un(sp.vue) === 'liste' ? 'liste' : 'calendrier'
+  const datees = lignes.map((l) => l.date).filter((d): d is string => Boolean(d))
+  const mois = /^\d{4}-(0[1-9]|1[0-2])$/.test(un(sp.mois)) ? un(sp.mois) : (datees.find((d) => d >= jour) ?? datees[datees.length - 1] ?? jour).slice(0, 7)
+  const pf = PLATEFORMES.map(([k]) => k).find((k) => k === un(sp.pf)) ?? ''
+  const st = CATEGORIES.map(([k]) => k).find((k) => k === un(sp.st)) ?? ''
+  const garde = (l: (typeof lignes)[number]) => (!pf || l.plateformes.includes(pf)) && (!st || l.categorie === st)
+  const filtrees = lignes.filter(garde)
+  const adresse = (o: { vue?: string; mois?: string; filtres?: boolean }) => {
+    const v = o.vue ?? vue
+    const q = new URLSearchParams({ page: page.id })
+    if (v === 'liste') q.set('vue', 'liste')
+    if (v === 'calendrier' && (o.mois ?? un(sp.mois))) q.set('mois', o.mois ?? mois)
+    if (o.filtres !== false && pf) q.set('pf', pf)
+    if (o.filtres !== false && st) q.set('st', st)
+    return `${base}?${q.toString()}`
+  }
+  return (
+    <>
+      <EntetePage m={m} page={page} base={base} journal={journal} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
+      {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
+      <section className="pile" style={{ gap: 14 }}>
+        <div className="pu-barre">
+          <div className="ligne" style={{ gap: 16 }}>
+            <nav className="segment controle pj-segment" aria-label="Affichage des publications">
+              <Link href={adresse({ vue: 'calendrier' })} aria-current={vue === 'calendrier' ? 'true' : undefined} scroll={false}>
+                Calendrier
+              </Link>
+              <Link href={adresse({ vue: 'liste' })} aria-current={vue === 'liste' ? 'true' : undefined} scroll={false}>
+                Liste
+              </Link>
+            </nav>
+            {vue === 'calendrier' ? <MoisPublications mois={mois} lienMois={(x) => adresse({ mois: x })} /> : <span className="pj-compte">{resumePublications(filtrees)}</span>}
+          </div>
+          <div className="pu-filtres">
+            <FiltresPublications adresse={adresse({ filtres: false })} pf={pf} st={st} plateformes={PLATEFORMES.map(([k, l]) => [k, l])} statuts={CATEGORIES} />
+            <Link className={classeBouton('principal', 'petit')} href={`${base}/publication?page=${page.id}`} scroll={false}>
+              <Icone nom="plus" taille={15} />
+              Ajouter une publication
+            </Link>
+          </div>
+        </div>
+        {vue === 'calendrier' && <LegendePublications />}
+        {vue === 'calendrier' ? <CalendrierPublications lignes={filtrees} mois={mois} jour={jour} /> : <ListePublications lignes={filtrees} />}
+      </section>
+      {vue === 'calendrier' && <APlanifier lignes={aPlanifier.filter(garde)} />}
+      {page.blocs.length > 0 && <SectionDetails page={page} base={base} />}
+      <div className="pj-deux">
+        {taches}
+        {notes}
+      </div>
+    </>
   )
 }
 

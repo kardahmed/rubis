@@ -55,7 +55,10 @@ const versProjet = (p: Brut): ProjetClient => ({
   brief_publie_le: jour(p.brief_publie_le),
   societe: String(p.societe ?? ''),
   objectifs: versObjectifs(p.objectifs),
-  pages: (Array.isArray(p.pages) ? (p.pages as Brut[]) : []).map((g) => ({
+  // La page Publications reste de mon côté tant que sa vue client n'est pas décidée (22/12/2026).
+  pages: (Array.isArray(p.pages) ? (p.pages as Brut[]) : [])
+    .filter((g) => g.genre !== 'publications')
+    .map((g) => ({
     id: String(g.id),
     genre: (['marketing', 'ads', 'creatives', 'design'] as const).find((x) => x === g.genre) ?? 'libre',
     titre: String(g.titre ?? ''),

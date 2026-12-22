@@ -7237,6 +7237,240 @@ a.pj-puce-lien:hover {
   white-space: pre-line;
 }
 
+/* Publications (maquette validée le 22/12/2026) : la barre (vue, mois, filtres), la légende, les puces du calendrier aux
+   couleurs du statut, les cartes à planifier et la liste dans une boîte qui défile. */
+.pu-barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pu-mois {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 16px;
+}
+.pu-mois span {
+  min-width: 120px;
+  text-align: center;
+}
+.pu-filtres {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pu-filtres .choix {
+  min-width: 190px;
+}
+.pu-legende {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--gris);
+}
+.pu-legende span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pu-point {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  background: #f1f0f4;
+  border: 1px solid var(--filet);
+}
+.pu-point.publiee {
+  background: var(--vert-fond);
+  border-color: var(--vert-fond);
+}
+.pu-point.programmee {
+  background: #e6eefb;
+  border-color: #c3d5f4;
+}
+.pu-point.relier {
+  background: var(--ambre-fond);
+  border-color: var(--ambre-fond);
+}
+.pu-puce {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-decoration: none;
+  color: var(--encre);
+  background: #f1f0f4;
+  min-width: 0;
+}
+.pu-puce .l1 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  min-width: 0;
+}
+.pu-puce .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pu-puce.publiee {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.pu-puce.programmee {
+  background: #e6eefb;
+  color: #2c4f8f;
+}
+.pu-puce.relier {
+  background: var(--ambre-fond);
+  color: var(--ambre);
+}
+.pu-pf {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  color: var(--encre);
+}
+.pu-sans {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.pu-carte {
+  border: 1px solid var(--filet);
+  border-radius: 16px;
+  padding: 14px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.pu-boite {
+  max-height: 560px;
+  overflow: auto;
+}
+.pu-trace {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--gris);
+}
+/* La fenêtre d'une publication : le contenu choisi, les plateformes. Le lien du community manager : le média, la légende
+   à copier, le lien du post à coller. */
+.pu-contenu {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--filet);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.pu-vignette {
+  flex: none;
+  width: 44px;
+  height: 78px;
+  border-radius: 10px;
+  background: #2b2b33 center / cover no-repeat;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.pu-plateformes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pu-plateforme {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--filet);
+  border-radius: 999px;
+  font-size: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.pu-plateforme input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--rubis);
+}
+.pu-publication {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.pu-media {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+.pu-grande-vignette {
+  width: 132px;
+  aspect-ratio: 9 / 16;
+  border-radius: 16px;
+  background: #2b2b33 center / cover no-repeat;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.pu-titre-champ {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gris);
+}
+.pu-texte-boite {
+  margin: 0;
+  white-space: pre-line;
+  background: var(--surface-2);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pu-envoi {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.pu-envoi .champ {
+  flex: 1;
+  min-width: 240px;
+}
+.pu-publication + .pu-publication {
+  border-top: 1px solid var(--filet);
+  padding-top: 20px;
+}
+@media (max-width: 640px) {
+  .pu-publication {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Suivi des vidéos (maquette validée le 20/12/2026) : le titre et sa trace, une vidéo annulée ou partie dans un autre
    projet sur fond gris, les onglets d'une vidéo ouverte, son journal dans une boîte qui défile. */
 .sv-nom {

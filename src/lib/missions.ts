@@ -7,7 +7,7 @@
 import type { NomIcone } from '@/components/ui'
 
 export type StatutMission = 'en_cours' | 'termine'
-export type GenrePage = 'marketing' | 'ads' | 'creatives' | 'design' | 'libre'
+export type GenrePage = 'marketing' | 'ads' | 'creatives' | 'design' | 'publications' | 'libre'
 export type EtatTache = 'afaire' | 'encours' | 'attente' | 'fait'
 export type Responsable = 'moi' | 'client'
 
@@ -117,6 +117,30 @@ export type PageMission = {
   suivi_le: string | null
   vers: LienProjet | null
   vient_de: LienProjet | null
+  // Publications : celles de la page (les pubs liées s'y ajoutent à l'affichage).
+  publications: Publication[]
+}
+
+// Publications (maquette validée le 22/12/2026), comme Meta Business Suite : on produit dans Stratégie créatives et Design,
+// on publie ici. Une publication : son contenu (une vidéo ou un visuel du projet), organique ou pub, où, le format, quand,
+// la légende, les hashtags, le lien ou le bouton, le statut et le lien du post (collé par le community manager).
+export type Plateforme = 'instagram' | 'facebook' | 'tiktok'
+export type StatutPublication = 'prete' | 'programmee' | 'publiee'
+export type ContenuPublication = { genre: 'video' | 'visuel'; page: string; id: string }
+export type Publication = {
+  id: string
+  contenu: ContenuPublication | null
+  diffusion: 'organique' | 'pub'
+  plateformes: Plateforme[]
+  format: string
+  date: string | null
+  heure: string
+  legende: string
+  hashtags: string
+  lien: string
+  statut: StatutPublication
+  lien_post: string
+  publiee_le: string | null
 }
 
 export type FichierReponse = { nom: string; url: string }
@@ -143,6 +167,7 @@ export const PAGES_TYPES: { genre: Exclude<GenrePage, 'libre'>; titre: string }[
   { genre: 'ads', titre: 'Stratégie Ads' },
   { genre: 'creatives', titre: 'Stratégie créatives' },
   { genre: 'design', titre: 'Design' },
+  { genre: 'publications', titre: 'Publications' },
 ]
 export const ICONE_PAGE: Record<GenrePage | 'brief' | 'planning', NomIcone> = {
   brief: 'devis',
@@ -150,6 +175,7 @@ export const ICONE_PAGE: Record<GenrePage | 'brief' | 'planning', NomIcone> = {
   ads: 'megaphone',
   creatives: 'bulle',
   design: 'image',
+  publications: 'calendrier',
   libre: 'dossier',
   planning: 'planning',
 }
@@ -188,6 +214,19 @@ export const estStatutVisuel = (s: unknown): s is StatutVisuel => STATUTS_VISUEL
 export const FORMATS_VIDEO = ['Reel 9:16', 'Story 9:16', 'Carré 1:1', 'Paysage 16:9']
 export const FORMATS_VISUEL = ['Carré', 'Story', 'Portrait', 'Paysage']
 export const OBJECTIFS_VIDEO = ['Notoriété', 'Considération', 'Action']
+export const PLATEFORMES: [Plateforme, string, string][] = [
+  ['instagram', 'Instagram', 'IG'],
+  ['facebook', 'Facebook', 'FB'],
+  ['tiktok', 'TikTok', 'TT'],
+]
+export const FORMATS_PUBLICATION = ['Reel', 'Post', 'Story', 'Carrousel', 'Vidéo']
+export const STATUTS_PUBLICATION: [StatutPublication, string][] = [
+  ['prete', 'Prête'],
+  ['programmee', 'Programmée'],
+  ['publiee', 'Publiée'],
+]
+export const libelleStatutPublication = (s: StatutPublication) => STATUTS_PUBLICATION.find(([k]) => k === s)?.[1] ?? s
+export const nomPlateforme = (p: Plateforme) => PLATEFORMES.find(([k]) => k === p)?.[1] ?? p
 
 export const libelleEtat = (e: EtatTache) => ETATS_TACHE.find(([k]) => k === e)?.[1] ?? e
 export const libelleStatutVideo = (s: StatutVideo) => STATUTS_VIDEO.find(([k]) => k === s)?.[1] ?? s
@@ -333,10 +372,34 @@ export const versMission = (l: Ligne): Mission => ({
   termine_le: jourOuRien(l.termine_le),
   created_at: String(l.created_at ?? ''),
 })
+export const versPublications = (v: unknown): Publication[] =>
+  liste(v).map((x) => {
+    const o = objet(x)
+    const c = objet(o.contenu)
+    const contenu: ContenuPublication | null =
+      (c.genre === 'video' || c.genre === 'visuel') && uuid(c.page) && typeof c.id === 'string' && /^[\w-]{1,40}$/.test(c.id) ? { genre: c.genre, page: c.page as string, id: c.id } : null
+    const plateformes = PLATEFORMES.map(([k]) => k).filter((k) => liste(o.plateformes).includes(k))
+    return {
+      id: ident(o.id),
+      contenu,
+      diffusion: o.diffusion === 'pub' ? 'pub' : 'organique',
+      plateformes,
+      format: chaine(o.format, 30),
+      date: jourOuRien(o.date),
+      heure: typeof o.heure === 'string' && /^\d{2}:\d{2}$/.test(o.heure) ? o.heure : '',
+      legende: chaine(o.legende, 5000),
+      hashtags: chaine(o.hashtags, 500),
+      lien: chaine(o.lien, 300),
+      statut: o.statut === 'programmee' || o.statut === 'publiee' ? o.statut : 'prete',
+      lien_post: chaine(o.lien_post, 500),
+      publiee_le: jourOuRien(o.publiee_le),
+    }
+  })
+
 export const versPage = (l: Ligne): PageMission => ({
   id: String(l.id),
   mission_id: String(l.mission_id),
-  genre: (['marketing', 'ads', 'creatives', 'design'] as const).find((g) => g === l.genre) ?? 'libre',
+  genre: (['marketing', 'ads', 'creatives', 'design', 'publications'] as const).find((g) => g === l.genre) ?? 'libre',
   titre: chaine(l.titre, 80),
   ordre: Number(l.ordre) || 0,
   brief: versBriefPage(l.brief),
@@ -352,6 +415,7 @@ export const versPage = (l: Ligne): PageMission => ({
   suivi_le: jourOuRien(l.suivi_le),
   vers: lienProjet(l.vers),
   vient_de: lienProjet(l.vient_de),
+  publications: versPublications(l.publications),
 })
 const QUOI_JOURNAL: QuoiJournal[] = ['ajout', 'statut', 'date', 'report', 'reattribution', 'arrivee', 'annulation', 'commentaire']
 export const versEntreeJournal = (l: Ligne): EntreeJournal => ({

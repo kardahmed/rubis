@@ -5,6 +5,7 @@ import { deposable, dossierDesign, estDossierDesign, pagePartagee } from '@/lib/
 import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
 import { infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
 import type { FichierDrive, Visuel } from '@/lib/missions'
+import { publicationsPartagees } from '@/lib/partage-publications'
 import { adminClient } from '@/lib/supabase/admin'
 
 // Le dépôt du designer (maquette validée le 22/12/2026), par le lien de la page Design, sans compte. Chaque fichier : une
@@ -73,4 +74,25 @@ export async function enregistrerDepot(d: { jeton: string; visuel: string; fichi
     await noterErreurGoogle(proprio, e).catch(() => {})
     return { erreur: 'Le fichier n’a pas pu être noté. Réessayez.' }
   }
+}
+
+// Le community manager a publié (maquette validée le 22/12/2026) : la publication passe « Publiée », avec le lien du post
+// s'il le colle. Le journal de la publication le note, de mon côté.
+export async function marquerPubliee(d: { jeton: string; publication: string; lien: string }): Promise<{ erreur?: string }> {
+  const lu = await publicationsPartagees(d?.jeton)
+  if (!lu) return { erreur: PLUS_ACTIF }
+  const p = lu.page.publications.find((x) => x.id === d.publication && x.diffusion === 'organique')
+  if (!p) return { erreur: 'Cette publication est introuvable.' }
+  if (p.statut === 'publiee') return {}
+  const lien = String(d.lien ?? '').trim().slice(0, 500)
+  if (lien && !/^https?:\/\/\S+$/i.test(lien)) return { erreur: 'Collez le lien complet du post, qui commence par https://' }
+  const publiee = { ...p, statut: 'publiee' as const, lien_post: lien || p.lien_post, publiee_le: aujourdhui() }
+  const admin = adminClient()
+  const { error } = await admin
+    .from('mission_pages')
+    .update({ publications: lu.page.publications.map((x) => (x.id === p.id ? publiee : x)) })
+    .eq('id', lu.page.id)
+  if (error) return { erreur: 'La publication n’a pas pu être marquée. Réessayez.' }
+  await admin.from('mission_journal').insert({ user_id: lu.page.user_id, mission_id: lu.page.mission_id, page_id: lu.page.id, element: p.id, quoi: 'statut', avant: p.statut, apres: 'publiee', texte: 'cm', le: new Date().toISOString() })
+  return {}
 }
