@@ -30,15 +30,19 @@ export const COLONNES: Colonne[] = [
   { cle: 'cpm', nom: 'CPM', famille: 'diffusion', droite: true },
   { cle: 'couverture', nom: 'Couverture', famille: 'diffusion', droite: true },
   { cle: 'repetition', nom: 'Répétition', famille: 'diffusion', droite: true },
+  // Les coûts que Meta et TikTok donnent (Ahmad, 21/12/2026), calculés sur ce que Rubis lit déjà.
+  { cle: 'cout_1000_personnes', nom: 'Coût pour 1 000 personnes touchées', famille: 'diffusion', droite: true },
   { cle: 'fin', nom: 'Fin', famille: 'diffusion', droite: false },
   { cle: 'ctr', nom: 'CTR (tous)', famille: 'clics', droite: true },
   { cle: 'clics_lien', nom: 'Clics sur le lien', famille: 'clics', droite: true },
   { cle: 'clics', nom: 'Clics (tous)', famille: 'clics', droite: true },
   { cle: 'ctr_lien', nom: 'CTR du lien', famille: 'clics', droite: true },
   { cle: 'cpc_lien', nom: 'Coût par clic sur le lien', famille: 'clics', droite: true },
+  { cle: 'cpc_tous', nom: 'Coût par clic (tous)', famille: 'clics', droite: true },
   // Les lectures de la vidéo (21/12/2026) : Rubis les lit chez Meta depuis le début, comme Meta et TikTok elles ont leur colonne.
   { cle: 'lectures', nom: 'Lectures de la vidéo', famille: 'video', droite: true, plus: true },
   { cle: 'vues_3s', nom: 'Vues de 3 secondes', famille: 'video', droite: true, plus: true },
+  { cle: 'cout_vue_3s', nom: 'Coût par vue de 3 secondes', famille: 'video', droite: true, plus: true },
   { cle: 'thruplays', nom: 'ThruPlays', famille: 'video', droite: true, plus: true },
   { cle: 'cout_thruplay', nom: 'Coût par ThruPlay', famille: 'video', droite: true, plus: true },
   // Une colonne par seuil, comme chez Meta et TikTok (Ahmad, 21/12/2026) : on coche 25 % sans prendre les quatre autres.
@@ -54,6 +58,7 @@ export const COLONNES: Colonne[] = [
   { cle: 'partages', nom: 'Partages', famille: 'interactions', droite: true, plus: true },
   { cle: 'enregistrements', nom: 'Enregistrements', famille: 'interactions', droite: true, plus: true },
   { cle: 'conversations', nom: 'Conversations', famille: 'interactions', droite: true, plus: true },
+  { cle: 'cout_conversation', nom: 'Coût par conversation', famille: 'interactions', droite: true, plus: true },
   { cle: 'appels', nom: 'Appels', famille: 'interactions', droite: true, plus: true },
   // Les appels qui durent (16/12/2026) : Meta compte l'appel dès qu'il est lancé ; ces deux-là disent si quelqu'un a parlé.
   { cle: 'appels_20s', nom: 'Appels de 20 s', famille: 'interactions', droite: true, plus: true },

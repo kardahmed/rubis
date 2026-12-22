@@ -47,8 +47,8 @@ export function valeurMesure(s: Sac, m: string): number | null {
   return s.plus ? (s.plus[m as keyof Plus] ?? null) : null
 }
 
-const DE_PLUS = new Set(['lectures', 'vues_3s', 'thruplays', 'cout_thruplay', 'p25', 'p50', 'p75', 'p95', 'p100', 'accroche', 'tenue', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s'])
-const CHIFFRES = new Set(['cout_resultat', 'resultats', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'ctr', 'clics_lien', 'clics', 'ctr_lien', 'cpc_lien', ...DE_PLUS])
+const DE_PLUS = new Set(['lectures', 'vues_3s', 'cout_vue_3s', 'thruplays', 'cout_thruplay', 'p25', 'p50', 'p75', 'p95', 'p100', 'accroche', 'tenue', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'cout_conversation', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s'])
+const CHIFFRES = new Set(['cout_resultat', 'resultats', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'cout_1000_personnes', 'ctr', 'clics_lien', 'clics', 'ctr_lien', 'cpc_lien', 'cpc_tous', ...DE_PLUS])
 
 // Une colonne de chiffres, pour n'importe quelle ligne. « undefined » : la colonne n'est pas une colonne de chiffres.
 // « segment » : la ligne d'une répartition (plus légère, avec sa part de la dépense).
@@ -110,6 +110,8 @@ function mesure(col: ColonneTableau, s: Sac | null, o: { segment?: boolean; part
       return s.couverture ? nombre(s.couverture) : VIDE
     case 'repetition':
       return s.couverture ? decimal(s.impressions / s.couverture) : VIDE
+    case 'cout_1000_personnes':
+      return s.couverture ? enDollarsSiPossible((s.depense / s.couverture) * 1000, s.devise, s.dollars === null ? null : (s.dollars / s.couverture) * 1000).dit : VIDE
     case 'ctr':
       return s.impressions ? `${decimal((s.clics / s.impressions) * 100)} %` : VIDE
     case 'clics_lien':
@@ -120,8 +122,14 @@ function mesure(col: ColonneTableau, s: Sac | null, o: { segment?: boolean; part
       return taux(s.clics_lien, s.impressions)
     case 'cpc_lien':
       return par(s.clics_lien, true)
+    case 'cpc_tous':
+      return par(s.clics, true)
+    case 'cout_vue_3s':
+      return p ? par(p.vues_3s, true) : VIDE
     case 'cout_thruplay':
       return p ? par(p.thruplays, true) : VIDE
+    case 'cout_conversation':
+      return p ? par(p.conversations, true) : VIDE
     case 'cout_appel_60s':
       return p ? par(p.appels_60s, true) : VIDE
     case 'accroche':
@@ -153,6 +161,8 @@ function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number 
       return s.impressions
     case 'cpm':
       return div(argent * 1000, s.impressions)
+    case 'cout_1000_personnes':
+      return s.couverture ? div(argent * 1000, s.couverture) : null
     case 'ctr':
       return div(s.clics, s.impressions)
     case 'clics_lien':
@@ -163,8 +173,14 @@ function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number 
       return div(s.clics_lien, s.impressions)
     case 'cpc_lien':
       return div(argent, s.clics_lien)
+    case 'cpc_tous':
+      return div(argent, s.clics)
+    case 'cout_vue_3s':
+      return p ? div(argent, p.vues_3s) : null
     case 'cout_thruplay':
       return p ? div(argent, p.thruplays) : null
+    case 'cout_conversation':
+      return p ? div(argent, p.conversations) : null
     case 'cout_appel_60s':
       return p ? div(argent, p.appels_60s) : null
     case 'accroche':
@@ -176,7 +192,7 @@ function valeurColonne(col: ColonneTableau, s: Sac, enDollars: boolean): number 
   }
 }
 // Un coût qui monte se dégrade ; un résultat qui monte s'améliore ; la dépense et les impressions ne sont ni bonnes ni mauvaises.
-const COUTS = new Set(['cout_resultat', 'cpm', 'cpc_lien', 'cout_thruplay', 'cout_appel_60s'])
+const COUTS = new Set(['cout_resultat', 'cpm', 'cout_1000_personnes', 'cpc_lien', 'cpc_tous', 'cout_vue_3s', 'cout_thruplay', 'cout_conversation', 'cout_appel_60s'])
 const NEUTRES = new Set(['depense', 'impressions'])
 // Le chiffre, et dessous son écart avec la période d'avant. « pourquoi » : l'adresse de l'explication, sous un coût qui a bougé.
 // « note » : la note du coût d'après mes repères maison (ligne 7), posée sous le chiffre.
@@ -454,7 +470,7 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
 }
 
 // Le total des campagnes affichées, en dollars quand toutes les lignes ont leur conversion.
-// Ce qui ne s'additionne pas reste vide : les résultats (objectifs différents), la couverture, la répétition.
+// Ce qui ne s'additionne pas reste vide : les résultats (objectifs différents), la couverture, la répétition et le coût pour 1 000 personnes.
 export function LigneTotal({ lignes, decision, cols, plusDe }: { lignes: LigneBuying[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null }) {
   const avec = lignes.filter((l) => l.chiffres)
   const enDollarsPartout = avec.every((l) => l.chiffres!.dollars !== null || l.chiffres!.depense === 0)
@@ -469,7 +485,7 @@ export function LigneTotal({ lignes, decision, cols, plusDe }: { lignes: LigneBu
     }
   }
   const sac: Sac = { devise: 'USD', depense: dollars, dollars: enDollarsPartout ? dollars : null, impressions: somme((c) => c.impressions), couverture: null, clics: somme((c) => c.clics), clics_lien: somme((c) => c.clics_lien), resultats: null, resultat_type: '', plus }
-  const ARGENT = new Set(['cpm', 'cpc_lien', 'cout_thruplay'])
+  const ARGENT = new Set(['cpm', 'cpc_lien', 'cpc_tous', 'cout_vue_3s', 'cout_thruplay', 'cout_conversation', 'cout_appel_60s'])
   const cellule = (col: ColonneTableau): ReactNode => {
     if (col.indicateur) return mesure(col, enDollarsPartout ? sac : { ...sac, devise: '' })
     switch (col.cle) {
@@ -478,6 +494,7 @@ export function LigneTotal({ lignes, decision, cols, plusDe }: { lignes: LigneBu
       case 'resultats':
       case 'couverture':
       case 'repetition':
+      case 'cout_1000_personnes':
         return null
       case 'depense':
         return enDollarsPartout ? usd(dollars) : VIDE
@@ -534,14 +551,14 @@ function sommer(sacs: (Sac | null)[]): { sac: Sac; enDollarsPartout: boolean } {
   }
 }
 
-const D_ARGENT = new Set(['depense', 'cpm', 'cpc_lien', 'cout_thruplay', 'cout_resultat'])
+const D_ARGENT = new Set(['depense', 'cpm', 'cpc_lien', 'cpc_tous', 'cout_vue_3s', 'cout_thruplay', 'cout_conversation', 'cout_appel_60s', 'cout_resultat'])
 // La ligne d'un groupe, ou le total d'un tableau regroupé : ce qui s'additionne, et rien dans les autres cases.
 // « href » : un clic sur le groupe le replie ou le déplie.
 export function LigneSomme({ titre, detail, sacs, cols, decision, creatif = false, href, plie = false, classe }: { titre: string; detail: string; sacs: (Sac | null)[]; cols: ColonneTableau[]; decision: boolean; creatif?: boolean; href?: string; plie?: boolean; classe: string }) {
   const { sac, enDollarsPartout } = sommer(sacs)
   const cellule = (col: ColonneTableau): ReactNode => {
     if (col.indicateur) return mesure(col, enDollarsPartout ? sac : { ...sac, devise: '' })
-    if (col.cle === 'couverture' || col.cle === 'repetition') return null
+    if (col.cle === 'couverture' || col.cle === 'repetition' || col.cle === 'cout_1000_personnes') return null
     if ((col.cle === 'resultats' || col.cle === 'cout_resultat') && sac.resultats === null) return null
     if (D_ARGENT.has(col.cle) && !enDollarsPartout) return VIDE
     return mesure(col, sac) ?? null
@@ -720,7 +737,7 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
 
 // Les segments d'une ligne (par âge, placement, wilaya, jour…) : les mêmes colonnes, et un badge de décision quand il y en a un.
 // Un segment n'a ni couverture ni colonnes Vidéo et Interactions : ces cases restent vides, comme ce qui ne se découpe pas (budget, fin…).
-const SANS_SEGMENT = new Set(['couverture', 'repetition', ...DE_PLUS])
+const SANS_SEGMENT = new Set(['couverture', 'repetition', 'cout_1000_personnes', ...DE_PLUS])
 export function Segments({ segments, devise, decision, cols, creatif = false }: { segments: Segment[]; devise: string; decision: boolean; cols: ColonneTableau[]; creatif?: boolean }) {
   return (
     <>

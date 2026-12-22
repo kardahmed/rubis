@@ -47,13 +47,16 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('cpm', 'diffusion', ['impressions']),
   repris('couverture', 'diffusion', ['couverture']),
   repris('repetition', 'diffusion', ['impressions', 'couverture']),
+  repris('cout_1000_personnes', 'diffusion', ['couverture']),
   repris('ctr', 'clics', ['clics', 'impressions']),
   repris('clics_lien', 'clics', ['clics_lien']),
   repris('clics', 'clics', ['clics']),
   repris('ctr_lien', 'clics', ['clics_lien', 'impressions']),
   repris('cpc_lien', 'clics', ['clics_lien']),
+  repris('cpc_tous', 'clics', ['clics']),
   repris('lectures', 'video', ['lectures']),
   repris('vues_3s', 'video', ['vues_3s']),
+  repris('cout_vue_3s', 'video', ['vues_3s']),
   repris('thruplays', 'video', ['thruplays']),
   repris('cout_thruplay', 'video', ['thruplays']),
   // Une colonne par seuil, comme chez Meta et TikTok (21/12/2026) : je peux en cacher une sans cacher les autres.
@@ -69,6 +72,7 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('partages', 'interactions', ['partages']),
   repris('enregistrements', 'interactions', ['enregistrements']),
   repris('conversations', 'interactions', ['conversations']),
+  repris('cout_conversation', 'interactions', ['conversations']),
   repris('appels', 'interactions', ['appels']),
   repris('appels_20s', 'interactions', ['appels_20s']),
   repris('appels_60s', 'interactions', ['appels_60s']),
@@ -195,7 +199,7 @@ export function ligneCampagne(c: CampagneClient, budgets: BudgetClient[]): Ligne
 }
 
 const TAUX: Record<string, [Mesure, Mesure]> = { ctr: ['clics', 'impressions'], ctr_lien: ['clics_lien', 'impressions'], accroche: ['vues_3s', 'impressions'], tenue: ['thruplays', 'vues_3s'] }
-const COUTS: Record<string, Mesure> = { cpc_lien: 'clics_lien', cout_thruplay: 'thruplays', cout_appel_60s: 'appels_60s' }
+const COUTS: Record<string, Mesure> = { cpc_lien: 'clics_lien', cpc_tous: 'clics', cout_vue_3s: 'vues_3s', cout_thruplay: 'thruplays', cout_conversation: 'conversations', cout_appel_60s: 'appels_60s' }
 
 // Le nombre derrière une case. Vide : la case s'écrit « — » (pas lancée, pas suivie sur Meta, ou rien à diviser).
 export function valeurCase(l: LigneCampagne, cle: string): number | null {
@@ -206,6 +210,7 @@ export function valeurCase(l: LigneCampagne, cle: string): number | null {
   if (cle === 'cout_resultat') return l.c.resultat > 0 && l.cout > 0 ? (l.cout / l.c.resultat) * (l.objectif?.cpm ? 1000 : 1) : null
   if (cle === 'cpm') return l.m.impressions && l.cout > 0 ? (l.cout / l.m.impressions) * 1000 : null
   if (cle === 'repetition') return l.m.couverture && l.m.impressions ? l.m.impressions / l.m.couverture : null
+  if (cle === 'cout_1000_personnes') return l.m.couverture && l.cout > 0 ? (l.cout / l.m.couverture) * 1000 : null
   const taux = TAUX[cle]
   if (taux) {
     const [haut, bas] = [l.m[taux[0]], l.m[taux[1]]]
@@ -218,7 +223,7 @@ export function valeurCase(l: LigneCampagne, cle: string): number | null {
 
 // Un montant en dinars. Sous 10 DA (un coût par vue, par clic), les centimes comptent : « 4,04 DA ».
 export const daPrecis = (n: number) => (Math.abs(n) >= 10 ? da(n) : `${decimal(n)}\u00a0DA`)
-const ARGENT = new Set(['cout_resultat', 'cpm', 'cpc_lien', 'cout_thruplay', 'cout_appel_60s'])
+const ARGENT = new Set(['cout_resultat', 'cpm', 'cout_1000_personnes', 'cpc_lien', 'cpc_tous', 'cout_vue_3s', 'cout_thruplay', 'cout_conversation', 'cout_appel_60s'])
 // Un nombre écrit comme sa colonne le veut : un montant, un pourcentage, une répétition ou un compte.
 export function direCase(cle: string, v: number): string {
   if (cle === 'consomme') return da(v)
@@ -279,6 +284,14 @@ export function caseTotal(cle: string, lignes: LigneCampagne[], ensemble?: Ensem
   if (cle === 'couverture') return ensemble && ensemble.couverture > 0 ? { genre: 'chiffres', lignes: [{ haut: nombre(ensemble.couverture), bas: 'Comptes Meta' }] } : TIRET
   if (cle === 'repetition')
     return ensemble && ensemble.couverture > 0 && ensemble.impressions > 0 ? { genre: 'chiffres', lignes: [{ haut: direCase('repetition', ensemble.impressions / ensemble.couverture), bas: 'Par compte Meta' }] } : TIRET
+  if (cle === 'cout_1000_personnes') {
+    // Comme chez Meta : ce qu'ont coûté ses campagnes Meta, sur leur couverture sans doublon. Une campagne Meta sans coût connu : « — ».
+    const metas = lignes.filter((l) => l.c.mesures && l.m.couverture)
+    const cout = somme(metas, (l) => l.cout)
+    return ensemble && ensemble.couverture > 0 && metas.length > 0 && metas.every((l) => l.cout > 0)
+      ? { genre: 'chiffres', lignes: [{ haut: daPrecis((cout / ensemble.couverture) * 1000), bas: 'Par 1\u00a0000 comptes Meta' }] }
+      : TIRET
+  }
   if (cle === 'consomme') {
     // Une campagne rattachée sans bon de commande (rapport) n'a pas de consommé.
     const lancees = lignes.filter((l) => l.lancee && l.c.budget_id)

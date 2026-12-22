@@ -274,7 +274,7 @@ export function CampagnesClient({
                       Aucune campagne ne correspond.
                     </td>
                   </tr>
-                ) : cols.some((c) => c.cle === 'couverture' || c.cle === 'repetition') ? (
+                ) : cols.some((c) => c.cle === 'couverture' || c.cle === 'repetition' || c.cle === 'cout_1000_personnes') ? (
                   <Suspense fallback={<Total cols={cols} lignes={lignes} />}>
                     <TotalAvecMeta cols={cols} lignes={lignes} />
                   </Suspense>
