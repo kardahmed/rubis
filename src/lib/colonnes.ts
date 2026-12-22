@@ -36,6 +36,8 @@ export const COLONNES: Colonne[] = [
   { cle: 'repetition', nom: 'Répétition', famille: 'diffusion', droite: true },
   // Les coûts que Meta et TikTok donnent (Ahmad, 21/12/2026), calculés sur ce que Rubis lit déjà.
   { cle: 'cout_1000_personnes', nom: 'Coût pour 1 000 personnes touchées', famille: 'diffusion', droite: true },
+  // La date de début (Ahmad, 21/12/2026), comme chez Meta et dans l'espace client.
+  { cle: 'debut', nom: 'Début', famille: 'diffusion', droite: false },
   { cle: 'fin', nom: 'Fin', famille: 'diffusion', droite: false },
   { cle: 'ctr', nom: 'CTR (tous)', famille: 'clics', droite: true },
   { cle: 'clics_lien', nom: 'Clics sur le lien', famille: 'clics', droite: true },

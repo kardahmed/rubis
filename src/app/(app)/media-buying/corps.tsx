@@ -227,9 +227,9 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const RANG_STATUT = { active: 3, pause: 2, brouillon: 1, terminee: 0 }
   const rangEtat = (e: string) => (e === 'ACTIVE' ? 5 : ['PENDING_REVIEW', 'IN_PROCESS', 'PREAPPROVED'].includes(e) ? 4 : ['WITH_ISSUES', 'DISAPPROVED', 'PENDING_BILLING_INFO'].includes(e) ? 3 : e.endsWith('PAUSED') ? 2 : e === 'ARCHIVED' ? 1 : 0)
   const campagnesTriees = classer(affichees, (l) =>
-    triCle === 'nom' ? l.meta?.nom || l.plan?.nom || null : triCle === 'diffusion' ? RANG_STATUT[l.statut] : triCle === 'fin' ? (l.meta?.fin ?? (l.plan?.etat === 'terminee' ? (l.plan.arretee_le ?? null) : null)) : colTri ? valeurTri(colTri, sacCampagne(l)) : null,
+    triCle === 'nom' ? l.meta?.nom || l.plan?.nom || null : triCle === 'diffusion' ? RANG_STATUT[l.statut] : triCle === 'debut' ? (l.meta?.debut ?? l.plan?.debut ?? null) : triCle === 'fin' ? (l.meta?.fin ?? (l.plan?.etat === 'terminee' ? (l.plan.arretee_le ?? null) : null)) : colTri ? valeurTri(colTri, sacCampagne(l)) : null,
   )
-  const niveauTrie = classer<LigneNiveau>(lignesNiveau, (l) => (triCle === 'nom' ? l.nom || null : triCle === 'diffusion' ? rangEtat(l.etat) : triCle === 'fin' ? l.fin : colTri ? valeurTri(colTri, sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)) : null))
+  const niveauTrie = classer<LigneNiveau>(lignesNiveau, (l) => (triCle === 'nom' ? l.nom || null : triCle === 'diffusion' ? rangEtat(l.etat) : triCle === 'debut' ? l.debut : triCle === 'fin' ? l.fin : colTri ? valeurTri(colTri, sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)) : null))
   // Un clic sur un titre : du plus grand au plus petit (un nom : de A à Z), puis l'inverse, puis retour à l'ordre de Rubis.
   const lienTri = (cle: string) => {
     const premier: 'asc' | 'desc' = cle === 'nom' ? 'asc' : 'desc'

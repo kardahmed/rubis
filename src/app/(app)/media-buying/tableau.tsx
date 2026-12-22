@@ -246,7 +246,7 @@ function note(col: ColonneTableau, s: Sac | null, repere: Repere | undefined): R
 function Cellule({ col, fort = false, children }: { col: ColonneTableau; fort?: boolean; children: ReactNode }) {
   if (children === null || children === undefined || children === false) return <td />
   return (
-    <td className={col.droite ? `num${fort ? ' fort' : ''}` : undefined} style={col.cle === 'fin' ? { whiteSpace: 'nowrap' } : undefined}>
+    <td className={col.droite ? `num${fort ? ' fort' : ''}` : undefined} style={col.cle === 'fin' || col.cle === 'debut' ? { whiteSpace: 'nowrap' } : undefined}>
       {children}
     </td>
   )
@@ -263,8 +263,8 @@ export function Case({ on, href }: { on: boolean; href: string }) {
 // Le tri d'une colonne (16/12/2026, demandé par Ahmad : « les flèches pour classer par descente ou augmentation », comme dans Meta).
 // Un clic : du plus grand au plus petit. Un deuxième : du plus petit au plus grand. Un troisième : retour à l'ordre de Rubis.
 export type Tri = { cle: string; sens: 'asc' | 'desc'; lien: (cle: string) => string }
-// Se trient : les colonnes de chiffres, mes indicateurs, la diffusion et la date de fin. Le budget ne se trie pas (comme dans Meta).
-export const estTriable = (col: ColonneTableau) => Boolean(col.indicateur) || CHIFFRES.has(col.cle) || col.cle === 'diffusion' || col.cle === 'fin'
+// Se trient : les colonnes de chiffres, mes indicateurs, la diffusion et les dates de début et de fin. Le budget ne se trie pas (comme dans Meta).
+export const estTriable = (col: ColonneTableau) => Boolean(col.indicateur) || CHIFFRES.has(col.cle) || col.cle === 'diffusion' || col.cle === 'debut' || col.cle === 'fin'
 // Le nombre derrière une colonne de chiffres, en dollars quand la ligne se convertit. Vide : la ligne se range en bas, dans les deux sens.
 // Ce que l'écran montre « — » est vide aussi : zéro dépense, zéro impression, un coût sans dépense. Un taux à 0 % et « 0 résultat » restent des chiffres.
 const ZERO_EST_UN_CHIFFRE = new Set(['resultats', 'ctr', 'ctr_lien', 'accroche', 'tenue'])
@@ -367,6 +367,8 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
         ) : (
           VIDE
         )
+      case 'debut':
+        return m?.debut ? dateFr(jourDe(m.debut)) : p?.debut ? dateFr(p.debut) : VIDE
       case 'fin':
         return m?.fin ? dateFr(jourDe(m.fin)) : p?.etat === 'terminee' && p.arretee_le ? dateFr(p.arretee_le) : 'Continue'
       case 'objectif_calcule':
@@ -657,6 +659,8 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
                     ) : (
                       VIDE
                     )
+                  case 'debut':
+                    return l.debut ? dateFr(jourDe(l.debut)) : VIDE
                   case 'fin':
                     return l.fin ? dateFr(jourDe(l.fin)) : 'Continue'
                   default:
