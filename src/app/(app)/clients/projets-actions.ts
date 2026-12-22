@@ -6,7 +6,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { aujourdhui, ajouterJours, joursEntre } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
+import { driveDisponible, noterErreurGoogle } from '@/lib/donnees-drive'
 import { lireMission } from '@/lib/donnees-missions'
+import { ErreurGoogle, corbeilleDrive } from '@/lib/google-api'
 import { saisies, texte } from '@/lib/format'
 import {
   BRIEF_CHAMPS,
@@ -981,6 +983,36 @@ export async function validerVisuel(_: Etat, formData: FormData): Promise<Etat> 
   await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'statut', avant: 'avalider', apres: 'livre' }])
   rafraichir(m.client_id)
   return { ok: 'Validé' }
+}
+
+// Retirer un fichier déposé (22/12/2026) : il part à la corbeille du Drive (récupérable 30 jours) et quitte le visuel. Un
+// visuel « À valider » sans plus aucun fichier revient « À faire ».
+export async function retirerFichierVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.' }
+  const { m, page, visuel } = cible
+  const fichier = visuel.fichiers.find((f) => f.id === formData.get('fichier'))
+  if (!fichier) return { erreur: 'Ce fichier est déjà retiré.' }
+  if (!(await driveDisponible(moi))) return { erreur: 'Drive n’est pas connecté : le fichier n’a pas pu être retiré.' }
+  try {
+    await corbeilleDrive(moi, fichier.id)
+  } catch (e) {
+    // Déjà supprimé dans Drive : il quitte simplement le visuel.
+    if (!(e instanceof ErreurGoogle && e.genre === 'introuvable')) {
+      await noterErreurGoogle(moi, e).catch(() => {})
+      return { erreur: 'Le fichier n’a pas pu être mis à la corbeille. Réessaie.' }
+    }
+  }
+  const fichiers = visuel.fichiers.filter((f) => f.id !== fichier.id)
+  const statut = !fichiers.length && visuel.statut === 'avalider' ? ('afaire' as const) : visuel.statut
+  const visuels = page.visuels.map((v) => (v.id === visuel.id ? { ...v, fichiers, statut } : v))
+  const { error } = await supabase.from('mission_pages').update({ visuels }).eq('id', page.id)
+  if (error) return { erreur: 'Le fichier est à la corbeille, mais le visuel n’a pas pu être mis à jour. Réessaie.' }
+  if (statut !== visuel.statut) await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'statut', avant: visuel.statut, apres: statut }])
+  rafraichir(m.client_id)
+  return {}
 }
 
 // Ce qu'il faut reprendre : le designer le lit sur son lien et dépose de nouveaux fichiers.

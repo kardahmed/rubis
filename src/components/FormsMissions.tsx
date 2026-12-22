@@ -39,6 +39,7 @@ import {
   supprimerTache,
   supprimerVideo,
   supprimerVisuel,
+  retirerFichierVisuel,
   validerVisuel,
 } from '@/app/(app)/clients/projets-actions'
 import {
@@ -1193,7 +1194,7 @@ function BlocSuiviVisuel({ m, page, visuel, suivi }: { m: Mission; page: PageMis
   )
 }
 
-export function FormVisuel({ m, page, visuel, retour, suivi, pubs }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string; suivi?: SuiviVisuel; pubs?: ReactNode }) {
+export function FormVisuel({ m, page, visuel, retour, suivi, pubs, fichiers }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string; suivi?: SuiviVisuel; pubs?: ReactNode; fichiers?: ReactNode }) {
   const [etat, action, enCours] = useActionState(enregistrerVisuel, {})
   const v = etat.valeurs
   return (
@@ -1231,6 +1232,7 @@ export function FormVisuel({ m, page, visuel, retour, suivi, pubs }: { m: Missio
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label={visuel ? 'Enregistrer' : 'Ajouter le visuel'} enCours={enCours} icone={visuel ? 'coche' : 'plus'} />
       </form>
+      {visuel && fichiers}
       {visuel && pubs}
       {visuel && suivi && <BlocSuiviVisuel m={m} page={page} visuel={visuel} suivi={suivi} />}
       {visuel && <Supprimer action={supprimerVisuel} champs={{ mission_id: m.id, page_id: page.id, id: visuel.id, retour }} label="Supprimer ce visuel" />}
@@ -1264,6 +1266,41 @@ export function ValiderVisuel({ m, page, visuel, retouche }: { m: Mission; page:
         </span>
       )}
     </>
+  )
+}
+
+// Retirer un fichier déposé (corbeille du Drive), après « Sûr ? ».
+export function RetirerFichier({ m, page, visuel, fichier }: { m: Mission; page: PageMission; visuel: Visuel; fichier: string }) {
+  const [etat, action, enCours] = useActionState(retirerFichierVisuel, {})
+  const [sur, setSur] = useState(false)
+  return (
+    <form action={action} className="pile" style={{ gap: 4, alignItems: 'flex-end' }}>
+      <input type="hidden" name="mission_id" value={m.id} />
+      <input type="hidden" name="page_id" value={page.id} />
+      <input type="hidden" name="id" value={visuel.id} />
+      <input type="hidden" name="fichier" value={fichier} />
+      {sur ? (
+        <span className="ligne" style={{ gap: 6 }}>
+          <button type="submit" className={classeBouton('secondaire', 'petit')} disabled={enCours}>
+            <Icone nom="corbeille" taille={15} />
+            Oui, retirer
+          </button>
+          <button type="button" className={classeBouton('nu', 'petit')} onClick={() => setSur(false)}>
+            Non
+          </button>
+        </span>
+      ) : (
+        <button type="button" className={classeBouton('nu', 'petit')} onClick={() => setSur(true)}>
+          <Icone nom="corbeille" taille={15} />
+          Retirer
+        </button>
+      )}
+      {etat.erreur && (
+        <span className="sous petit" role="alert">
+          {etat.erreur}
+        </span>
+      )}
+    </form>
   )
 }
 

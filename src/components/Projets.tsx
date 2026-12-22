@@ -621,7 +621,7 @@ export function EtatVisuel({ v, proprio }: { v: Visuel; proprio?: boolean }) {
 
 // Les fichiers déposés d'un visuel (maquette validée le 22/12/2026) : leurs vignettes à la forme de leur format, leur
 // nombre, leurs formats, puis une ligne en plus (« Dans le Drive » de mon côté, la date d'envoi côté designer).
-const formeMini = (f: FichierDrive): [number, number] => {
+export const formeMini = (f: FichierDrive): [number, number] => {
   const forme = formatDuFichier(f)
   if (forme === 'story') return [22, 39]
   if (forme === 'portrait') return [28, 35]

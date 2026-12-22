@@ -7229,6 +7229,29 @@ a.pj-puce-lien:hover {
 .pj-fichiers .petit {
   white-space: nowrap;
 }
+/* Les fichiers déposés dans la fenêtre d'un visuel, chacun avec « Retirer ». */
+.pj-depot-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--filet);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.pj-depot-liste li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.pj-depot-liste li + li {
+  border-top: 1px solid var(--filet);
+}
+.pj-depot-nom {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pj-valider {
   display: flex;
   flex-direction: column;

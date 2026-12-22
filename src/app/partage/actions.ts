@@ -3,7 +3,7 @@
 import { aujourdhui } from '@/lib/calculs'
 import { deposable, dossierDesign, estDossierDesign, pagePartagee } from '@/lib/depot-designer'
 import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
-import { infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
+import { corbeilleDrive, infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
 import type { FichierDrive, Visuel } from '@/lib/missions'
 import { publicationsPartagees } from '@/lib/partage-publications'
 import { adminClient } from '@/lib/supabase/admin'
@@ -43,7 +43,8 @@ export async function ouvrirDepot(d: { jeton: string; visuel: string; dossier: s
 }
 
 // Le fichier arrivé chez Google, noté sur le visuel s'il est bien dans le dossier Design du projet. Le premier fichier d'un
-// dépôt (le visuel n'était pas encore « À valider ») remplace ceux d'avant : un dépôt après une retouche repart de zéro.
+// dépôt (le visuel n'était pas encore « À valider ») remplace ceux d'avant : un dépôt après une retouche repart de zéro, et
+// les anciens fichiers partent à la corbeille du Drive (22/12/2026).
 export async function enregistrerDepot(d: { jeton: string; visuel: string; fichier: string; largeur: number | null; hauteur: number | null }): Promise<{ erreur?: string }> {
   const lu = await pagePartagee(d?.jeton)
   if (!lu) return { erreur: PLUS_ACTIF }
@@ -67,6 +68,7 @@ export async function enregistrerDepot(d: { jeton: string; visuel: string; fichi
       .update({ visuels: lu.page.visuels.map((x) => (x.id === v.id ? visuel : x)) })
       .eq('id', lu.page.id)
     if (error) return { erreur: 'Le fichier est arrivé, mais n’a pas pu être noté. Réessayez.' }
+    if (premier) await Promise.all(v.fichiers.filter((x) => x.id !== f.id).map((x) => corbeilleDrive(proprio, x.id).catch(() => null)))
     // Le journal du visuel (de mon côté) : il passe « À valider ».
     if (premier) await admin.from('mission_journal').insert({ user_id: proprio, mission_id: lu.mission.id, page_id: lu.page.id, element: v.id, quoi: 'statut', avant: v.statut, apres: 'avalider', texte: '', le: new Date().toISOString() })
     return {}
