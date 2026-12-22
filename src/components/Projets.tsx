@@ -11,6 +11,7 @@ import {
   decouper,
   enAttente,
   etiquette,
+  formatDuFichier,
   jourCourt,
   jourMois,
   libelleStatutVideo,
@@ -28,6 +29,7 @@ import {
   type Tache,
   type Video,
   type LienProjet,
+  type FichierDrive,
   type Visuel,
   videoReportee,
   visuelReporte,
@@ -617,9 +619,52 @@ export function EtatVisuel({ v, proprio }: { v: Visuel; proprio?: boolean }) {
   return <PastilleVisuel v={v} />
 }
 
+// Les fichiers déposés d'un visuel (maquette validée le 22/12/2026) : leurs vignettes à la forme de leur format, leur
+// nombre, leurs formats, puis une ligne en plus (« Dans le Drive » de mon côté, la date d'envoi côté designer).
+const formeMini = (f: FichierDrive): [number, number] => {
+  const forme = formatDuFichier(f)
+  if (forme === 'story') return [22, 39]
+  if (forme === 'portrait') return [28, 35]
+  if (forme === 'paysage') return [40, 22]
+  return [30, 30]
+}
+export function FichiersVisuel({ fichiers, vignette, children }: { fichiers: FichierDrive[]; vignette: (f: FichierDrive) => string; children?: ReactNode }) {
+  const formats = Array.from(new Set(fichiers.map(formatDuFichier).filter(Boolean))).join(', ')
+  return (
+    <div className="pj-fichiers">
+      <span className="pj-minis" aria-hidden="true">
+        {fichiers.slice(0, 6).map((f) => {
+          const [l, h] = formeMini(f)
+          return <i key={f.id} className="pj-mini" style={{ width: l, height: h, backgroundImage: `url("${vignette(f)}")` }} />
+        })}
+      </span>
+      <span className="deux-lignes">
+        <span className="fort">{pluriel(fichiers.length, 'fichier')}</span>
+        {formats && <span className="petit">{formats.charAt(0).toUpperCase() + formats.slice(1)}</span>}
+        {children}
+      </span>
+    </div>
+  )
+}
+
 // Les visuels d'une page Design. De mon côté (modifier donné) : la première date d'un visuel reporté, d'où il vient, où il
-// est parti ; côté client et designer : son état et sa date seulement.
-export function TableVisuels({ visuels, modifier, lienProjet, pubs = false }: { visuels: Visuel[]; modifier?: (v: Visuel) => string; lienProjet?: (l: LienProjet) => string; pubs?: boolean }) {
+// est parti, ses pubs liées, ses fichiers déposés et, à valider, de quoi le valider ; côté client et designer : son état et
+// sa date seulement.
+export function TableVisuels({
+  visuels,
+  modifier,
+  lienProjet,
+  pubs = false,
+  fichiers = false,
+  valider,
+}: {
+  visuels: Visuel[]
+  modifier?: (v: Visuel) => string
+  lienProjet?: (l: LienProjet) => string
+  pubs?: boolean
+  fichiers?: boolean
+  valider?: (v: Visuel) => ReactNode
+}) {
   if (!visuels.length) return <p className="sous" style={{ padding: '14px 24px' }}>Aucun visuel pour l’instant.</p>
   const proprio = Boolean(modifier)
   const projet = (l: LienProjet) =>
@@ -642,6 +687,7 @@ export function TableVisuels({ visuels, modifier, lienProjet, pubs = false }: { 
             <th scope="col">Format</th>
             <th scope="col">Texte sur le visuel</th>
             {pubs && modifier && <th scope="col">Pubs</th>}
+            {fichiers && modifier && <th scope="col">Fichiers</th>}
             <th scope="col">Statut</th>
           </tr>
         </thead>
@@ -690,8 +736,31 @@ export function TableVisuels({ visuels, modifier, lienProjet, pubs = false }: { 
                   )}
                 </td>
               )}
+              {fichiers && modifier && (
+                <td>
+                  {v.fichiers.length ? (
+                    <FichiersVisuel fichiers={v.fichiers} vignette={(f) => `/api/drive/vignette?id=${f.id}`}>
+                      {v.fichiers[0].dossier && (
+                        <a className="lien-rouge pj-lien-drive" href={`https://drive.google.com/drive/folders/${v.fichiers[0].dossier}`} target="_blank" rel="noreferrer">
+                          <Icone nom="dossier" taille={13} />
+                          Dans le Drive
+                        </a>
+                      )}
+                    </FichiersVisuel>
+                  ) : (
+                    <span className="sous">—</span>
+                  )}
+                </td>
+              )}
               <td>
-                <EtatVisuel v={v} proprio={proprio} />
+                {valider && v.statut === 'avalider' && !v.suivi ? (
+                  <div className="pj-valider">
+                    <EtatVisuel v={v} proprio={proprio} />
+                    {valider(v)}
+                  </div>
+                ) : (
+                  <EtatVisuel v={v} proprio={proprio} />
+                )}
               </td>
             </tr>
           ))}

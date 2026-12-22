@@ -13,6 +13,7 @@ import {
   annulerVisuel,
   commenterVisuel,
   creerMission,
+  demanderRetouche,
   dupliquerMission,
   enregistrerBloc,
   enregistrerNotes,
@@ -36,6 +37,7 @@ import {
   supprimerTache,
   supprimerVideo,
   supprimerVisuel,
+  validerVisuel,
 } from '@/app/(app)/clients/projets-actions'
 import {
   BRIEF_CHAMPS,
@@ -1226,6 +1228,57 @@ export function FormVisuel({ m, page, visuel, retour, suivi, pubs }: { m: Missio
       {visuel && pubs}
       {visuel && suivi && <BlocSuiviVisuel m={m} page={page} visuel={visuel} suivi={suivi} />}
       {visuel && <Supprimer action={supprimerVisuel} champs={{ mission_id: m.id, page_id: page.id, id: visuel.id, retour }} label="Supprimer ce visuel" />}
+    </>
+  )
+}
+
+// ---------- Dépôt du designer : valider, ou demander une retouche (maquette validée le 22/12/2026) ----------
+
+// Sous le statut « À valider » d'un visuel, dans le tableau Design.
+export function ValiderVisuel({ m, page, visuel, retouche }: { m: Mission; page: PageMission; visuel: Visuel; retouche: string }) {
+  const [etat, action, enCours] = useActionState(validerVisuel, {})
+  return (
+    <>
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="id" value={visuel.id} />
+        <button type="submit" className={classeBouton('principal', 'petit')} disabled={enCours}>
+          <Icone nom="coche" taille={15} />
+          Valider
+        </button>
+      </form>
+      <Link className={classeBouton('secondaire', 'petit')} href={retouche} scroll={false}>
+        <Icone nom="cycle" taille={15} />
+        Demander une retouche
+      </Link>
+      {etat.erreur && (
+        <span className="sous petit" role="alert">
+          {etat.erreur}
+        </span>
+      )}
+    </>
+  )
+}
+
+// Ce qu'il faut reprendre : le designer le lit sur son lien et dépose de nouveaux fichiers.
+export function FormRetouche({ m, page, visuel, retour }: { m: Mission; page: PageMission; visuel: Visuel; retour: string }) {
+  const [etat, action, enCours] = useActionState(demanderRetouche, {})
+  return (
+    <>
+      <Titre titre="Demander une retouche" sous={`« ${debut(visuel.texte)} »`} />
+      <form action={action}>
+        <input type="hidden" name="mission_id" value={m.id} />
+        <input type="hidden" name="page_id" value={page.id} />
+        <input type="hidden" name="id" value={visuel.id} />
+        <input type="hidden" name="retour" value={retour} />
+        <div className="champ">
+          <label htmlFor="retouche">Ce qu’il faut reprendre</label>
+          <textarea id="retouche" name="retouche" className="saisie" rows={4} maxLength={1000} defaultValue={etat.valeurs?.retouche ?? ''} required />
+        </div>
+        {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
+        <Actions retour={retour} label="Demander la retouche" enCours={enCours} icone="cycle" />
+      </form>
     </>
   )
 }

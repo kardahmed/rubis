@@ -60,7 +60,8 @@ export type EntreeJournal = { id: string; mission_id: string; page_id: string | 
 // Ses pubs liées et ses fichiers (maquette validée le 22/12/2026) : le designer dépose ses fichiers par son lien, rangés dans
 // le Drive (Clients Rubis / client / projet / Design) ; le visuel passe « À valider », puis « Livré » ou « Retouche demandée ».
 export type StatutVisuel = 'afaire' | 'attente' | 'avalider' | 'retouche' | 'livre'
-export type FichierDrive = { id: string; nom: string; type: string; le: string }
+// Un fichier déposé : son dossier Drive (Design du projet) et ses dimensions, lues par le navigateur au dépôt.
+export type FichierDrive = { id: string; nom: string; type: string; le: string; dossier: string; largeur: number | null; hauteur: number | null }
 export type Visuel = {
   id: string
   date: string | null
@@ -279,14 +280,34 @@ export const versVisuels = (v: unknown): Visuel[] =>
       depose_le: jourOuRien(o.depose_le),
     }
   })
+const dimension = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 20000 ? n : null)
 export const versFichiersDrive = (v: unknown): FichierDrive[] =>
   liste(v)
     .map((x) => {
       const o = objet(x)
-      return { id: chaine(o.id, 120), nom: chaine(o.nom, 200), type: chaine(o.type, 100), le: chaine(o.le, 30) }
+      const dossier = chaine(o.dossier, 120)
+      return {
+        id: chaine(o.id, 120),
+        nom: chaine(o.nom, 200),
+        type: chaine(o.type, 100),
+        le: chaine(o.le, 30),
+        dossier: /^[\w-]{10,120}$/.test(dossier) ? dossier : '',
+        largeur: dimension(o.largeur),
+        hauteur: dimension(o.hauteur),
+      }
     })
     .filter((f) => /^[\w-]{10,120}$/.test(f.id))
     .slice(0, 20)
+
+// Le format d'un fichier déposé, d'après ses dimensions : portrait 4:5, story 9:16, carré 1:1, paysage 16:9.
+export function formatDuFichier(f: Pick<FichierDrive, 'largeur' | 'hauteur'>): '' | 'portrait' | 'story' | 'carré' | 'paysage' {
+  if (!f.largeur || !f.hauteur) return ''
+  const r = f.largeur / f.hauteur
+  if (r < 0.68) return 'story'
+  if (r < 0.97) return 'portrait'
+  if (r <= 1.03) return 'carré'
+  return 'paysage'
+}
 export const versFichiers = (v: unknown): FichierReponse[] =>
   liste(v)
     .map((x) => {
@@ -442,6 +463,32 @@ export function resumeVideos(videos: Video[]): string {
     ['annulee', 'annulée', 'annulées'],
   ]
   return `${n} vidéos : ${mots
+    .filter(([k]) => c[k])
+    .map(([k, un, plusieurs]) => `${c[k]} ${c[k] > 1 ? plusieurs : un}`)
+    .join(', ')}`
+}
+
+// « 2 visuels : 1 à valider, 1 à faire » (maquette validée le 22/12/2026), comme pour les vidéos.
+export function resumeVisuels(visuels: Visuel[]): string {
+  const n = visuels.length
+  if (n <= 1) return `${n} visuel`
+  const c = { avalider: 0, retouche: 0, afaire: 0, attente: 0, reporte: 0, livre: 0, reattribuee: 0, annulee: 0 }
+  for (const v of visuels) {
+    if (v.suivi) c[v.suivi]++
+    else if (visuelReporte(v)) c.reporte++
+    else c[v.statut]++
+  }
+  const mots: [keyof typeof c, string, string][] = [
+    ['avalider', 'à valider', 'à valider'],
+    ['retouche', 'retouche demandée', 'retouches demandées'],
+    ['afaire', 'à faire', 'à faire'],
+    ['attente', 'en attente du client', 'en attente du client'],
+    ['reporte', 'reporté', 'reportés'],
+    ['livre', 'livré', 'livrés'],
+    ['reattribuee', 'réattribué', 'réattribués'],
+    ['annulee', 'annulé', 'annulés'],
+  ]
+  return `${n} visuels : ${mots
     .filter(([k]) => c[k])
     .map(([k, un, plusieurs]) => `${c[k]} ${c[k] > 1 ? plusieurs : un}`)
     .join(', ')}`

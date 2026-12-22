@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { partagerPage, publier } from '@/app/(app)/clients/projets-actions'
 import { Copier } from '@/components/Copier'
-import { NotesInternes } from '@/components/FormsMissions'
+import { NotesInternes, ValiderVisuel } from '@/components/FormsMissions'
 import { PlanMediaProjet, ObjectifsResultats, pubsDesElements } from '@/components/AdsProjet'
 import {
   CalendrierMois,
@@ -31,7 +31,7 @@ import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant, lireClient } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
-import { avancement, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
+import { avancement, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Projet' }
 
@@ -547,9 +547,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
             <div className="ligne entre">
               <h2>Visuels à faire</h2>
               <div className="ligne" style={{ gap: 10 }}>
-                <span className="pj-compte">
-                  {page.visuels.length} {page.visuels.length > 1 ? 'visuels' : 'visuel'}
-                </span>
+                <span className="pj-compte">{resumeVisuels(page.visuels)}</span>
                 <Link className={classeBouton('secondaire', 'petit')} href={`${base}/visuel?page=${page.id}`} scroll={false}>
                   <Icone nom="plus" taille={15} />
                   Ajouter
@@ -562,6 +560,9 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
                 modifier={(v) => `${base}/visuel?page=${page.id}&id=${v.id}`}
                 lienProjet={(l) => `/clients/${m.client_id}/projets/${l.mission_id}?page=${l.page_id}`}
                 pubs={Boolean(m.budget_id)}
+                // Le dépôt du designer (maquette validée le 22/12/2026) : ses fichiers, et de quoi les valider.
+                fichiers={Boolean(page.partage) || page.visuels.some((v) => v.fichiers.length > 0)}
+                valider={(v) => <ValiderVisuel m={m} page={page} visuel={v} retouche={`${base}/retouche?page=${page.id}&id=${v.id}`} />}
               />
             </div>
           </section>

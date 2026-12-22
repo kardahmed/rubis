@@ -961,6 +961,43 @@ export async function commenterVisuel(_: Etat, formData: FormData): Promise<Etat
   return { ok: 'Ajouté' }
 }
 
+// ---------- Valider le dépôt du designer, ou demander une retouche (maquette validée le 22/12/2026) ----------
+
+// Les fichiers déposés me vont : le visuel est livré.
+export async function validerVisuel(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.' }
+  const { m, page, visuel } = cible
+  if (visuel.statut !== 'avalider' || visuel.suivi) return { erreur: 'Ce visuel n’est plus à valider.' }
+  const visuels = page.visuels.map((v) => (v.id === visuel.id ? { ...v, statut: 'livre' as const, retouche: '' } : v))
+  const { error } = await supabase.from('mission_pages').update({ visuels }).eq('id', page.id)
+  if (error) return { erreur: 'Le visuel n’a pas pu être validé. Réessaie.' }
+  await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'statut', avant: 'avalider', apres: 'livre' }])
+  rafraichir(m.client_id)
+  return { ok: 'Validé' }
+}
+
+// Ce qu'il faut reprendre : le designer le lit sur son lien et dépose de nouveaux fichiers.
+export async function demanderRetouche(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const cible = await visuelDe(formData)
+  if (!cible) return { erreur: 'Ce visuel est introuvable.', valeurs }
+  const { m, page, visuel } = cible
+  if (visuel.statut !== 'avalider' || visuel.suivi) return { erreur: 'Ce visuel n’est plus à valider.', valeurs }
+  const remarque = texte(formData.get('retouche'), 1000)
+  if (!remarque) return { erreur: 'Écris ce qu’il faut reprendre.', valeurs, champ: 'retouche' }
+  const visuels = page.visuels.map((v) => (v.id === visuel.id ? { ...v, statut: 'retouche' as const, retouche: remarque } : v))
+  const { error } = await supabase.from('mission_pages').update({ visuels }).eq('id', page.id)
+  if (error) return { erreur: 'La retouche n’a pas pu être demandée. Réessaie.', valeurs }
+  await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: visuel.id, quoi: 'statut', avant: 'avalider', apres: 'retouche', texte: remarque }])
+  rafraichir(m.client_id)
+  redirect(retourDe(formData, m.client_id, m.id))
+}
+
 // ---------- Partager la page Design avec le designer (proposition 3) ----------
 
 // Crée (ou retire) le lien sans compte de la page : il ne montre que cette page, sans notes internes.

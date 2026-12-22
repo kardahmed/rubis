@@ -95,8 +95,10 @@ export type InfosDrive = {
   trashed?: boolean
   thumbnailLink?: string
   webViewLink?: string
+  // La marque que Rubis pose sur ses dossiers (le projet, et Design), pour les retrouver même renommés.
+  appProperties?: Record<string, string>
 }
-const CHAMPS = 'id,name,mimeType,parents,size,trashed,thumbnailLink,webViewLink'
+const CHAMPS = 'id,name,mimeType,parents,size,trashed,thumbnailLink,webViewLink,appProperties'
 
 export const infosDrive = (proprio: string, id: string) =>
   appel<InfosDrive>(proprio, `${DRIVE}/files/${encodeURIComponent(id)}?fields=${CHAMPS}&supportsAllDrives=true`)
@@ -109,12 +111,22 @@ export async function enfantsDrive(proprio: string, dossier: string): Promise<In
   return r.files ?? []
 }
 
-export const creerDossierDrive = (proprio: string, nom: string, parent: string | null) =>
+export const creerDossierDrive = (proprio: string, nom: string, parent: string | null, marque?: Record<string, string>) =>
   appel<InfosDrive>(proprio, `${DRIVE}/files?fields=${CHAMPS}&supportsAllDrives=true`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: nom.slice(0, 200) || 'Sans nom', mimeType: DOSSIER, ...(parent ? { parents: [parent] } : {}) }),
+    body: JSON.stringify({ name: nom.slice(0, 200) || 'Sans nom', mimeType: DOSSIER, ...(parent ? { parents: [parent] } : {}), ...(marque ? { appProperties: marque } : {}) }),
   })
+
+// Le dossier portant cette marque dans un dossier (hors corbeille), s'il existe.
+export async function chercherDossierDrive(proprio: string, parent: string, marque: Record<string, string>): Promise<string | null> {
+  const propre = (x: string) => x.replace(/[^A-Za-z0-9_-]/g, '')
+  const conditions = Object.entries(marque).map(([k, v]) => `appProperties has { key='${propre(k)}' and value='${propre(v)}' }`)
+  const q = [`'${propre(parent)}' in parents`, `mimeType = '${DOSSIER}'`, 'trashed = false', ...conditions].join(' and ')
+  const p = new URLSearchParams({ q, fields: 'files(id)', pageSize: '5', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
+  const res = await appel<{ files?: { id: string }[] }>(proprio, `${DRIVE}/files?${p.toString()}`)
+  return res.files?.[0]?.id ?? null
+}
 
 // Partage avec une personne, en écriture : elle peut déposer et voir les fichiers. Google lui envoie un email.
 export const partagerDrive = (proprio: string, id: string, email: string, message: string) =>

@@ -7197,6 +7197,46 @@ a.pj-puce-lien:hover {
   overflow-wrap: anywhere;
 }
 
+/* Le dépôt du designer (maquette validée le 22/12/2026) : les fichiers d'un visuel (vignettes à la forme de leur format,
+   nombre, formats) et, à valider, les boutons sous le statut. */
+.pj-fichiers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.pj-minis {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+.pj-mini {
+  display: block;
+  flex: none;
+  border-radius: 5px;
+  background-color: #2b2b33;
+  background-size: cover;
+  background-position: center;
+}
+.pj-lien-drive {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.pj-valider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.pj-remarque {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--encre);
+  white-space: pre-line;
+}
+
 /* Suivi des vidéos (maquette validée le 20/12/2026) : le titre et sa trace, une vidéo annulée ou partie dans un autre
    projet sur fond gris, les onglets d'une vidéo ouverte, son journal dans une boîte qui défile. */
 .sv-nom {

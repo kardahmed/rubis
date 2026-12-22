@@ -52,7 +52,8 @@ function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
       {e.quoi === 'date' && <Changement avant={dateFr(e.avant)} apres={dateFr(e.apres)} />}
       {/* Un report sans date : « Date ouverte » (décidé le 20/12/2026). */}
       {e.quoi === 'report' && <Changement avant={e.avant ? dateFr(e.avant) : 'Date ouverte'} apres={e.apres ? dateFr(e.apres) : 'Date ouverte'} />}
-      {e.texte && e.quoi !== 'ajout' && e.quoi !== 'statut' && e.quoi !== 'date' && <blockquote className="citation">« {e.texte} »</blockquote>}
+      {/* Un statut porte un texte quand je demande une retouche : ce qu'il faut reprendre (22/12/2026). */}
+      {e.texte && e.quoi !== 'ajout' && e.quoi !== 'date' && <blockquote className="citation">« {e.texte} »</blockquote>}
     </>
   )
 }
