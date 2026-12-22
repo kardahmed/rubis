@@ -540,11 +540,10 @@ async function OngletPage({ m, page, jour, base, sp }: { m: MissionComplete; pag
     )
   }
   if (page.genre === 'design') {
-    return (
-      <>
-        <EntetePage m={m} page={page} base={base} journal={journalPage} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
-        {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
-        <div className="pj-deux-b">
+    // Avec le dépôt du designer (un lien, ou des fichiers déjà déposés), le tableau prend toute la largeur : ses colonnes
+    // Fichiers et Statut (Valider, Demander une retouche) ne tiennent pas à côté de la charte.
+    const avecFichiers = Boolean(page.partage) || page.visuels.some((v) => v.fichiers.length > 0)
+    const visuels = (
           <section className="pile">
             <div className="ligne entre">
               <h2>Visuels à faire</h2>
@@ -563,13 +562,27 @@ async function OngletPage({ m, page, jour, base, sp }: { m: MissionComplete; pag
                 lienProjet={(l) => `/clients/${m.client_id}/projets/${l.mission_id}?page=${l.page_id}`}
                 pubs={Boolean(m.budget_id)}
                 // Le dépôt du designer (maquette validée le 22/12/2026) : ses fichiers, et de quoi les valider.
-                fichiers={Boolean(page.partage) || page.visuels.some((v) => v.fichiers.length > 0)}
+                fichiers={avecFichiers}
                 valider={(v) => <ValiderVisuel m={m} page={page} visuel={v} retouche={`${base}/retouche?page=${page.id}&id=${v.id}`} />}
               />
             </div>
           </section>
-          <SectionDetails page={page} base={base} titre="Charte et formats" />
-        </div>
+    )
+    return (
+      <>
+        <EntetePage m={m} page={page} base={base} journal={journalPage} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
+        {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
+        {avecFichiers ? (
+          <>
+            {visuels}
+            <SectionDetails page={page} base={base} titre="Charte et formats" />
+          </>
+        ) : (
+          <div className="pj-deux-b">
+            {visuels}
+            <SectionDetails page={page} base={base} titre="Charte et formats" />
+          </div>
+        )}
         <div className="pj-deux-b">
           {taches}
           {notes}

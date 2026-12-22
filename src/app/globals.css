@@ -7223,6 +7223,11 @@ a.pj-puce-lien:hover {
   align-items: center;
   gap: 5px;
   font-size: 13px;
+  white-space: nowrap;
+}
+.pj-fichiers .fort,
+.pj-fichiers .petit {
+  white-space: nowrap;
 }
 .pj-valider {
   display: flex;
