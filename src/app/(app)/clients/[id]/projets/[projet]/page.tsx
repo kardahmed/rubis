@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { partagerPage, publier } from '@/app/(app)/clients/projets-actions'
 import { Copier } from '@/components/Copier'
 import { NotesInternes } from '@/components/FormsMissions'
-import { PlanMediaProjet, ObjectifsResultats, pubsDesVideos } from '@/components/AdsProjet'
+import { PlanMediaProjet, ObjectifsResultats, pubsDesElements } from '@/components/AdsProjet'
 import {
   CalendrierMois,
   CarteListe,
@@ -496,7 +496,7 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
   const taches = <SectionTaches m={m} page={page} jour={jour} base={base} />
   if (page.genre === 'creatives') {
     // Chaque vidéo avec ses pubs, son journal et les adresses de ses fenêtres (suivi : maquette validée le 20/12/2026).
-    const pubs = m.budget_id ? await pubsDesVideos(m.budget_id, page.videos) : null
+    const pubs = m.budget_id ? await pubsDesElements(m.budget_id, page.videos) : null
     const projet = (missionId: string, pageId: string) => `/clients/${m.client_id}/projets/${missionId}?page=${pageId}`
     const fenetre = (quoi: string, videoId: string) => `${base}/suivi?quoi=${quoi}&page=${page.id}&id=${videoId}`
     const videos: VideoSuivie[] = page.videos.map((v) => ({
@@ -557,7 +557,12 @@ async function OngletPage({ m, page, jour, base }: { m: MissionComplete; page: P
               </div>
             </div>
             <div className="pj-bord">
-              <TableVisuels visuels={page.visuels} modifier={(v) => `${base}/visuel?page=${page.id}&id=${v.id}`} lienProjet={(l) => `/clients/${m.client_id}/projets/${l.mission_id}?page=${l.page_id}`} />
+              <TableVisuels
+                visuels={page.visuels}
+                modifier={(v) => `${base}/visuel?page=${page.id}&id=${v.id}`}
+                lienProjet={(l) => `/clients/${m.client_id}/projets/${l.mission_id}?page=${l.page_id}`}
+                pubs={Boolean(m.budget_id)}
+              />
             </div>
           </section>
           <SectionDetails page={page} base={base} titre="Charte et formats" />

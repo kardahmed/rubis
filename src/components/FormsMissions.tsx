@@ -5,7 +5,7 @@
 // le suivi d'une vidéo (reporter, réattribuer, annuler) ; et les notes internes, enregistrées en quittant la zone.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useActionState, useRef, useState } from 'react'
+import { useActionState, useRef, useState, type ReactNode } from 'react'
 import {
   ajouterPage,
   annulerPage,
@@ -1089,15 +1089,30 @@ export function FormAnnulerPage({ m, page, retour }: { m: Mission; page: PageMis
 }
 
 // Les pubs d'une vidéo, parmi celles des campagnes du budget du projet.
-export function FormLierPubs({ m, page, video, pubs, retour }: { m: Mission; page: PageMission; video: Video; pubs: { id: string; nom: string; campagne: string }[]; retour: string }) {
+// Le début d'un texte de visuel, coupé à un mot, pour le sous-titre d'une fenêtre.
+const debut = (texte: string, n = 56) => {
+  if (texte.length <= n + 4) return texte
+  const coupe = texte.slice(0, n)
+  const espace = coupe.lastIndexOf(' ')
+  return `${(espace > 20 ? coupe.slice(0, espace) : coupe).trimEnd()} …`
+}
+
+// Les pubs qui diffusent une vidéo ou un visuel (maquette validée le 22/12/2026), parmi celles du budget du projet.
+export type ElementPubs = { quoi: 'video' | 'visuel'; id: string; nom: string; pubs: string[] }
+export function FormLierPubs({ m, page, element, pubs, retour }: { m: Mission; page: PageMission; element: ElementPubs; pubs: { id: string; nom: string; campagne: string }[]; retour: string }) {
   const [etat, action, enCours] = useActionState(lierPubs, {})
+  const visuel = element.quoi === 'visuel'
   return (
     <>
-      <Titre titre="Pubs de la vidéo" sous={`${video.titre} : les pubs qui la diffusent`} />
+      <Titre
+        titre={visuel ? 'Pubs du visuel' : 'Pubs de la vidéo'}
+        sous={visuel ? `« ${debut(element.nom)} » : les pubs qui le diffusent` : `${element.nom} : les pubs qui la diffusent`}
+      />
       <form action={action}>
         <input type="hidden" name="mission_id" value={m.id} />
         <input type="hidden" name="page_id" value={page.id} />
-        <input type="hidden" name="id" value={video.id} />
+        <input type="hidden" name="quoi" value={element.quoi} />
+        <input type="hidden" name="id" value={element.id} />
         <input type="hidden" name="retour" value={retour} />
         {pubs.length === 0 ? (
           <p className="sous">Aucune pub dans les campagnes du budget de ce projet pour l’instant.</p>
@@ -1105,7 +1120,7 @@ export function FormLierPubs({ m, page, video, pubs, retour }: { m: Mission; pag
           <div className="pj-pubs">
             {pubs.map((p) => (
               <label key={p.id} className="case">
-                <input type="checkbox" name="pubs" value={p.id} defaultChecked={video.pubs.includes(p.id)} />
+                <input type="checkbox" name="pubs" value={p.id} defaultChecked={element.pubs.includes(p.id)} />
                 <span className="deux-lignes">
                   <span className="fort">{p.nom}</span>
                   <span className="petit">{p.campagne}</span>
@@ -1170,7 +1185,7 @@ function BlocSuiviVisuel({ m, page, visuel, suivi }: { m: Mission; page: PageMis
   )
 }
 
-export function FormVisuel({ m, page, visuel, retour, suivi }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string; suivi?: SuiviVisuel }) {
+export function FormVisuel({ m, page, visuel, retour, suivi, pubs }: { m: Mission; page: PageMission; visuel: Visuel | null; retour: string; suivi?: SuiviVisuel; pubs?: ReactNode }) {
   const [etat, action, enCours] = useActionState(enregistrerVisuel, {})
   const v = etat.valeurs
   return (
@@ -1208,6 +1223,7 @@ export function FormVisuel({ m, page, visuel, retour, suivi }: { m: Mission; pag
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label={visuel ? 'Enregistrer' : 'Ajouter le visuel'} enCours={enCours} icone={visuel ? 'coche' : 'plus'} />
       </form>
+      {visuel && pubs}
       {visuel && suivi && <BlocSuiviVisuel m={m} page={page} visuel={visuel} suivi={suivi} />}
       {visuel && <Supprimer action={supprimerVisuel} champs={{ mission_id: m.id, page_id: page.id, id: visuel.id, retour }} label="Supprimer ce visuel" />}
     </>

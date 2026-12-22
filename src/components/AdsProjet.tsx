@@ -7,7 +7,7 @@ import { calculDe, consomme, nomBudget } from '@/lib/budgets'
 import { lireBudget, listerCampagnes } from '@/lib/donnees'
 import { lirePlanMeta } from '@/lib/donnees-plan-meta'
 import { da, nombre, usd } from '@/lib/format'
-import type { Mission, ObjectifMission, Video } from '@/lib/missions'
+import type { Mission, ObjectifMission } from '@/lib/missions'
 import { createClient } from '@/lib/supabase/server'
 import type { Budget, Campagne } from '@/lib/types'
 import { Pastille } from './pastilles'
@@ -313,13 +313,14 @@ export async function genresDuBudget(budgetId: string | null): Promise<string[]>
   return Array.from(new Set((lu?.lignes ?? []).map((l) => l.genre)))
 }
 
-// ---------- Pubs liées aux vidéos ----------
+// ---------- Pubs liées aux vidéos et aux visuels ----------
 
-// Les pubs des campagnes d'un budget : celles de Meta (chiffres lus chez Meta), sinon celles de Rubis (chiffres importés).
+// Les pubs des campagnes d'un budget : celles de Meta (chiffres lus chez Meta, en dollars au taux de leur campagne), sinon
+// celles de Rubis (chiffres importés).
 export async function pubsDuBudget(budgetId: string): Promise<PubLiee[]> {
   const campagnes = await listerCampagnes(budgetId)
   if (!campagnes.length) return []
-  const plan = await lirePlanMeta(campagnes)
+  const plan = await lirePlanMeta(campagnes, { pubsEnDollars: true })
   const metaIds = campagnes.map((c) => c.meta_campagne_id).filter((x): x is string => Boolean(x))
   const campagneDeMeta = new Map<string, string>()
   if (metaIds.length) {
@@ -358,9 +359,9 @@ export async function pubsDuBudget(budgetId: string): Promise<PubLiee[]> {
   return pubs
 }
 
-// Pour chaque vidéo, ses pubs liées avec leurs chiffres.
-export async function pubsDesVideos(budgetId: string, videos: Video[]): Promise<Map<string, PubLiee[]>> {
-  const avecPubs = videos.filter((v) => v.pubs.length)
+// Pour chaque vidéo ou visuel, ses pubs liées avec leurs chiffres.
+export async function pubsDesElements(budgetId: string, elements: { id: string; pubs: string[] }[]): Promise<Map<string, PubLiee[]>> {
+  const avecPubs = elements.filter((v) => v.pubs.length)
   if (!avecPubs.length) return new Map()
   const toutes = await pubsDuBudget(budgetId)
   const parId = new Map(toutes.map((p) => [p.id, p]))

@@ -7184,6 +7184,19 @@ a.pj-lien:hover {
   white-space: nowrap;
 }
 
+/* Les pubs liées d'un visuel (maquette validée le 22/12/2026) : la puce du tableau Design mène à la fenêtre du visuel ;
+   dans la fenêtre, la campagne passe sous le nom de la pub. */
+a.pj-puce-lien {
+  color: var(--encre);
+  text-decoration: none;
+}
+a.pj-puce-lien:hover {
+  box-shadow: inset 0 0 0 1px var(--gris);
+}
+.pj-pubs-t .pj-camp {
+  overflow-wrap: anywhere;
+}
+
 /* Suivi des vidéos (maquette validée le 20/12/2026) : le titre et sa trace, une vidéo annulée ou partie dans un autre
    projet sur fond gris, les onglets d'une vidéo ouverte, son journal dans une boîte qui défile. */
 .sv-nom {

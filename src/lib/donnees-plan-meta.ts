@@ -55,7 +55,9 @@ export type PlanMeta = {
   ads: Map<string, ChiffresMeta & { nom: string }>
 }
 
-export async function lirePlanMeta(campagnes: Campagne[]): Promise<PlanMeta> {
+// pubsEnDollars (pubs liées d'un projet, maquette validée le 22/12/2026) : chaque pub en dollars au taux de sa campagne,
+// sa dépense en dollars sur sa dépense dans la devise du compte. Les autres écrans gardent la devise du compte pour les pubs.
+export async function lirePlanMeta(campagnes: Campagne[], options: { pubsEnDollars?: boolean } = {}): Promise<PlanMeta> {
   const vide: PlanMeta = { campagnes: new Map(), adsets: new Map(), ads: new Map() }
   const ids = campagnes.map((c) => c.meta_campagne_id).filter((x): x is string => !!x)
   if (ids.length === 0) return vide
@@ -82,6 +84,17 @@ export async function lirePlanMeta(campagnes: Campagne[]): Promise<PlanMeta> {
   const usdDe = new Map(campagnes.filter((c) => c.meta_campagne_id && c.meta).map((c) => [c.meta_campagne_id!, c.meta!.depense_usd]))
   for (const l of lc) vide.campagnes.set(l.id, chiffres(l, totaux.get(`campagne:${l.id}`), devises.get(l.compte_id) ?? 'USD', usdDe.get(l.id) ?? null, false))
   for (const l of ls) vide.adsets.set(l.id, { ...chiffres(l, totaux.get(`adset:${l.id}`), devises.get(l.compte_id) ?? 'USD', null, true), nom: l.nom })
-  for (const l of la) vide.ads.set(l.id, { ...chiffres(l, totaux.get(`ad:${l.id}`), devises.get(l.compte_id) ?? 'USD', null, false), nom: l.nom })
+  const taux = new Map<string, number>()
+  if (options.pubsEnDollars)
+    for (const l of lc) {
+      const usd = usdDe.get(l.id)
+      const enDevise = Number(totaux.get(`campagne:${l.id}`)?.depense ?? 0)
+      if (usd && enDevise > 0) taux.set(l.id, usd / enDevise)
+    }
+  for (const l of la) {
+    const t = totaux.get(`ad:${l.id}`)
+    const r = l.campagne_id ? taux.get(l.campagne_id) : undefined
+    vide.ads.set(l.id, { ...chiffres(l, t, devises.get(l.compte_id) ?? 'USD', r !== undefined && t ? Number(t.depense) * r : null, false), nom: l.nom })
+  }
   return vide
 }

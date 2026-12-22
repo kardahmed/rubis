@@ -15,6 +15,7 @@ import {
   FORMATS_VISUEL,
   OBJECTIFS_VIDEO,
   PAGES_TYPES,
+  STATUTS_VISUEL,
   lienSur,
   nouvelId,
   type Bloc,
@@ -25,7 +26,6 @@ import {
   type PlanVideo,
   type QuoiJournal,
   type StatutVideo,
-  type StatutVisuel,
   type Video,
   type Visuel,
 } from '@/lib/missions'
@@ -39,7 +39,7 @@ const base = (clientId: string, missionId: string) => `/clients/${clientId}/proj
 const retourDe = (formData: FormData, clientId: string, missionId: string) => {
   const r = String(formData.get('retour') ?? '')
   const b = base(clientId, missionId)
-  const permis = r === b || r.startsWith(`${b}?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`)
+  const permis = r === b || r.startsWith(`${b}?`) || r.startsWith(`${b}/visuel?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`)
   return permis && !/[\s"'<>]/.test(r) ? r : b
 }
 const rafraichir = (clientId: string) => {
@@ -216,7 +216,7 @@ export async function dupliquerMission(_: Etat, formData: FormData): Promise<Eta
           .filter((v) => v.suivi !== 'reattribuee')
           .map((v) => {
             const date = v.date_depart ?? v.date
-            return { ...v, statut: 'afaire', date: date ? ajouterJours(date, decalage) : null, date_depart: null, suivi: null, suivi_le: null, vers: null, vient_de: null }
+            return { ...v, statut: 'afaire', date: date ? ajouterJours(date, decalage) : null, date_depart: null, suivi: null, suivi_le: null, vers: null, vient_de: null, pubs: [], fichiers: [], retouche: '', depose_le: null }
           }),
       })
       .select('id')
@@ -758,22 +758,26 @@ export async function commenterVideo(_: Etat, formData: FormData): Promise<Etat>
   return { ok: 'Ajouté' }
 }
 
-// Les pubs qui diffusent une vidéo : choisies parmi les pubs des campagnes du budget du projet.
+// Les pubs qui diffusent une vidéo ou un visuel (maquette validée le 22/12/2026) : choisies parmi les pubs des campagnes du
+// budget du projet.
 export async function lierPubs(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: SESSION, valeurs }
   const m = await missionDe(formData)
   const page = m?.pages.find((p) => p.id === formData.get('page_id'))
-  const video = page?.videos.find((v) => v.id === formData.get('id'))
-  if (!m || !page || !video) return { erreur: 'Cette vidéo est introuvable.', valeurs }
+  const visuel = formData.get('quoi') === 'visuel'
+  const id = formData.get('id')
+  const trouve = visuel ? page?.visuels.some((v) => v.id === id) : page?.videos.some((v) => v.id === id)
+  if (!m || !page || !trouve) return { erreur: visuel ? 'Ce visuel est introuvable.' : 'Cette vidéo est introuvable.', valeurs }
   const pubs = formData
     .getAll('pubs')
     .map(String)
     .filter((p) => /^[\w-]{1,40}$/.test(p))
     .slice(0, 30)
-  const videos = page.videos.map((v) => (v.id === video.id ? { ...v, pubs } : v))
-  const { error } = await supabase.from('mission_pages').update({ videos }).eq('id', page.id)
+  const { error } = visuel
+    ? await supabase.from('mission_pages').update({ visuels: page.visuels.map((v) => (v.id === id ? { ...v, pubs } : v)) }).eq('id', page.id)
+    : await supabase.from('mission_pages').update({ videos: page.videos.map((v) => (v.id === id ? { ...v, pubs } : v)) }).eq('id', page.id)
   if (error) return { erreur: 'Les pubs n’ont pas pu être liées. Réessaie.', valeurs }
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
@@ -798,12 +802,16 @@ export async function enregistrerVisuel(_: Etat, formData: FormData): Promise<Et
     date: jour(formData.get('date')) || null,
     format: FORMATS_VISUEL.find((f) => f === formData.get('format')) ?? FORMATS_VISUEL[0],
     texte: contenu,
-    statut: (['afaire', 'attente', 'livre'] as StatutVisuel[]).find((s) => s === formData.get('statut')) ?? 'afaire',
+    statut: STATUTS_VISUEL.map(([k]) => k).find((s) => s === formData.get('statut')) ?? 'afaire',
     date_depart: avant?.date_depart ?? null,
     suivi: avant?.suivi ?? null,
     suivi_le: avant?.suivi_le ?? null,
     vers: avant?.vers ?? null,
     vient_de: avant?.vient_de ?? null,
+    pubs: avant?.pubs ?? [],
+    fichiers: avant?.fichiers ?? [],
+    retouche: avant?.retouche ?? '',
+    depose_le: avant?.depose_le ?? null,
   }
   const visuels = avant ? page.visuels.map((v) => (v.id === avant.id ? visuel : v)) : [...page.visuels, visuel]
   visuels.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))

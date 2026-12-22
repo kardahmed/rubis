@@ -67,7 +67,18 @@ const versProjet = (p: Brut): ProjetClient => ({
     // Les pubs liées restent chez moi, comme la première date d'une vidéo reportée et le projet d'où elle vient : le client
     // ne voit que son état et sa date (maquette validée le 20/12/2026).
     videos: versVideos(g.videos).map((v) => ({ ...v, pubs: [], prevue_depart: null, vient_de: null })),
-    visuels: versVisuels(g.visuels).map((v) => ({ ...v, date_depart: null, vient_de: null })),
+    // Le dépôt du designer et sa validation restent entre nous : le client voit « À faire » jusqu'à « Livré », sans les
+    // pubs liées, les fichiers déposés ni la remarque de retouche.
+    visuels: versVisuels(g.visuels).map((v) => ({
+      ...v,
+      statut: v.statut === 'avalider' || v.statut === 'retouche' ? 'afaire' : v.statut,
+      date_depart: null,
+      vient_de: null,
+      pubs: [],
+      fichiers: [],
+      retouche: '',
+      depose_le: null,
+    })),
     annulee: g.suivi === 'annulee',
   })),
   taches: (Array.isArray(p.taches) ? (p.taches as Brut[]) : []).map((t) => ({

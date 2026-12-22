@@ -33,7 +33,7 @@ import {
   visuelReporte,
 } from '@/lib/missions'
 import { Pastille } from './pastilles'
-import { Icone } from './ui'
+import { Icone, classeBouton } from './ui'
 
 const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`
 
@@ -407,9 +407,38 @@ export function PlansVideo({ v }: { v: Video }) {
   )
 }
 
-// Les pubs qui diffusent une vidéo, avec leurs chiffres.
-export function TablePubs({ pubs }: { pubs: PubLiee[] }) {
+// Les pubs qui diffusent une vidéo ou un visuel, avec leurs chiffres. En compact (fenêtre d'un visuel, maquette validée le
+// 22/12/2026), la campagne passe sous le nom de la pub.
+export function TablePubs({ pubs, compact = false }: { pubs: PubLiee[]; compact?: boolean }) {
   if (!pubs.length) return <p className="sous">Aucune pub liée.</p>
+  if (compact)
+    return (
+      <table className="pj-plans pj-pubs-t">
+        <thead>
+          <tr>
+            <th style={{ width: '46%' }}>Pub</th>
+            <th className="num">Dépensé</th>
+            <th className="num">Résultats</th>
+            <th className="num">Coût par résultat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pubs.map((p) => (
+            <tr key={p.id}>
+              <td>
+                <span className="deux-lignes">
+                  <span className="fort">{p.nom}</span>
+                  <span className="petit pj-camp">{p.campagne}</span>
+                </span>
+              </td>
+              <td className="num">{p.depense}</td>
+              <td className="num">{p.resultats}</td>
+              <td className="num">{p.cout}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
   return (
     <table className="pj-plans">
       <thead>
@@ -433,6 +462,25 @@ export function TablePubs({ pubs }: { pubs: PubLiee[] }) {
         ))}
       </tbody>
     </table>
+  )
+}
+
+// Les pubs liées d'un visuel, dans sa fenêtre, avec le bouton pour les choisir.
+export function SectionPubsLiees({ pubs, lier }: { pubs: PubLiee[]; lier: string }) {
+  return (
+    <section className="pile" style={{ gap: 10 }}>
+      <div className="ligne entre">
+        <h2 className="ligne" style={{ gap: 8, fontSize: 17 }}>
+          Pubs liées
+          <span className="pj-compte">{pubs.length}</span>
+        </h2>
+        <Link className={classeBouton('secondaire', 'petit')} href={lier} scroll={false}>
+          <Icone nom="megaphone" taille={15} />
+          Lier ses pubs
+        </Link>
+      </div>
+      <TablePubs pubs={pubs} compact />
+    </section>
   )
 }
 
@@ -524,7 +572,13 @@ export function PastilleVisuel({ v }: { v: Pick<Visuel, 'statut'> }) {
         {libelleStatutVisuel(v.statut)}
       </Pastille>
     )
-  if (v.statut === 'attente')
+  if (v.statut === 'retouche')
+    return (
+      <Pastille genre="attention" icone="crayon">
+        {libelleStatutVisuel(v.statut)}
+      </Pastille>
+    )
+  if (v.statut === 'attente' || v.statut === 'avalider')
     return (
       <Pastille genre="attention" icone="horloge">
         {libelleStatutVisuel(v.statut)}
@@ -565,7 +619,7 @@ export function EtatVisuel({ v, proprio }: { v: Visuel; proprio?: boolean }) {
 
 // Les visuels d'une page Design. De mon côté (modifier donné) : la première date d'un visuel reporté, d'où il vient, où il
 // est parti ; côté client et designer : son état et sa date seulement.
-export function TableVisuels({ visuels, modifier, lienProjet }: { visuels: Visuel[]; modifier?: (v: Visuel) => string; lienProjet?: (l: LienProjet) => string }) {
+export function TableVisuels({ visuels, modifier, lienProjet, pubs = false }: { visuels: Visuel[]; modifier?: (v: Visuel) => string; lienProjet?: (l: LienProjet) => string; pubs?: boolean }) {
   if (!visuels.length) return <p className="sous" style={{ padding: '14px 24px' }}>Aucun visuel pour l’instant.</p>
   const proprio = Boolean(modifier)
   const projet = (l: LienProjet) =>
@@ -587,6 +641,7 @@ export function TableVisuels({ visuels, modifier, lienProjet }: { visuels: Visue
             <th scope="col">Date</th>
             <th scope="col">Format</th>
             <th scope="col">Texte sur le visuel</th>
+            {pubs && modifier && <th scope="col">Pubs</th>}
             <th scope="col">Statut</th>
           </tr>
         </thead>
@@ -623,6 +678,18 @@ export function TableVisuels({ visuels, modifier, lienProjet }: { visuels: Visue
                   </span>
                 )}
               </td>
+              {pubs && modifier && (
+                <td>
+                  {v.pubs.length ? (
+                    <Link className="pj-puce-info pj-puce-lien" href={modifier(v)} scroll={false}>
+                      <Icone nom="megaphone" taille={13} />
+                      {pluriel(v.pubs.length, 'pub')}
+                    </Link>
+                  ) : (
+                    <span className="sous">—</span>
+                  )}
+                </td>
+              )}
               <td>
                 <EtatVisuel v={v} proprio={proprio} />
               </td>

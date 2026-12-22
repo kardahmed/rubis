@@ -57,7 +57,10 @@ export type EntreeJournal = { id: string; mission_id: string; page_id: string | 
 
 // Design : les visuels à faire. Leur suivi (maquette validée le 20/12/2026), comme celui d'une vidéo : la première date gardée
 // au premier report, réattribué à un autre projet ou annulé (il reste dans son projet d'origine, marqué).
-export type StatutVisuel = 'afaire' | 'attente' | 'livre'
+// Ses pubs liées et ses fichiers (maquette validée le 22/12/2026) : le designer dépose ses fichiers par son lien, rangés dans
+// le Drive (Clients Rubis / client / projet / Design) ; le visuel passe « À valider », puis « Livré » ou « Retouche demandée ».
+export type StatutVisuel = 'afaire' | 'attente' | 'avalider' | 'retouche' | 'livre'
+export type FichierDrive = { id: string; nom: string; type: string; le: string }
 export type Visuel = {
   id: string
   date: string | null
@@ -69,6 +72,10 @@ export type Visuel = {
   suivi_le: string | null
   vers: LienProjet | null
   vient_de: LienProjet | null
+  pubs: string[]
+  fichiers: FichierDrive[]
+  retouche: string
+  depose_le: string | null
 }
 
 export type Mission = {
@@ -172,8 +179,11 @@ export const STATUTS_VIDEO: [StatutVideo, string][] = [
 export const STATUTS_VISUEL: [StatutVisuel, string][] = [
   ['afaire', 'À faire'],
   ['attente', 'En attente du client'],
+  ['avalider', 'À valider'],
+  ['retouche', 'Retouche demandée'],
   ['livre', 'Livré'],
 ]
+export const estStatutVisuel = (s: unknown): s is StatutVisuel => STATUTS_VISUEL.some(([k]) => k === s)
 export const FORMATS_VIDEO = ['Reel 9:16', 'Story 9:16', 'Carré 1:1', 'Paysage 16:9']
 export const FORMATS_VISUEL = ['Carré', 'Story', 'Portrait', 'Paysage']
 export const OBJECTIFS_VIDEO = ['Notoriété', 'Considération', 'Action']
@@ -251,7 +261,7 @@ export const versVideos = (v: unknown): Video[] =>
 export const versVisuels = (v: unknown): Visuel[] =>
   liste(v).map((x) => {
     const o = objet(x)
-    const statut: StatutVisuel = o.statut === 'attente' || o.statut === 'livre' ? o.statut : 'afaire'
+    const statut: StatutVisuel = estStatutVisuel(o.statut) ? o.statut : 'afaire'
     return {
       id: ident(o.id),
       date: jourOuRien(o.date),
@@ -263,8 +273,20 @@ export const versVisuels = (v: unknown): Visuel[] =>
       suivi_le: jourOuRien(o.suivi_le),
       vers: lienProjet(o.vers),
       vient_de: lienProjet(o.vient_de),
+      pubs: liste(o.pubs).filter((p): p is string => typeof p === 'string' && /^[\w-]{1,40}$/.test(p)),
+      fichiers: versFichiersDrive(o.fichiers),
+      retouche: chaine(o.retouche, 1000),
+      depose_le: jourOuRien(o.depose_le),
     }
   })
+export const versFichiersDrive = (v: unknown): FichierDrive[] =>
+  liste(v)
+    .map((x) => {
+      const o = objet(x)
+      return { id: chaine(o.id, 120), nom: chaine(o.nom, 200), type: chaine(o.type, 100), le: chaine(o.le, 30) }
+    })
+    .filter((f) => /^[\w-]{10,120}$/.test(f.id))
+    .slice(0, 20)
 export const versFichiers = (v: unknown): FichierReponse[] =>
   liste(v)
     .map((x) => {

@@ -1,13 +1,13 @@
 // Le journal d'une vidéo, d'un visuel ou d'une page (maquette validée le 20/12/2026) : daté, du plus récent au plus ancien,
 // avec ce qui a changé et la raison écrite. Toujours de mon côté, jamais côté client.
 import { dateFr, jourDe } from '@/lib/calculs'
-import { libelleStatutVideo, libelleStatutVisuel, type EntreeJournal, type StatutVideo, type StatutVisuel } from '@/lib/missions'
+import { estStatutVisuel, libelleStatutVideo, libelleStatutVisuel, type EntreeJournal, type StatutVideo } from '@/lib/missions'
 
 // De quoi parle le journal : une vidéo ou une page (au féminin), un visuel (au masculin, avec ses propres statuts).
 export type SujetJournal = 'video' | 'visuel' | 'page'
 const statutEnMots = (s: string, sujet: SujetJournal) =>
   sujet === 'visuel'
-    ? libelleStatutVisuel((['afaire', 'attente', 'livre'] as StatutVisuel[]).find((x) => x === s) ?? 'afaire')
+    ? libelleStatutVisuel(estStatutVisuel(s) ? s : 'afaire')
     : libelleStatutVideo((['script', 'prete', 'publiee'] as StatutVideo[]).find((x) => x === s) ?? 'script')
 
 function Changement({ avant, apres }: { avant: string; apres: string }) {
