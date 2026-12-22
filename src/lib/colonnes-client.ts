@@ -20,7 +20,7 @@ export const FAMILLES_CLIENT: [FamilleClient, string][] = [
 ]
 
 // Ce que la base rend d'une campagne suivie sur Meta : des nombres qui s'additionnent d'une campagne à l'autre, sauf la couverture.
-export const MESURES = ['impressions', 'couverture', 'clics', 'clics_lien', 'lectures', 'vues_3s', 'thruplays', 'p25', 'p50', 'p75', 'p95', 'p100', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s'] as const
+export const MESURES = ['impressions', 'couverture', 'clics', 'clics_lien', 'lectures', 'vues_3s', 'thruplays', 'p25', 'p50', 'p75', 'p95', 'p100', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s', 'interactions_publication', 'jaime_page', 'nouveaux_contacts', 'vues_destination', 'prospects', 'achats', 'inscriptions'] as const
 export type Mesure = (typeof MESURES)[number]
 export type Mesures = Partial<Record<Mesure, number>>
 const EST_MESURE = new Set<string>(MESURES)
@@ -40,6 +40,9 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('objectif_calcule', 'resultats'),
   repris('ecart', 'resultats'),
   { cle: 'consomme', nom: 'Budget consommé', famille: 'resultats', droite: true, mesures: [] },
+  repris('prospects', 'resultats', ['prospects']),
+  repris('achats', 'resultats', ['achats']),
+  repris('inscriptions', 'resultats', ['inscriptions']),
   { cle: 'etat', nom: 'État', famille: 'diffusion', droite: false, mesures: [] },
   { cle: 'debut', nom: 'Date de début', famille: 'diffusion', droite: false, mesures: [] },
   { cle: 'fin', nom: 'Date de fin', famille: 'diffusion', droite: false, mesures: [] },
@@ -54,6 +57,7 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('ctr_lien', 'clics', ['clics_lien', 'impressions']),
   repris('cpc_lien', 'clics', ['clics_lien']),
   repris('cpc_tous', 'clics', ['clics']),
+  repris('vues_destination', 'clics', ['vues_destination']),
   repris('lectures', 'video', ['lectures']),
   repris('vues_3s', 'video', ['vues_3s']),
   repris('cout_vue_3s', 'video', ['vues_3s']),
@@ -67,12 +71,15 @@ export const INDICATEURS_CLIENT: IndicateurClient[] = [
   repris('p100', 'video', ['p100']),
   repris('accroche', 'video', ['vues_3s', 'impressions']),
   repris('tenue', 'video', ['thruplays', 'vues_3s']),
+  repris('interactions_publication', 'interactions', ['interactions_publication']),
   repris('reactions', 'interactions', ['reactions']),
   repris('commentaires', 'interactions', ['commentaires']),
   repris('partages', 'interactions', ['partages']),
   repris('enregistrements', 'interactions', ['enregistrements']),
+  repris('jaime_page', 'interactions', ['jaime_page']),
   repris('conversations', 'interactions', ['conversations']),
   repris('cout_conversation', 'interactions', ['conversations']),
+  repris('nouveaux_contacts', 'interactions', ['nouveaux_contacts']),
   repris('appels', 'interactions', ['appels']),
   repris('appels_20s', 'interactions', ['appels_20s']),
   repris('appels_60s', 'interactions', ['appels_60s']),

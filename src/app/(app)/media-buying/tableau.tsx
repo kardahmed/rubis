@@ -47,7 +47,7 @@ export function valeurMesure(s: Sac, m: string): number | null {
   return s.plus ? (s.plus[m as keyof Plus] ?? null) : null
 }
 
-const DE_PLUS = new Set(['lectures', 'vues_3s', 'cout_vue_3s', 'thruplays', 'cout_thruplay', 'p25', 'p50', 'p75', 'p95', 'p100', 'accroche', 'tenue', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'cout_conversation', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s'])
+const DE_PLUS = new Set(['lectures', 'vues_3s', 'cout_vue_3s', 'thruplays', 'cout_thruplay', 'p25', 'p50', 'p75', 'p95', 'p100', 'accroche', 'tenue', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'cout_conversation', 'appels', 'appels_20s', 'appels_60s', 'cout_appel_60s', 'interactions_publication', 'jaime_page', 'nouveaux_contacts', 'vues_destination', 'prospects', 'achats', 'inscriptions'])
 const CHIFFRES = new Set(['cout_resultat', 'resultats', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'cout_1000_personnes', 'ctr', 'clics_lien', 'clics', 'ctr_lien', 'cpc_lien', 'cpc_tous', ...DE_PLUS])
 
 // Une colonne de chiffres, pour n'importe quelle ligne. « undefined » : la colonne n'est pas une colonne de chiffres.

@@ -25,6 +25,10 @@ export const COLONNES: Colonne[] = [
   { cle: 'budget', nom: 'Budget', famille: 'resultats', droite: true },
   { cle: 'objectif_calcule', nom: 'Objectif calculé', famille: 'resultats', droite: true, niveaux: ['campagne'] },
   { cle: 'ecart', nom: 'Écart', famille: 'resultats', droite: true, niveaux: ['campagne'] },
+  // Les actions que Rubis lit déjà chez Meta, une colonne chacune comme chez Meta (Ahmad, 21/12/2026).
+  { cle: 'prospects', nom: 'Prospects', famille: 'resultats', droite: true, plus: true },
+  { cle: 'achats', nom: 'Achats', famille: 'resultats', droite: true, plus: true },
+  { cle: 'inscriptions', nom: 'Inscriptions terminées', famille: 'resultats', droite: true, plus: true },
   { cle: 'diffusion', nom: 'Diffusion', famille: 'diffusion', droite: false },
   { cle: 'impressions', nom: 'Impressions', famille: 'diffusion', droite: true },
   { cle: 'cpm', nom: 'CPM', famille: 'diffusion', droite: true },
@@ -39,6 +43,7 @@ export const COLONNES: Colonne[] = [
   { cle: 'ctr_lien', nom: 'CTR du lien', famille: 'clics', droite: true },
   { cle: 'cpc_lien', nom: 'Coût par clic sur le lien', famille: 'clics', droite: true },
   { cle: 'cpc_tous', nom: 'Coût par clic (tous)', famille: 'clics', droite: true },
+  { cle: 'vues_destination', nom: 'Vues de page de destination', famille: 'clics', droite: true, plus: true },
   // Les lectures de la vidéo (21/12/2026) : Rubis les lit chez Meta depuis le début, comme Meta et TikTok elles ont leur colonne.
   { cle: 'lectures', nom: 'Lectures de la vidéo', famille: 'video', droite: true, plus: true },
   { cle: 'vues_3s', nom: 'Vues de 3 secondes', famille: 'video', droite: true, plus: true },
@@ -53,12 +58,15 @@ export const COLONNES: Colonne[] = [
   { cle: 'p100', nom: 'Vidéo vue à 100 %', famille: 'video', droite: true, plus: true },
   { cle: 'accroche', nom: 'Accroche', famille: 'video', droite: true, plus: true },
   { cle: 'tenue', nom: 'Tenue', famille: 'video', droite: true, plus: true },
+  { cle: 'interactions_publication', nom: 'Interactions avec la publication', famille: 'interactions', droite: true, plus: true },
   { cle: 'reactions', nom: 'Réactions', famille: 'interactions', droite: true, plus: true },
   { cle: 'commentaires', nom: 'Commentaires', famille: 'interactions', droite: true, plus: true },
   { cle: 'partages', nom: 'Partages', famille: 'interactions', droite: true, plus: true },
   { cle: 'enregistrements', nom: 'Enregistrements', famille: 'interactions', droite: true, plus: true },
+  { cle: 'jaime_page', nom: 'J’aime la Page', famille: 'interactions', droite: true, plus: true },
   { cle: 'conversations', nom: 'Conversations', famille: 'interactions', droite: true, plus: true },
   { cle: 'cout_conversation', nom: 'Coût par conversation', famille: 'interactions', droite: true, plus: true },
+  { cle: 'nouveaux_contacts', nom: 'Nouveaux contacts de messagerie', famille: 'interactions', droite: true, plus: true },
   { cle: 'appels', nom: 'Appels', famille: 'interactions', droite: true, plus: true },
   // Les appels qui durent (16/12/2026) : Meta compte l'appel dès qu'il est lancé ; ces deux-là disent si quelqu'un a parlé.
   { cle: 'appels_20s', nom: 'Appels de 20 s', famille: 'interactions', droite: true, plus: true },
@@ -112,6 +120,13 @@ export const MESURES: [string, string, boolean][] = [
   ['appels', 'Appels', true],
   ['appels_20s', 'Appels de 20 s', true],
   ['appels_60s', 'Appels d’une minute', true],
+  ['interactions_publication', 'Interactions avec la publication', true],
+  ['jaime_page', 'J’aime la Page', true],
+  ['nouveaux_contacts', 'Nouveaux contacts de messagerie', true],
+  ['vues_destination', 'Vues de page de destination', true],
+  ['prospects', 'Prospects', true],
+  ['achats', 'Achats', true],
+  ['inscriptions', 'Inscriptions terminées', true],
 ]
 const NOM_MESURE = new Map(MESURES.map(([c, n]) => [c, n]))
 const MESURE_PLUS = new Set(MESURES.filter(([, , p]) => p).map(([c]) => c))

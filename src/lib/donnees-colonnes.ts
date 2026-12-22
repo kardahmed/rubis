@@ -6,9 +6,9 @@ import { createClient } from './supabase/server'
 // Media buying, « Colonnes » : ce que j'ai choisi d'afficher, mes préréglages, mes indicateurs,
 // et les sommes Vidéo et Interactions que certaines colonnes demandent.
 
-export type Plus = { lectures: number; vues_3s: number; thruplays: number; p25: number; p50: number; p75: number; p95: number; p100: number; reactions: number; commentaires: number; partages: number; enregistrements: number; conversations: number; appels: number; appels_20s: number; appels_60s: number }
-const CLES_PLUS = ['lectures', 'vues_3s', 'thruplays', 'p25', 'p50', 'p75', 'p95', 'p100', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s'] as const
-export const plusVide = (): Plus => ({ lectures: 0, vues_3s: 0, thruplays: 0, p25: 0, p50: 0, p75: 0, p95: 0, p100: 0, reactions: 0, commentaires: 0, partages: 0, enregistrements: 0, conversations: 0, appels: 0, appels_20s: 0, appels_60s: 0 })
+export type Plus = { lectures: number; vues_3s: number; thruplays: number; p25: number; p50: number; p75: number; p95: number; p100: number; reactions: number; commentaires: number; partages: number; enregistrements: number; conversations: number; appels: number; appels_20s: number; appels_60s: number; interactions_publication: number; jaime_page: number; nouveaux_contacts: number; vues_destination: number; prospects: number; achats: number; inscriptions: number }
+const CLES_PLUS = ['lectures', 'vues_3s', 'thruplays', 'p25', 'p50', 'p75', 'p95', 'p100', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'appels_20s', 'appels_60s', 'interactions_publication', 'jaime_page', 'nouveaux_contacts', 'vues_destination', 'prospects', 'achats', 'inscriptions'] as const
+export const plusVide = (): Plus => ({ lectures: 0, vues_3s: 0, thruplays: 0, p25: 0, p50: 0, p75: 0, p95: 0, p100: 0, reactions: 0, commentaires: 0, partages: 0, enregistrements: 0, conversations: 0, appels: 0, appels_20s: 0, appels_60s: 0, interactions_publication: 0, jaime_page: 0, nouveaux_contacts: 0, vues_destination: 0, prospects: 0, achats: 0, inscriptions: 0 })
 export const ajouterPlus = (a: Plus, b: Plus) => {
   for (const k of CLES_PLUS) a[k] += b[k]
   return a

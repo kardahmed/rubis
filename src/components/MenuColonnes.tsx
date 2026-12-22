@@ -210,6 +210,13 @@ const UNITES: Record<string, string> = {
   appels: 'appels',
   appels_20s: 'appels de 20 s',
   appels_60s: 'appels d’une minute',
+  interactions_publication: 'interactions avec la publication',
+  jaime_page: 'J’aime la Page',
+  nouveaux_contacts: 'nouveaux contacts de messagerie',
+  vues_destination: 'vues de page de destination',
+  prospects: 'prospects',
+  achats: 'achats',
+  inscriptions: 'inscriptions terminées',
 }
 const FORMATS: [FormatIndicateur, string][] = [
   ['nombre', 'Nombre'],
