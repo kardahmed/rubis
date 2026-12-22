@@ -1220,7 +1220,8 @@ export function FormVisuel({ m, page, visuel, retour, suivi, pubs, fichiers }: {
           </div>
           <div className="champ">
             <label htmlFor="statut">Statut</label>
-            <select id="statut" name="statut" className="choix" defaultValue={v?.statut ?? visuel?.statut ?? 'afaire'}>
+            {/* La clé remet le menu à jour quand une action de la fenêtre change le statut (« Retirer » le dernier fichier déposé). */}
+            <select key={visuel?.statut ?? ''} id="statut" name="statut" className="choix" defaultValue={v?.statut ?? visuel?.statut ?? 'afaire'}>
               {STATUTS_VISUEL.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
