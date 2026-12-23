@@ -78,11 +78,17 @@ export async function lireEtatLectureTiktok(): Promise<EtatLectureTiktok> {
   return { campagnes, adgroups, ads, jours, derniere: ((derniere.data ?? [])[0] as { debut: string } | undefined) ?? null, echecs: (echecs.data ?? []) as EchecTiktok[] }
 }
 
-// Les campagnes TikTok entrées à la main dans les plans (sans lien vers TikTok) : celles qui attendent d'être reliées.
-export async function compterCampagnesARelierTiktok(): Promise<number> {
+// Les campagnes TikTok entrées à la main dans les plans (sans lien vers TikTok) : celles qui attendent d'être reliées,
+// et les clients à qui elles appartiennent.
+export async function campagnesARelierTiktok(): Promise<{ n: number; clients: string[] }> {
   const supabase = await createClient()
-  const { count } = await supabase.from('campagnes').select('id', { count: 'exact', head: true }).eq('plateforme', 'TikTok').is('tiktok_campagne_id', null)
-  return count ?? 0
+  const { data, error } = await supabase.from('campagnes').select('budget_id').eq('plateforme', 'TikTok').is('tiktok_campagne_id', null)
+  if (error || !data?.length) return { n: 0, clients: [] }
+  const budgets = [...new Set((data as { budget_id: string }[]).map((x) => x.budget_id))]
+  const { data: b } = await supabase.from('budgets').select('client_id').in('id', budgets)
+  const ids = [...new Set(((b ?? []) as { client_id: string }[]).map((x) => x.client_id))]
+  const { data: c } = ids.length ? await supabase.from('clients').select('nom').in('id', ids) : { data: [] }
+  return { n: data.length, clients: ((c ?? []) as { nom: string }[]).map((x) => x.nom).sort() }
 }
 
 // L'adresse de retour de la fenêtre de TikTok, celle que l'application « Rubis » connaît.

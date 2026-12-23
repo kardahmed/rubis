@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Message, classeBouton, type NomIcone } from '@/components/ui'
 import { dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesPub } from '@/lib/donnees'
-import { adresseRetourTiktok, etatCompteTiktok, lireConnexionTiktok, lireEtatLectureTiktok, listerComptesTiktok, type CompteTiktok, type ConnexionTiktok, type EtatLectureTiktok } from '@/lib/donnees-tiktok'
+import { adresseRetourTiktok, campagnesARelierTiktok, etatCompteTiktok, lireConnexionTiktok, lireEtatLectureTiktok, listerComptesTiktok, type CompteTiktok, type ConnexionTiktok, type EtatLectureTiktok } from '@/lib/donnees-tiktok'
 import { nombre } from '@/lib/format'
 import { adminPret } from '@/lib/supabase/admin'
 import { DROITS_TIKTOK, tiktokPret } from '@/lib/tiktok-cle'
@@ -262,8 +263,11 @@ function nomEtape(quoi: string) {
   return noms[quoi] ?? 'Lecture'
 }
 
+// « Benzamia Promotion et INNOVIM ».
+const direListe = (noms: string[]) => (noms.length <= 1 ? (noms[0] ?? '') : `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}`)
+
 // Où en est la lecture des comptes cochés : ce qui est déjà dans Rubis, compte par compte, et ce qui n'a pas abouti.
-function Lecture({ etat, comptes }: { etat: EtatLectureTiktok; comptes: CompteTiktok[] }) {
+function Lecture({ etat, comptes, aRelier }: { etat: EtatLectureTiktok; comptes: CompteTiktok[]; aRelier: { n: number; clients: string[] } }) {
   const lus = comptes.filter((c) => c.lu && c.donne)
   const nomCompte = (id: string) => comptes.find((c) => c.id === id)?.nom || id
   return (
@@ -303,6 +307,20 @@ function Lecture({ etat, comptes }: { etat: EtatLectureTiktok; comptes: CompteTi
                 </dd>
               </div>
             ))}
+            {aRelier.n > 0 && (
+              <div>
+                <dt>Campagnes entrées à la main</dt>
+                <dd className="ligne entre" style={{ gap: 12, alignItems: 'center' }}>
+                  <span className="deux-lignes">
+                    <span className="fort">{aRelier.n > 1 ? `${aRelier.n} campagnes TikTok à relier` : '1 campagne TikTok à relier'}</span>
+                    <span className="sous petit">{direListe(aRelier.clients)} : reliées à leur campagne chez TikTok, leurs cases vides se remplissent.</span>
+                  </span>
+                  <Link href="/mes-informations/tiktok/relier" className={classeBouton('secondaire')}>
+                    Les relier
+                  </Link>
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
       )}
@@ -421,10 +439,15 @@ export default async function TikTok({ searchParams }: { searchParams: Promise<{
   const [{ etat }, adresse] = await Promise.all([searchParams, adresseRetourTiktok()])
   const pret = tiktokPret() && adminPret()
   // La base doit avoir ses tables TikTok : tant que sa mise à jour n'est pas passée, la page le dit au lieu de tomber.
-  const lu = pret ? await Promise.all([lireConnexionTiktok(), listerComptesTiktok(), lireEtatLectureTiktok(), listerComptesPub()]).catch(() => null) : null
+  const lu = pret ? await Promise.all([lireConnexionTiktok(), listerComptesTiktok(), lireEtatLectureTiktok(), listerComptesPub(), campagnesARelierTiktok()]).catch(() => null) : null
   const baseManquante = pret && !lu
-  const [connexion, comptes, lecture, comptesPub] = lu ?? [null, [], null, []]
-  const message = etat ? MESSAGES[etat] : undefined
+  const [connexion, comptes, lecture, comptesPub, aRelier] = lu ?? [null, [], null, [], { n: 0, clients: [] }]
+  const relies = etat?.match(/^relies-(\d+)$/)
+  const message = relies
+    ? { genre: 'ok' as const, texte: `${Number(relies[1]) > 1 ? `${relies[1]} campagnes reliées` : 'Une campagne reliée'} à TikTok. Leurs chiffres viennent maintenant de TikTok, à chaque lecture.` }
+    : etat
+      ? MESSAGES[etat]
+      : undefined
   // Mes comptes pub de Rubis sur TikTok, encore ouverts : ceux qu'on peut relier.
   const rubis = comptesPub.filter((c) => c.plateforme === 'TikTok' && !c.ferme_le).map((c) => ({ id: c.id, label: `${c.nom} (${c.devise})` }))
   return (
@@ -463,7 +486,7 @@ export default async function TikTok({ searchParams }: { searchParams: Promise<{
         <>
           <Connexion connexion={connexion} comptes={comptes} />
           <Comptes comptes={comptes} rubis={rubis} />
-          {lecture && <Lecture etat={lecture} comptes={comptes} />}
+          {lecture && <Lecture etat={lecture} comptes={comptes} aRelier={aRelier} />}
           <section className="pile">
             <h2>Application TikTok</h2>
             <div className="bloc" style={{ padding: 20 }}>

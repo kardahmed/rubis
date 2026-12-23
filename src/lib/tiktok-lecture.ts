@@ -1,6 +1,7 @@
 import { jetonTiktok, noterTiktok, rangerListeTiktok } from './donnees-tiktok'
 import { DECOUPES_TIKTOK, ErreurTiktok, lireComptesTiktok, lireJoursTiktok, lireObjetsTiktok, lireRepartitionsTiktok, lireTotauxTiktok, type ObjetTiktok } from './tiktok-api'
 import { adminClient } from './supabase/admin'
+import { synchroniserCampagnesTiktok } from './tiktok-liaison'
 
 // Ce que Rubis lit chez TikTok, et dans quel ordre (étape 1 validée le 21/12/2026). Une lecture avance par étapes courtes,
 // chacune notée dans le journal des lectures. Elle s'arrête d'elle-même quand son temps est écoulé ou quand TikTok demande de
@@ -102,6 +103,8 @@ async function lireTotaux(moi: string, jeton: string, compte: string) {
     n += lignes.length
   }
   await adminClient().from('tiktok_comptes').update({ totaux_le: maintenant }).eq('user_id', moi).eq('id', compte)
+  // Les campagnes de Rubis reliées à TikTok (étape 2) prennent ces nouveaux chiffres.
+  await synchroniserCampagnesTiktok(adminClient(), moi)
   return n
 }
 
