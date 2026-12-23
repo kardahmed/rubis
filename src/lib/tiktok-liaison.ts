@@ -101,8 +101,16 @@ export async function lireLiaisonsTiktok(): Promise<{ groupes: GroupeLiaison[]; 
   const libres: ChoixTiktok[] = tiktok.map((x) => ({ id: x.id, nom: x.nom, depense_usd: cents(enDollars(x.compte_id, totaux.get(x.id)?.depense ?? 0)) })).sort((x, y) => x.nom.localeCompare(y.nom))
 
   const budgetsIds = [...new Set(aLier.map((x) => x.budget_id))]
-  const { data: budgets } = budgetsIds.length ? await supabase.from('budgets').select('id,client_id,genre,numero,facture_numero').in('id', budgetsIds) : { data: [] }
-  const lesBudgets = (budgets ?? []) as Pick<Budget, 'id' | 'client_id' | 'genre' | 'numero' | 'facture_numero'>[]
+  // Le numéro d'un budget payé d'avance est celui de sa facture.
+  const { data: budgets } = budgetsIds.length ? await supabase.from('budgets').select('id,client_id,genre,numero,factures!budgets_facture_id_fkey(numero)').in('id', budgetsIds) : { data: [] }
+  type BudgetBrut = Pick<Budget, 'id' | 'client_id' | 'genre' | 'numero'> & { factures: { numero: string | null } | null }
+  const lesBudgets: Pick<Budget, 'id' | 'client_id' | 'genre' | 'numero' | 'facture_numero'>[] = ((budgets ?? []) as unknown as BudgetBrut[]).map((x) => ({
+    id: x.id,
+    client_id: x.client_id,
+    genre: x.genre,
+    numero: x.numero,
+    facture_numero: x.factures?.numero ?? null,
+  }))
   const clientsIds = [...new Set(lesBudgets.map((x) => x.client_id))]
   const { data: clients } = clientsIds.length ? await supabase.from('clients').select('id,nom').in('id', clientsIds) : { data: [] }
   const nomClient = new Map(((clients ?? []) as { id: string; nom: string }[]).map((x) => [x.id, x.nom]))
