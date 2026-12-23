@@ -383,7 +383,11 @@ export default async function EnvoyerATiktok({ params, searchParams }: { params:
             </div>
             <div>
               <dt>Date de fin, limite de diffusion</dt>
-              <dd>Aucune. C’est toi qui arrêtes la campagne.</dd>
+              <dd>
+                {reglage?.frequence
+                  ? `Aucune date de fin : c’est toi qui arrêtes la campagne. Fréquence : ${reglage.frequence.fois} fois tous les ${reglage.frequence.jours} jours au plus, TikTok l’exige pour la couverture.`
+                  : 'Aucune. C’est toi qui arrêtes la campagne.'}
+              </dd>
             </div>
             <div>
               <dt>Début</dt>

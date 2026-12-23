@@ -24,8 +24,10 @@ export type ReglageTiktok = {
   site: boolean
   // Ce que TikTok optimise, dit simplement.
   nom: string
+  // TikTok exige une fréquence pour la couverture : 2 fois tous les 7 jours au plus, comme l'ad set HERO (Ahmad, 23/12/2026).
+  frequence?: { fois: number; jours: number }
 }
-const COUVERTURE: ReglageTiktok = { objectif: 'REACH', optimisation: 'REACH', facturation: 'CPM', site: false, nom: 'Couverture' }
+const COUVERTURE: ReglageTiktok = { objectif: 'REACH', optimisation: 'REACH', facturation: 'CPM', site: false, nom: 'Couverture', frequence: { fois: 2, jours: 7 } }
 const VUES_6S: ReglageTiktok = { objectif: 'VIDEO_VIEWS', optimisation: 'ENGAGED_VIEW', facturation: 'CPV', site: false, nom: 'Vues de 6 secondes' }
 const VUES_2S: ReglageTiktok = { objectif: 'VIDEO_VIEWS', optimisation: 'VIDEO_VIEW', facturation: 'CPV', site: false, nom: 'Vues de 2 secondes' }
 const CLICS: ReglageTiktok = { objectif: 'TRAFFIC', optimisation: 'CLICK', facturation: 'CPC', site: true, nom: 'Clics' }
@@ -185,6 +187,7 @@ export async function preparerEnvoiTiktok(jeton: string, compte: string, c: Camp
       for (const x of a.audiences) aCompleter.push(`Audience « ${x} » : à choisir dans TikTok`)
       for (const x of a.exclues) aCompleter.push(`Audience exclue « ${x} » : à choisir dans TikTok`)
       resume.push('Placements manuels : TikTok')
+      if (reglage.frequence) resume.push(`Fréquence : ${reglage.frequence.fois} fois tous les ${reglage.frequence.jours} jours au plus`)
       if (performance && performance !== reglage.nom) resume.push(`Optimisé chez TikTok pour : ${reglage.nom}`)
       adsets.push({ id: s.id, nom, ciblage, resume, aCompleter })
     }
@@ -244,7 +247,8 @@ export async function listerIdentitesTiktok(jeton: string, compte: string, bc: s
   identitesLues.set(cle, { r: uniques, le: Date.now() })
   return uniques
 }
-export const nomGenreIdentite = (g: string) => (g === 'CUSTOMIZED_USER' ? 'Identité personnalisée' : 'Compte TikTok')
+// Un même compte TikTok peut arriver par deux accès : relié au compte pub, ou donné au Business Center.
+export const nomGenreIdentite = (g: string) => (g === 'CUSTOMIZED_USER' ? 'Identité personnalisée' : g === 'BC_AUTH_TT' ? 'Compte TikTok du Business Center' : 'Compte TikTok relié au compte pub')
 
 // ---------- Créer : la campagne et ses ad sets, éteints ----------
 
@@ -314,6 +318,7 @@ export async function creerAdGroupsTiktok(jeton: string, compte: string, campagn
           optimization_goal: reglage.optimisation,
           billing_event: reglage.facturation,
           bid_type: 'BID_TYPE_NO_BID',
+          ...(reglage.frequence ? { frequency: reglage.frequence.fois, frequency_schedule: reglage.frequence.jours } : {}),
           ...(reglage.site ? { promotion_type: 'WEBSITE' } : {}),
           operation_status: 'DISABLE',
         },
