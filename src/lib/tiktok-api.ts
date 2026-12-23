@@ -235,17 +235,7 @@ type LigneRapport = { dimensions: Record<string, string>; metrics: Record<string
 // Une période avec le jour en découpe ne dépasse pas 30 jours ; sans le jour, pas plus de 365.
 export async function lireRapportTiktok(
   jeton: string,
-  p: {
-    compte: string
-    type: 'BASIC' | 'AUDIENCE'
-    niveau: 'AUCTION_ADVERTISER' | 'AUCTION_CAMPAIGN' | 'AUCTION_ADGROUP' | 'AUCTION_AD'
-    dimensions: string[]
-    mesures: string[]
-    debut?: string
-    fin?: string
-    depuisToujours?: boolean
-    filtrage?: { field_name: string; filter_type: string; filter_value: string }[]
-  },
+  p: { compte: string; type: 'BASIC' | 'AUDIENCE'; niveau: 'AUCTION_CAMPAIGN' | 'AUCTION_ADGROUP' | 'AUCTION_AD'; dimensions: string[]; mesures: string[]; debut?: string; fin?: string; depuisToujours?: boolean },
 ): Promise<LigneRapport[]> {
   const lignes: LigneRapport[] = []
   for (let page = 1; page <= 200; page++) {
@@ -258,7 +248,6 @@ export async function lireRapportTiktok(
         dimensions: p.dimensions,
         metrics: p.mesures,
         ...(p.depuisToujours ? { query_lifetime: true } : { start_date: p.debut, end_date: p.fin }),
-        ...(p.filtrage?.length ? { filtering: p.filtrage } : {}),
         page,
         page_size: 1000,
       },
@@ -283,35 +272,54 @@ export async function lireTotauxTiktok(jeton: string, compte: string, niveau: 'A
     .filter((l) => /^\d{1,32}$/.test(l.id))
 }
 
-// La couverture sans doublon de campagnes d'un même compte, et leurs impressions : ce que donne la ligne du bas du
-// Gestionnaire de publicités de TikTok (une personne touchée par plusieurs campagnes n'y compte qu'une fois). Demandée au
-// niveau du compte, filtrée sur ces campagnes (100 au plus) : depuis le début, à défaut sur leur période (« du », « au »,
-// 365 jours au plus). Rien de lisible : une erreur qui dit pourquoi.
+// La couverture sans doublon de campagnes d'un même compte, et leurs impressions : le total que TikTok calcule pour ces
+// campagnes (enable_total_metrics), une personne touchée par plusieurs campagnes n'y comptant qu'une fois. TikTok refuse le
+// filtre sur les campagnes au niveau du compte (23/12/2026) : demandé au niveau des campagnes, filtré sur elles (100 au plus),
+// depuis le début, à défaut sur leur période (« du », « au », 365 jours au plus). Un total égal à la somme des couvertures
+// de plusieurs campagnes serait une addition, pas une couverture sans doublon : il n'est pas rendu. Rien de lisible : une
+// erreur qui dit pourquoi.
 export async function lireCouvertureEnsembleTiktok(jeton: string, compte: string, campagnes: string[], du: string | null, au: string | null): Promise<{ couverture: number; impressions: number }> {
   if (campagnes.length === 0 || campagnes.length > 100) throw new ErreurTiktok(`Couverture : ${campagnes.length} campagnes (1 à 100)`, 0, 'autre')
-  const commun = {
-    compte,
-    type: 'BASIC' as const,
-    niveau: 'AUCTION_ADVERTISER' as const,
-    dimensions: ['advertiser_id'],
-    mesures: ['reach', 'impressions'],
-    filtrage: [{ field_name: 'campaign_ids', filter_type: 'IN', filter_value: JSON.stringify(campagnes) }],
-  }
-  const lire = (lignes: LigneRapport[]) => {
-    const m = lignes[0]?.metrics
-    return m && n(m.reach) > 0 ? { couverture: Math.round(n(m.reach)), impressions: Math.round(n(m.impressions)) } : null
+  type Reponse = { list?: { metrics?: Record<string, unknown> }[]; total_metrics?: Record<string, unknown> }
+  const demander = (periode: Record<string, unknown>) =>
+    appeler<Reponse>(
+      '/report/integrated/get/',
+      {
+        advertiser_id: compte,
+        report_type: 'BASIC',
+        data_level: 'AUCTION_CAMPAIGN',
+        dimensions: ['campaign_id'],
+        metrics: ['reach', 'impressions'],
+        filtering: [{ field_name: 'campaign_ids', filter_type: 'IN', filter_value: JSON.stringify(campagnes) }],
+        enable_total_metrics: true,
+        ...periode,
+        page: 1,
+        page_size: 1000,
+      },
+      jeton,
+    )
+  const lire = (d: Reponse): { couverture: number; impressions: number } | string => {
+    const total = d.total_metrics
+    if (!total) return 'sans total'
+    const couverture = Math.round(n(total.reach))
+    if (couverture <= 0) return 'total sans couverture'
+    const lignes = d.list ?? []
+    const somme = lignes.reduce((x, l) => x + Math.round(n(l.metrics?.reach)), 0)
+    if (lignes.length > 1 && couverture >= somme) return 'total additionné'
+    return { couverture, impressions: Math.round(n(total.impressions)) }
   }
   let premier = 'vide'
   try {
-    const lu = lire(await lireRapportTiktok(jeton, { ...commun, depuisToujours: true }))
-    if (lu) return lu
+    const lu = lire(await demander({ query_lifetime: true }))
+    if (typeof lu !== 'string') return lu
+    premier = lu
   } catch (e) {
     if (e instanceof ErreurTiktok && (e.genre === 'jeton' || e.genre === 'limite')) throw e
     premier = e instanceof Error ? e.message : 'erreur'
   }
   if (!du || !au) throw new ErreurTiktok(`Couverture illisible (depuis le début : ${premier} ; pas de période)`, 0, 'autre')
-  const lu = lire(await lireRapportTiktok(jeton, { ...commun, debut: du, fin: au }))
-  if (!lu) throw new ErreurTiktok(`Couverture illisible (depuis le début : ${premier} ; période : vide)`, 0, 'autre')
+  const lu = lire(await demander({ start_date: du, end_date: au }))
+  if (typeof lu === 'string') throw new ErreurTiktok(`Couverture illisible (depuis le début : ${premier} ; période : ${lu})`, 0, 'autre')
   return lu
 }
 
