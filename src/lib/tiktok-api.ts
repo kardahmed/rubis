@@ -235,7 +235,17 @@ type LigneRapport = { dimensions: Record<string, string>; metrics: Record<string
 // Une période avec le jour en découpe ne dépasse pas 30 jours ; sans le jour, pas plus de 365.
 export async function lireRapportTiktok(
   jeton: string,
-  p: { compte: string; type: 'BASIC' | 'AUDIENCE'; niveau: 'AUCTION_CAMPAIGN' | 'AUCTION_ADGROUP' | 'AUCTION_AD'; dimensions: string[]; mesures: string[]; debut?: string; fin?: string; depuisToujours?: boolean },
+  p: {
+    compte: string
+    type: 'BASIC' | 'AUDIENCE'
+    niveau: 'AUCTION_ADVERTISER' | 'AUCTION_CAMPAIGN' | 'AUCTION_ADGROUP' | 'AUCTION_AD'
+    dimensions: string[]
+    mesures: string[]
+    debut?: string
+    fin?: string
+    depuisToujours?: boolean
+    filtrage?: { field_name: string; filter_type: string; filter_value: string }[]
+  },
 ): Promise<LigneRapport[]> {
   const lignes: LigneRapport[] = []
   for (let page = 1; page <= 200; page++) {
@@ -248,6 +258,7 @@ export async function lireRapportTiktok(
         dimensions: p.dimensions,
         metrics: p.mesures,
         ...(p.depuisToujours ? { query_lifetime: true } : { start_date: p.debut, end_date: p.fin }),
+        ...(p.filtrage?.length ? { filtering: p.filtrage } : {}),
         page,
         page_size: 1000,
       },
@@ -270,6 +281,38 @@ export async function lireTotauxTiktok(jeton: string, compte: string, niveau: 'A
   return lignes
     .map((l) => ({ id: l.dimensions[dimension] ?? '', ...mesuresDe(l.metrics), couverture: n(l.metrics.reach), repetition: l.metrics.frequency === undefined ? null : n(l.metrics.frequency) }))
     .filter((l) => /^\d{1,32}$/.test(l.id))
+}
+
+// La couverture sans doublon de campagnes d'un même compte, et leurs impressions : ce que donne la ligne du bas du
+// Gestionnaire de publicités de TikTok (une personne touchée par plusieurs campagnes n'y compte qu'une fois). Demandée au
+// niveau du compte, filtrée sur ces campagnes (100 au plus) : depuis le début, à défaut sur leur période (« du », « au »,
+// 365 jours au plus). Rien de lisible : une erreur qui dit pourquoi.
+export async function lireCouvertureEnsembleTiktok(jeton: string, compte: string, campagnes: string[], du: string | null, au: string | null): Promise<{ couverture: number; impressions: number }> {
+  if (campagnes.length === 0 || campagnes.length > 100) throw new ErreurTiktok(`Couverture : ${campagnes.length} campagnes (1 à 100)`, 0, 'autre')
+  const commun = {
+    compte,
+    type: 'BASIC' as const,
+    niveau: 'AUCTION_ADVERTISER' as const,
+    dimensions: ['advertiser_id'],
+    mesures: ['reach', 'impressions'],
+    filtrage: [{ field_name: 'campaign_ids', filter_type: 'IN', filter_value: JSON.stringify(campagnes) }],
+  }
+  const lire = (lignes: LigneRapport[]) => {
+    const m = lignes[0]?.metrics
+    return m && n(m.reach) > 0 ? { couverture: Math.round(n(m.reach)), impressions: Math.round(n(m.impressions)) } : null
+  }
+  let premier = 'vide'
+  try {
+    const lu = lire(await lireRapportTiktok(jeton, { ...commun, depuisToujours: true }))
+    if (lu) return lu
+  } catch (e) {
+    if (e instanceof ErreurTiktok && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+    premier = e instanceof Error ? e.message : 'erreur'
+  }
+  if (!du || !au) throw new ErreurTiktok(`Couverture illisible (depuis le début : ${premier} ; pas de période)`, 0, 'autre')
+  const lu = lire(await lireRapportTiktok(jeton, { ...commun, debut: du, fin: au }))
+  if (!lu) throw new ErreurTiktok(`Couverture illisible (depuis le début : ${premier} ; période : vide)`, 0, 'autre')
+  return lu
 }
 
 // Les chiffres de chaque pub, jour par jour, sur une période d'au plus 30 jours.

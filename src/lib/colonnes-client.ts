@@ -198,9 +198,12 @@ export function ligneCampagne(c: CampagneClient, budgets: BudgetClient[]): Ligne
       const n = Number(v)
       if (EST_MESURE.has(k) && v !== null && Number.isFinite(n)) m[k as Mesure] = n
     }
-  } else if (lancee) {
+  }
+  // Le résultat remplit la colonne du même nom quand la plateforme ne l'a pas rendue : une campagne entrée à la main, ou
+  // reliée à TikTok pour une mesure que TikTok ne donne pas comme Meta (ses vues ThruPlay sont ses vues de 6 s).
+  if (lancee && (!c.mesures || c.plateforme === 'TikTok')) {
     const k = MESURE_DU_RESULTAT[objectif?.resultats ?? '']
-    if (k) m[k] = c.resultat
+    if (k && m[k] === undefined) m[k] = c.resultat
   }
   return { c, lancee, objectif, resultats: objectif?.resultats ?? 'résultats', cout: lancee ? (c.consomme_da * (100 + commission)) / 100 : 0, m }
 }
@@ -277,23 +280,32 @@ export function texteCase(cle: string, l: LigneCampagne, jour: string): TexteCas
 
 // « vide » : la colonne n'a pas de total (un état, une date). « tiret » : rien à additionner. « sourd » : en gris, pas en gras.
 export type CaseTotal = { genre: 'vide' } | { genre: 'tiret' } | { genre: 'chiffres'; fort?: boolean; sourd?: boolean; lignes: { haut: string; bas?: string }[] }
-// La couverture sans doublon des campagnes Meta du tableau, et leurs impressions, lues chez Meta.
+// La couverture sans doublon des campagnes Meta du tableau, et leurs impressions, lues chez Meta ; de même pour ses
+// campagnes reliées à TikTok, lues chez TikTok (maquette « cases TikTok remplies », 22/12/2026).
 export type Ensemble = { couverture: number; impressions: number }
+export type Ensembles = { meta?: Ensemble | null; tiktok?: Ensemble | null }
 const TIRET: CaseTotal = { genre: 'tiret' }
 const PLUSIEURS: CaseTotal = { genre: 'chiffres', sourd: true, lignes: [{ haut: '—', bas: 'Plusieurs conversions' }] }
 const TOTAL = 'Total'
 const SANS_TOTAL = new Set(['etat', 'debut', 'fin'])
 const PAR_RESULTAT = new Set(['resultats', 'cout_resultat', 'objectif_calcule', 'ecart'])
 
-export function caseTotal(cle: string, lignes: LigneCampagne[], ensemble?: Ensemble | null): CaseTotal {
+export function caseTotal(cle: string, lignes: LigneCampagne[], ensembles?: Ensembles | null): CaseTotal {
   if (SANS_TOTAL.has(cle)) return { genre: 'vide' }
   const somme = (liste: LigneCampagne[], lire: (l: LigneCampagne) => number) => liste.reduce((s, l) => s + lire(l), 0)
-  if (cle === 'couverture') return ensemble && ensemble.couverture > 0 ? { genre: 'chiffres', lignes: [{ haut: nombre(ensemble.couverture), bas: 'Comptes Meta' }] } : TIRET
+  const ensemble = ensembles?.meta
+  if (cle === 'couverture') {
+    // Une ligne par plateforme : une personne touchée sur Meta et sur TikTok ne se dédoublonne pas d'une plateforme à l'autre.
+    const parts: { haut: string; bas: string }[] = []
+    if (ensemble && ensemble.couverture > 0) parts.push({ haut: nombre(ensemble.couverture), bas: 'Comptes Meta' })
+    if (ensembles?.tiktok && ensembles.tiktok.couverture > 0) parts.push({ haut: nombre(ensembles.tiktok.couverture), bas: 'Comptes TikTok' })
+    return parts.length ? { genre: 'chiffres', lignes: parts } : TIRET
+  }
   if (cle === 'repetition')
     return ensemble && ensemble.couverture > 0 && ensemble.impressions > 0 ? { genre: 'chiffres', lignes: [{ haut: direCase('repetition', ensemble.impressions / ensemble.couverture), bas: 'Par compte Meta' }] } : TIRET
   if (cle === 'cout_1000_personnes') {
     // Comme chez Meta : ce qu'ont coûté ses campagnes Meta, sur leur couverture sans doublon. Une campagne Meta sans coût connu : « — ».
-    const metas = lignes.filter((l) => l.c.mesures && l.m.couverture)
+    const metas = lignes.filter((l) => l.c.mesures && l.c.plateforme !== 'TikTok' && l.m.couverture)
     const cout = somme(metas, (l) => l.cout)
     return ensemble && ensemble.couverture > 0 && metas.length > 0 && metas.every((l) => l.cout > 0)
       ? { genre: 'chiffres', lignes: [{ haut: daPrecis((cout / ensemble.couverture) * 1000), bas: 'Par 1\u00a0000 comptes Meta' }] }

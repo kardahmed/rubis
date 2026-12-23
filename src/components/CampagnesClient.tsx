@@ -18,9 +18,10 @@ import {
   type ColonneClient,
   type FiltresCampagnes,
   type LigneCampagne,
-  type Ensemble,
+  type Ensembles,
 } from '@/lib/colonnes-client'
 import { couvertureDesCampagnes } from '@/lib/couverture-meta'
+import { couvertureTiktokDesCampagnes } from '@/lib/couverture-tiktok'
 import type { CampagneClient, MesAds } from '@/lib/espace-client'
 import { da, nombre } from '@/lib/format'
 import { MenuColonnesClient } from './MenuColonnesClient'
@@ -104,13 +105,13 @@ const enGris = (haut: string, bas?: string) => (
   </div>
 )
 
-// La ligne de total, comme celle du bas de Meta : la couverture sans doublon arrive de Meta (en attendant, « — »).
-function Total({ cols, lignes, ensemble }: { cols: ColonneClient[]; lignes: LigneCampagne[]; ensemble?: Ensemble | null }) {
+// La ligne de total, comme celle du bas de Meta : la couverture sans doublon arrive de Meta et de TikTok (en attendant, « — »).
+function Total({ cols, lignes, ensembles }: { cols: ColonneClient[]; lignes: LigneCampagne[]; ensembles?: Ensembles | null }) {
   return (
     <tr className="total">
       <td className="fort">{lignes.length > 1 ? `Total des ${lignes.length} campagnes` : 'Total de la campagne'}</td>
       {cols.map((col) => {
-        const t = caseTotal(col.cle, lignes, ensemble)
+        const t = caseTotal(col.cle, lignes, ensembles)
         if (t.genre === 'vide') return <td key={col.cle} />
         if (t.genre === 'tiret')
           return (
@@ -139,10 +140,11 @@ function Total({ cols, lignes, ensemble }: { cols: ColonneClient[]; lignes: Lign
 }
 
 async function TotalAvecMeta({ cols, lignes }: { cols: ColonneClient[]; lignes: LigneCampagne[] }) {
-  // Au moment de la demande seulement : Meta est lu avec le jeton de l'agence, jamais pendant le rendu statique.
+  // Au moment de la demande seulement : Meta et TikTok sont lus avec la connexion de l'agence, jamais pendant le rendu statique.
   await connection()
-  const ensemble = await couvertureDesCampagnes(lignes.map((l) => l.c.id))
-  return <Total cols={cols} lignes={lignes} ensemble={ensemble} />
+  const ids = lignes.map((l) => l.c.id)
+  const [meta, tiktok] = await Promise.all([couvertureDesCampagnes(ids), couvertureTiktokDesCampagnes(ids)])
+  return <Total cols={cols} lignes={lignes} ensembles={{ meta, tiktok }} />
 }
 
 export function CampagnesClient({
