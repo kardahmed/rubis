@@ -7750,6 +7750,17 @@ tr.sv-ligne-suivie td {
   border-radius: 14px;
   background: var(--surface);
 }
+/* Proposition 12 : la vignette de chaque pub, plus petite que dans Media buying. */
+.pj-pubs .pub-vignette {
+  width: 36px;
+  height: 48px;
+  border-radius: 10px;
+  cursor: inherit;
+}
+.pj-pubs .pub-lecture {
+  width: 18px;
+  height: 18px;
+}
 /* Segment en liens (Projets | Planning) et tâches faites repliées. */
 .pj-segment {
   width: 220px;

@@ -1106,9 +1106,37 @@ const debut = (texte: string, n = 56) => {
   return `${(espace > 20 ? coupe.slice(0, espace) : coupe).trimEnd()} …`
 }
 
+// La vignette d'une pub dans « Lier ses pubs » (proposition 12, validée le 22/12/2026) : son image ou sa vidéo, lue chez Meta.
+function MiniPub({ genre, vignette }: { genre: 'video' | 'image' | ''; vignette: string }) {
+  const [cassee, setCassee] = useState(false)
+  return (
+    <span className={`pub-vignette ${genre}`} aria-hidden="true">
+      {vignette && !cassee ? (
+        // Vignette servie par Meta : pas par l'optimiseur d'images.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={vignette} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setCassee(true)} />
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="9" cy="9" r="1.6" />
+          <path d="M21 15l-4.5-4.5L7 21" />
+        </svg>
+      )}
+      {genre === 'video' && (
+        <span className="pub-lecture">
+          <svg width="8" height="8" viewBox="0 0 10 10">
+            <path d="M3 2l5 3-5 3z" fill="currentColor" />
+          </svg>
+        </span>
+      )}
+    </span>
+  )
+}
+
 // Les pubs qui diffusent une vidéo ou un visuel (maquette validée le 22/12/2026), parmi celles du budget du projet.
+// « aucune » : le budget n'a aucune pub (sinon, aucune du genre de l'élément).
 export type ElementPubs = { quoi: 'video' | 'visuel'; id: string; nom: string; pubs: string[] }
-export function FormLierPubs({ m, page, element, pubs, retour }: { m: Mission; page: PageMission; element: ElementPubs; pubs: { id: string; nom: string; campagne: string }[]; retour: string }) {
+export function FormLierPubs({ m, page, element, pubs, aucune, retour }: { m: Mission; page: PageMission; element: ElementPubs; pubs: { id: string; nom: string; campagne: string; genre: 'video' | 'image' | ''; vignette: string }[]; aucune: boolean; retour: string }) {
   const [etat, action, enCours] = useActionState(lierPubs, {})
   const visuel = element.quoi === 'visuel'
   return (
@@ -1124,12 +1152,13 @@ export function FormLierPubs({ m, page, element, pubs, retour }: { m: Mission; p
         <input type="hidden" name="id" value={element.id} />
         <input type="hidden" name="retour" value={retour} />
         {pubs.length === 0 ? (
-          <p className="sous">Aucune pub dans les campagnes du budget de ce projet pour l’instant.</p>
+          <p className="sous">Aucune pub {aucune ? '' : visuel ? 'image ' : 'vidéo '}dans les campagnes du budget de ce projet pour l’instant.</p>
         ) : (
           <div className="pj-pubs">
             {pubs.map((p) => (
               <label key={p.id} className="case">
                 <input type="checkbox" name="pubs" value={p.id} defaultChecked={element.pubs.includes(p.id)} />
+                <MiniPub genre={p.genre} vignette={p.vignette} />
                 <span className="deux-lignes">
                   <span className="fort">{p.nom}</span>
                   <span className="petit">{p.campagne}</span>

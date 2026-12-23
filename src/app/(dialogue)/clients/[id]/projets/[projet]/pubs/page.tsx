@@ -31,5 +31,18 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
   }
   if (!element) notFound()
   const pubs = m.budget_id ? await pubsDuBudget(m.budget_id) : []
-  return <FormLierPubs m={m} page={page} element={element} pubs={pubs.map((p) => ({ id: p.id, nom: p.nom, campagne: p.campagne }))} retour={retour} />
+  // Proposition 12 (validée le 22/12/2026) : un visuel ne propose que les pubs images, une vidéo que les pubs vidéo. Une pub dont
+  // on ne connaît pas le genre reste proposée, une pub déjà liée aussi (sinon « Enregistrer » la délierait).
+  const genre = element.quoi === 'visuel' ? 'image' : 'video'
+  const proposees = pubs.filter((p) => !p.genre || p.genre === genre || element.pubs.includes(p.id))
+  return (
+    <FormLierPubs
+      m={m}
+      page={page}
+      element={element}
+      pubs={proposees.map((p) => ({ id: p.id, nom: p.nom, campagne: p.campagne, genre: p.genre ?? '', vignette: p.vignette ?? '' }))}
+      aucune={pubs.length === 0}
+      retour={retour}
+    />
+  )
 }

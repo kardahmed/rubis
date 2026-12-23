@@ -362,7 +362,8 @@ export function DetailsBlocs({ blocs, modifier, titreSection }: { blocs: Bloc[];
 
 // ---------- Stratégie créatives : les scripts ----------
 
-export type PubLiee = { id: string; nom: string; campagne: string; depense: string; resultats: string; cout: string }
+// « genre » et « vignette » : l'apparence de la pub lue chez Meta (vide quand on ne la connaît pas).
+export type PubLiee = { id: string; nom: string; campagne: string; depense: string; resultats: string; cout: string; genre?: 'video' | 'image' | ''; vignette?: string }
 
 // Le script d'une vidéo, plan par plan, avec son appel à l'action et sa musique.
 export function PlansVideo({ v }: { v: Video }) {

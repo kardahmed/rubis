@@ -317,22 +317,25 @@ export async function genresDuBudget(budgetId: string | null): Promise<string[]>
 
 // Les pubs des campagnes d'un budget : celles de Meta (chiffres lus chez Meta, en dollars au taux de leur campagne), sinon
 // celles de Rubis (chiffres importés).
+// Leur genre (proposition 12, validée le 22/12/2026) : celui que Meta donne, avec sa vignette ; une pub de Rubis sur TikTok ou
+// YouTube est une vidéo ; sinon on ne le connaît pas.
 export async function pubsDuBudget(budgetId: string): Promise<PubLiee[]> {
   const campagnes = await listerCampagnes(budgetId)
   if (!campagnes.length) return []
   const plan = await lirePlanMeta(campagnes, { pubsEnDollars: true })
   const metaIds = campagnes.map((c) => c.meta_campagne_id).filter((x): x is string => Boolean(x))
-  const campagneDeMeta = new Map<string, string>()
+  const deMeta = new Map<string, { campagne_id: string; genre: 'video' | 'image' | ''; vignette: string }>()
   if (metaIds.length) {
     const supabase = await createClient()
-    const { data } = await supabase.from('meta_ads').select('id,campagne_id').in('campagne_id', metaIds)
-    for (const a of (data ?? []) as { id: string; campagne_id: string }[]) campagneDeMeta.set(a.id, a.campagne_id)
+    const { data } = await supabase.from('meta_ads').select('id,campagne_id,genre,vignette').in('campagne_id', metaIds)
+    for (const a of (data ?? []) as { id: string; campagne_id: string; genre: 'video' | 'image' | ''; vignette: string }[]) deMeta.set(a.id, a)
   }
   const pubs: PubLiee[] = []
   for (const c of campagnes) {
     if (c.meta_campagne_id) {
       for (const [id, ch] of plan.ads) {
-        if (campagneDeMeta.get(id) !== c.meta_campagne_id) continue
+        const a = deMeta.get(id)
+        if (a?.campagne_id !== c.meta_campagne_id) continue
         pubs.push({
           id,
           nom: (ch as { nom?: string }).nom ?? id,
@@ -340,10 +343,13 @@ export async function pubsDuBudget(budgetId: string): Promise<PubLiee[]> {
           depense: ch.depense?.dit ?? '—',
           resultats: ch.resultats !== null ? `${nombre(ch.resultats)} ${ch.resultatsNom}` : '—',
           cout: ch.cout?.dit ?? '—',
+          genre: a.genre,
+          vignette: a.vignette,
         })
       }
     } else {
       const o = trouverObjectif(c.objectif)
+      const genre = /tiktok|youtube/i.test(c.plateforme) ? 'video' : ''
       for (const s of c.adsets)
         for (const a of s.ads)
           pubs.push({
@@ -353,6 +359,8 @@ export async function pubsDuBudget(budgetId: string): Promise<PubLiee[]> {
             depense: a.depense_usd ? usd(a.depense_usd) : '—',
             resultats: a.resultat ? `${nombre(a.resultat)} ${o?.resultats ?? 'résultats'}` : '—',
             cout: coutDit({ depense: a.depense_usd, resultat: a.resultat, cpm: Boolean(o?.cpm) }),
+            genre,
+            vignette: '',
           })
     }
   }
