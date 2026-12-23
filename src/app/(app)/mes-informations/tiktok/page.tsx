@@ -259,6 +259,10 @@ function nomEtape(quoi: string) {
     recent: 'Chiffres des trois derniers jours',
     totaux: 'Totaux depuis le début',
     repartitions: 'Âge et genre, régions, emplacements',
+    envoi: 'Envoi d’une campagne du plan',
+    pubs: 'Création des pubs',
+    publication: 'Publication d’une campagne',
+    suppression: 'Suppression d’un brouillon',
   }
   return noms[quoi] ?? 'Lecture'
 }

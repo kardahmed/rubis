@@ -97,6 +97,10 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
         ...(c.plateforme === 'Meta'
           ? [c.meta_campagne_id ? (c.meta_publiee_le ? { label: 'Voir dans Meta', href: `/campagnes/meta/${c.meta_campagne_id}` } : { label: 'Publier sur Meta', href: `/campagnes/envoyer/${c.id}` }) : { label: 'Envoyer à Meta', href: `/campagnes/envoyer/${c.id}` }]
           : []),
+        // TikTok : envoyée par Rubis et pas publiée, elle attend en brouillon ; reliée à la main ou publiée, elle est sur TikTok.
+        ...(c.plateforme === 'TikTok'
+          ? [{ label: !c.tiktok_campagne_id ? 'Envoyer à TikTok' : c.tiktok_envoyee_le && !c.tiktok_publiee_le ? 'Publier sur TikTok' : 'Voir dans TikTok', href: `/campagnes/envoyer-tiktok/${c.id}` }]
+          : []),
         { label: 'Modifier', href: editeur(`campagne=${c.id}`) },
         ...(c.etat !== 'terminee' ? [{ label: 'Actions', href: `/plan/actions?id=${c.id}` }] : []),
         ...(c.passee && ouvert ? [{ label: 'Retirer', href: `/plan/actions?id=${c.id}` }] : []),
@@ -109,7 +113,9 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
             ? m.diffusion
             : m
               ? { label: 'Brouillon sur Meta', ton: 'attention' }
-              : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : 'neutre' },
+              : c.tiktok_envoyee_le && !c.tiktok_publiee_le
+                ? { label: 'Brouillon sur TikTok', ton: 'attention' }
+                : { label: ETATS_CAMPAGNE[c.etat] ?? c.etat, ton: c.etat === 'encours' ? 'ok' : 'neutre' },
       resultats: cm && m?.resultats !== null ? cm.resultats : c.etat === 'alancer' ? vide : { dit: nombre(suivi.resultat), dessous: resultatsDe(c) },
       cout: cm && m?.cout ? cm.cout : reelDe(c, suivi) ?? { dit: '—', dessous: `${coutDe(c)} prévu` },
       budget: cm && m?.budget ? cm.budget : { dit: usd(c.budget_usd), dessous: 'Au total, prévu' },

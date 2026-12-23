@@ -24,6 +24,7 @@ export function BudgetJourMeta({
   tauxBc,
   totalUsd,
   minimum = null,
+  plateforme = 'Meta',
 }: {
   id: string
   label: string
@@ -36,6 +37,8 @@ export function BudgetJourMeta({
   tauxBc: number | null
   totalUsd: number | null
   minimum?: number | null
+  // La plateforme qui fixe le minimum (Meta, ou TikTok pour un envoi à TikTok).
+  plateforme?: string
 }) {
   // Proposé au moins au minimum de Meta : la valeur de départ ne doit jamais être refusée.
   const [saisie, setSaisie] = useState(() => {
@@ -63,7 +66,7 @@ export function BudgetJourMeta({
   const usdJour = ok && valeur ? montant * valeur : null
   const tropBas = ok && minimum !== null && montant < minimum
   const enDevise = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: devise }).format(v).replace(/\u202f/g, '\u00a0')
-  const messageMin = minimum !== null ? `Meta demande au moins ${enDevise(minimum)} par jour sur ce compte.` : ''
+  const messageMin = minimum !== null ? `${plateforme} demande au moins ${enDevise(minimum)} par jour sur ce compte.` : ''
   return (
     <div className="champ moyen">
       <label htmlFor={id}>{label}</label>
@@ -82,7 +85,7 @@ export function BudgetJourMeta({
         }}
       />
       <div className="budget-jour-calcul">
-        {minimum !== null && <span style={tropBas ? { color: 'var(--rouge-profond)', fontWeight: 600 } : undefined}>{tropBas ? messageMin : `Minimum chez Meta : ${enDevise(minimum)} par jour.`}</span>}
+        {minimum !== null && <span style={tropBas ? { color: 'var(--rouge-profond)', fontWeight: 600 } : undefined}>{tropBas ? messageMin : `Minimum chez ${plateforme} : ${enDevise(minimum)} par jour.`}</span>}
         {devise !== 'USD' &&
           (modif ? (
             <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>

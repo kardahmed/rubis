@@ -259,6 +259,10 @@ export type Campagne = {
   meta_publiee_le?: string | null
   // Ses chiffres sur Meta (dépense en dollars au taux de chaque jour), une fois publiée ou reliée à la main.
   meta?: { resultat: number; depense_usd: number } | null
+  // Sa campagne sur TikTok, quand elle est reliée ; envoyée par Rubis (en brouillon), puis publiée.
+  tiktok_campagne_id?: string | null
+  tiktok_envoyee_le?: string | null
+  tiktok_publiee_le?: string | null
   adsets: AdSet[]
 }
 

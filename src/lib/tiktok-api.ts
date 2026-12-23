@@ -1,9 +1,11 @@
 import { identifiantTiktok, secretTiktok } from './tiktok-cle'
 
 // Les appels de Rubis à l'API de TikTok for Business (Marketing API v1.3). Lecture seule ici : rien n'est créé ni modifié
-// chez TikTok depuis ce fichier. Chaque réponse porte un « code » : 0 quand tout va bien.
+// chez TikTok depuis ce fichier (l'envoi d'une campagne passe par tiktok-envoi.ts, avec le même appel).
+// Chaque réponse porte un « code » : 0 quand tout va bien.
 
-const BASE = 'https://business-api.tiktok.com/open_api/v1.3'
+export const BASE_TIKTOK = 'https://business-api.tiktok.com/open_api/v1.3'
+const BASE = BASE_TIKTOK
 
 // « jeton » : la connexion n'est plus valable (reconnecter) ; « limite » : TikTok demande de ralentir ; « droit » : un droit manque.
 export type GenreErreurTiktok = 'jeton' | 'limite' | 'droit' | 'autre'
@@ -17,7 +19,7 @@ export class ErreurTiktok extends Error {
   }
 }
 
-const genreDe = (code: number, message: string): GenreErreurTiktok => {
+export const genreErreurTiktok = (code: number, message: string): GenreErreurTiktok => {
   if (code === 40100 || /too many|frequen|rate limit/i.test(message)) return 'limite'
   if ([40102, 40104, 40105, 40106].includes(code) || /access.?token/i.test(message)) return 'jeton'
   if (/permission|scope|not authorized|unauthori/i.test(message)) return 'droit'
@@ -28,7 +30,12 @@ export const propreTiktok = (m: string) => m.replace(/[A-Za-z0-9_|-]{24,}/g, '�
 
 type Reponse<T> = { code?: number; message?: string; data?: T }
 
-async function appeler<T>(chemin: string, params: Record<string, unknown>, jeton: string | null, methode: 'GET' | 'POST' = 'GET'): Promise<T> {
+// « attente » : le temps laissé à TikTok pour répondre (45 secondes, plus pour une création qui porte un fichier).
+export async function appelerTiktok<T>(chemin: string, params: Record<string, unknown>, jeton: string | null, methode: 'GET' | 'POST' = 'GET', attente = 45_000): Promise<T> {
+  return appeler<T>(chemin, params, jeton, methode, attente)
+}
+
+async function appeler<T>(chemin: string, params: Record<string, unknown>, jeton: string | null, methode: 'GET' | 'POST' = 'GET', attente = 45_000): Promise<T> {
   const url = new URL(`${BASE}${chemin}`)
   const entetes: Record<string, string> = {}
   if (jeton) entetes['Access-Token'] = jeton
@@ -42,7 +49,7 @@ async function appeler<T>(chemin: string, params: Record<string, unknown>, jeton
   }
   let r: Response
   try {
-    r = await fetch(url, { method: methode, headers: entetes, body: corps, cache: 'no-store', signal: AbortSignal.timeout(45_000) })
+    r = await fetch(url, { method: methode, headers: entetes, body: corps, cache: 'no-store', signal: AbortSignal.timeout(attente) })
   } catch (e) {
     throw new ErreurTiktok(`TikTok ne répond pas (${e instanceof Error ? e.name : 'réseau'})`, 0, 'autre')
   }
@@ -50,7 +57,7 @@ async function appeler<T>(chemin: string, params: Record<string, unknown>, jeton
   if (!lu || typeof lu.code !== 'number') throw new ErreurTiktok(`Réponse illisible de TikTok (HTTP ${r.status})`, r.status, r.status === 429 ? 'limite' : 'autre')
   if (lu.code !== 0) {
     const message = propreTiktok(String(lu.message ?? 'erreur'))
-    throw new ErreurTiktok(message, lu.code, genreDe(lu.code, message))
+    throw new ErreurTiktok(message, lu.code, genreErreurTiktok(lu.code, message))
   }
   return (lu.data ?? {}) as T
 }

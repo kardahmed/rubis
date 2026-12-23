@@ -49,7 +49,7 @@ export default async function Editeur({ params, searchParams }: { params: Promis
   const m: ChiffresMeta | undefined = ad?.meta_ad_id ? planMeta.ads.get(ad.meta_ad_id) : adset?.meta_adset_id ? planMeta.adsets.get(adset.meta_adset_id) : !adset && !ad && c?.meta_campagne_id ? planMeta.campagnes.get(c.meta_campagne_id) : undefined
   const suivi = c ? avancement(c) : null
   const nomChoisi = !c ? '' : ad ? nomAd(c.nom, c.adsets.find((a) => a.id === ad.adset_id)?.ordre ?? 1, ad.ordre) : adset ? nomAdSet(c.nom, adset.ordre) : c.nom
-  const diffusion = m ? m.diffusion : c?.meta_campagne_id && !c.meta_publiee_le ? { label: 'Brouillon sur Meta', ton: 'attention' } : { label: c ? (ETATS_CAMPAGNE[c.etat] ?? c.etat) : '', ton: 'neutre' }
+  const diffusion = m ? m.diffusion : c?.meta_campagne_id && !c.meta_publiee_le ? { label: 'Brouillon sur Meta', ton: 'attention' } : c?.tiktok_envoyee_le && !c.tiktok_publiee_le ? { label: 'Brouillon sur TikTok', ton: 'attention' } : { label: c ? (ETATS_CAMPAGNE[c.etat] ?? c.etat) : '', ton: 'neutre' }
 
   return (
     <div className="editeur">
@@ -164,6 +164,11 @@ export default async function Editeur({ params, searchParams }: { params: Promis
             {c.plateforme === 'Meta' && (
               <Link href={c.meta_publiee_le && c.meta_campagne_id ? `/campagnes/meta/${c.meta_campagne_id}` : `/campagnes/envoyer/${c.id}`} className="lien">
                 {!c.meta_campagne_id ? 'Envoyer à Meta' : c.meta_publiee_le ? 'Voir sur Meta' : 'Publier sur Meta'}
+              </Link>
+            )}
+            {c.plateforme === 'TikTok' && (
+              <Link href={`/campagnes/envoyer-tiktok/${c.id}`} className="lien">
+                {!c.tiktok_campagne_id ? 'Envoyer à TikTok' : c.tiktok_envoyee_le && !c.tiktok_publiee_le ? 'Publier sur TikTok' : 'Voir dans TikTok'}
               </Link>
             )}
             {adset && c.etat !== 'terminee' && (

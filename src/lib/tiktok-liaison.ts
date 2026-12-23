@@ -79,7 +79,7 @@ export async function lireLiaisonsTiktok(): Promise<{ groupes: GroupeLiaison[]; 
   const [a, b, c, d, e, f] = await Promise.all([
     supabase.from('campagnes').select('id,budget_id,ordre,nom,nom_plateforme,objectif,debut,fin,adsets(ads(depense_usd,resultat))').eq('plateforme', 'TikTok').is('tiktok_campagne_id', null),
     supabase.from('campagnes').select('tiktok_campagne_id').not('tiktok_campagne_id', 'is', null),
-    supabase.from('tiktok_campagnes').select('id,compte_id,nom'),
+    supabase.from('tiktok_campagnes').select('id,compte_id,nom,etat,statut'),
     supabase.from('tiktok_totaux').select(CHAMPS_TOTAUX).eq('niveau', 'campagne'),
     supabase.from('tiktok_comptes').select('id,devise,compte_pub_id'),
     supabase.from('comptes_pub').select('id,taux_dollar'),
@@ -97,7 +97,9 @@ export async function lireLiaisonsTiktok(): Promise<{ groupes: GroupeLiaison[]; 
     const t = k.compte_pub_id ? taux.get(k.compte_pub_id) : null
     return t ? montant / t : montant
   }
-  const tiktok = ((c.data ?? []) as { id: string; compte_id: string; nom: string }[]).filter((x) => !prises.has(x.id))
+  // Un brouillon supprimé qui n'a rien dépensé (envoyé par Rubis, puis supprimé) ne se propose pas.
+  const supprimeVide = (x: { id: string; etat: string; statut: string }) => (x.etat === 'DELETE' || x.statut.includes('DELETE')) && !(totaux.get(x.id)?.depense ?? 0)
+  const tiktok = ((c.data ?? []) as { id: string; compte_id: string; nom: string; etat: string; statut: string }[]).filter((x) => !prises.has(x.id) && !supprimeVide(x))
   const libres: ChoixTiktok[] = tiktok.map((x) => ({ id: x.id, nom: x.nom, depense_usd: cents(enDollars(x.compte_id, totaux.get(x.id)?.depense ?? 0)) })).sort((x, y) => x.nom.localeCompare(y.nom))
 
   const budgetsIds = [...new Set(aLier.map((x) => x.budget_id))]
