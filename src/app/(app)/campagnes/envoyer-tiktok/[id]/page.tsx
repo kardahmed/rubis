@@ -87,7 +87,7 @@ function ChoixIdentite({ cartes, client, refus }: { cartes: ReturnType<typeof ca
     <fieldset className="champ" style={{ flexBasis: '100%', border: 0, padding: 0, margin: 0, gap: 10 }}>
       <legend className="etiquette-champ">Compte TikTok de la pub ({client})</legend>
       {refus ? (
-        <span className="petit sous">TikTok n’a pas donné ses comptes TikTok : {refus}. Recharge la page.</span>
+        <span className="petit sous">TikTok n’a pas donné ses comptes TikTok : {refus.replace(/\.\s*$/, '')}. Recharge la page.</span>
       ) : cartes.duClient.length > 0 ? (
         <CartesIdentites liste={cartes.duClient} />
       ) : cartes.libres.length > 0 ? (
@@ -219,7 +219,7 @@ export default async function EnvoyerATiktok({ params, searchParams }: { params:
             </p>
           )}
           {!etatTt ? (
-            <p className="sous">TikTok n’a pas pu être lu{lu ? ` : ${lu}` : !jeton ? ' : TikTok n’est pas connecté' : ''}. Recharge la page.</p>
+            <p className="sous">TikTok n’a pas pu être lu{lu ? ` : ${lu.replace(/\.\s*$/, '')}` : !jeton ? ' : TikTok n’est pas connecté' : ''}. Recharge la page.</p>
           ) : (
             <div className="tableau bloc">
               <table>

@@ -538,12 +538,16 @@ async function lireNiveau(jeton: string, compte: string, niveau: keyof typeof CH
   }
 }
 
-// L'état réel sur TikTok, lu à l'instant : rien n'est pris dans la lecture de l'heure.
+// L'état réel sur TikTok, lu à l'instant : rien n'est pris dans la lecture de l'heure. Juste après sa création, TikTok
+// peut mettre quelques secondes à rendre la campagne : elle se relit deux fois avant de dire qu'elle n'y est pas.
 export async function lireEtatSurTiktok(jeton: string, compte: string, campagne: string): Promise<EtatSurTiktok> {
-  const [campagnes, adgroups, ads] = await Promise.all([lireNiveau(jeton, compte, 'campagne', campagne), lireNiveau(jeton, compte, 'adgroup', campagne), lireNiveau(jeton, compte, 'ad', campagne)])
-  const c = campagnes.find((x) => x.id === campagne)
-  if (!c) throw new ErreurTiktok('La campagne n’est pas sur ce compte pub de TikTok.', 0, 'autre')
-  return { campagne: c, adgroups, ads }
+  for (let essai = 0; essai < 3; essai++) {
+    if (essai) await new Promise((ok) => setTimeout(ok, 1500))
+    const [campagnes, adgroups, ads] = await Promise.all([lireNiveau(jeton, compte, 'campagne', campagne), lireNiveau(jeton, compte, 'adgroup', campagne), lireNiveau(jeton, compte, 'ad', campagne)])
+    const c = campagnes.find((x) => x.id === campagne)
+    if (c) return { campagne: c, adgroups, ads }
+  }
+  throw new ErreurTiktok('La campagne n’est pas sur ce compte pub de TikTok', 0, 'autre')
 }
 
 const supprime = (o: ObjetSurTiktok) => o.etat === 'DELETE' || o.statut.toUpperCase().includes('DELETE')
