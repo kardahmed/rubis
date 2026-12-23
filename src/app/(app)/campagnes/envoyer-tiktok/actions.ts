@@ -12,6 +12,7 @@ import { adminClient } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
 import { ErreurTiktok } from '@/lib/tiktok-api'
 import {
+  creesParRubis,
   creerAdGroupsTiktok,
   creerPubsTiktok,
   envoyerCampagneTiktok,
@@ -247,7 +248,7 @@ export async function publierATiktok(formData: FormData) {
   // L'état se relit chez TikTok au moment du clic : on ne publie que ce qui est vraiment prêt.
   let verif: ReturnType<typeof verifierPublicationTiktok>
   try {
-    verif = verifierPublicationTiktok(await lireEtatSurTiktok(jeton, compte.id, tiktok))
+    verif = verifierPublicationTiktok(await lireEtatSurTiktok(jeton, compte.id, tiktok, creesParRubis(c)))
   } catch (e) {
     retour(id, 'publication', texteErreur(e))
   }

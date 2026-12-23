@@ -17,6 +17,7 @@ import { jetonTiktok } from '@/lib/donnees-tiktok'
 import { ICONE_DIFFUSION, uniteDevise } from '@/lib/meta-libelles'
 import { utilisateur } from '@/lib/supabase/server'
 import {
+  creesParRubis,
   diffusionTiktok,
   lienAdsManagerTiktok,
   lireEtatSurTiktok,
@@ -178,7 +179,7 @@ export default async function EnvoyerATiktok({ params, searchParams }: { params:
     let refus = ''
     // Les lectures chez TikTok partent ensemble : la page attend la plus lente, pas leur somme.
     const [etatLu, identites] = await Promise.all([
-      jeton && compte ? lireEtatSurTiktok(jeton, compte.id, c.tiktok_campagne_id).catch((e: unknown) => ((lu = e instanceof Error ? e.message : 'TikTok ne répond pas'), null)) : null,
+      jeton && compte ? lireEtatSurTiktok(jeton, compte.id, c.tiktok_campagne_id, creesParRubis(c)).catch((e: unknown) => ((lu = e instanceof Error ? e.message : 'TikTok ne répond pas'), null)) : null,
       jeton && compte && sansIdentite ? listerIdentitesTiktok(jeton, compte.id, compte.bc_id).catch((e: unknown) => ((refus = e instanceof Error ? e.message : 'TikTok ne répond pas'), [])) : [],
     ])
     const etatTt: EtatSurTiktok | null = etatLu

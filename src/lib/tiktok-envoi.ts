@@ -555,17 +555,27 @@ async function lireNiveau(jeton: string, compte: string, niveau: keyof typeof CH
   }
 }
 
-// L'état réel sur TikTok, lu à l'instant : rien n'est pris dans la lecture de l'heure. Juste après sa création, TikTok
-// peut mettre quelques secondes à rendre la campagne : elle se relit deux fois avant de dire qu'elle n'y est pas.
-export async function lireEtatSurTiktok(jeton: string, compte: string, campagne: string): Promise<EtatSurTiktok> {
+// L'état réel sur TikTok, lu à l'instant : rien n'est pris dans la lecture de l'heure. Juste après une création, TikTok
+// peut mettre quelques secondes à rendre la campagne, ses ad sets ou ses pubs : tant qu'il en manque par rapport à ce
+// que Rubis a créé (« attendus »), elle se relit, deux fois au plus.
+export async function lireEtatSurTiktok(jeton: string, compte: string, campagne: string, attendus = { adgroups: 0, ads: 0 }): Promise<EtatSurTiktok> {
+  let lu: EtatSurTiktok | null = null
   for (let essai = 0; essai < 3; essai++) {
     if (essai) await new Promise((ok) => setTimeout(ok, 1500))
     const [campagnes, adgroups, ads] = await Promise.all([lireNiveau(jeton, compte, 'campagne', campagne), lireNiveau(jeton, compte, 'adgroup', campagne), lireNiveau(jeton, compte, 'ad', campagne)])
     const c = campagnes.find((x) => x.id === campagne)
-    if (c) return { campagne: c, adgroups, ads }
+    if (!c) continue
+    lu = { campagne: c, adgroups, ads }
+    if (adgroups.length >= attendus.adgroups && ads.length >= attendus.ads) return lu
   }
+  if (lu) return lu
   throw new ErreurTiktok('La campagne n’est pas sur ce compte pub de TikTok', 0, 'autre')
 }
+// Ce que Rubis a créé chez TikTok pour une campagne du plan : ses ad sets et ses pubs reliés.
+export const creesParRubis = (c: { adsets: { tiktok_adgroup_id: string | null; ads: { tiktok_ad_id: string | null }[] }[] }) => ({
+  adgroups: c.adsets.filter((s) => s.tiktok_adgroup_id).length,
+  ads: c.adsets.reduce((n, s) => n + s.ads.filter((a) => a.tiktok_ad_id).length, 0),
+})
 
 const supprime = (o: ObjetSurTiktok) => o.etat === 'DELETE' || o.statut.toUpperCase().includes('DELETE')
 const refusee = (o: ObjetSurTiktok) => /AUDIT_DENY|REJECT|NOT_PASS/.test(o.statut.toUpperCase())
