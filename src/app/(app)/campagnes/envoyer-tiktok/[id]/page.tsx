@@ -26,6 +26,8 @@ import {
   nomGenreIdentite,
   preparerEnvoiTiktok,
   reglageTiktok,
+  STRATEGIES_TIKTOK,
+  uniteEnchereTiktok,
   verifierPublicationTiktok,
   type EtatSurTiktok,
   type IdentiteTiktok,
@@ -51,6 +53,7 @@ const MESSAGES: Record<string, { genre: 'ok' | 'erreur'; texte: string }> = {
   identite: { genre: 'erreur', texte: 'Choisis le compte TikTok de la pub.' },
   budget: { genre: 'erreur', texte: 'Écris un budget par jour plus grand que zéro.' },
   minimum: { genre: 'erreur', texte: 'Le budget par jour est sous le minimum de TikTok pour une campagne.' },
+  enchere: { genre: 'erreur', texte: 'Donne le coût par résultat cible, ou choisis « Coût le plus bas ».' },
   erreur: { genre: 'erreur', texte: 'Ça n’a pas abouti. Réessaie.' },
 }
 
@@ -440,6 +443,29 @@ export default async function EnvoyerATiktok({ params, searchParams }: { params:
               </ul>
             </section>
           )}
+
+          <section className="pile">
+            <h2>Réglages de l’objectif</h2>
+            <div className="ligne" style={{ alignItems: 'start', flexWrap: 'wrap' }}>
+              <div className="champ moyen">
+                <label htmlFor="strategie">Stratégie d’enchère</label>
+                <select id="strategie" name="strategie" className="choix" defaultValue="BID_TYPE_NO_BID">
+                  {STRATEGIES_TIKTOK.map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+                <span className="petit">{STRATEGIES_TIKTOK.map(([, l, d]) => `${l} : ${d}`).join(' ')}</span>
+              </div>
+              <div className="champ court">
+                <label htmlFor="enchere_montant">
+                  Coût par résultat cible ({unite} {uniteEnchereTiktok(prep.reglage)})
+                </label>
+                <input id="enchere_montant" name="enchere_montant" inputMode="decimal" placeholder="Si coût par résultat cible" />
+              </div>
+            </div>
+          </section>
 
           <section className="pile">
             <h2>Réglages de l’envoi</h2>

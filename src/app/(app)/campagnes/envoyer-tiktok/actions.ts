@@ -16,6 +16,7 @@ import {
   creerPubsTiktok,
   envoyerCampagneTiktok,
   formeIdentite,
+  lireEnchereTiktok,
   lireEtatSurTiktok,
   listerIdentitesTiktok,
   minimumJourTiktok,
@@ -25,6 +26,7 @@ import {
   supprimerCampagneTiktok,
   verifierPublicationTiktok,
   type AdTiktokAEnvoyer,
+  type EnchereTiktok,
   type IdentiteChoisie,
   type IdentiteTiktok,
   type PreparationTiktok,
@@ -109,6 +111,11 @@ export async function envoyerATiktok(formData: FormData) {
   if (budget <= 0) retour(id, 'budget')
   const minimum = minimumJourTiktok(compte.devise, ctx.valeur)
   if (minimum !== null && budget < minimum) retour(id, 'minimum', `Au moins ${minimum} ${compte.devise} par jour.`)
+  // La stratégie d'enchère : un coût par résultat cible demande son montant.
+  const strategie = String(formData.get('strategie') ?? '')
+  const enchere: EnchereTiktok = strategie === 'BID_TYPE_CUSTOM' ? { strategie: 'BID_TYPE_CUSTOM', montant: montant(formData.get('enchere_montant')) } : { strategie: 'BID_TYPE_NO_BID' }
+  if (enchere.strategie === 'BID_TYPE_CUSTOM' && !enchere.montant) retour(id, 'enchere')
+  await supabase.from('campagnes').update({ enchere }).eq('id', id)
 
   // Un seul envoi, même si le bouton est cliqué deux fois : la campagne est marquée avant d'appeler TikTok.
   const { data: pris } = await supabase.from('campagnes').update({ tiktok_envoyee_le: new Date().toISOString() }).eq('id', id).is('tiktok_envoyee_le', null).is('tiktok_campagne_id', null).select('id')
@@ -117,7 +124,7 @@ export async function envoyerATiktok(formData: FormData) {
   const debut = new Date().toISOString()
   let r: Awaited<ReturnType<typeof envoyerCampagneTiktok>> | null = null
   try {
-    r = await envoyerCampagneTiktok(jeton, c.nom, prep, { compte: compte.id, budget, categorie, debut: c.debut })
+    r = await envoyerCampagneTiktok(jeton, c.nom, prep, { compte: compte.id, budget, categorie, debut: c.debut, enchere })
   } catch (e) {
     // Rien n'est resté chez TikTok (une campagne sans ad set est retirée aussitôt) : la campagne peut être renvoyée.
     await supabase.from('campagnes').update({ tiktok_envoyee_le: null }).eq('id', id)
@@ -209,7 +216,7 @@ export async function creerAdGroupsATiktok(formData: FormData) {
   const identite = await identiteDeLaCampagne(moi, jeton, ctx, formData)
   if (!identite) retour(id, 'identite')
   const debut = new Date().toISOString()
-  const r = await creerAdGroupsTiktok(jeton, compte.id, c.tiktok_campagne_id, prep.adsets, prep.reglage, c.debut, manquants)
+  const r = await creerAdGroupsTiktok(jeton, compte.id, c.tiktok_campagne_id, prep.adsets, prep.reglage, c.debut, lireEnchereTiktok(c.enchere), manquants)
   for (const x of r.adgroups) await supabase.from('adsets').update({ tiktok_adgroup_id: x.tiktok }).eq('id', x.id)
   revalidatePath(`/clients/${ctx.client.id}/budgets/${ctx.budget.id}`)
   if (r.erreur) {

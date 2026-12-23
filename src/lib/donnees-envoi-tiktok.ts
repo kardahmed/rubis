@@ -30,6 +30,8 @@ export type CampagneDuPlanTiktok = {
   tiktok_identite: string | null
   tiktok_identite_genre: string | null
   tiktok_identite_bc: string | null
+  // L'enchère choisie à l'envoi (colonne partagée avec Meta, lue avec lireEnchereTiktok).
+  enchere?: unknown
   adsets: AdSetDuPlanTiktok[]
 }
 // Un compte TikTok déjà choisi à un envoi, et le client pour qui il a servi.
@@ -55,7 +57,7 @@ export async function lireContexteEnvoiTiktok(id: string): Promise<ContexteEnvoi
   const { data, error } = await supabase
     .from('campagnes')
     .select(
-      'id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,tiktok_campagne_id,tiktok_envoyee_le,tiktok_publiee_le,tiktok_identite,tiktok_identite_genre,tiktok_identite_bc,adsets(id,ordre,ciblage,audience,placements,budget_usd,tiktok_adgroup_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,meta_media,cta,format,creatif,tiktok_ad_id))',
+      'id,budget_id,nom,plateforme,objectif,lieu,zone,compte_id,mode,budget_usd,debut,fin,etat,enchere,tiktok_campagne_id,tiktok_envoyee_le,tiktok_publiee_le,tiktok_identite,tiktok_identite_genre,tiktok_identite_bc,adsets(id,ordre,ciblage,audience,placements,budget_usd,tiktok_adgroup_id,ads(id,ordre,texte,titre,lien_type,lien_url,drive_url,meta_media,cta,format,creatif,tiktok_ad_id))',
     )
     .eq('id', id)
     .maybeSingle()

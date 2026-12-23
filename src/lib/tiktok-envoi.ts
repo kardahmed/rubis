@@ -201,6 +201,21 @@ export function minimumJourTiktok(devise: string, valeur: number | null): number
   return valeur ? Math.ceil(50 / valeur) : null
 }
 
+// La stratégie d'enchère des ad sets, comme sur la page Meta : le coût le plus bas, ou un coût par résultat visé
+// (montant dans la devise du compte : pour 1 000 impressions, par vue ou par clic selon l'objectif).
+export type EnchereTiktok = { strategie: 'BID_TYPE_NO_BID' | 'BID_TYPE_CUSTOM'; montant?: number }
+export const STRATEGIES_TIKTOK: [EnchereTiktok['strategie'], string, string][] = [
+  ['BID_TYPE_NO_BID', 'Coût le plus bas', 'TikTok dépense le budget au meilleur coût, sans plafond.'],
+  ['BID_TYPE_CUSTOM', 'Coût par résultat cible', 'TikTok vise ce coût moyen par résultat.'],
+]
+export const uniteEnchereTiktok = (r: ReglageTiktok | null) => (r?.facturation === 'CPV' ? 'par vue' : r?.facturation === 'CPC' ? 'par clic' : 'pour 1 000 impressions')
+// L'enchère gardée sur la campagne (colonne « enchere ») : seulement une enchère TikTok, sinon le coût le plus bas.
+export function lireEnchereTiktok(v: unknown): EnchereTiktok {
+  const e = (v && typeof v === 'object' ? v : {}) as { strategie?: unknown; montant?: unknown }
+  const montant = Number(e.montant)
+  return e.strategie === 'BID_TYPE_CUSTOM' && Number.isFinite(montant) && montant > 0 ? { strategie: 'BID_TYPE_CUSTOM', montant } : { strategie: 'BID_TYPE_NO_BID' }
+}
+
 // ---------- Le compte TikTok de la pub (son « identité ») ----------
 
 export type GenreIdentite = 'CUSTOMIZED_USER' | 'TT_USER' | 'BC_AUTH_TT'
@@ -252,7 +267,7 @@ export const nomGenreIdentite = (g: string) => (g === 'CUSTOMIZED_USER' ? 'Ident
 
 // ---------- Créer : la campagne et ses ad sets, éteints ----------
 
-export type ChoixTiktok = { compte: string; budget: number; categorie: string; debut: string | null }
+export type ChoixTiktok = { compte: string; budget: number; categorie: string; debut: string | null; enchere: EnchereTiktok }
 
 // L'heure de début, en temps universel comme TikTok l'attend : le début prévu s'il est à venir (minuit en Algérie),
 // sinon dans dix minutes. Une campagne éteinte ne diffuse pas avant d'être publiée.
@@ -288,7 +303,7 @@ export async function envoyerCampagneTiktok(jeton: string, nom: string, p: Prepa
   )
   const campagne = chaine(d.campaign_id)
   if (!chiffres(campagne)) throw new ErreurTiktok('TikTok n’a pas rendu la campagne créée.', 0, 'autre')
-  const r = await creerAdGroupsTiktok(jeton, choix.compte, campagne, p.adsets, p.reglage, choix.debut)
+  const r = await creerAdGroupsTiktok(jeton, choix.compte, campagne, p.adsets, p.reglage, choix.debut, choix.enchere)
   // Aucun ad set accepté : la campagne vide est retirée de TikTok tout de suite, pour ne jamais laisser une coquille.
   if (r.erreur && r.adgroups.length === 0) {
     await supprimerCampagneTiktok(jeton, choix.compte, campagne).catch(() => null)
@@ -298,7 +313,7 @@ export async function envoyerCampagneTiktok(jeton: string, nom: string, p: Prepa
 }
 
 // Les ad sets d'une campagne déjà sur TikTok : ceux de l'envoi, ou ceux que TikTok avait refusés (« seulement »).
-export async function creerAdGroupsTiktok(jeton: string, compte: string, campagne: string, adsets: AdGroupPrepare[], reglage: ReglageTiktok, debut: string | null, seulement?: string[]) {
+export async function creerAdGroupsTiktok(jeton: string, compte: string, campagne: string, adsets: AdGroupPrepare[], reglage: ReglageTiktok, debut: string | null, enchere: EnchereTiktok, seulement?: string[]) {
   const crees: { id: string; tiktok: string }[] = []
   try {
     for (const g of adsets) {
@@ -317,7 +332,9 @@ export async function creerAdGroupsTiktok(jeton: string, compte: string, campagn
           schedule_start_time: debutTiktok(debut),
           optimization_goal: reglage.optimisation,
           billing_event: reglage.facturation,
-          bid_type: 'BID_TYPE_NO_BID',
+          // Coût par résultat cible : TikTok vise ce coût (pour 1 000 impressions, par vue ou par clic selon l'objectif).
+          bid_type: enchere.strategie === 'BID_TYPE_CUSTOM' && enchere.montant ? 'BID_TYPE_CUSTOM' : 'BID_TYPE_NO_BID',
+          ...(enchere.strategie === 'BID_TYPE_CUSTOM' && enchere.montant ? { bid_price: enchere.montant } : {}),
           ...(reglage.frequence ? { frequency: reglage.frequence.fois, frequency_schedule: reglage.frequence.jours } : {}),
           ...(reglage.site ? { promotion_type: 'WEBSITE' } : {}),
           operation_status: 'DISABLE',
