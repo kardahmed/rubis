@@ -13,11 +13,12 @@ export default async function MesInformations() {
       <FormInfos profil={profil} lecture={lecture} />
       <section className="pile">
         <h2>Publicité</h2>
-        <p className="sous">Tes comptes pub, tes coûts de la période et tes limites par plateforme servent au plan média. « Meta » relie Rubis à tes comptes pub Meta, « Google Drive » aux dossiers des créatifs de tes clients.</p>
+        <p className="sous">Tes comptes pub, tes coûts de la période et tes limites par plateforme servent au plan média. « Meta » et « TikTok » relient Rubis à tes comptes pub sur ces plateformes, « Google Drive » aux dossiers des créatifs de tes clients.</p>
         <div className="ligne">
           <LienBouton href="/mes-informations/comptes-pub">Comptes pub et coûts</LienBouton>
           <LienBouton href="/mes-informations/limites">Limites par plateforme</LienBouton>
           <LienBouton href="/mes-informations/meta">Meta</LienBouton>
+          <LienBouton href="/mes-informations/tiktok">TikTok</LienBouton>
           <LienBouton href="/mes-informations/google">Google Drive</LienBouton>
         </div>
       </section>

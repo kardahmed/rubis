@@ -4,6 +4,8 @@ import { lireToutMeta } from '@/lib/meta-lecture'
 import { verifierNigrou } from '@/lib/nigrou-regles'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { basePrete } from '@/lib/supabase/config'
+import { tiktokPret } from '@/lib/tiktok-cle'
+import { lireToutTiktok } from '@/lib/tiktok-lecture'
 
 // La lecture qui part toute seule : cette adresse est appelée par une tâche planifiée, sans personne de connecté.
 // Elle ne rend rien d'autre que « ok » et ne fait que lancer la lecture des comptes cochés : chaque chose n'est relue
@@ -21,13 +23,23 @@ export async function GET() {
     const { data: recente } = await admin.from('meta_lectures').select('id').eq('user_id', c.user_id).eq('etat', 'ok').gte('debut', depuis).limit(1)
     if (!recente?.length) aLire.push(c.user_id)
   }
-  // La réponse part tout de suite ; la lecture continue ensuite, jusqu'à quatre minutes.
+  // TikTok (étape 1 validée le 21/12/2026) : la même tâche planifiée lance aussi sa lecture, avec les mêmes précautions.
+  const tiktok: string[] = []
+  if (tiktokPret()) {
+    const { data: liees } = await admin.from('tiktok_connexions').select('user_id')
+    for (const c of (liees ?? []) as { user_id: string }[]) {
+      const { data: recente } = await admin.from('tiktok_lectures').select('id').eq('user_id', c.user_id).eq('etat', 'ok').gte('debut', depuis).limit(1)
+      if (!recente?.length) tiktok.push(c.user_id)
+    }
+  }
+  // La réponse part tout de suite ; la lecture continue ensuite, jusqu'à quatre minutes pour Meta, puis deux pour TikTok.
   after(async () => {
     for (const moi of aLire) {
       await lireToutMeta(moi, 4 * 60_000).catch(() => null)
       // Après la lecture : les règles de Nigrou, et son point du matin par e-mail.
       await verifierNigrou(moi).catch(() => null)
     }
+    for (const moi of tiktok) await lireToutTiktok(moi, 2 * 60_000).catch(() => null)
   })
   return Response.json({ ok: true }, { headers: sans })
 }
