@@ -33,6 +33,12 @@ async function ecrire(table: string, lignes: Record<string, unknown>[], conflit:
   }
 }
 
+// Une date de lecture écrite sur le compte : si elle ne s'écrit pas, l'étape échoue et se voit dans le journal.
+async function marquer(moi: string, compte: string, champs: Record<string, unknown>) {
+  const { error } = await adminClient().from('tiktok_comptes').update(champs).eq('user_id', moi).eq('id', compte)
+  if (error) throw new Error(`Compte pub de TikTok : ${error.message}`)
+}
+
 // La liste des comptes pub donnés à Rubis : relue chaque jour, ou tout de suite après la connexion et « Lire maintenant ».
 export async function lireListeTiktok(moi: string, jeton: string) {
   const comptes = await lireComptesTiktok(jeton)
@@ -64,7 +70,7 @@ async function lireStructure(moi: string, jeton: string, compte: string) {
   await ecrire('tiktok_campagnes', campagnes.map((o) => ({ ...base(o), objectif: o.objectif, budget: o.budget, mode_budget: o.mode_budget, cree_le: o.cree_le, modifie_le: o.modifie_le })), 'user_id,id')
   await ecrire('tiktok_adgroups', adgroups.map((o) => ({ ...base(o), campagne_id: o.campagne_id, debut: o.debut, fin: o.fin })), 'user_id,id')
   await ecrire('tiktok_ads', ads.map((o) => ({ ...base(o), campagne_id: o.campagne_id, adgroup_id: o.adgroup_id, video_id: o.video_id, texte: o.texte })), 'user_id,id')
-  await adminClient().from('tiktok_comptes').update({ structure_le: maintenant }).eq('user_id', moi).eq('id', compte)
+  await marquer(moi, compte, { structure_le: maintenant })
   return campagnes.length + adgroups.length + ads.length
 }
 
@@ -102,9 +108,9 @@ async function lireTotaux(moi: string, jeton: string, compte: string) {
     await ecrire('tiktok_totaux', lignes.map((l) => ({ user_id: moi, niveau: nom, compte_id: compte, ...l, lu_le: maintenant })), 'user_id,niveau,id')
     n += lignes.length
   }
-  await adminClient().from('tiktok_comptes').update({ totaux_le: maintenant }).eq('user_id', moi).eq('id', compte)
+  await marquer(moi, compte, { totaux_le: maintenant })
   // Les campagnes de Rubis reliées à TikTok (étape 2) prennent ces nouveaux chiffres.
-  await synchroniserCampagnesTiktok(adminClient(), moi)
+  await synchroniserCampagnesTiktok(moi)
   return n
 }
 
@@ -119,7 +125,7 @@ async function lireRepartitions(moi: string, jeton: string, compte: string, debu
     await ecrire('tiktok_repartitions', lignes.map((l) => ({ user_id: moi, compte_id: compte, genre: decoupe.genre, ...l, lu_le: maintenant })), 'user_id,campagne_id,genre,cle')
     n += lignes.length
   }
-  await adminClient().from('tiktok_comptes').update({ repartitions_le: maintenant }).eq('user_id', moi).eq('id', compte)
+  await marquer(moi, compte, { repartitions_le: maintenant })
   return n
 }
 
@@ -145,9 +151,12 @@ export async function lireToutTiktok(moi: string, duree: number) {
     if (vieux(c.structure_le, AGE.structure) && (await etape(moi, 'structure', c.id, () => lireStructure(moi, jeton, c.id))) === 'stop') return
     if (!reste()) return
     if (vieux(c.lu_le, AGE.recent)) {
-      const issue = await etape(moi, 'recent', c.id, () => lireJours(moi, jeton, c.id, decaler(jour(), -2), jour()))
+      const issue = await etape(moi, 'recent', c.id, async () => {
+        const n = await lireJours(moi, jeton, c.id, decaler(jour(), -2), jour())
+        await marquer(moi, c.id, { lu_le: new Date().toISOString() })
+        return n
+      })
       if (issue === 'stop') return
-      if (issue === 'ok') await admin.from('tiktok_comptes').update({ lu_le: new Date().toISOString() }).eq('user_id', moi).eq('id', c.id)
     }
     if (!reste()) return
     if (vieux(c.totaux_le, AGE.totaux) && (await etape(moi, 'totaux', c.id, () => lireTotaux(moi, jeton, c.id))) === 'stop') return
@@ -163,14 +172,17 @@ export async function lireToutTiktok(moi: string, duree: number) {
     while (reste()) {
       const fin = decaler(jusqua, -1)
       if (fin < plancher) {
-        await admin.from('tiktok_comptes').update({ historique_fini: true }).eq('user_id', moi).eq('id', c.id)
+        await marquer(moi, c.id, { historique_fini: true }).catch(() => null)
         break
       }
       const debut = [decaler(fin, -(MORCEAU - 1)), plancher].sort().at(-1) as string
-      const issue = await etape(moi, `historique ${debut} → ${fin}`, c.id, () => lireJours(moi, jeton, c.id, debut, fin))
+      const issue = await etape(moi, `historique ${debut} → ${fin}`, c.id, async () => {
+        const n = await lireJours(moi, jeton, c.id, debut, fin)
+        await marquer(moi, c.id, { historique_jusqua: debut, ...(debut <= plancher ? { historique_fini: true } : {}) })
+        return n
+      })
       if (issue !== 'ok') return
       jusqua = debut
-      await admin.from('tiktok_comptes').update({ historique_jusqua: debut, ...(debut <= plancher ? { historique_fini: true } : {}) }).eq('user_id', moi).eq('id', c.id)
       if (debut <= plancher) break
     }
   }

@@ -1,5 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { nomBudget } from './budgets'
+import { adminClient } from './supabase/admin'
 import { createClient } from './supabase/server'
 import type { Budget } from './types'
 
@@ -134,53 +134,10 @@ export async function lireLiaisonsTiktok(): Promise<{ groupes: GroupeLiaison[]; 
 }
 
 // Les chiffres de TikTok écrits dans les campagnes reliées : la dépense et le résultat de la campagne vont sur son premier ad,
-// les autres ads passent à zéro (le total de la campagne ne compte qu'une fois). « client » : celui de la session, ou celui du
-// serveur pendant une lecture ; « moi » limite toujours aux lignes de la personne.
-export async function synchroniserCampagnesTiktok(client: SupabaseClient, moi: string, seulement?: string[]) {
-  let requete = client.from('campagnes').select('id,objectif,tiktok_campagne_id,adsets(ordre,ads(id,ordre))').eq('user_id', moi).not('tiktok_campagne_id', 'is', null)
-  if (seulement?.length) requete = requete.in('id', seulement)
-  const { data: campagnes, error } = await requete
-  if (error) throw new Error(`Lecture des campagnes reliées à TikTok : ${error.message}`)
-  const liste = (campagnes ?? []) as { id: string; objectif: string; tiktok_campagne_id: string; adsets: { ordre: number; ads: { id: string; ordre: number }[] }[] }[]
-  if (!liste.length) return 0
-  const [{ data: totaux }, { data: comptes }, { data: comptesPub }] = await Promise.all([
-    client.from('tiktok_totaux').select(CHAMPS_TOTAUX).eq('user_id', moi).eq('niveau', 'campagne').in('id', liste.map((k) => k.tiktok_campagne_id)),
-    client.from('tiktok_comptes').select('id,devise,compte_pub_id').eq('user_id', moi),
-    client.from('comptes_pub').select('id,taux_dollar').eq('user_id', moi),
-  ])
-  const parId = new Map(((totaux ?? []) as TotauxCampagneTiktok[]).map((t) => [t.id, t]))
-  const compteDe = new Map(((comptes ?? []) as { id: string; devise: string; compte_pub_id: string | null }[]).map((x) => [x.id, x]))
-  const tauxDe = new Map(((comptesPub ?? []) as { id: string; taux_dollar: number | null }[]).map((x) => [x.id, x.taux_dollar ? Number(x.taux_dollar) : null]))
-  const jour = new Date().toISOString().slice(0, 10)
-  let n = 0
-  for (const k of liste) {
-    const brut = parId.get(k.tiktok_campagne_id)
-    if (!brut) continue
-    const t = Object.fromEntries(Object.entries(brut).map(([cle, v]) => [cle, cle === 'id' || cle === 'compte_id' ? v : Number(v)])) as TotauxCampagneTiktok
-    const compte = compteDe.get(t.compte_id)
-    const taux = compte && compte.devise && compte.devise !== 'USD' && compte.compte_pub_id ? tauxDe.get(compte.compte_pub_id) : null
-    const depenseUsd = cents(taux ? t.depense / taux : t.depense)
-    const ads = [...k.adsets].sort((x, y) => x.ordre - y.ordre).flatMap((s) => [...s.ads].sort((x, y) => x.ordre - y.ordre))
-    if (!ads.length) continue
-    const [premier, ...autres] = ads
-    const { error: e1 } = await client
-      .from('ads')
-      .update({ depense: cents(t.depense), depense_usd: depenseUsd, resultat: Math.round(resultatTiktok(k.objectif, t).valeur), resultats_au: jour })
-      .eq('id', premier.id)
-      .eq('user_id', moi)
-    if (e1) throw new Error(`Chiffres de TikTok : ${e1.message}`)
-    if (autres.length) {
-      const { error: e2 } = await client
-        .from('ads')
-        .update({ depense: 0, depense_usd: 0, resultat: 0, resultats_au: jour })
-        .in(
-          'id',
-          autres.map((x) => x.id),
-        )
-        .eq('user_id', moi)
-      if (e2) throw new Error(`Chiffres de TikTok : ${e2.message}`)
-    }
-    n++
-  }
-  return n
+// les autres ads passent à zéro (le total de la campagne ne compte qu'une fois). Le serveur le fait avec la fonction
+// tiktok_synchroniser de la base, pour la personne dont la session ou la lecture vient d'être vérifiée.
+export async function synchroniserCampagnesTiktok(moi: string, seulement?: string[]) {
+  const { data, error } = await adminClient().rpc('tiktok_synchroniser', { p_user: moi, p_campagnes: seulement?.length ? seulement : null })
+  if (error) throw new Error(`Chiffres de TikTok dans les campagnes reliées : ${error.message}`)
+  return Number(data ?? 0)
 }

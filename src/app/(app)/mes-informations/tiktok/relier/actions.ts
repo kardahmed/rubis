@@ -41,7 +41,7 @@ export async function relierCampagnesTiktok(formData: FormData) {
     if (!error) relies.push(campagne)
   }
   // Leurs chiffres arrivent tout de suite, depuis les totaux déjà lus chez TikTok.
-  if (relies.length) await synchroniserCampagnesTiktok(supabase, moi, relies).catch(() => null)
+  if (relies.length) await synchroniserCampagnesTiktok(moi, relies).catch(() => null)
   revalidatePath('/mes-informations/tiktok')
   revalidatePath('/', 'layout')
   redirect(`/mes-informations/tiktok?etat=${relies.length ? `relies-${relies.length}` : 'erreur'}`)

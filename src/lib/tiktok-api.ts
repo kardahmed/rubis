@@ -129,7 +129,8 @@ export async function lireComptesTiktok(jeton: string): Promise<CompteTiktokLu[]
       fuseau: s(x.display_timezone) || s(x.timezone),
       etat: s(x.status),
       bc_id: bc.id,
-      bc_nom: bc.nom,
+      // Sans le droit de lire les Business Centers, son nom manque : celui de la société du compte le remplace.
+      bc_nom: bc.id ? bc.nom || s(x.company) : '',
       cree_le: instant(x.create_time),
     }
   })
