@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES, calculPassee, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
+import { PLATEFORMES, calculPassee, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, objectifDeTiktok, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculDe, calculerBudget, margeUsd, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
@@ -15,6 +15,10 @@ import { notifier } from '@/lib/notifier'
 import { lireCampagneMeta } from '@/lib/donnees-campagnes-meta'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { appelerMeta } from '@/lib/meta-api'
+import { jetonTiktok } from '@/lib/donnees-tiktok'
+import { adminClient } from '@/lib/supabase/admin'
+import { appelerTiktok } from '@/lib/tiktok-api'
+import { resultatTiktok, synchroniserCampagnesTiktok, type TotauxCampagneTiktok } from '@/lib/tiktok-liaison'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat, MediaMeta } from '@/lib/types'
 
@@ -1441,6 +1445,184 @@ export async function retirerInterne(formData: FormData) {
   await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)
   revalidatePath('/', 'layout')
   redirect(`/media-buying/attribuer?meta=${meta}`)
+}
+
+// ---------- Media buying, onglet TikTok : attribuer une campagne créée directement chez TikTok (24/12/2026) ----------
+
+const retourAttribuerTiktok = (tiktok: string, erreur: string): never => redirect(`/media-buying/attribuer-tiktok?tiktok=${tiktok}&erreur=${encodeURIComponent(erreur)}`)
+const CHAMPS_TIKTOK = 'depense,impressions,couverture,clics,lectures,vues_2s,vues_6s,jaime,commentaires,partages,visites_profil,conversions'
+
+// À un bon de commande (ou un budget payé d'avance), comme pour Meta : une campagne du plan naît, reliée à celle de TikTok et
+// déjà publiée, avec un ad set et un ad où arrivent ses chiffres. Son budget sort du reste à répartir ; Rubis la renomme chez
+// TikTok (Client_BC_date_TikTok_Objectif_n). La dépense et les résultats se relisent ici, rien ne vient du navigateur.
+export async function attribuerTiktokAuBudget(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const tiktok = String(formData.get('tiktok') ?? '')
+  if (!/^\d{1,32}$/.test(tiktok)) redirect('/media-buying?plateforme=tiktok')
+  const r = await attribuerUneTiktok(supabase, moi, tiktok, String(formData.get('budget_id') ?? ''), lireCentimes(formData.get('budget_usd')))
+  if ('probleme' in r) retourAttribuerTiktok(tiktok, r.probleme)
+  revalidatePath('/', 'layout')
+  redirect(`/media-buying?plateforme=tiktok&attribuee=${'renommee' in r && r.renommee ? 'renommee' : 'ok'}`)
+}
+
+async function attribuerUneTiktok(supabase: Base, moi: string, tiktok: string, budgetId: string, montant: number): Promise<{ renommee: boolean } | { probleme: string }> {
+  const { data: t } = await supabase.from('tiktok_campagnes').select('id,compte_id,nom,objectif,etat,statut,cree_le').eq('id', tiktok).maybeSingle()
+  if (!t) return { probleme: 'Cette campagne n’est plus dans Rubis.' }
+  const { data: deja } = await supabase.from('campagnes').select('id').eq('tiktok_campagne_id', tiktok).maybeSingle()
+  if (deja) return { probleme: 'Cette campagne est déjà attribuée.' }
+  const budget = await lireBudget(budgetId)
+  if (!budget || budget.etat !== 'ouvert') return { probleme: 'Choisis un bon de commande ouvert.' }
+  const b = budget as Budget
+  const { data: compteTt } = await supabase.from('tiktok_comptes').select('compte_pub_id,devise').eq('id', t.compte_id).maybeSingle()
+  const comptePub = compteTt?.compte_pub_id ? (await listerComptesPub()).find((c) => c.id === compteTt.compte_pub_id) : undefined
+  if (!comptePub) return { probleme: 'Ce compte de TikTok n’est relié à aucun compte pub de Rubis : relie-le dans Mes informations, TikTok.' }
+  const { data: lus } = await supabase.from('tiktok_totaux').select(CHAMPS_TIKTOK).eq('niveau', 'campagne').eq('id', tiktok).maybeSingle()
+  const totaux = Object.fromEntries([['id', tiktok], ['compte_id', t.compte_id], ...CHAMPS_TIKTOK.split(',').map((k) => [k, Number((lus as Record<string, unknown> | null)?.[k] ?? 0)])]) as TotauxCampagneTiktok
+  // La dépense en dollars : hors dollar, au taux du compte pub de Rubis relié.
+  const taux = compteTt?.devise && compteTt.devise !== 'USD' ? Number(comptePub.taux_dollar ?? 0) : 0
+  const depense = cents(taux > 0 ? totaux.depense / taux : totaux.depense)
+  const campagnes = await listerCampagnes(b.id)
+  const reste = resteARepartir(b, campagnes)
+  if (montant <= 0) return { probleme: 'Saisis le budget réservé pour cette campagne.' }
+  if (montant > cents(reste + margeDe(b))) return { probleme: `Il reste ${usd(Math.max(reste, 0))} à répartir sur ${nomBudget(b)}.` }
+  if (montant + 0.005 < depense) return { probleme: `Elle a déjà dépensé ${usd(depense)} : réserve au moins ce montant.` }
+  // L'objectif du plan : celui de la campagne chez TikTok. Son coût : celui réglé pour la période, sinon son coût réel.
+  const objectif = objectifDeTiktok(t.objectif)
+  const resultats = resultatTiktok(objectif.nom, totaux).valeur
+  const jour = aujourdhui()
+  const { data: reglage } = await supabase.from('couts_periode').select('cout').eq('compte_id', comptePub.id).eq('objectif', objectif.nom).eq('trimestre', trimestreDe(jour)).maybeSingle()
+  const reel = depense > 0 && resultats > 0 ? (objectif.cpm ? (depense / resultats) * 1000 : depense / resultats) : 0
+  const cout = reglage ? Number(reglage.cout) : reel > 0 ? Math.round(reel * 10000) / 10000 : 1
+  const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
+  const client = await lireClient(b.client_id)
+  const debut = (t.cree_le ?? '').slice(0, 10) || jour
+  // Déjà finie chez TikTok (supprimée, ou sa diffusion est terminée) : elle arrive « Terminée » avec ses vraies dates (son
+  // dernier jour de dépense), son nom Rubis porte sa date de début, et son nom chez TikTok ne change pas.
+  const st = String(t.statut ?? '').toUpperCase()
+  const finie = t.etat === 'DELETE' || st.includes('DELETE') || /_DONE$|TIME_DONE/.test(st)
+  let finReelle: string | null = null
+  if (finie) {
+    const { data: dernier } = await supabase.from('tiktok_jours').select('jour').eq('campagne_id', tiktok).gt('depense', 0).order('jour', { ascending: false }).limit(1).maybeSingle()
+    const vu = String((dernier as { jour?: string } | null)?.jour ?? '')
+    finReelle = (vu || jour) < debut ? debut : vu || jour
+  }
+  const nom = nomCampagne(clientEtBudget(client?.nom ?? '', nomBudget(b)), finie ? debut : jour, 'TikTok', objectif.nom, ordre)
+  const etat = finie ? 'terminee' : t.etat === 'ENABLE' ? 'encours' : 'pause'
+  const { data: nee, error } = await supabase
+    .from('campagnes')
+    .insert({
+      budget_id: b.id,
+      ordre,
+      nom,
+      plateforme: 'TikTok',
+      objectif: objectif.nom,
+      zone: '',
+      compte_id: comptePub.id,
+      mode: 'cbo',
+      budget_usd: montant,
+      cout,
+      cpm: objectif.cpm,
+      objectif_calcule: objectifCalcule(montant, cout, objectif.cpm),
+      debut,
+      fin: finReelle,
+      etat,
+      lancee_le: debut,
+      ...(finie ? { arretee_le: finReelle } : {}),
+      tiktok_campagne_id: tiktok,
+      tiktok_publiee_le: new Date().toISOString(),
+    })
+    .select('id')
+    .single()
+  if (error || !nee) return { probleme: 'L’attribution n’a pas pu être enregistrée. Réessaie.' }
+  // Ses chiffres arrivent sur un ad set et un ad (comme une campagne reliée) : la lecture de TikTok les tient à jour.
+  const adset = await supabase.from('adsets').insert({ campagne_id: nee.id, ordre: 1, ciblage: '', budget_usd: null, objectif_calcule: null }).select('id').single()
+  const ad = adset.data ? await supabase.from('ads').insert({ adset_id: (adset.data as { id: string }).id, ordre: 1, lien_type: 'aucun', lien_url: '', drive_url: '', creatif: 'valide' }) : null
+  if (adset.error || !ad || ad.error) {
+    await supabase.from('campagnes').delete().eq('id', nee.id)
+    return { probleme: 'L’attribution n’a pas pu être enregistrée en entier : rien n’a été gardé. Réessaie.' }
+  }
+  await supabase.from('tiktok_internes').delete().eq('tiktok_campagne_id', tiktok)
+  await supabase.from('tiktok_clients').delete().eq('tiktok_campagne_id', tiktok)
+  await synchroniserCampagnesTiktok(moi, [nee.id]).catch(() => null)
+  if (finie) {
+    // Comme toute campagne terminée : elle ne garde que ce qu'elle a dépensé, le reste redevient à répartir.
+    const rangee = await lireCampagne(nee.id)
+    if (rangee && depenseDe(rangee) > 0) await ajusterTerminee(supabase, rangee)
+    await noter(supabase, b, [{ quoi: `Campagne de TikTok déjà finie, attribuée : ${t.nom} (son nom chez TikTok ne change pas)`, apres: usd(rangee && depenseDe(rangee) > 0 ? depenseDe(rangee) : montant), prive: true }])
+    return { renommee: false }
+  }
+  // Le nom suit chez TikTok. Si TikTok refuse, l'attribution reste faite : seul le nom ne change pas.
+  const jeton = await jetonTiktok(moi)
+  let renommee = false
+  if (jeton)
+    try {
+      await appelerTiktok('/campaign/update/', { advertiser_id: t.compte_id, campaign_id: tiktok, campaign_name: nom }, jeton, 'POST')
+      await adminClient().from('tiktok_campagnes').update({ nom }).eq('user_id', moi).eq('id', tiktok)
+      renommee = true
+    } catch {}
+  await noter(supabase, b, [{ quoi: `Campagne de TikTok attribuée : ${t.nom} → ${nom}`, apres: usd(montant), prive: true }])
+  return { renommee }
+}
+
+// À moi (interne) : comptée en dépense, jamais facturée. Elle sort des « Non attribuées ».
+export async function attribuerTiktokInterne(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const tiktok = String(formData.get('tiktok') ?? '')
+  if (!/^\d{1,32}$/.test(tiktok)) redirect('/media-buying?plateforme=tiktok')
+  const [{ data: t }, { data: deja }] = await Promise.all([
+    supabase.from('tiktok_campagnes').select('id').eq('id', tiktok).maybeSingle(),
+    supabase.from('campagnes').select('id').eq('tiktok_campagne_id', tiktok).maybeSingle(),
+  ])
+  if (!t) redirect('/media-buying?plateforme=tiktok')
+  if (deja) retourAttribuerTiktok(tiktok, 'Cette campagne est déjà attribuée à un bon de commande.')
+  const { error } = await supabase.from('tiktok_internes').upsert({ tiktok_campagne_id: tiktok }, { onConflict: 'user_id,tiktok_campagne_id' })
+  if (error) retourAttribuerTiktok(tiktok, 'L’attribution n’a pas pu être enregistrée. Réessaie.')
+  await supabase.from('tiktok_clients').delete().eq('tiktok_campagne_id', tiktok)
+  revalidatePath('/', 'layout')
+  redirect('/media-buying?plateforme=tiktok&attribuee=interne')
+}
+
+// À un client, sans bon de commande : elle va chez ce client, sans montant ni plan, et rien ne change chez TikTok.
+export async function rattacherTiktokClient(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const tiktok = String(formData.get('tiktok') ?? '')
+  const client = String(formData.get('client_id') ?? '')
+  if (!/^\d{1,32}$/.test(tiktok)) redirect('/media-buying?plateforme=tiktok')
+  if (!estIdentifiant(client)) retourAttribuerTiktok(tiktok, 'Choisis le client.')
+  const [{ data: t }, { data: deja }] = await Promise.all([
+    supabase.from('tiktok_campagnes').select('id').eq('id', tiktok).maybeSingle(),
+    supabase.from('campagnes').select('id').eq('tiktok_campagne_id', tiktok).maybeSingle(),
+  ])
+  if (!t) redirect('/media-buying?plateforme=tiktok')
+  if (deja) retourAttribuerTiktok(tiktok, 'Cette campagne est déjà attribuée à un bon de commande.')
+  const { error } = await supabase.from('tiktok_clients').upsert({ tiktok_campagne_id: tiktok, client_id: client }, { onConflict: 'user_id,tiktok_campagne_id' })
+  if (error) retourAttribuerTiktok(tiktok, 'Le rattachement n’a pas pu être enregistré. Réessaie.')
+  await supabase.from('tiktok_internes').delete().eq('tiktok_campagne_id', tiktok)
+  revalidatePath('/', 'layout')
+  redirect('/media-buying?plateforme=tiktok&attribuee=rattachee')
+}
+
+export async function retirerRattachementTiktok(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const tiktok = String(formData.get('tiktok') ?? '')
+  if (!/^\d{1,32}$/.test(tiktok)) redirect('/media-buying?plateforme=tiktok')
+  await supabase.from('tiktok_clients').delete().eq('tiktok_campagne_id', tiktok)
+  revalidatePath('/', 'layout')
+  redirect(`/media-buying/attribuer-tiktok?tiktok=${tiktok}`)
+}
+
+export async function retirerInterneTiktok(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) redirect('/connexion')
+  const tiktok = String(formData.get('tiktok') ?? '')
+  if (!/^\d{1,32}$/.test(tiktok)) redirect('/media-buying?plateforme=tiktok')
+  await supabase.from('tiktok_internes').delete().eq('tiktok_campagne_id', tiktok)
+  revalidatePath('/', 'layout')
+  redirect(`/media-buying/attribuer-tiktok?tiktok=${tiktok}`)
 }
 
 // ---------- Résultats réels (ligne 8) : les rendez-vous, les ventes et le chiffre d'affaires d'un mois ----------

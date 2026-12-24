@@ -155,6 +155,21 @@ const PERFORMANCE_DE_META: Record<string, string> = {
   post_engagement: 'Interactions avec la publication',
   page_engagement: 'Interactions avec la publication',
 }
+// Une campagne de TikTok rangée dans le plan (Media buying, 24/12/2026) : son objectif chez TikTok dit l'objectif de performance,
+// celui que la lecture de TikTok sait compter (personnes touchées, vues de 6 s, clics, visites du profil, conversions).
+const OBJECTIF_DE_TIKTOK: Record<string, string> = {
+  REACH: 'Notoriété · Couverture',
+  RF_REACH: 'Notoriété · Couverture',
+  VIDEO_VIEWS: 'Notoriété · Vues ThruPlay',
+  TRAFFIC: 'Trafic · Clics sur un lien',
+  ENGAGEMENT: 'Interactions · Visites du profil',
+  LEAD_GENERATION: 'Prospects · Prospects',
+  WEB_CONVERSIONS: 'Ventes · Conversions',
+  PRODUCT_SALES: 'Ventes · Conversions',
+  APP_PROMOTION: 'Promotion de l’app · Installations',
+}
+export const objectifDeTiktok = (objectif: string): Objectif => trouverObjectif(OBJECTIF_DE_TIKTOK[objectif] ?? 'Trafic · Clics sur un lien') ?? trouverObjectif('Trafic')!
+
 export function objectifDeMeta(objectif: string, resultatType: string | null | undefined): Objectif {
   const generique = OBJECTIF_DE_META[objectif] ?? 'Trafic'
   const performance = PERFORMANCE_DE_META[(resultatType ?? '').replace(/^actions:/, '')]

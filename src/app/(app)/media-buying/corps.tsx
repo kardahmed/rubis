@@ -16,6 +16,8 @@ import { ChoixDates } from '@/components/ChoixDates'
 import { aujourdhui } from '@/lib/calculs'
 import { diffusionMeta, objectifMeta } from '@/lib/meta-libelles'
 import { EnTetes, LigneCampagne, LigneSomme, LigneTotal, Segments, TableNiveau, TitreTri, estTriable, gestionnaire, largeurTableau, sacDe, valeurMesure, valeurTri, type Groupe, type Tri } from './tableau'
+import { CorpsTiktok, OngletsPlateforme } from './tiktok'
+import { compterCampagnesTiktok } from '@/lib/donnees-buying-tiktok'
 
 // Regroupement (ligne 3, maquette validée le 15/12/2026). Client et Bon de commande n'existent que dans Rubis.
 const GROUPES: [string, string][] = [
@@ -52,6 +54,8 @@ export type ParamsBuying = Record<string, string | string[] | undefined>
 // sans ce qui sert à attribuer, et les liens restent sur sa fiche).
 export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; client?: string }) {
   const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
+  // L'onglet TikTok (maquette validée le 24/12/2026) : la même page, pour ce qui est chez TikTok.
+  if (un(sp.plateforme) === 'tiktok') return <CorpsTiktok sp={sp} client={client} />
   // Sur la fiche d'un client (onglet Ads, maquette validée le 17/12/2026) : ses campagnes seules, et les liens restent sur sa fiche.
   const base = client ? `/clients/${client}` : '/media-buying'
   const vues = client ? VUES.filter(([v]) => v !== 'non-attribuees') : VUES
@@ -75,7 +79,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const sensDemande: 'asc' | 'desc' = un(sp.sens) === 'asc' ? 'asc' : 'desc'
   const sel = liste(un(sp.sel))
   const selas = liste(un(sp.selas))
-  const toutes = await lireBuying(periode)
+  const [toutes, nTiktok] = await Promise.all([lireBuying(periode), compterCampagnesTiktok(client)])
   const duClient = client ? toutes.filter((l) => (l.plan?.budget.client_id ?? l.rattache?.client_id) === client) : toutes
   // Mes repères maison (ligne 7) : ils notent chaque coût par résultat, Bon, Normal ou Cher.
   const reperes = await lireReperes(toutes.flatMap((l) => (l.meta ? [l.meta] : [])))
@@ -246,8 +250,9 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const treizeMois = new Date(Date.parse(`${aujourdhui()}T00:00:00Z`) - 395 * 86400000).toISOString().slice(0, 10)
   return (
     <>
-      {!client && <Entete titre="Media buying" sous="Tout ce qui est chez Meta. Les brouillons du planning arrivent ici, ou tu crées directement et tu attribues après. Tu publies, puis tu pilotes." />}
+      {!client && <Entete titre="Media buying" sous="Tout ce qui est chez Meta et TikTok. Les brouillons du planning arrivent ici, ou tu crées directement et tu attribues après. Tu publies, puis tu pilotes." />}
       {!client && ATTRIBUEE[un(sp.attribuee)] && <Message genre="ok">{ATTRIBUEE[un(sp.attribuee)]}</Message>}
+      <OngletsPlateforme actif="meta" base={base} meta={duClient.length} tiktok={nTiktok} />
 
       <div className="ligne buying-barre">
         {comptes.length > 1 && (
