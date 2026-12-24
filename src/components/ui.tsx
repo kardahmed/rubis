@@ -401,7 +401,8 @@ export function BaseAbsente() {
 }
 
 // Chiffres clés : une carte blanche par chiffre, la valeur en grand puis son libellé et sa précision.
-export type Chiffre = { label: string; valeur: string; note?: string; ton?: 'alerte' | 'vert'; icone?: NomIcone }
+// « suite » : une deuxième note, sur sa ligne (« Vos résultats », 24/12/2026 : les abonnés et les visites du profil de TikTok).
+export type Chiffre = { label: string; valeur: string; note?: string; suite?: string; ton?: 'alerte' | 'vert'; icone?: NomIcone }
 
 export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
   return (
@@ -414,6 +415,7 @@ export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
             {c.label}
           </div>
           {c.note && <div className="petit">{c.note}</div>}
+          {c.suite && <div className="petit">{c.suite}</div>}
         </div>
       ))}
     </div>

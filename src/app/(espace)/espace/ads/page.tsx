@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { Suspense } from 'react'
 import { lireFiltres } from '@/components/CampagnesClient'
 import { CarteAds } from '@/components/CarteAds'
 import { CorpsAds } from '@/components/CorpsAds'
 import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
-import { Pastille } from '@/components/pastilles'
-import { Entete, LienBouton, Tuiles } from '@/components/ui'
+import { ResultatsComplets } from '@/components/ResultatsComplets'
+import { ResultatsOnglets } from '@/components/ResultatsOnglets'
+import { Entete, LienBouton } from '@/components/ui'
 import { aujourdhui } from '@/lib/calculs'
 import { QuiRepond } from '@/components/QuiRepond'
 import { lireCarte } from '@/lib/donnees-carte'
@@ -13,6 +15,7 @@ import { lireQuiRepond } from '@/lib/donnees-qui-repond'
 import { lireMesAds, lireMonEspace, nomBudgetClient, societesDeLEspace, type MesAds } from '@/lib/espace-client'
 import { lireMesProjets } from '@/lib/espace-projets'
 import { budgetRegarde, nomPourClient, resultatsDuBudget } from '@/lib/espace-resume'
+import type { OngletResultats } from '@/lib/espace-resultats'
 import { nombre } from '@/lib/format'
 import { cheminEspace, clientVu, colonnesDeLaVue } from '@/lib/vue-client'
 
@@ -51,6 +54,11 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
   // « Vos résultats » (maquette validée le 21/12/2026) : les résultats du budget regardé, en clair, avant les chiffres du budget.
   const resume = budgetRegarde(ads.budgets)
   const resultats = resume ? resultatsDuBudget(ads, resume) : []
+  // En onglets (maquette validée le 24/12/2026) : Objectifs, ouvert par défaut, puis Meta et TikTok, toutes leurs campagnes.
+  const titreResultats = resume ? nomPourClient(resume, projets) : ''
+  const objectifs: OngletResultats[] = resultats.length
+    ? [{ cle: 'objectifs', nom: 'Objectifs', chiffres: resultats.map((r) => ({ label: r.label, valeur: nombre(r.valeur), note: r.note })) }]
+    : []
   return (
     <>
       <Entete
@@ -71,16 +79,10 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
         }
       />
       <FiltreSocietes societes={societes} comptes={compterParSociete(toutes.campagnes, (c) => c.societe_id)} choisie={choisie} base={cheminEspace('/espace/ads')} params={params} />
-      {resume && resultats.length > 0 && (
-        <section className="pile">
-          <div className="ligne" style={{ gap: 10 }}>
-            <h2>Vos résultats</h2>
-            <Pastille genre="discret" icone="calendrier">
-              {nomPourClient(resume, projets)}
-            </Pastille>
-          </div>
-          <Tuiles chiffres={resultats.map((r) => ({ label: r.label, valeur: nombre(r.valeur), note: r.note }))} />
-        </section>
+      {resume && (
+        <Suspense fallback={<ResultatsOnglets titre={titreResultats} onglets={objectifs} />}>
+          <ResultatsComplets ads={ads} budget={resume} titre={titreResultats} objectifs={objectifs} />
+        </Suspense>
       )}
       <CorpsAds
         budgetAds={client.budget_ads}
