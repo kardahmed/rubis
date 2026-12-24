@@ -12,6 +12,7 @@ import { nomBudget } from '@/lib/budgets'
 import { lireBudget, lireClient, listerCampagnes } from '@/lib/donnees'
 import { lirePlanMeta, type ChiffresMeta } from '@/lib/donnees-plan-meta'
 import { nombre, usd } from '@/lib/format'
+import { lienTiktokDuPlan } from '@/lib/tiktok-libelles'
 
 export const metadata: Metadata = { title: 'Éditeur du plan' }
 
@@ -167,8 +168,8 @@ export default async function Editeur({ params, searchParams }: { params: Promis
               </Link>
             )}
             {c.plateforme === 'TikTok' && (
-              <Link href={`/campagnes/envoyer-tiktok/${c.id}`} className="lien">
-                {!c.tiktok_campagne_id ? 'Envoyer à TikTok' : c.tiktok_envoyee_le && !c.tiktok_publiee_le ? 'Publier sur TikTok' : 'Voir dans TikTok'}
+              <Link href={lienTiktokDuPlan(c).href} className="lien">
+                {lienTiktokDuPlan(c).label}
               </Link>
             )}
             {adset && c.etat !== 'terminee' && (

@@ -199,7 +199,7 @@ export default async function EnvoyerATiktok({ params, searchParams }: { params:
                   Ouvrir dans TikTok Ads Manager
                 </a>
               )}
-              <Link href={`/clients/${client.id}/budgets/${budget.id}/editeur?campagne=${c.id}`} className="lien">
+              <Link href={`/campagnes/tiktok/${c.tiktok_campagne_id}`} className="lien">
                 Voir ses chiffres
               </Link>
             </div>

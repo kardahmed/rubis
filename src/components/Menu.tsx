@@ -237,7 +237,7 @@ export function BarreHaut({ chemin = '' }: { chemin?: string }) {
   const [un, deux] = llc ? morceaux.slice(1) : morceaux
   const base = llc ? '/llc' : ''
   const rubrique = un ? (llc ? RUBRIQUES_LLC : RUBRIQUES)[un] : undefined
-  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : deux === 'releve' ? 'Relevé bancaire' : deux === 'groupe' ? 'Groupe' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : un === 'campagnes' && deux === 'meta' ? 'Campagne sur Meta' : un === 'campagnes' && deux === 'envoyer' ? 'Envoyer à Meta' : un === 'campagnes' && deux === 'envoyer-tiktok' ? 'Envoyer à TikTok' : un === 'media-buying' && deux === 'attribuer' ? 'Attribuer' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : un === 'nigrou' && deux === 'analyses' ? 'Analyses' : un === 'nigrou' && deux === 'connaissances' ? 'Connaissances' : 'Détail'
+  const suite = !deux ? null : deux === 'nouveau' ? 'Nouveau' : deux === 'nouvelle' ? 'Nouvelle' : deux === 'releve' ? 'Relevé bancaire' : deux === 'groupe' ? 'Groupe' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : un === 'campagnes' && deux === 'meta' ? 'Campagne sur Meta' : un === 'campagnes' && deux === 'envoyer' ? 'Envoyer à Meta' : un === 'campagnes' && deux === 'envoyer-tiktok' ? 'Envoyer à TikTok' : un === 'campagnes' && deux === 'tiktok' ? 'Campagne sur TikTok' : un === 'media-buying' && deux === 'attribuer' ? 'Attribuer' : un === 'mes-informations' && deux === 'meta' ? 'Meta' : un === 'nigrou' && deux === 'analyses' ? 'Analyses' : un === 'nigrou' && deux === 'connaissances' ? 'Connaissances' : 'Détail'
   const infos = llc ? 'Informations de la LLC' : 'Mes informations'
   return (
     <header className="barre-haut">

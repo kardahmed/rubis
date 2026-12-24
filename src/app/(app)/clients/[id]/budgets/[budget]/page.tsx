@@ -17,6 +17,7 @@ import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerComptesMetaRelies } from '@/lib/donnees-meta'
 import { lireBudget, lireClient, lirePlanDuBudget, listerCampagnes, listerComptesPub } from '@/lib/donnees'
 import { da, nombre, taux, usd } from '@/lib/format'
+import { lienTiktokDuPlan } from '@/lib/tiktok-libelles'
 
 export const metadata: Metadata = { title: 'Plan média' }
 
@@ -98,9 +99,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
           ? [c.meta_campagne_id ? (c.meta_publiee_le ? { label: 'Voir dans Meta', href: `/campagnes/meta/${c.meta_campagne_id}` } : { label: 'Publier sur Meta', href: `/campagnes/envoyer/${c.id}` }) : { label: 'Envoyer à Meta', href: `/campagnes/envoyer/${c.id}` }]
           : []),
         // TikTok : envoyée par Rubis et pas publiée, elle attend en brouillon ; reliée à la main ou publiée, elle est sur TikTok.
-        ...(c.plateforme === 'TikTok'
-          ? [{ label: !c.tiktok_campagne_id ? 'Envoyer à TikTok' : c.tiktok_envoyee_le && !c.tiktok_publiee_le ? 'Publier sur TikTok' : 'Voir dans TikTok', href: `/campagnes/envoyer-tiktok/${c.id}` }]
-          : []),
+        ...(c.plateforme === 'TikTok' ? [lienTiktokDuPlan(c)] : []),
         { label: 'Modifier', href: editeur(`campagne=${c.id}`) },
         ...(c.etat !== 'terminee' ? [{ label: 'Actions', href: `/plan/actions?id=${c.id}` }] : []),
         ...(c.passee && ouvert ? [{ label: 'Retirer', href: `/plan/actions?id=${c.id}` }] : []),
