@@ -25,25 +25,33 @@ type MesureAnalyse = {
 }
 
 const MILLE = '1\u00a0000'
-// Par famille, comme dans « Colonnes ».
+// Par famille, comme dans « Colonnes ». Les 7 actions de Meta mises en colonnes le 22/12/2026 (prospects, achats, inscriptions,
+// vues de page de destination, interactions avec la publication, J’aime la Page, nouveaux contacts) : ajoutées le 25/12/2026.
 const MESURES: MesureAnalyse[] = [
+  { cle: 'prospects', nom: 'Prospects', famille: 'Résultats', indicateur: 'prospects', par: 'par prospect', unite: 'prospects' },
+  { cle: 'achats', nom: 'Achats', famille: 'Résultats', indicateur: 'achats', par: 'par achat', unite: 'achats' },
+  { cle: 'inscriptions', nom: 'Inscriptions terminées', famille: 'Résultats', indicateur: 'inscriptions', par: 'par inscription', unite: 'inscriptions' },
   { cle: 'impressions', nom: 'Impressions', famille: 'Diffusion', indicateur: 'impressions', mille: true, par: `les ${MILLE} impressions`, unite: 'impressions' },
   { cle: 'couverture', nom: 'Personnes touchées', famille: 'Diffusion', indicateur: 'couverture', mille: true, par: `les ${MILLE} personnes`, unite: 'personnes touchées' },
   { cle: 'clics_lien', nom: 'Clics sur le lien', famille: 'Clics', indicateur: 'clics_lien', par: 'par clic', unite: 'clics sur le lien' },
   { cle: 'clics', nom: 'Clics (tous)', famille: 'Clics', indicateur: 'clics', par: 'par clic', unite: 'clics' },
+  { cle: 'vues_destination', nom: 'Vues de page de destination', famille: 'Clics', indicateur: 'vues_destination', par: 'par vue', unite: 'vues de page de destination' },
   { cle: 'lectures', nom: 'Lectures de la vidéo', famille: 'Vidéo', indicateur: 'lectures', par: 'par lecture', unite: 'lectures' },
   { cle: 'vues_2s', nom: 'Vues de 2 secondes', famille: 'Vidéo', indicateur: 'vues_3s', par: 'par vue', unite: 'vues de 2 secondes' },
   { cle: 'vues_3s', nom: 'Vues de 3 secondes', famille: 'Vidéo', indicateur: 'vues_3s', par: 'par vue', unite: 'vues de 3 secondes' },
   { cle: 'vues_6s', nom: 'Vues de 6 secondes', famille: 'Vidéo', indicateur: 'thruplays', par: 'par vue', unite: 'vues de 6 secondes' },
   { cle: 'thruplays', nom: 'ThruPlays', famille: 'Vidéo', indicateur: 'thruplays', par: 'par ThruPlay', unite: 'ThruPlays' },
   ...(['25', '50', '75', '95', '100'] as const).map((s): MesureAnalyse => ({ cle: `p${s}`, nom: `Vues à ${s}\u00a0%`, famille: 'Vidéo', indicateur: `p${s}`, par: 'par vue', unite: `vues à ${s}\u00a0%` })),
+  { cle: 'interactions_publication', nom: 'Interactions avec la publication', famille: 'Interactions', indicateur: 'interactions_publication', par: 'par interaction', unite: 'interactions avec la publication' },
   { cle: 'reactions', nom: 'Réactions', famille: 'Interactions', indicateur: 'reactions', par: 'par réaction', unite: 'réactions', tiktok: 'j’aime' },
   { cle: 'commentaires', nom: 'Commentaires', famille: 'Interactions', indicateur: 'commentaires', par: 'par commentaire', unite: 'commentaires' },
   { cle: 'partages', nom: 'Partages', famille: 'Interactions', indicateur: 'partages', par: 'par partage', unite: 'partages' },
   { cle: 'enregistrements', nom: 'Enregistrements', famille: 'Interactions', indicateur: 'enregistrements', par: 'par enregistrement', unite: 'enregistrements' },
+  { cle: 'jaime_page', nom: 'J’aime la Page', famille: 'Interactions', indicateur: 'jaime_page', par: 'par J’aime', unite: 'J’aime la Page' },
   { cle: 'abonnes', nom: 'Abonnés gagnés', famille: 'Interactions', indicateur: 'jaime_page', par: 'par abonné', unite: 'abonnés' },
   { cle: 'visites_profil', nom: 'Visites du profil', famille: 'Interactions', indicateur: 'clics', par: 'par visite', unite: 'visites du profil' },
   { cle: 'conversations', nom: 'Conversations', famille: 'Interactions', indicateur: 'conversations', par: 'par conversation', unite: 'conversations' },
+  { cle: 'nouveaux_contacts', nom: 'Nouveaux contacts de messagerie', famille: 'Interactions', indicateur: 'nouveaux_contacts', par: 'par contact', unite: 'nouveaux contacts' },
   { cle: 'appels', nom: 'Appels', famille: 'Interactions', indicateur: 'appels', par: 'par appel', unite: 'appels' },
   { cle: 'appels_20s', nom: 'Appels de 20 s', famille: 'Interactions', indicateur: 'appels_20s', par: 'par appel de 20 s', unite: 'appels de 20 s' },
   { cle: 'appels_60s', nom: 'Appels d’une minute', famille: 'Interactions', indicateur: 'appels_60s', par: 'par appel d’une minute', unite: 'appels d’une minute' },
