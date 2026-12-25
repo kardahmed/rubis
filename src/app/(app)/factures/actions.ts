@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { aujourdhui, calculerLigne, estDate, lignesActivites, lireRemise, montantRemiseGlobale, timbre, totaux, type Taux } from '@/lib/calculs'
+import { aujourdhui, calculerLigne, estDate, lignesActivites, lireRemise, montantRemiseGlobale, totaux } from '@/lib/calculs'
 import { bloquants } from '@/lib/controles'
 import { estIdentifiant, lireClient, lireDevis, lireFacture, lirePaiement, lireProfil, societesDuGroupe } from '@/lib/donnees'
 import { listerProjets } from '@/lib/donnees-projets'
@@ -261,14 +261,14 @@ export async function facturerDevis(_: Etat, formData: FormData): Promise<Etat> 
 
 const MODES: ModePaiement[] = ['virement', 'cheque', 'especes']
 
-// Enregistre un paiement reçu. En espèces, le droit de timbre est calculé avec le barème de « Mes informations ».
+// Enregistre un paiement reçu. Pas de droit de timbre, même en espèces (Ahmad, 25/12/2026).
 export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: 'Ta session a expiré. Reconnecte-toi, puis réessaie.', valeurs }
 
   const factureId = String(formData.get('facture_id') ?? '')
-  const [facture, profil] = await Promise.all([lireFacture(factureId), lireProfil()])
+  const facture = await lireFacture(factureId)
   if (!facture) return { erreur: 'Cette facture est introuvable.', valeurs }
   if (facture.statut !== 'validee') return { erreur: 'Valide d’abord la facture : un brouillon ne reçoit pas de paiement.', valeurs }
 
@@ -280,7 +280,6 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
   const date = String(formData.get('date') ?? '')
   if (!estDate(date)) return { erreur: 'Saisis la date du paiement.', valeurs }
 
-  const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
   const solde = montant === facture.reste
   const libelle = solde ? (facture.paye > 0 ? 'Solde' : 'Paiement') : facture.paye > 0 ? 'Paiement partiel' : 'Acompte'
   const justificatif = texte(formData.get('justificatif'), 300)
@@ -303,7 +302,7 @@ export async function enregistrerPaiement(_: Etat, formData: FormData): Promise<
     libelle,
     mode,
     montant,
-    timbre: mode === 'especes' ? timbre(montant, bareme) : 0,
+    timbre: 0,
     cheque_numero: mode === 'cheque' ? texte(formData.get('cheque_numero'), 40) : '',
     cheque_banque: mode === 'cheque' ? texte(formData.get('cheque_banque'), 120) : '',
     cheque_date: mode === 'cheque' ? date : null,

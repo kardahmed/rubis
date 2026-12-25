@@ -4,8 +4,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import type { ResultatScan } from '@/actions/scan'
 import { enregistrerPaiement } from '@/app/(app)/factures/actions'
-import { tauxTimbre, timbre, type Taux } from '@/lib/calculs'
-import { da, lireMontant, nombre, taux } from '@/lib/format'
+import { da, lireMontant, nombre } from '@/lib/format'
 import type { ChampsCheque } from '@/lib/lecture'
 import { SCANNER } from '@/lib/modes'
 import type { ModePaiement } from '@/lib/types'
@@ -14,7 +13,6 @@ import { ZoneScan, type Joint } from './ZoneScan'
 
 type Props = {
   facture: { id: string; numero: string; client_nom: string; reste: number; mode_paiement?: ModePaiement | null }
-  bareme: Taux
   jour: string
   // Trésorerie : les comptes en banque en DA où peut arriver un virement (le principal d'abord), et s'il suit sa trésorerie.
   comptes?: { id: string; nom: string; principal: boolean }[]
@@ -33,7 +31,7 @@ const SCANS = {
 } as const
 
 // Fenêtre « Enregistrer un paiement » : virement, chèque ou espèces.
-export function FormPaiement({ facture, bareme, jour, comptes = [], tresorerie = false }: Props) {
+export function FormPaiement({ facture, jour, comptes = [], tresorerie = false }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerPaiement, {})
   const [mode, setMode] = useState<ModePaiement>(facture.mode_paiement ?? 'virement')
   const [montant, setMontant] = useState(nombre(facture.reste))
@@ -48,7 +46,6 @@ export function FormPaiement({ facture, bareme, jour, comptes = [], tresorerie =
   const [tireur, setTireur] = useState('')
 
   const m = lireMontant(montant)
-  const droit = mode === 'especes' ? timbre(m, bareme) : 0
   const apres = facture.reste - m
   const saisir = (champ: string, poser: (v: string) => void) => (e: { target: { value: string } }) => {
     poser(e.target.value)
@@ -172,27 +169,10 @@ export function FormPaiement({ facture, bareme, jour, comptes = [], tresorerie =
           </div>
         )}
         {mode === 'especes' && (
-          <>
-            <div className="encart timbre">
-              <div>
-                <span>Montant du paiement</span>
-                <span className="chiffre">{da(m)}</span>
-              </div>
-              <div>
-                <span>Droit de timbre ({taux(tauxTimbre(m, bareme))}&nbsp;%)</span>
-                <span className="chiffre">{da(droit)}</span>
-              </div>
-              <div className="trait" />
-              <div className="fort">
-                <span>À encaisser en espèces</span>
-                <span className="chiffre">{da(m + droit)}</span>
-              </div>
-            </div>
-            <p className="remarque">
-              <Icone nom="coche" taille={16} />
-              <span>Ce paiement en espèces est enregistré sur la facture et compté dans l’encaissé en main.</span>
-            </p>
-          </>
+          <p className="remarque">
+            <Icone nom="coche" taille={16} />
+            <span>Ce paiement en espèces est enregistré sur la facture et compté dans l’encaissé en main.</span>
+          </p>
         )}
         {m > 0 && m <= facture.reste && (
           <p className="note">{apres === 0 ? 'Après ce paiement, la facture sera payée en totalité.' : `Après ce paiement, il restera ${da(apres)} à payer.`}</p>
