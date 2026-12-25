@@ -1,6 +1,8 @@
+import Link from 'next/link'
 import { connection } from 'next/server'
 import { Suspense, type ReactNode } from 'react'
 import { joursRestants } from '@/lib/ads'
+import { analyserCampagnes, besoinsPersonnes } from '@/lib/analyse-campagnes'
 import { partDe } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import {
@@ -24,6 +26,7 @@ import { couvertureDesCampagnes } from '@/lib/couverture-meta'
 import { couvertureTiktokDesCampagnes } from '@/lib/couverture-tiktok'
 import type { CampagneClient, MesAds } from '@/lib/espace-client'
 import { da, nombre } from '@/lib/format'
+import { AnalyseCampagnes } from './AnalyseCampagnes'
 import { MenuColonnesClient } from './MenuColonnesClient'
 import { MenuFiltre } from './MenuFiltre'
 import { RechercheCampagnes } from './RechercheCampagnes'
@@ -48,6 +51,8 @@ export function lireFiltres(p: Record<string, string | string[] | undefined>): F
   const un = (v: string | string[] | undefined) => (Array.isArray(v) ? (v[0] ?? '') : (v ?? '')).trim().slice(0, 120)
   return { q: un(p.q), budget: un(p.budget), plateforme: un(p.plateforme), type: un(p.type), etat: un(p.etat) }
 }
+// L'onglet « Analyse » des campagnes, pris dans l'adresse (?campagnes=analyse) ; sinon le tableau.
+export const lireAnalyse = (p: Record<string, string | string[] | undefined>) => (Array.isArray(p.campagnes) ? p.campagnes[0] : p.campagnes) === 'analyse'
 
 function Case({ col, l, jour }: { col: ColonneClient; l: LigneCampagne; jour: string }) {
   const c = l.c
@@ -147,6 +152,34 @@ async function TotalAvecMeta({ cols, lignes }: { cols: ColonneClient[]; lignes: 
   return <Total cols={cols} lignes={lignes} ensembles={{ meta, tiktok }} />
 }
 
+// L'onglet « Analyse » (maquette validée le 25/12/2026). Les personnes touchées de chaque plateforme : une seule campagne
+// donne les siennes ; plusieurs se lisent sans doublon chez Meta et chez TikTok, au moment de la demande seulement.
+function Analyse({ lignes, caches }: { lignes: LigneCampagne[]; caches: string[] }) {
+  const besoins = besoinsPersonnes(lignes)
+  if (besoins.some((b) => b.ids)) {
+    return (
+      <Suspense fallback={<AnalyseCampagnes analyse={analyserCampagnes(lignes, caches, null)} />}>
+        <AnalyseAvecPersonnes lignes={lignes} caches={caches} />
+      </Suspense>
+    )
+  }
+  const personnes = Object.fromEntries(besoins.map((b) => [b.plateforme, b.seule]))
+  return <AnalyseCampagnes analyse={analyserCampagnes(lignes, caches, personnes)} />
+}
+
+async function AnalyseAvecPersonnes({ lignes, caches }: { lignes: LigneCampagne[]; caches: string[] }) {
+  await connection()
+  const lues = await Promise.all(
+    besoinsPersonnes(lignes).map(async (b): Promise<[string, number | null]> => {
+      if (b.seule !== null) return [b.plateforme, b.seule]
+      if (!b.ids) return [b.plateforme, null]
+      const ensemble = await (b.plateforme === 'TikTok' ? couvertureTiktokDesCampagnes(b.ids) : couvertureDesCampagnes(b.ids))
+      return [b.plateforme, ensemble && ensemble.couverture > 0 ? ensemble.couverture : null]
+    }),
+  )
+  return <AnalyseCampagnes analyse={analyserCampagnes(lignes, caches, Object.fromEntries(lues))} />
+}
+
 export function CampagnesClient({
   ads,
   campagnes,
@@ -158,6 +191,7 @@ export function CampagnesClient({
   rapport = false,
   garde = [],
   vue = '',
+  analyse = false,
 }: {
   ads: MesAds
   // Les campagnes dans l'ordre de la page : celles des budgets en cours d'abord, les terminées à la fin.
@@ -174,6 +208,8 @@ export function CampagnesClient({
   garde?: [string, string][]
   // Le client, dans la vue client de sa fiche : le choix des colonnes n'y vaut que pour moi.
   vue?: string
+  // L'onglet « Analyse » à la place du tableau (maquette validée le 25/12/2026) : les mêmes filtres valent pour les deux.
+  analyse?: boolean
 }) {
   const actuel = colonnesDuClient(choix, ads.indicateurs_caches)
   const cols = colonnesTableauClient(actuel.cles)
@@ -190,10 +226,15 @@ export function CampagnesClient({
     type: types.includes(filtres.type) ? filtres.type : '',
     etat: etats.some(([e]) => e === filtres.etat) ? filtres.etat : '',
   }
-  const pris = (x: FiltresCampagnes) => [...garde, ...(['budget', 'plateforme', 'type', 'etat'] as const).flatMap((k): [string, string][] => (x[k] ? [[k, x[k]]] : []))]
-  const lien = (change: Partial<FiltresCampagnes>) => {
+  // Les filtres et la recherche gardent l'onglet ouvert ; les onglets gardent les filtres.
+  const pris = (x: FiltresCampagnes, enAnalyse = analyse): [string, string][] => [
+    ...garde,
+    ...(enAnalyse ? ([['campagnes', 'analyse']] as [string, string][]) : []),
+    ...(['budget', 'plateforme', 'type', 'etat'] as const).flatMap((k): [string, string][] => (x[k] ? [[k, x[k]]] : [])),
+  ]
+  const lien = (change: Partial<FiltresCampagnes>, enAnalyse = analyse) => {
     const x = { ...f, ...change }
-    const p = new URLSearchParams(pris(x))
+    const p = new URLSearchParams(pris(x, enAnalyse))
     if (x.q) p.set('q', x.q)
     const suite = p.toString()
     return `${base}${suite ? `?${suite}` : ''}`
@@ -205,7 +246,19 @@ export function CampagnesClient({
     <section className="pile" id="campagnes">
       <div className="ligne entre">
         <h2>Campagnes</h2>
-        {campagnes.length > 0 && !rapport && <MenuColonnesClient actuel={actuel} caches={ads.indicateurs_caches} vue={vue} />}
+        {campagnes.length > 0 && !rapport && (
+          <div className="ligne">
+            {!analyse && <MenuColonnesClient actuel={actuel} caches={ads.indicateurs_caches} vue={vue} />}
+            <nav className="onglets controle" aria-label="Vue des campagnes">
+              <Link href={lien({}, false)} aria-current={analyse ? undefined : 'true'} scroll={false}>
+                Tableau
+              </Link>
+              <Link href={lien({}, true)} aria-current={analyse ? 'true' : undefined} scroll={false}>
+                Analyse
+              </Link>
+            </nav>
+          </div>
+        )}
       </div>
       {campagnes.length === 0 ? (
         <p className="sous">{rapport ? 'Aucune campagne sur cette période.' : vous ? 'Aucune campagne pour l’instant. Votre agence prépare votre plan média : vos campagnes apparaîtront ici.' : 'Aucune campagne pour ce client pour l’instant.'}</p>
@@ -244,6 +297,13 @@ export function CampagnesClient({
             />
           </div>
           )}
+          {analyse ? (
+            lignes.length === 0 ? (
+              <p className="sous">Aucune campagne ne correspond.</p>
+            ) : (
+              <Analyse lignes={lignes} caches={ads.indicateurs_caches} />
+            )
+          ) : (
           <div className="tableau bloc buying-table serre cadre-campagnes" role="region" aria-label="Campagnes" tabIndex={0}>
             <table>
               <thead>
@@ -286,6 +346,7 @@ export function CampagnesClient({
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
     </section>

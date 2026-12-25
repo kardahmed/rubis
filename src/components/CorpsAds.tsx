@@ -15,7 +15,7 @@ import type { Client } from '@/lib/types'
 // « tableau » : l'adresse de la page, la recherche et les filtres pris, et les colonnes choisies par le compte connecté.
 // « carte » : la carte animée (maquette validée le 21/12/2026), à la place de « Répartition du budget » ; rien quand la page
 // n'a pas de carte à montrer. Sans « carte », la répartition reste (pages qui n'ont pas encore la carte).
-export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau, carte }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes; garde?: [string, string][]; vue?: string }; carte?: ReactNode }) {
+export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau, carte }: { budgetAds: Client['budget_ads']; ads: MesAds; jour: string; vous?: boolean; tableau: { base: string; filtres: FiltresCampagnes; choix: ChoixColonnes; garde?: [string, string][]; vue?: string; analyse?: boolean }; carte?: ReactNode }) {
   const bc = budgetAds === 'bc'
   const ouverts = ads.budgets.filter((b) => b.etat === 'ouvert')
   // Payé d'avance, sans budget en cours : les chiffres sont ceux de son dernier budget terminé (proposition du 17/12/2026).
@@ -113,7 +113,7 @@ export function CorpsAds({ budgetAds, ads, jour, vous = true, tableau, carte }: 
         </section>
       )}
 
-      <CampagnesClient ads={ads} campagnes={campagnes} jour={jour} vous={vous} base={tableau.base} filtres={tableau.filtres} choix={tableau.choix} garde={tableau.garde} vue={tableau.vue} />
+      <CampagnesClient ads={ads} campagnes={campagnes} jour={jour} vous={vous} base={tableau.base} filtres={tableau.filtres} choix={tableau.choix} garde={tableau.garde} vue={tableau.vue} analyse={tableau.analyse} />
 
       {avecAdsets.length > 0 && (
         <section className="pile">

@@ -6658,6 +6658,82 @@ button.creatif-vignette {
   }
 }
 
+/* ---------- Espace d'un client, onglet « Analyse » des campagnes (maquette validée le 25/12/2026) ---------- */
+/* Le coût total et « Estimer pour » en tête ; les mesures par famille dans une boîte qui défile, les titres collés en haut. */
+.an-bloc {
+  padding: 0;
+  overflow: hidden;
+}
+.an-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--filet);
+}
+.an-total {
+  font-size: 17px;
+  font-weight: 700;
+}
+.an-estimer {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gris);
+}
+.an-montant {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 170px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--bord);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--encre);
+  font-variant-numeric: tabular-nums;
+}
+.an-montant:focus-within {
+  outline: 2px solid var(--rubis);
+  outline-offset: 2px;
+}
+.an-montant input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+  outline: none;
+}
+.an-cadre {
+  max-height: 640px;
+  overflow: auto;
+}
+.an-cadre table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.an-cadre thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.an-cadre .ligne-groupe td {
+  background: var(--surface-2);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
 /* ---------- Fiche client, « Indicateurs dans son espace » (maquette validée le 17/12/2026) ---------- */
 /* Les mêmes cases que la fenêtre « Personnaliser les colonnes », sur trois colonnes pour que la fenêtre reste courte. */
 .dialogue:has(.indicateurs-espace) {

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
-import { lireFiltres } from '@/components/CampagnesClient'
+import { lireAnalyse, lireFiltres } from '@/components/CampagnesClient'
 import { CarteAds } from '@/components/CarteAds'
 import { CorpsAds } from '@/components/CorpsAds'
 import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
@@ -88,7 +88,7 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
         budgetAds={client.budget_ads}
         ads={ads}
         jour={jour}
-        tableau={{ base: cheminEspace('/espace/ads'), filtres: lireFiltres(params), choix: colonnesVue ?? espace.colonnes, garde: choisie ? [['societe', choisie]] : [], vue: clientVu() }}
+        tableau={{ base: cheminEspace('/espace/ads'), filtres: lireFiltres(params), choix: colonnesVue ?? espace.colonnes, garde: choisie ? [['societe', choisie]] : [], vue: clientVu(), analyse: lireAnalyse(params) }}
         carte={carte ? <CarteAds carte={carte} /> : null}
       />
       {quiRepond && regarde && <QuiRepond q={quiRepond} sous={regarde.genre === 'bc' ? `Bon de commande ${nomBudgetClient(regarde).replace(/^BC\s*/i, '')}` : `Budget ${nomBudgetClient(regarde)}`} carte={Boolean(carte)} />}

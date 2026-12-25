@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { lireFiltres } from '@/components/CampagnesClient'
+import { lireAnalyse, lireFiltres } from '@/components/CampagnesClient'
 import { CorpsAds } from '@/components/CorpsAds'
 import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
@@ -106,7 +106,7 @@ export default async function ClientDeLAgence({ params, searchParams }: { params
         )}
       </section>
 
-      <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} vous={false} tableau={{ base: `/espace/clients/${client.id}`, filtres: lireFiltres(filtresPris), choix: espace.colonnes }} />
+      <CorpsAds budgetAds={client.budget_ads} ads={ads} jour={jour} vous={false} tableau={{ base: `/espace/clients/${client.id}`, filtres: lireFiltres(filtresPris), choix: espace.colonnes, analyse: lireAnalyse(filtresPris) }} />
 
       {ads.demandes.length > 0 && (
         <section className="pile">
