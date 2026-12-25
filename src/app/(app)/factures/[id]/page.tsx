@@ -8,11 +8,11 @@ import { FraisFacture, RapporteFacture } from '@/components/FraisFacture'
 import { PastilleFacture } from '@/components/pastilles'
 import { SuiviCheque } from '@/components/SuiviCheque'
 import { Entete, Icone, classeBouton } from '@/components/ui'
-import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, tauxTimbre, totaux, type Taux } from '@/lib/calculs'
+import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, totaux } from '@/lib/calculs'
 import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
 import { lireFraisFacture } from '@/lib/donnees-tresorerie'
-import { da, taux } from '@/lib/format'
+import { da } from '@/lib/format'
 import { MODES, PREUVES } from '@/lib/modes'
 import { createClient } from '@/lib/supabase/server'
 
@@ -64,7 +64,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
   const remplaceePar = liens.find((f) => f.id === facture.id)?.remplacee_par ?? null
   const nouvelle = remplaceePar ? (await supabase.from('factures').select('id,numero').eq('id', remplaceePar).maybeSingle()).data : null
   const ancienne = liens.find((f) => f.remplacee_par === facture.id) ?? null
-  // Ce que le client a payé (sans le droit de timbre ni les chèques rejetés), pour ce que la facture rapporte une fois ses frais ôtés.
+  // Ce que le client a payé (sans les chèques rejetés), pour ce que la facture rapporte une fois ses frais ôtés.
   const payeClient = facture.paiements.filter((p) => p.cheque_statut !== 'rejete').reduce((a, p) => a + p.montant, 0)
   // Le projet de la facture (l'agence d'office), quand il y en a plusieurs.
   const projet = projets.length > 1 ? projets.find((p) => p.id === projetOuAgence(facture.projet_id, projets)) : undefined
@@ -72,11 +72,10 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
   const jour = aujourdhui()
   const { etat, retard } = etatFacture(facture, jour)
   const t = totaux(facture.lignes)
-  const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
   // Remise sur le total : le total de la facture est déjà après elle.
   const remiseTotal = Number(facture.remise_globale ?? 0)
-  const aPayer = facture.total + facture.timbre
-  const regle = facture.paye + facture.timbre
+  const aPayer = facture.total
+  const regle = facture.paye
   // Chèques reçus ou déposés, pas encore apparus sur le compte.
   const enAttente = facture.paiements.filter((p) => p.cheque_statut === 'recu' || p.cheque_statut === 'depose').reduce((a, p) => a + p.montant, 0)
   const pct = aPayer - facture.avoir > 0 ? Math.round((regle / (aPayer - facture.avoir)) * 100) : 0
@@ -263,12 +262,6 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                 <span>Total</span>
                 <span className="chiffre">{da(facture.total)}</span>
               </div>
-              {facture.timbre > 0 && (
-                <div>
-                  <span>Droit de timbre (espèces)</span>
-                  <span className="chiffre">{da(facture.timbre)}</span>
-                </div>
-              )}
               <div className="trait" />
               <div className="grand">
                 <span>Total à payer</span>
@@ -295,9 +288,6 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                       <th scope="col" className="num">
                         Montant
                       </th>
-                      <th scope="col" className="num">
-                        Droit de timbre
-                      </th>
                       <th scope="col">Justificatif</th>
                     </tr>
                   </thead>
@@ -317,7 +307,6 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                           <span className="puce fort">{MODES[p.mode]}</span>
                         </td>
                         <td className="num">{da(p.montant)}</td>
-                        <td className={p.timbre ? 'num' : 'num sous'}>{p.timbre ? `${da(p.timbre)} (${taux(tauxTimbre(p.montant, bareme))} %)` : 'Aucun'}</td>
                         <td>
                           {p.justificatif ? (
                             <a href={`/justificatifs/${p.id}`} target="_blank" rel="noreferrer" className="lien-action">
@@ -344,7 +333,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               ))}
             <p className="remarque">
               <Icone nom="coche" taille={16} />
-              <span>Chaque paiement est compté dans l’encaissé, sur un compte ou en main. Le droit de timbre s’ajoute seulement aux paiements en espèces.</span>
+              <span>Chaque paiement est compté dans l’encaissé, sur un compte ou en main.</span>
             </p>
           </section>
 

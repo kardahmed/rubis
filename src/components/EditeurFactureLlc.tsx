@@ -1,7 +1,7 @@
 'use client'
 
 // L'éditeur d'une facture de la LLC (partie 3, lot 2, maquette du 05/12/2026) : son client, sa devise, Stripe ou virement,
-// le lien de paiement Stripe, son projet, ses lignes. Elle part en anglais, sans droit de timbre.
+// le lien de paiement Stripe, son projet, ses lignes. Elle part en anglais.
 import { ApercuPdf } from './ApercuPdf'
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
@@ -309,10 +309,6 @@ export function EditeurFactureLlc({
               <div className="cle-valeur">
                 <span>Langue de la facture</span>
                 <span>Anglais</span>
-              </div>
-              <div className="cle-valeur">
-                <span>Droit de timbre</span>
-                <span>Aucun</span>
               </div>
               {boutonValider(true)}
             </div>

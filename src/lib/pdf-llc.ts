@@ -1,5 +1,5 @@
 // La facture de la LLC en PDF (A4), en anglais, pour ses clients hors d'Algérie (partie 3, lot 2, maquette du 05/12/2026).
-// Même mise en page sobre que les factures de l'auto-entreprise : noir sur blanc, sans le logo Rubis, sans droit de timbre.
+// Même mise en page sobre que les factures de l'auto-entreprise : noir sur blanc, sans le logo Rubis.
 import { Document, Link, Page, StyleSheet, Text, View, type DocumentProps } from '@react-pdf/renderer'
 import { createElement as h, type ComponentProps, type ReactElement } from 'react'
 import { dateAnglais, montantAnglais, montantRemiseLlc, paysEnAnglais, totalAPayer, totalFacture, totalLigne, type ClientLlc, type FactureLlc, type Llc } from './llc'

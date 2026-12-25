@@ -82,7 +82,7 @@ export function FormInfosLlc({ llc }: { llc: Llc }) {
         <p className="remarque" style={{ flex: '1 1 100%' }}>
           <Icone nom="info" taille={16} />
           <span>
-            La prochaine facture de la LLC portera le numéro {numeroSuivant(llc)}. Elles partent en anglais, sans droit de timbre.
+            La prochaine facture de la LLC portera le numéro {numeroSuivant(llc)}. Elles partent en anglais.
           </span>
         </p>
       </Section>

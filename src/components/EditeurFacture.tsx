@@ -387,7 +387,6 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                 ) : null}
               </div>
             )}
-            <p className="note">Un paiement en espèces ajoute le droit de timbre au moment où tu l’enregistres.</p>
           </aside>
         </div>
       </form>

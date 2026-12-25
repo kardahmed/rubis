@@ -100,8 +100,8 @@ export function FraisFacture({ factureId, frais }: { factureId: string; frais: D
   )
 }
 
-// Ce que la facture rapporte : ce que le client a payé (sans le droit de timbre ni les chèques rejetés), moins ses frais en DA.
-// Le bénéfice de la facture : ce qu'elle facture (hors droit de timbre, avoirs ôtés), moins ses frais
+// Ce que la facture rapporte : ce que le client a payé (sans les chèques rejetés), moins ses frais en DA.
+// Le bénéfice de la facture : ce qu'elle facture (avoirs ôtés), moins ses frais
 // (budget Ads dépensé, sous-traitance, impression…). Puis, à ce jour : ce que le client a payé, moins les frais.
 export function RapporteFacture({ facture, paye, frais }: { facture: number; paye: number; frais: DepenseFacture[] }) {
   const total = totalDa(frais)

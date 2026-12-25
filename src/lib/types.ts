@@ -341,7 +341,7 @@ export type Paiement = {
   libelle: string
   mode: ModePaiement
   montant: number
-  // Droit de timbre, pour un paiement en espèces.
+  // Droit de timbre : plus jamais ajouté depuis le 25/12/2026 (Ahmad), toujours 0.
   timbre: number
   cheque_numero: string
   cheque_banque: string

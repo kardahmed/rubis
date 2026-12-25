@@ -168,9 +168,6 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
                     <th scope="col" className="num">
                       Montant
                     </th>
-                    <th scope="col" className="num">
-                      Droit de timbre
-                    </th>
                     <th scope="col">Justificatif</th>
                   </tr>
                 </thead>
@@ -188,7 +185,6 @@ export default async function Fiscalite({ searchParams }: { searchParams: Promis
                         <span className="puce fort">{MODES[p.mode]}</span>
                       </td>
                       <td className="num fort">{da(p.montant)}</td>
-                      <td className={p.timbre ? 'num' : 'num sous'}>{p.timbre ? da(p.timbre) : 'Aucun'}</td>
                       <td>
                         {p.justificatif ? (
                           <a href={`/justificatifs/${p.id}`} target="_blank" rel="noreferrer" className="lien-action">

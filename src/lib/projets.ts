@@ -1,5 +1,5 @@
 // Projets (décisions du 05/12/2026) : ce que chaque projet a fait rentrer, ce qu'il a coûté, et ce qu'il rapporte.
-// Rentré : les paiements des factures du projet (sans le droit de timbre, ni les chèques rejetés).
+// Rentré : les paiements des factures du projet (sans les chèques rejetés).
 // Sorti : les dépenses, la pub et les abonnements payés notés dans la trésorerie avec ce projet.
 // Les dollars et les euros sont comptés en DA aux taux de « Mes informations ». Une facture ou une sortie sans projet va à l'agence.
 // Partie 3 (LLC) : un projet reçoit aussi les paiements des factures de la LLC, avec leurs frais Stripe et ses dépenses.

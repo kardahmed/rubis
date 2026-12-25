@@ -1,7 +1,7 @@
 // Prépare les textes d'une facture ou d'un avoir pour le PDF (le devis a le sien : pdf-devis.ts).
-import { dateFr, ecrireQuantite, ecrireRemise, enDinars, montantRemiseGlobale, tauxTimbre, totaux, type Taux } from './calculs'
+import { dateFr, ecrireQuantite, ecrireRemise, enDinars, montantRemiseGlobale, totaux } from './calculs'
 import { estSociete } from './espace'
-import { da, taux } from './format'
+import { da } from './format'
 import type { DonneesPdf } from './pdf'
 import type { Avoir, Client, Facture, Profil } from './types'
 
@@ -32,11 +32,10 @@ const MODES = { virement: 'par virement', cheque: 'par chèque', especes: 'en es
 
 export function pdfFacture(facture: Facture, client: Client | null, profil: Profil, logo?: string): DonneesPdf {
   const t = totaux(facture.lignes)
-  const bareme: Taux = [Number(profil.timbre_1), Number(profil.timbre_2), Number(profil.timbre_3)]
   // Remise sur le total : les prix des lignes restent les mêmes, elle s'écrit dans les totaux.
   const remiseTotal = montantRemiseGlobale(t.total, facture.remise_type ?? null, Number(facture.remise_valeur ?? 0))
   const total = t.total - remiseTotal
-  const aPayer = total + facture.timbre
+  const aPayer = total
   const meta: [string, string][] = [
     ['Date', dateFr(facture.date)],
     ['Échéance', dateFr(facture.echeance)],
@@ -46,17 +45,12 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
   const mode = facture.mode_paiement ?? client?.mode_paiement ?? null
   if (mode) meta.push(['Paiement', { cheque: 'Par chèque', virement: 'Par virement', especes: 'En espèces' }[mode]])
 
-  const rangs = facture.paiements.flatMap((p) => {
-    const recu = { label: `${p.libelle || 'Paiement'} reçu le ${dateFr(p.date)}, ${MODES[p.mode]}`, valeur: da(p.montant) }
-    return p.timbre > 0
-      ? [recu, { label: `Droit de timbre réglé avec ce paiement (${taux(tauxTimbre(p.montant, bareme))} %)`, valeur: da(p.timbre) }]
-      : [recu]
-  })
+  const rangs = facture.paiements.map((p) => ({ label: `${p.libelle || 'Paiement'} reçu le ${dateFr(p.date)}, ${MODES[p.mode]}`, valeur: da(p.montant) }))
   const virement = [profil.banque, profil.rib && `RIB ${profil.rib}`].filter(Boolean).join(', ')
   const cheque = profil.ordre_cheque || profil.nom
   const parVirement = virement && `Par virement : ${virement}.`
   const parCheque = cheque && `Par chèque, à l’ordre de ${cheque}.`
-  const enEspeces = 'En espèces : le droit de timbre s’ajoute au montant payé.'
+  const enEspeces = 'En espèces.'
   // Un mode de paiement attendu : seul celui-ci est indiqué.
   const solde = (
     mode === 'cheque' ? [parCheque] : mode === 'virement' ? [parVirement] : mode === 'especes' ? [enEspeces] : [[parVirement, parCheque].filter(Boolean).join(' '), enEspeces]
@@ -81,11 +75,8 @@ export function pdfFacture(facture: Facture, client: Client | null, profil: Prof
       ...(t.remise > 0 || remiseTotal > 0 ? [{ label: 'Sous-total', valeur: da(t.brut) }] : []),
       ...(t.remise > 0 ? [{ label: 'Remises', valeur: moins(t.remise) }] : []),
       ...(remiseTotal > 0 ? [{ label: t.remise > 0 ? 'Remise sur le total' : 'Remise', valeur: moins(remiseTotal) }] : []),
-      ...(facture.timbre > 0
-        ? [{ label: 'Total', valeur: da(total) }, { label: 'Droit de timbre (paiement en espèces)', valeur: da(facture.timbre) }]
-        : []),
     ],
-    total: { label: facture.timbre > 0 ? 'Total à payer' : 'Total', valeur: da(aPayer) },
+    total: { label: 'Total', valeur: da(aPayer) },
     mention: facture.mention_tva || profil.mention_tva,
     enLettres: enDinars(aPayer),
     encadre:

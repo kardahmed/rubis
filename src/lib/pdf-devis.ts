@@ -246,7 +246,7 @@ function pageDevis(devis: Devis, client: Client | null, profil: Profil, em: Emet
       { style: [s.boite, s.boiteConditions] },
       t(s.titreBoite, 'Conditions de paiement'),
       ...conditions.map(([label, valeur]) => ligneMontant(label, valeur, label)),
-      t(s.note, 'Par virement, par chèque ou en espèces. Un paiement en espèces ajoute le droit de timbre.'),
+      t(s.note, 'Par virement, par chèque ou en espèces.'),
     ),
     h(
       View,

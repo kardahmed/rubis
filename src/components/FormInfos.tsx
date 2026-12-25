@@ -132,14 +132,10 @@ export function FormInfos({ profil, lecture }: { profil: Profil; lecture: boolea
         )}
       </Section>
 
-      <Section titre="Paiement" aide="Coordonnées affichées en bas des factures, et timbre appliqué aux paiements en espèces.">
+      <Section titre="Paiement" aide="Coordonnées affichées en bas des factures.">
         <Champ id="banque" label="Banque" placeholder="Nom de la banque" defaultValue={v('banque')} maxLength={120} />
         <Champ id="rib" label="RIB" placeholder="20 chiffres" defaultValue={v('rib')} maxLength={40} />
         <Champ id="ordre_cheque" label="Chèques à l’ordre de" defaultValue={v('ordre_cheque')} maxLength={160} />
-        <div className="legende">Droit de timbre sur les paiements en espèces</div>
-        <Champ id="timbre_1" label="Jusqu’à 30 000 DA" unite="%" droite inputMode="decimal" defaultValue={v('timbre_1', taux)} />
-        <Champ id="timbre_2" label="De 30 001 à 100 000 DA" unite="%" droite inputMode="decimal" defaultValue={v('timbre_2', taux)} />
-        <Champ id="timbre_3" label="Au-delà de 100 000 DA" unite="%" droite inputMode="decimal" defaultValue={v('timbre_3', taux)} />
       </Section>
 
       <Section titre="Numérotation" aide="Chaque série se suit sans trou. Le prochain numéro continue la série en cours.">

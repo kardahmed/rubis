@@ -25,7 +25,6 @@ export async function GET(requete: Request) {
   ])
 
   const chiffre = paiements.reduce((a, p) => a + p.montant, 0)
-  const timbres = paiements.reduce((a, p) => a + p.timbre, 0)
   const tauxIfu = Number(profil.ifu_taux)
   const ifu = impot(chiffre, tauxIfu, profil.ifu_minimum)
   const activite = profil.activites[0]
@@ -50,7 +49,6 @@ export async function GET(requete: Request) {
     ['Encaissé par virement', ...parMode('virement')],
     ['Encaissé par chèque', ...parMode('cheque')],
     ['Encaissé en espèces', ...parMode('especes')],
-    ['Droit de timbre collecté sur les espèces', timbres, 'Non compris dans le chiffre d’affaires'],
     [
       'IFU estimé',
       ifu.du,
@@ -64,17 +62,16 @@ export async function GET(requete: Request) {
     ['CASNOS', '', etat('casnos', 'Payée', 'À payer')],
     [],
     ['Journal des encaissements'],
-    ['Date', 'Facture', 'Client', 'Mode', 'Montant en DA', 'Droit de timbre en DA', 'Chèque'],
+    ['Date', 'Facture', 'Client', 'Mode', 'Montant en DA', 'Chèque'],
     ...[...paiements].reverse().map((p) => [
       dateFr(p.date),
       p.facture_numero,
       p.client_nom,
       MODES[p.mode],
       p.montant,
-      p.timbre,
       p.mode === 'cheque' ? [p.cheque_numero && `n° ${p.cheque_numero}`, p.cheque_banque].filter(Boolean).join(', ') : '',
     ]),
-    ['Total', '', '', '', chiffre, timbres],
+    ['Total', '', '', '', chiffre],
     [],
     ['Montants estimés à partir des encaissements enregistrés. À confirmer auprès de la recette des impôts ou d’un comptable.'],
   ]

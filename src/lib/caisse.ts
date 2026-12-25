@@ -54,7 +54,7 @@ export async function lireCaisse(mois: string) {
   const sansTaux = comptes.some((c) => c.finDa === null)
 
   const entrees = t.paiements.filter((p) => p.date >= du && p.date <= au)
-  const entre = entrees.reduce((s, p) => s + p.montant + p.timbre, 0)
+  const entre = entrees.reduce((s, p) => s + p.montant, 0)
   const parGroupe = new Map<string, number>()
   for (const l of sorties) {
     const g = groupeCategorie(l.categorie) ?? 'aucun'

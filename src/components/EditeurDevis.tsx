@@ -498,7 +498,7 @@ function Editeur({ devis, clients, services, activites, defauts, jour, clientIni
               </p>
             </div>
             <p className="note">
-              Paiement par virement, par chèque ou en espèces. Un paiement en espèces ajoute le droit de timbre à la facture.
+              Paiement par virement, par chèque ou en espèces.
             </p>
           </section>
 

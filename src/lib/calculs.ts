@@ -1,4 +1,4 @@
-// Calculs communs : lignes de devis et de facture, droit de timbre, état d'une facture, dates, montant en lettres.
+// Calculs communs : lignes de devis et de facture, état d'une facture, dates, montant en lettres.
 
 // ---------- Dates (chaînes AAAA-MM-JJ, comme dans la base) ----------
 
@@ -135,21 +135,6 @@ export const totaux = (lignes: { brut: number; remise: number; net: number }[]) 
 // « 2 mois », « 1 », « 1,5 »
 export const ecrireQuantite = (quantite: number, unite: string) =>
   `${String(Number(quantite)).replace('.', ',')}${unite ? ` ${unite}` : ''}`
-
-// ---------- Droit de timbre sur un paiement en espèces ----------
-
-export type Taux = [number, number, number]
-export const TAUX_DEFAUT: Taux = [1, 1.5, 2]
-
-// Taux selon le montant : jusqu'à 30 000 DA, de 30 001 à 100 000 DA, au-delà.
-export const tauxTimbre = (montant: number, taux: Taux = TAUX_DEFAUT) =>
-  montant <= 30_000 ? taux[0] : montant <= 100_000 ? taux[1] : taux[2]
-
-// Par tranche de 100 DA ou fraction, 5 DA au minimum, rien jusqu'à 300 DA.
-export const timbre = (montant: number, taux: Taux = TAUX_DEFAUT) => {
-  if (montant <= 300) return 0
-  return Math.max(5, Math.round(Math.ceil(montant / 100) * tauxTimbre(montant, taux)))
-}
 
 // ---------- État d'une facture ----------
 

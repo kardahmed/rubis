@@ -7,9 +7,8 @@ const NOMS: [ModePaiement[], string][] = [
   [['especes'], 'Encaissé en main'],
 ]
 
-export function ParMode({ paiements }: { paiements: { mode: ModePaiement; montant: number; timbre: number }[] }) {
+export function ParMode({ paiements }: { paiements: { mode: ModePaiement; montant: number }[] }) {
   const total = paiements.reduce((a, p) => a + p.montant, 0)
-  const timbres = paiements.reduce((a, p) => a + p.timbre, 0)
   return (
     <>
       {NOMS.map(([modes, nom]) => {
@@ -32,10 +31,6 @@ export function ParMode({ paiements }: { paiements: { mode: ModePaiement; montan
           </div>
         )
       })}
-      <div className="pied-bloc">
-        <span>Droit de timbre collecté sur les espèces</span>
-        <span>{da(timbres)}</span>
-      </div>
     </>
   )
 }

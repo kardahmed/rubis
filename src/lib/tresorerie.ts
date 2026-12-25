@@ -82,8 +82,8 @@ const effetsMouvement = (m: Mouvement): Effet[] => {
   if (!m.vers) return [sortie]
   return [sortie, { compte: m.vers, date: m.date, montant: m.genre === 'achat' ? (m.recu ?? 0) : m.montant, banque: true }]
 }
-// Un paiement en espèces entre avec son droit de timbre : c'est le liquide reçu.
-const effetPaiement = (p: PaiementRecu): Effet => ({ compte: p.compte_id, date: p.date, montant: p.montant + p.timbre, banque: true })
+// Un paiement entre pour son montant (plus de droit de timbre, 25/12/2026).
+const effetPaiement = (p: PaiementRecu): Effet => ({ compte: p.compte_id, date: p.date, montant: p.montant, banque: true })
 
 export const effetsDe = (compte: Compte, mouvements: Mouvement[], paiements: PaiementRecu[]) =>
   [...mouvements.flatMap(effetsMouvement), ...paiements.map(effetPaiement)].filter((e) => e.compte === compte.id && e.date >= compte.depart_le)
@@ -196,12 +196,12 @@ export const lignesTresorerie = (
       date: p.date,
       cle: p.created_at,
       titre: TITRE_PAIEMENT[p.mode],
-      detail: [p.facture_numero, p.timbre ? `dont ${da(p.timbre)} de timbre` : ''].filter(Boolean).join(', '),
+      detail: p.facture_numero,
       de: p.client_nom,
       vers: nom(p.compte_id),
       deId: null,
       versId: p.compte_id,
-      montant: p.montant + p.timbre,
+      montant: p.montant,
       recu: null,
       devise: devise(p.compte_id),
       deviseRecue: null,
