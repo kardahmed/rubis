@@ -1,7 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { COLONNES, PREREGLAGES, colonnesValables, formuleComplete, lireFormule, type FormatIndicateur, type Indicateur } from '@/lib/colonnes'
+import { colonnesValables, formuleComplete, lireFormule, type FormatIndicateur, type Indicateur } from '@/lib/colonnes'
+import { TABLES_COLONNES, type PlateformeColonnes } from '@/lib/donnees-colonnes'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { jetonTiktok } from '@/lib/donnees-tiktok'
 import { ErreurMeta, apercuPubMeta, phraseErreurMeta } from '@/lib/meta-api'
@@ -44,72 +45,82 @@ async function moi() {
   const { supabase, id } = await utilisateur()
   return id ? { supabase, id } : null
 }
-async function mesIndicateurs(supabase: Awaited<ReturnType<typeof utilisateur>>['supabase']): Promise<Indicateur[]> {
-  const { data } = await supabase.from('buying_indicateurs').select('id,nom,formule,format,description')
+// Meta, ou l'onglet TikTok (lot E, maquette validée le 25/12/2026) : ses propres tables, ses propres colonnes. Ce qui vient du
+// navigateur et n'est pas « tiktok » est Meta.
+const plateformeDe = (x: unknown): PlateformeColonnes => (x === 'tiktok' ? 'tiktok' : 'meta')
+async function mesIndicateurs(supabase: Awaited<ReturnType<typeof utilisateur>>['supabase'], plateforme: PlateformeColonnes): Promise<Indicateur[]> {
+  const t = TABLES_COLONNES[plateforme]
+  const { data } = await supabase.from(t.indicateurs).select('id,nom,formule,format,description')
   return ((data ?? []) as { id: string; nom: string; formule: unknown; format: FormatIndicateur; description: string }[]).flatMap((x) => {
-    const formule = lireFormule(x.formule)
+    const formule = lireFormule(x.formule, t.catalogue)
     return formule ? [{ ...x, formule }] : []
   })
 }
 
 // Le préréglage affiché : un de Rubis (« performance »…) ou un des miens (« p:<id> »). Il reste en place à la prochaine visite.
-export async function choisirPrereglage(prereglage: string): Promise<Fait> {
+export async function choisirPrereglage(prereglage: string, plateforme?: PlateformeColonnes): Promise<Fait> {
   const m = await moi()
   if (!m) return { probleme: 'Reconnecte-toi à Rubis.' }
-  const connu = PREREGLAGES.some((p) => p.cle === prereglage)
+  const t = TABLES_COLONNES[plateformeDe(plateforme)]
+  const connu = t.catalogue.prereglages.some((p) => p.cle === prereglage)
   if (!connu) {
     if (!/^p:[0-9a-f-]{36}$/.test(prereglage)) return { probleme: 'Préréglage inconnu.' }
-    const { data } = await m.supabase.from('buying_prereglages').select('id').eq('id', prereglage.slice(2)).maybeSingle()
+    const { data } = await m.supabase.from(t.prereglages).select('id').eq('id', prereglage.slice(2)).maybeSingle()
     if (!data) return { probleme: 'Préréglage inconnu.' }
   }
-  const { error } = await m.supabase.from('buying_reglages').upsert({ user_id: m.id, prereglage, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
+  const { error } = await m.supabase.from(t.reglages).upsert({ user_id: m.id, prereglage, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
   if (error) return { probleme: REFUS }
   revalidatePath('/media-buying')
   return { ok: true }
 }
 
 // « Appliquer » : les colonnes cochées, dans l'ordre choisi, sans en faire un préréglage.
-export async function appliquerColonnes(colonnes: string[]): Promise<Fait> {
+export async function appliquerColonnes(colonnes: string[], plateforme?: PlateformeColonnes): Promise<Fait> {
   const m = await moi()
   if (!m) return { probleme: 'Reconnecte-toi à Rubis.' }
-  const cles = colonnesValables(colonnes, await mesIndicateurs(m.supabase))
+  const pf = plateformeDe(plateforme)
+  const t = TABLES_COLONNES[pf]
+  const cles = colonnesValables(colonnes, await mesIndicateurs(m.supabase, pf), t.catalogue)
   if (cles.length === 0) return { probleme: 'Coche au moins une colonne.' }
-  const { error } = await m.supabase.from('buying_reglages').upsert({ user_id: m.id, prereglage: 'libre', colonnes: cles, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
+  const { error } = await m.supabase.from(t.reglages).upsert({ user_id: m.id, prereglage: 'libre', colonnes: cles, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
   if (error) return { probleme: REFUS }
   revalidatePath('/media-buying')
   return { ok: true }
 }
 
 // « Enregistrer comme préréglage » : il s'ajoute à « Mes préréglages » et devient celui qui est affiché. Le même nom le remplace.
-export async function enregistrerPrereglage(nom: string, colonnes: string[]): Promise<Fait> {
+export async function enregistrerPrereglage(nom: string, colonnes: string[], plateforme?: PlateformeColonnes): Promise<Fait> {
   const m = await moi()
   if (!m) return { probleme: 'Reconnecte-toi à Rubis.' }
+  const pf = plateformeDe(plateforme)
+  const t = TABLES_COLONNES[pf]
   const propre = String(nom ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (!propre) return { probleme: 'Donne un nom au préréglage.' }
-  if (PREREGLAGES.some((p) => p.nom.toLowerCase() === propre.toLowerCase())) return { probleme: 'Ce nom est celui d’un préréglage de Rubis : choisis-en un autre.' }
-  const cles = colonnesValables(colonnes, await mesIndicateurs(m.supabase))
+  if (t.catalogue.prereglages.some((p) => p.nom.toLowerCase() === propre.toLowerCase())) return { probleme: 'Ce nom est celui d’un préréglage de Rubis : choisis-en un autre.' }
+  const cles = colonnesValables(colonnes, await mesIndicateurs(m.supabase, pf), t.catalogue)
   if (cles.length === 0) return { probleme: 'Coche au moins une colonne.' }
-  const { data, error } = await m.supabase.from('buying_prereglages').upsert({ user_id: m.id, nom: propre, colonnes: cles }, { onConflict: 'user_id,nom' }).select('id').single()
+  const { data, error } = await m.supabase.from(t.prereglages).upsert({ user_id: m.id, nom: propre, colonnes: cles }, { onConflict: 'user_id,nom' }).select('id').single()
   if (error || !data) return { probleme: REFUS }
-  const { error: e2 } = await m.supabase.from('buying_reglages').upsert({ user_id: m.id, prereglage: `p:${(data as { id: string }).id}`, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
+  const { error: e2 } = await m.supabase.from(t.reglages).upsert({ user_id: m.id, prereglage: `p:${(data as { id: string }).id}`, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
   if (e2) return { probleme: REFUS }
   revalidatePath('/media-buying')
   return { ok: true }
 }
 
 // « Enregistrer l'indicateur » : une formule entre des indicateurs. Il devient une colonne au choix, sur les trois onglets.
-export async function enregistrerIndicateur(v: { nom: string; formule: unknown; format: string; description: string }): Promise<{ indicateur: Indicateur } | { probleme: string }> {
+export async function enregistrerIndicateur(v: { nom: string; formule: unknown; format: string; description: string }, plateforme?: PlateformeColonnes): Promise<{ indicateur: Indicateur } | { probleme: string }> {
   const m = await moi()
   if (!m) return { probleme: 'Reconnecte-toi à Rubis.' }
+  const t = TABLES_COLONNES[plateformeDe(plateforme)]
   const nom = String(v?.nom ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (!nom) return { probleme: 'Donne un nom à l’indicateur.' }
-  if (COLONNES.some((c) => c.nom.toLowerCase() === nom.toLowerCase())) return { probleme: 'Ce nom est déjà celui d’une colonne de Rubis : choisis-en un autre.' }
-  const formule = lireFormule(v?.formule)
+  if (t.catalogue.colonnes.some((c) => c.nom.toLowerCase() === nom.toLowerCase())) return { probleme: 'Ce nom est déjà celui d’une colonne de Rubis : choisis-en un autre.' }
+  const formule = lireFormule(v?.formule, t.catalogue)
   // Une formule qui ne se calcule pas (un signe en trop, une parenthèse ouverte) ne s'enregistre pas.
   if (!formule || !formuleComplete(formule)) return { probleme: 'La formule n’est pas complète : un indicateur, un signe, un indicateur.' }
   const format: FormatIndicateur = v?.format === 'pourcentage' || v?.format === 'dollars' ? v.format : 'nombre'
   const description = String(v?.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  const { data, error } = await m.supabase.from('buying_indicateurs').upsert({ user_id: m.id, nom, formule, format, description }, { onConflict: 'user_id,nom' }).select('id').single()
+  const { data, error } = await m.supabase.from(t.indicateurs).upsert({ user_id: m.id, nom, formule, format, description }, { onConflict: 'user_id,nom' }).select('id').single()
   if (error || !data) return { probleme: REFUS }
   revalidatePath('/media-buying')
   return { indicateur: { id: (data as { id: string }).id, nom, formule, format, description } }

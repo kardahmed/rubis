@@ -82,7 +82,8 @@ export const COLONNES: Colonne[] = [
 const PAR_CLE = new Map(COLONNES.map((c) => [c.cle, c]))
 
 // Les préréglages de Rubis. « Performance » : le tableau d'avant, dans le même ordre.
-export const PREREGLAGES: { cle: string; nom: string; colonnes: string[] }[] = [
+export type Prereglage = { cle: string; nom: string; colonnes: string[] }
+export const PREREGLAGES: Prereglage[] = [
   { cle: 'performance', nom: 'Performance', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'ctr', 'clics_lien', 'fin', 'objectif_calcule', 'ecart'] },
   { cle: 'performance_clics', nom: 'Performance et clics', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'budget', 'depense', 'impressions', 'cpm', 'couverture', 'repetition', 'clics_lien', 'cpc_lien', 'ctr_lien', 'clics', 'ctr', 'fin'] },
   { cle: 'interactions', nom: 'Interactions', colonnes: ['diffusion', 'cout_resultat', 'resultats', 'depense', 'impressions', 'reactions', 'commentaires', 'partages', 'enregistrements', 'conversations', 'appels', 'clics_lien', 'ctr'] },
@@ -130,8 +131,21 @@ export const MESURES: [string, string, boolean][] = [
   ['achats', 'Achats', true],
   ['inscriptions', 'Inscriptions terminées', true],
 ]
-const NOM_MESURE = new Map(MESURES.map(([c, n]) => [c, n]))
 const MESURE_PLUS = new Set(MESURES.filter(([, , p]) => p).map(([c]) => c))
+
+// Le catalogue d'une plateforme : ses colonnes, ses préréglages et ce que ses formules peuvent utiliser. Celui de Meta par
+// défaut ; TikTok a le sien (colonnes-tiktok.ts, lot E, maquette validée le 25/12/2026), avec ce que TikTok donne.
+export type Catalogue = { colonnes: Colonne[]; prereglages: Prereglage[]; mesures: [string, string, boolean][] }
+export const CATALOGUE_META: Catalogue = { colonnes: COLONNES, prereglages: PREREGLAGES, mesures: MESURES }
+const cartes = new WeakMap<Catalogue, { colonne: Map<string, Colonne>; mesure: Map<string, string> }>()
+function carte(cat: Catalogue) {
+  let c = cartes.get(cat)
+  if (!c) {
+    c = { colonne: cat === CATALOGUE_META ? PAR_CLE : new Map(cat.colonnes.map((x) => [x.cle, x])), mesure: new Map(cat.mesures.map(([k, n]) => [k, n])) }
+    cartes.set(cat, c)
+  }
+  return c
+}
 
 export type Jeton = { t: 'm'; c: string } | { t: 'o'; c: '+' | '-' | '*' | '/' | '(' | ')' }
 export type FormatIndicateur = 'nombre' | 'pourcentage' | 'dollars'
@@ -139,19 +153,20 @@ export type Indicateur = { id: string; nom: string; formule: Jeton[]; format: Fo
 export const SIGNES: Record<string, string> = { '+': '+', '-': '−', '*': '×', '/': '÷', '(': '(', ')': ')' }
 
 // Une formule venue de la base ou du navigateur : rien d'autre que des indicateurs connus et des signes, 40 au plus.
-export function lireFormule(v: unknown): Jeton[] | null {
+export function lireFormule(v: unknown, cat: Catalogue = CATALOGUE_META): Jeton[] | null {
   if (!Array.isArray(v) || v.length === 0 || v.length > 40) return null
+  const noms = carte(cat).mesure
   const jetons: Jeton[] = []
   for (const x of v) {
     if (!x || typeof x !== 'object') return null
     const { t, c } = x as { t?: unknown; c?: unknown }
-    if (t === 'm' && typeof c === 'string' && NOM_MESURE.has(c)) jetons.push({ t: 'm', c })
+    if (t === 'm' && typeof c === 'string' && noms.has(c)) jetons.push({ t: 'm', c })
     else if (t === 'o' && typeof c === 'string' && c in SIGNES) jetons.push({ t: 'o', c: c as '+' })
     else return null
   }
   return jetons
 }
-export const direFormule = (f: Jeton[]) => f.map((j) => (j.t === 'm' ? (NOM_MESURE.get(j.c) ?? j.c) : SIGNES[j.c])).join(' ')
+export const direFormule = (f: Jeton[], cat: Catalogue = CATALOGUE_META) => f.map((j) => (j.t === 'm' ? (carte(cat).mesure.get(j.c) ?? j.c) : SIGNES[j.c])).join(' ')
 export const formuleDemandePlus = (f: Jeton[]) => f.some((j) => j.t === 'm' && MESURE_PLUS.has(j.c))
 
 // Le résultat d'une formule sur une ligne. Vide si la formule est mal écrite, si un indicateur manque sur cette ligne
@@ -220,34 +235,36 @@ export type ReglagesColonnes = { prereglage: string; colonnes: string[] }
 export const cleIndicateur = (id: string) => `i:${id}`
 
 // Les colonnes d'une liste qui existent encore (une colonne de Rubis, ou un de mes indicateurs), sans doublon, 40 au plus.
-export function colonnesValables(cles: unknown, indicateurs: Indicateur[]): string[] {
+export function colonnesValables(cles: unknown, indicateurs: Indicateur[], cat: Catalogue = CATALOGUE_META): string[] {
   if (!Array.isArray(cles)) return []
   const miens = new Set(indicateurs.map((i) => cleIndicateur(i.id)))
-  return [...new Set(deplier(cles).filter((c): c is string => typeof c === 'string' && (PAR_CLE.has(c) || miens.has(c))))].slice(0, 40)
+  const connues = carte(cat).colonne
+  return [...new Set(deplier(cles).filter((c): c is string => typeof c === 'string' && (connues.has(c) || miens.has(c))))].slice(0, 40)
 }
 
 // Le préréglage en cours : son nom dans la pilule, et ses colonnes dans l'ordre.
-export function colonnesAffichees(reglages: ReglagesColonnes, miens: MonPrereglage[], indicateurs: Indicateur[]): { prereglage: string; nom: string; cles: string[] } {
-  const defaut = PREREGLAGES[0]
-  const rubis = PREREGLAGES.find((p) => p.cle === reglages.prereglage)
+export function colonnesAffichees(reglages: ReglagesColonnes, miens: MonPrereglage[], indicateurs: Indicateur[], cat: Catalogue = CATALOGUE_META): { prereglage: string; nom: string; cles: string[] } {
+  const defaut = cat.prereglages[0]
+  const rubis = cat.prereglages.find((p) => p.cle === reglages.prereglage)
   if (rubis) return { prereglage: rubis.cle, nom: rubis.nom, cles: rubis.colonnes }
   const mien = reglages.prereglage.startsWith('p:') ? miens.find((p) => `p:${p.id}` === reglages.prereglage) : null
-  const cles = colonnesValables(mien ? mien.colonnes : reglages.prereglage === 'libre' ? reglages.colonnes : [], indicateurs)
+  const cles = colonnesValables(mien ? mien.colonnes : reglages.prereglage === 'libre' ? reglages.colonnes : [], indicateurs, cat)
   if (cles.length === 0) return { prereglage: defaut.cle, nom: defaut.nom, cles: defaut.colonnes }
   return mien ? { prereglage: `p:${mien.id}`, nom: mien.nom, cles } : { prereglage: 'libre', nom: 'Personnalisé', cles }
 }
 
 // Une colonne du tableau, une fois un choix à plusieurs colonnes (« titres ») déplié et les colonnes d'un autre niveau retirées.
 export type ColonneTableau = { cle: string; nom: string; droite: boolean; indicateur?: Indicateur }
-export function colonnesDuTableau(cles: string[], niveau: NiveauColonne, indicateurs: Indicateur[]): ColonneTableau[] {
+export function colonnesDuTableau(cles: string[], niveau: NiveauColonne, indicateurs: Indicateur[], cat: Catalogue = CATALOGUE_META): ColonneTableau[] {
   const parId = new Map(indicateurs.map((i) => [cleIndicateur(i.id), i]))
+  const connues = carte(cat).colonne
   return cles.flatMap((cle): ColonneTableau[] => {
     const ind = parId.get(cle)
     if (ind) return [{ cle, nom: ind.nom, droite: true, indicateur: ind }]
-    const c = PAR_CLE.get(cle)
+    const c = connues.get(cle)
     if (!c || (c.niveaux && !c.niveaux.includes(niveau))) return []
     return c.titres ? c.titres.map(([k, nom]) => ({ cle: k, nom, droite: true })) : [{ cle: c.cle, nom: c.nom, droite: c.droite }]
   })
 }
 export const demandePlus = (cles: string[], indicateurs: Indicateur[]) => cles.some((cle) => PAR_CLE.get(cle)?.plus || indicateurs.some((i) => cleIndicateur(i.id) === cle && formuleDemandePlus(i.formule)))
-export const nomColonne = (cle: string, indicateurs: Indicateur[]) => PAR_CLE.get(cle)?.nom ?? indicateurs.find((i) => cleIndicateur(i.id) === cle)?.nom ?? cle
+export const nomColonne = (cle: string, indicateurs: Indicateur[], cat: Catalogue = CATALOGUE_META) => carte(cat).colonne.get(cle)?.nom ?? indicateurs.find((i) => cleIndicateur(i.id) === cle)?.nom ?? cle

@@ -1,4 +1,5 @@
-import { PREREGLAGE_DEFAUT, colonnesValables, lireFormule, type FormatIndicateur, type Indicateur, type MonPrereglage, type ReglagesColonnes } from './colonnes'
+import { CATALOGUE_META, PREREGLAGE_DEFAUT, colonnesValables, lireFormule, type Catalogue, type FormatIndicateur, type Indicateur, type MonPrereglage, type ReglagesColonnes } from './colonnes'
+import { CATALOGUE_TIKTOK } from './colonnes-tiktok'
 import { toutes } from './donnees-buying'
 import type { Periode } from './periodes'
 import { createClient } from './supabase/server'
@@ -14,21 +15,29 @@ export const ajouterPlus = (a: Plus, b: Plus) => {
   return a
 }
 
-export async function lireReglagesColonnes(): Promise<{ reglages: ReglagesColonnes; miens: MonPrereglage[]; indicateurs: Indicateur[] }> {
+// Les colonnes de Meta, ou celles de l'onglet TikTok (lot E, maquette validée le 25/12/2026) : chacune a ses tables et son catalogue.
+export type PlateformeColonnes = 'meta' | 'tiktok'
+export const TABLES_COLONNES: Record<PlateformeColonnes, { reglages: string; prereglages: string; indicateurs: string; catalogue: Catalogue }> = {
+  meta: { reglages: 'buying_reglages', prereglages: 'buying_prereglages', indicateurs: 'buying_indicateurs', catalogue: CATALOGUE_META },
+  tiktok: { reglages: 'tiktok_buying_reglages', prereglages: 'tiktok_buying_prereglages', indicateurs: 'tiktok_buying_indicateurs', catalogue: CATALOGUE_TIKTOK },
+}
+
+export async function lireReglagesColonnes(plateforme: PlateformeColonnes = 'meta'): Promise<{ reglages: ReglagesColonnes; miens: MonPrereglage[]; indicateurs: Indicateur[] }> {
   const supabase = await createClient()
+  const t = TABLES_COLONNES[plateforme]
   const [r, p, i] = await Promise.all([
-    supabase.from('buying_reglages').select('prereglage,colonnes').maybeSingle(),
-    supabase.from('buying_prereglages').select('id,nom,colonnes').order('nom'),
-    supabase.from('buying_indicateurs').select('id,nom,formule,format,description').order('nom'),
+    supabase.from(t.reglages).select('prereglage,colonnes').maybeSingle(),
+    supabase.from(t.prereglages).select('id,nom,colonnes').order('nom'),
+    supabase.from(t.indicateurs).select('id,nom,formule,format,description').order('nom'),
   ])
   // Une lecture qui échoue ne casse pas l'écran : il garde le préréglage de départ.
   const indicateurs = ((i.data ?? []) as { id: string; nom: string; formule: unknown; format: string; description: string }[]).flatMap((x): Indicateur[] => {
-    const formule = lireFormule(x.formule)
+    const formule = lireFormule(x.formule, t.catalogue)
     return formule ? [{ id: x.id, nom: x.nom, formule, format: (['nombre', 'pourcentage', 'dollars'].includes(x.format) ? x.format : 'nombre') as FormatIndicateur, description: x.description ?? '' }] : []
   })
-  const miens = ((p.data ?? []) as { id: string; nom: string; colonnes: unknown }[]).map((x) => ({ id: x.id, nom: x.nom, colonnes: colonnesValables(x.colonnes, indicateurs) }))
+  const miens = ((p.data ?? []) as { id: string; nom: string; colonnes: unknown }[]).map((x) => ({ id: x.id, nom: x.nom, colonnes: colonnesValables(x.colonnes, indicateurs, t.catalogue) }))
   const brut = r.data as { prereglage: string; colonnes: unknown } | null
-  return { reglages: { prereglage: brut?.prereglage || PREREGLAGE_DEFAUT, colonnes: colonnesValables(brut?.colonnes, indicateurs) }, miens, indicateurs }
+  return { reglages: { prereglage: brut?.prereglage || PREREGLAGE_DEFAUT, colonnes: colonnesValables(brut?.colonnes, indicateurs, t.catalogue) }, miens, indicateurs }
 }
 
 // Les sommes Vidéo et Interactions de chaque campagne, ad set ou pub des campagnes données, sur la période.

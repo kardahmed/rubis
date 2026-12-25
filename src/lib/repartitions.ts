@@ -206,7 +206,8 @@ export async function lireRepartition(rep: CleRepartition, niveau: NiveauReparti
 }
 
 // Le badge d'un segment, par rapport au coût moyen de sa ligne. Tout se compare dans la devise du compte.
-function decider(s: Segment, moyen: number | null) {
+// Aussi pour les segments de TikTok (lot E, maquette validée le 25/12/2026) : les mêmes règles.
+export function decider(s: Pick<Segment, 'depense' | 'resultats' | 'part' | 'badge' | 'pourquoi'>, moyen: number | null) {
   // Sans aucun résultat sur la ligne (Meta ne les donne pas pour cette répartition), rien à comparer.
   if (!moyen) return
   const pct = (x: number) => `${Math.round(x * 100)} %`

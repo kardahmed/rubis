@@ -3,17 +3,26 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { appliquerColonnes, choisirPrereglage, enregistrerIndicateur, enregistrerPrereglage } from '@/app/(app)/media-buying/actions'
-import { COLONNES, FAMILLES, MESURES, PREREGLAGES, SIGNES, calculer, cleIndicateur, direFormule, direIndicateur, formuleComplete, nomColonne, type FormatIndicateur, type Indicateur, type Jeton, type MonPrereglage } from '@/lib/colonnes'
+import { CATALOGUE_META, FAMILLES, SIGNES, calculer, cleIndicateur, direFormule, direIndicateur, formuleComplete, nomColonne, type Catalogue, type FormatIndicateur, type Indicateur, type Jeton, type MonPrereglage } from '@/lib/colonnes'
+import { CATALOGUE_TIKTOK } from '@/lib/colonnes-tiktok'
 import { nombre } from '@/lib/format'
 import { Coche, ColonnesChoisies, Fenetre, sansAccent } from './colonnes-commun'
 
 // Media buying, « Colonnes » (ligne 2, maquettes validées le 15/12/2026) : la pilule et son menu de préréglages,
 // la fenêtre « Personnaliser les colonnes » (cocher, ranger, enregistrer un préréglage) et « Créer un indicateur » (une formule).
+// « plateforme » : Meta, ou l'onglet TikTok (lot E, maquette validée le 25/12/2026), avec ses colonnes et ses réglages à lui.
+type Plateforme = 'meta' | 'tiktok'
+const catalogue = (p: Plateforme): Catalogue => (p === 'tiktok' ? CATALOGUE_TIKTOK : CATALOGUE_META)
+// L'exemple de formule, et ce que la fenêtre « Créer un indicateur » propose d'écrire.
+const EXEMPLES: Record<Plateforme, { formule: string; nom: string; description: string }> = {
+  meta: { formule: 'Couverture ÷ Appels', nom: 'Couverture par appel', description: 'Combien de personnes touchées pour obtenir un appel.' },
+  tiktok: { formule: 'Couverture ÷ Abonnés gagnés', nom: 'Couverture par abonné', description: 'Combien de personnes touchées pour gagner un abonné.' },
+}
 
 // Les nombres d'une ligne du tableau, pour montrer ce que donne une formule avant de l'enregistrer.
 export type ApercuLigne = { nom: string; valeurs: Record<string, number | null> }
 
-export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu }: { actuel: { prereglage: string; nom: string; cles: string[] }; miens: MonPrereglage[]; indicateurs: Indicateur[]; premiere: string; apercu: ApercuLigne | null }) {
+export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu, plateforme = 'meta' }: { actuel: { prereglage: string; nom: string; cles: string[] }; miens: MonPrereglage[]; indicateurs: Indicateur[]; premiere: string; apercu: ApercuLigne | null; plateforme?: Plateforme }) {
   const router = useRouter()
   const [ouvert, setOuvert] = useState(false)
   const [perso, setPerso] = useState(false)
@@ -34,7 +43,7 @@ export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu }: {
     setOuvert(false)
     if (cle === actuel.prereglage) return
     demarrer(async () => {
-      const r = await choisirPrereglage(cle)
+      const r = await choisirPrereglage(cle, plateforme)
       if ('ok' in r) router.refresh()
     })
   }
@@ -55,7 +64,7 @@ export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu }: {
       {ouvert && (
         <div className="fm-liste verre" role="menu">
           <span className="petit fm-groupe">Préréglages</span>
-          {PREREGLAGES.map((p) => choix(p.cle, p.nom))}
+          {catalogue(plateforme).prereglages.map((p) => choix(p.cle, p.nom))}
           {miens.length > 0 && <span className="petit fm-groupe">Mes préréglages</span>}
           {miens.map((p) => choix(`p:${p.id}`, p.nom))}
           <div className="fm-pied">
@@ -73,15 +82,16 @@ export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu }: {
           </div>
         </div>
       )}
-      {perso && <Personnaliser depart={actuel.cles} indicateurs={indicateurs} premiere={premiere} apercu={apercu} fermer={() => setPerso(false)} />}
+      {perso && <Personnaliser depart={actuel.cles} indicateurs={indicateurs} premiere={premiere} apercu={apercu} plateforme={plateforme} fermer={() => setPerso(false)} />}
     </div>
   )
 }
 
 // ---------- Personnaliser les colonnes ----------
 
-function Personnaliser({ depart, indicateurs, premiere, apercu, fermer }: { depart: string[]; indicateurs: Indicateur[]; premiere: string; apercu: ApercuLigne | null; fermer: () => void }) {
+function Personnaliser({ depart, indicateurs, premiere, apercu, plateforme, fermer }: { depart: string[]; indicateurs: Indicateur[]; premiere: string; apercu: ApercuLigne | null; plateforme: Plateforme; fermer: () => void }) {
   const router = useRouter()
+  const cat = catalogue(plateforme)
   const [choisies, setChoisies] = useState(depart)
   const [miens, setMiens] = useState(indicateurs)
   const [cherche, setCherche] = useState('')
@@ -105,6 +115,7 @@ function Personnaliser({ depart, indicateurs, premiere, apercu, fermer }: { depa
     return (
       <CreerIndicateur
         apercu={apercu}
+        plateforme={plateforme}
         fermer={() => setCreer(false)}
         cree={(i) => {
           setMiens((l) => [...l.filter((x) => x.id !== i.id), i])
@@ -124,7 +135,7 @@ function Personnaliser({ depart, indicateurs, premiere, apercu, fermer }: { depa
         <div className="colonnes-familles">
           <input type="search" className="saisie" value={cherche} onChange={(e) => setCherche(e.target.value)} placeholder="Chercher un indicateur" aria-label="Chercher un indicateur" />
           {FAMILLES.map(([famille, titre]) => {
-            const items = COLONNES.filter((c) => c.famille === famille && voir(c.nom))
+            const items = cat.colonnes.filter((c) => c.famille === famille && voir(c.nom))
             if (items.length === 0) return null
             return (
               <div key={famille} className="colonnes-famille">
@@ -151,13 +162,13 @@ function Personnaliser({ depart, indicateurs, premiere, apercu, fermer }: { depa
               .map((i) => (
                 <Coche key={i.id} on={choisies.includes(cleIndicateur(i.id))} onClick={() => basculer(cleIndicateur(i.id))}>
                   <span>{i.nom}</span>
-                  <span className="petit">{direFormule(i.formule)}</span>
+                  <span className="petit">{direFormule(i.formule, cat)}</span>
                 </Coche>
               ))}
-            {miens.length === 0 && <span className="petit">Une formule entre des indicateurs, par exemple « Couverture ÷ Appels ».</span>}
+            {miens.length === 0 && <span className="petit">Une formule entre des indicateurs, par exemple « {EXEMPLES[plateforme].formule} ».</span>}
           </div>
         </div>
-        <ColonnesChoisies choisies={choisies} changer={setChoisies} nom={(cle) => nomColonne(cle, miens)} premiere={premiere} glisser="Glisse une ligne pour changer l’ordre." />
+        <ColonnesChoisies choisies={choisies} changer={setChoisies} nom={(cle) => nomColonne(cle, miens, cat)} premiere={premiere} glisser="Glisse une ligne pour changer l’ordre." />
       </div>
       {probleme && (
         <p className="sous" role="alert" style={{ color: 'var(--sombre)' }}>
@@ -167,7 +178,7 @@ function Personnaliser({ depart, indicateurs, premiere, apercu, fermer }: { depa
       <div className="colonnes-bas">
         <div className="ligne" style={{ gap: 10, flexWrap: 'wrap' }}>
           <input type="text" className="saisie colonnes-nom" value={nom} onChange={(e) => setNom(e.target.value)} maxLength={60} placeholder="Nom du préréglage" aria-label="Nom du préréglage" />
-          <button type="button" className="btn controle" disabled={enCours} onClick={() => finir(() => enregistrerPrereglage(nom, choisies))}>
+          <button type="button" className="btn controle" disabled={enCours} onClick={() => finir(() => enregistrerPrereglage(nom, choisies, plateforme))}>
             Enregistrer comme préréglage
           </button>
         </div>
@@ -175,7 +186,7 @@ function Personnaliser({ depart, indicateurs, premiere, apercu, fermer }: { depa
           <button type="button" className="btn controle" onClick={fermer}>
             Annuler
           </button>
-          <button type="button" className="btn principal" disabled={enCours} onClick={() => finir(() => appliquerColonnes(choisies))}>
+          <button type="button" className="btn principal" disabled={enCours} onClick={() => finir(() => appliquerColonnes(choisies, plateforme))}>
             Appliquer
           </button>
         </div>
@@ -217,6 +228,13 @@ const UNITES: Record<string, string> = {
   prospects: 'prospects',
   achats: 'achats',
   inscriptions: 'inscriptions terminées',
+  // Ceux de TikTok (lot E).
+  conversions: 'conversions',
+  vues_2s: 'vues de 2 secondes',
+  vues_6s: 'vues de 6 secondes',
+  jaime: 'J’aime',
+  abonnes: 'abonnés gagnés',
+  visites_profil: 'visites du profil',
 }
 const FORMATS: [FormatIndicateur, string][] = [
   ['nombre', 'Nombre'],
@@ -224,7 +242,8 @@ const FORMATS: [FormatIndicateur, string][] = [
   ['dollars', 'Dollars'],
 ]
 
-function CreerIndicateur({ apercu, fermer, cree }: { apercu: ApercuLigne | null; fermer: () => void; cree: (i: Indicateur) => void }) {
+function CreerIndicateur({ apercu, plateforme, fermer, cree }: { apercu: ApercuLigne | null; plateforme: Plateforme; fermer: () => void; cree: (i: Indicateur) => void }) {
+  const mesures = catalogue(plateforme).mesures
   const [nom, setNom] = useState('')
   const [formule, setFormule] = useState<Jeton[]>([])
   const [format, setFormat] = useState<FormatIndicateur>('nombre')
@@ -238,7 +257,7 @@ function CreerIndicateur({ apercu, fermer, cree }: { apercu: ApercuLigne | null;
   const enregistrer = () =>
     demarrer(async () => {
       setProbleme('')
-      const r = await enregistrerIndicateur({ nom, formule, format, description }).catch(() => ({ probleme: 'Rubis n’a pas pu enregistrer. Réessaie.' }))
+      const r = await enregistrerIndicateur({ nom, formule, format, description }, plateforme).catch(() => ({ probleme: 'Rubis n’a pas pu enregistrer. Réessaie.' }))
       if ('probleme' in r) return setProbleme(r.probleme)
       cree(r.indicateur)
     })
@@ -250,7 +269,7 @@ function CreerIndicateur({ apercu, fermer, cree }: { apercu: ApercuLigne | null;
       </div>
       <div className="champ" style={{ flex: 'none' }}>
         <label htmlFor="indicateur-nom">Nom</label>
-        <input id="indicateur-nom" type="text" value={nom} onChange={(e) => setNom(e.target.value)} maxLength={60} placeholder="Couverture par appel" />
+        <input id="indicateur-nom" type="text" value={nom} onChange={(e) => setNom(e.target.value)} maxLength={60} placeholder={EXEMPLES[plateforme].nom} />
       </div>
       <div className="indicateur-bloc">
         <span className="etiquette">Formule</span>
@@ -266,7 +285,7 @@ function CreerIndicateur({ apercu, fermer, cree }: { apercu: ApercuLigne | null;
           {formule.map((j, k) =>
             j.t === 'm' ? (
               <button key={k} type="button" className="indicateur-jeton" title="Retirer" onClick={() => setFormule((f) => f.filter((_, x) => x !== k))}>
-                {MESURES.find(([c]) => c === j.c)?.[1] ?? j.c}
+                {mesures.find(([c]) => c === j.c)?.[1] ?? j.c}
               </button>
             ) : (
               <button key={k} type="button" className="indicateur-signe-pose" title="Retirer" onClick={() => setFormule((f) => f.filter((_, x) => x !== k))}>
@@ -284,7 +303,7 @@ function CreerIndicateur({ apercu, fermer, cree }: { apercu: ApercuLigne | null;
           </button>
           {liste && (
             <div className="fm-liste verre indicateur-liste" role="menu">
-              {MESURES.map(([c, n]) => (
+              {mesures.map(([c, n]) => (
                 <button
                   key={c}
                   type="button"
@@ -319,7 +338,7 @@ function CreerIndicateur({ apercu, fermer, cree }: { apercu: ApercuLigne | null;
       </div>
       <div className="champ" style={{ flex: 'none' }}>
         <label htmlFor="indicateur-description">Description (facultatif)</label>
-        <input id="indicateur-description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="Combien de personnes touchées pour obtenir un appel." />
+        <input id="indicateur-description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder={EXEMPLES[plateforme].description} />
       </div>
       {apercu && (
         <div className="indicateur-apercu">

@@ -1,27 +1,32 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { Fragment } from 'react'
 import { ChoixDates } from '@/components/ChoixDates'
+import { MenuColonnes, type ApercuLigne } from '@/components/MenuColonnes'
+import { MenuFiltre } from '@/components/MenuFiltre'
 import { Remarque } from '@/components/plan'
 import { DiffusionTiktok } from '@/components/tiktok-campagnes'
 import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
-import { aujourdhui, dateFr } from '@/lib/calculs'
-import { compterCampagnesMeta, lireBuyingTiktok, lireNiveauTiktok, supprimeeTiktok, type ChiffresTiktokPeriode, type LigneNiveauTiktok, type LigneTiktok } from '@/lib/donnees-buying-tiktok'
+import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
+import { colonnesAffichees, colonnesDuTableau, type ColonneTableau } from '@/lib/colonnes'
+import { CATALOGUE_TIKTOK, MESURES_TIKTOK } from '@/lib/colonnes-tiktok'
+import { compterCampagnesMeta, lireBuyingTiktok, lireDatesCampagnesTiktok, lireNiveauTiktok, supprimeeTiktok, type ChiffresTiktokPeriode, type LigneNiveauTiktok, type LigneTiktok } from '@/lib/donnees-buying-tiktok'
+import { lireReglagesColonnes } from '@/lib/donnees-colonnes'
 import { nombre, usd } from '@/lib/format'
-import { coutParResultat, decimal, enDollarsSiPossible } from '@/lib/meta-libelles'
+import { enDollarsSiPossible } from '@/lib/meta-libelles'
 import { paramsPeriode, periodeDe } from '@/lib/periodes'
+import { BADGES_SEGMENT, type BadgeSegment, type NiveauRepartition } from '@/lib/repartitions'
+import { REPARTITIONS_TIKTOK, lireRepartitionTiktok, type ParentTiktok } from '@/lib/repartitions-tiktok'
 import { lienAdsManagerTiktok } from '@/lib/tiktok-envoi'
-import { objectifTiktok, resultatCampagneTiktok, typeCoutTiktok, type ResultatTiktok } from '@/lib/tiktok-libelles'
+import { objectifTiktok, resultatCampagneTiktok, type ResultatTiktok } from '@/lib/tiktok-libelles'
+import { Cases, EnTetesTiktok, LigneTotalTiktok, SegmentsTiktok, VIDE, largeurTiktok, sacTiktok, valeurMesureTiktok } from './tableau-tiktok'
 
-// Media buying, onglet TikTok (maquette validée le 24/12/2026) : la page Meta, pour ce qui est chez TikTok. Colonnes fixes
-// (celles de « Performance » que TikTok donne). L'interrupteur comme Meta (lot D, maquette validée le 24/12/2026) ; pas
-// encore de choix des colonnes, de répartition, de regroupement, de comparaison ni d'attribution en lot.
+// Media buying, onglet TikTok (maquette validée le 24/12/2026) : la page Meta, pour ce qui est chez TikTok. L'interrupteur
+// comme Meta (lot D, maquette validée le 24/12/2026). Les colonnes au choix et la répartition comme Meta (lot E, maquette
+// validée le 25/12/2026) ; pas encore de regroupement, de comparaison ni d'attribution en lot.
 
 type Params = Record<string, string | string[] | undefined>
-const NB = '\u00a0'
-const VIDE = <span className="sous">—</span>
 const SAISIE = 'Rechercher par nom, client, bon de commande ou objectif'
-const COLLE = { position: 'sticky', top: 0, zIndex: 1, background: 'var(--surface)' } as const
 const TONS: Record<LigneTiktok['statut'], [string, string]> = {
   brouillon: ['Brouillon', '#c98a12'],
   active: ['Active', 'var(--vert)'],
@@ -43,8 +48,6 @@ const ATTRIBUEE: Record<string, string> = {
   interne: 'Campagne attribuée à toi : sa dépense est comptée, elle ne sera jamais facturée.',
   rattachee: 'Campagne rattachée au client, sans bon de commande.',
 }
-const COLONNES = ['Coût par résultat', 'Résultats', 'Budget', 'Montant dépensé', 'Impressions', 'CPM', 'Couverture', 'Répétition', 'CTR du lien', 'Clics sur le lien']
-
 // Les onglets Meta et TikTok, en haut de Media buying (et de l'onglet Ads de la fiche d'un client).
 export function OngletsPlateforme({ actif, base, meta, tiktok }: { actif: 'meta' | 'tiktok'; base: string; meta: number; tiktok: number }) {
   return (
@@ -66,66 +69,6 @@ function resultatDe(c: ChiffresTiktokPeriode | null, objectif: string, plan: str
   const r = resultatCampagneTiktok({ ...c, couverture: c.couverture ?? 0 }, objectif, plan)
   return r && r.nom === 'personnes touchées' && c.couverture === null ? null : r
 }
-const pourcent = (n: number) => `${decimal(n)}${NB}%`
-
-// Les chiffres d'une ligne, colonne par colonne (le budget à part : il ne vient pas des chiffres).
-function Chiffres({ c, devise, r, budget }: { c: ChiffresTiktokPeriode | null; devise: string; r: ResultatTiktok | null; budget: ReactNode }) {
-  if (!c || (c.impressions === 0 && c.depense === 0)) {
-    return (
-      <>
-        <td className="num">{VIDE}</td>
-        <td className="num">{VIDE}</td>
-        <td className="num">{budget}</td>
-        {Array.from({ length: 7 }, (_, i) => (
-          <td key={i} className="num">
-            {VIDE}
-          </td>
-        ))}
-      </>
-    )
-  }
-  const depense = enDollarsSiPossible(c.depense, devise, c.dollars)
-  const cout = r ? coutParResultat(c.depense, c.dollars, r.valeur, typeCoutTiktok(r), devise) : null
-  const cpm = c.impressions ? enDollarsSiPossible((c.depense / c.impressions) * 1000, devise, c.dollars === null ? null : (c.dollars / c.impressions) * 1000, true) : null
-  return (
-    <>
-      <td className="num">
-        {cout ? (
-          <div className="deux-lignes">
-            <span className="fort">{cout.dit}</span>
-            {cout.dessous && <span className="petit">{cout.dessous}</span>}
-          </div>
-        ) : (
-          VIDE
-        )}
-      </td>
-      <td className="num">
-        {r ? (
-          <div className="deux-lignes">
-            <span className="fort">{nombre(r.valeur)}</span>
-            <span className="petit">{r.nom}</span>
-          </div>
-        ) : (
-          VIDE
-        )}
-      </td>
-      <td className="num">{budget}</td>
-      <td className="num">
-        <div className="deux-lignes">
-          <span className="fort">{depense.dit}</span>
-          {depense.dessous && <span className="petit">{depense.dessous}</span>}
-        </div>
-      </td>
-      <td className="num">{nombre(c.impressions)}</td>
-      <td className="num">{cpm ? cpm.dit : VIDE}</td>
-      <td className="num">{c.couverture ? nombre(c.couverture) : VIDE}</td>
-      <td className="num">{c.couverture ? decimal(c.impressions / c.couverture) : VIDE}</td>
-      <td className="num">{c.impressions ? pourcent((c.clics / c.impressions) * 100) : VIDE}</td>
-      <td className="num">{nombre(c.clics)}</td>
-    </>
-  )
-}
-
 // Le budget d'une campagne de TikTok : par jour ou au total ; sans budget de campagne, celui que le plan lui réserve.
 function Budget({ l }: { l: LigneTiktok }) {
   const { budget, mode_budget: mode, compte } = l.tiktok
@@ -148,7 +91,7 @@ function Budget({ l }: { l: LigneTiktok }) {
   return VIDE
 }
 
-function LigneCampagne({ l }: { l: LigneTiktok }) {
+function LigneCampagne({ l, cols, decision, dates }: { l: LigneTiktok; cols: ColonneTableau[]; decision: boolean; dates: { debut: string | null; fin: string | null } | undefined }) {
   const p = l.plan
   const c = l.tiktok
   const libre = !p && !l.interne && !l.rattache
@@ -233,50 +176,53 @@ function LigneCampagne({ l }: { l: LigneTiktok }) {
           </span>
         </div>
       </td>
-      <td>
-        <span className="diffusion">
-          <span className="point" style={{ background: TONS[l.statut][1] }} />
-          {TONS[l.statut][0]}
-        </span>
-      </td>
-      <Chiffres c={l.chiffres} devise={c.compte.devise} r={r} budget={<Budget l={l} />} />
+      {decision && <td />}
+      <Cases
+        cols={cols}
+        sac={sacTiktok(l.chiffres, c.compte.devise, r)}
+        campagne={l}
+        propre={(cle) => {
+          switch (cle) {
+            case 'diffusion':
+              return (
+                <span className="diffusion">
+                  <span className="point" style={{ background: TONS[l.statut][1] }} />
+                  {TONS[l.statut][0]}
+                </span>
+              )
+            case 'budget':
+              return <Budget l={l} />
+            case 'debut':
+              return dates?.debut ? dateFr(jourDe(dates.debut)) : p?.debut ? dateFr(p.debut) : VIDE
+            case 'fin':
+              return dates?.fin ? dateFr(jourDe(dates.fin)) : p?.etat === 'terminee' && p.arretee_le ? dateFr(p.arretee_le) : 'Continue'
+            case 'objectif_calcule':
+              return p && p.objectif_calcule > 0 ? (
+                <div className="deux-lignes">
+                  <span className="fort">{nombre(p.objectif_calcule)}</span>
+                </div>
+              ) : (
+                VIDE
+              )
+            case 'ecart':
+              return p && r && p.objectif_calcule > 0 ? (
+                <span className="fort" style={{ color: r.valeur >= p.objectif_calcule ? 'var(--vert)' : 'inherit' }}>
+                  {r.valeur - p.objectif_calcule >= 0 ? '+' : ''}
+                  {nombre(r.valeur - p.objectif_calcule)}
+                </span>
+              ) : (
+                VIDE
+              )
+            default:
+              return VIDE
+          }
+        }}
+      />
     </tr>
   )
 }
 
-// Le total des lignes affichées, en dollars quand toutes ont leur conversion. Ce qui ne s'additionne pas reste vide.
-function LigneTotal({ lignes, nom }: { lignes: { chiffres: ChiffresTiktokPeriode | null }[]; nom: string }) {
-  const avec = lignes.flatMap((l) => (l.chiffres ? [l.chiffres] : []))
-  const enDollarsPartout = avec.every((c) => c.dollars !== null || c.depense === 0)
-  const somme = (lire: (c: ChiffresTiktokPeriode) => number) => avec.reduce((s, c) => s + lire(c), 0)
-  const dollars = somme((c) => c.dollars ?? 0)
-  const impressions = somme((c) => c.impressions)
-  const clics = somme((c) => c.clics)
-  return (
-    <tr className="total">
-      <td />
-      <td className="fort">
-        Résultats de {lignes.length} {nom}
-        {lignes.length > 1 ? 's' : ''}
-      </td>
-      <td />
-      <td className="num">
-        <span className="petit">Objectifs différents</span>
-      </td>
-      <td />
-      <td />
-      <td className="num fort">{enDollarsPartout ? usd(dollars) : VIDE}</td>
-      <td className="num">{nombre(impressions)}</td>
-      <td className="num">{enDollarsPartout && impressions ? usd((dollars / impressions) * 1000) : VIDE}</td>
-      <td />
-      <td />
-      <td className="num">{impressions ? pourcent((clics / impressions) * 100) : VIDE}</td>
-      <td className="num">{nombre(clics)}</td>
-    </tr>
-  )
-}
-
-function LigneNiveau({ l, niveau, campagne, pilote }: { l: LigneNiveauTiktok; niveau: 'adsets' | 'ads'; campagne: LigneTiktok | undefined; pilote: string }) {
+function LigneNiveau({ l, niveau, campagne, pilote, cols, decision }: { l: LigneNiveauTiktok; niveau: 'adsets' | 'ads'; campagne: LigneTiktok | undefined; pilote: string; cols: ColonneTableau[]; decision: boolean }) {
   const r = resultatDe(l.chiffres, campagne?.tiktok.objectif ?? '', campagne?.plan?.objectif ?? null)
   const on = l.etat === 'ENABLE'
   return (
@@ -314,34 +260,25 @@ function LigneNiveau({ l, niveau, campagne, pilote }: { l: LigneNiveauTiktok; ni
           </span>
         </div>
       </td>
-      <td>
-        <DiffusionTiktok o={l} masculin={niveau === 'adsets'} />
-      </td>
-      <Chiffres c={l.chiffres} devise={l.devise} r={r} budget={VIDE} />
+      {decision && <td />}
+      <Cases
+        cols={cols}
+        sac={sacTiktok(l.chiffres, l.devise, r)}
+        campagne={campagne}
+        propre={(cle) => {
+          switch (cle) {
+            case 'diffusion':
+              return <DiffusionTiktok o={l} masculin={niveau === 'adsets'} />
+            case 'debut':
+              return l.debut ? dateFr(jourDe(l.debut)) : VIDE
+            case 'fin':
+              return l.fin ? dateFr(jourDe(l.fin)) : 'Continue'
+            default:
+              return VIDE
+          }
+        }}
+      />
     </tr>
-  )
-}
-
-function EnTetes({ premiere }: { premiere: string }) {
-  return (
-    <thead>
-      <tr>
-        <th scope="col" style={{ ...COLLE, width: 60 }}>
-          <span className="hors-ecran">Allumée</span>
-        </th>
-        <th scope="col" style={{ ...COLLE, minWidth: 360 }}>
-          {premiere}
-        </th>
-        <th scope="col" style={COLLE}>
-          Diffusion
-        </th>
-        {COLONNES.map((c) => (
-          <th key={c} scope="col" className="num" style={COLLE}>
-            {c}
-          </th>
-        ))}
-      </tr>
-    </thead>
   )
 }
 
@@ -354,7 +291,14 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
   const q = un(sp.q).trim()
   const compteChoisi = un(sp.compte)
   const niveau = un(sp.niveau) === 'adsets' ? 'adsets' : un(sp.niveau) === 'ads' ? 'ads' : ''
-  const [toutes, nMeta] = await Promise.all([lireBuyingTiktok(periode), compterCampagnesMeta(client)])
+  // La répartition demandée (lot E) : l'âge, le genre, le placement et la wilaya par campagne et sans période (TikTok les donne
+  // sur la dernière année, d'un bloc) ; le jour partout. Demandée ailleurs, elle reste choisie et une remarque dit où la voir.
+  const niveauRep: NiveauRepartition = niveau === 'adsets' ? 'adset' : niveau === 'ads' ? 'ad' : 'campagne'
+  const repChoisie = REPARTITIONS_TIKTOK.find((r) => r.cle === un(sp.rep)) ?? null
+  const repAuNiveau = repChoisie && repChoisie.niveaux.includes(niveauRep) ? repChoisie : null
+  const repSurPeriode = !!repAuNiveau && repAuNiveau.cle !== 'jour' && !!periode.depuis
+  const rep = repAuNiveau && !repSurPeriode ? repAuNiveau : null
+  const [toutes, nMeta, reglagesColonnes] = await Promise.all([lireBuyingTiktok(periode), compterCampagnesMeta(client), lireReglagesColonnes('tiktok')])
   const duClient = client ? toutes.filter((l) => (l.plan?.budget.client_id ?? l.rattache?.client_id) === client) : toutes
   const comptes = [...new Map(duClient.map((l) => [l.tiktok.compte.id, l.tiktok.compte])).values()]
   const duCompte = duClient.filter((l) => !compteChoisi || l.tiktok.compte.id === compteChoisi)
@@ -373,7 +317,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
   const depuis30 = periodeDe('30').depuis ?? ''
   const aAttribuer = duCompte.filter((l) => nonAttribuee(l) && (l.statut === 'active' || (l.tiktok.cree_le ?? '').slice(0, 10) >= depuis30))
   const brouillons = duCompte.filter((l) => l.statut === 'brouillon')
-  const adresse = (o: { vue?: string; niveau?: string }) => {
+  const adresse = (o: { vue?: string; niveau?: string; rep?: string }) => {
     const p = new URLSearchParams([['plateforme', 'tiktok']])
     const v = o.vue ?? vue
     const n = o.niveau ?? niveau
@@ -382,10 +326,39 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
     if (q) p.set('q', q)
     if (compteChoisi) p.set('compte', compteChoisi)
     if (n) p.set('niveau', n)
+    const r = o.rep ?? repChoisie?.cle ?? ''
+    if (r) p.set('rep', r)
     return `${base}?${p.toString()}`
   }
   const lignesNiveau = niveau ? await lireNiveauTiktok(niveau === 'adsets' ? 'adgroup' : 'ad', affichees, periode) : []
   const campagneDe = new Map(toutes.map((l) => [l.id, l]))
+  // Les colonnes choisies (préréglage de Rubis, un des miens, ou cochées à la main) : les mêmes sur les trois onglets.
+  const { reglages, miens, indicateurs } = reglagesColonnes
+  const affiche = colonnesAffichees(reglages, miens, indicateurs, CATALOGUE_TIKTOK)
+  const cols = colonnesDuTableau(affiche.cles, niveauRep, indicateurs, CATALOGUE_TIKTOK)
+  // Le calendrier des campagnes : seulement si une colonne Début ou Fin est affichée.
+  const dates = !niveau && cols.some((c) => c.cle === 'debut' || c.cle === 'fin') ? await lireDatesCampagnesTiktok(affichees.map((l) => l.id)).catch(() => new Map<string, { debut: string | null; fin: string | null }>()) : new Map<string, { debut: string | null; fin: string | null }>()
+  // Les segments de chaque ligne affichée. Peu de lignes : tous les segments ; sinon les plus gros, et le reste regroupé.
+  const tauxDe = (c: ChiffresTiktokPeriode | null, devise: string) => (devise === 'USD' ? 1 : c && c.depense > 0 && c.dollars !== null ? c.dollars / c.depense : null)
+  const parents: ParentTiktok[] = niveau
+    ? lignesNiveau.map((l) => {
+        const c = campagneDe.get(l.campagne.id)
+        return { id: l.id, devise: l.devise, taux: tauxDe(l.chiffres, l.devise), objectif: c?.tiktok.objectif ?? '', plan: c?.plan?.objectif ?? null }
+      })
+    : affichees.map((l) => ({ id: l.id, devise: l.tiktok.compte.devise, taux: tauxDe(l.chiffres, l.tiktok.compte.devise), objectif: l.tiktok.objectif, plan: l.plan?.objectif ?? null }))
+  const segments = rep ? await lireRepartitionTiktok(rep.cle, niveauRep, parents, periode, parents.length <= 3) : null
+  const decision = !!rep?.badges
+  // La première ligne qui a des chiffres : la fenêtre « Créer un indicateur » y montre ce que donne la formule.
+  let apercu: ApercuLigne | null = null
+  const premiereLigne = niveau ? lignesNiveau.find((l) => l.chiffres) : affichees.find((l) => l.chiffres)
+  if (premiereLigne) {
+    const campagne = 'tiktok' in premiereLigne ? premiereLigne : campagneDe.get(premiereLigne.campagne.id)
+    const devise = 'tiktok' in premiereLigne ? premiereLigne.tiktok.compte.devise : premiereLigne.devise
+    const sac = sacTiktok(premiereLigne.chiffres, devise, resultatDe(premiereLigne.chiffres, campagne?.tiktok.objectif ?? '', campagne?.plan?.objectif ?? null))
+    const nomLigne = 'tiktok' in premiereLigne ? premiereLigne.tiktok.nom || premiereLigne.plan?.nom : premiereLigne.nom
+    if (sac) apercu = { nom: nomLigne || 'la première ligne', valeurs: Object.fromEntries(MESURES_TIKTOK.map(([m]) => [m, valeurMesureTiktok(sac, m)])) }
+  }
+  const premiere = niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'
   // L'interrupteur d'un ad set ou d'une pub : la fenêtre qui envoie l'ordre à TikTok, puis relit TikTok.
   const lienPilote = (l: LigneNiveauTiktok) =>
     `/media-buying/piloter-tiktok?${new URLSearchParams([['niveau', niveau === 'adsets' ? 'adgroup' : 'ad'], ['id', l.id], ['retour', adresse({}).split('?')[1] ?? ''], ...(client ? [['client', client] as [string, string]] : [])]).toString()}`
@@ -402,6 +375,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
           <form action={base} className="ligne" style={{ gap: 8 }}>
             <input type="hidden" name="plateforme" value="tiktok" />
             {vue && <input type="hidden" name="vue" value={vue} />}
+            {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
             {paramsPeriode(periode).map(([k, x]) => (
               <input key={k} type="hidden" name={k} value={x} />
             ))}
@@ -453,6 +427,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
           <input key={k} type="hidden" name={k} value={x} />
         ))}
         {compteChoisi && <input type="hidden" name="compte" value={compteChoisi} />}
+        {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
         <Icone nom="recherche" />
         <input type="search" name="q" defaultValue={q} placeholder={SAISIE} aria-label="Rechercher" />
       </form>
@@ -499,6 +474,20 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
           )}
           {!client && <span className="petit buying-aide">Créée chez TikTok, elle arrive ici à la prochaine lecture, « Non attribuée » : tu l’attribues ensuite à un bon de commande.</span>}
           <span className="petit">{periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}</span>
+          <div className="ligne buying-menus">
+            <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={premiere} apercu={apercu} plateforme="tiktok" />
+            <MenuFiltre
+              label="Répartition"
+              valeur={repAuNiveau?.nom ?? 'Aucune'}
+              actif={!!repAuNiveau}
+              radio
+              droite
+              choix={[
+                { label: 'Aucune', href: adresse({ rep: '' }), on: !repAuNiveau },
+                ...REPARTITIONS_TIKTOK.filter((r) => r.niveaux.includes(niveauRep)).map((r, i, l) => ({ label: r.nom, href: adresse({ rep: r.cle }), on: repAuNiveau?.cle === r.cle, groupe: l[i - 1]?.groupe === r.groupe ? undefined : r.groupe })),
+              ]}
+            />
+          </div>
         </div>
         {(niveau ? lignesNiveau.length === 0 : affichees.length === 0) ? (
           <p className="sous" style={{ padding: 20 }}>
@@ -507,18 +496,47 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
         ) : (
           // La liste reste dans sa boîte, qui défile ; les titres des colonnes restent en haut.
           <div className="tableau buying-table" style={{ maxHeight: 620, overflow: 'auto' }}>
-            <table style={{ minWidth: 1780 }}>
-              <EnTetes premiere={niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'} />
+            <table style={{ minWidth: largeurTiktok(cols, decision) }}>
+              <EnTetesTiktok premiere={premiere} cols={cols} decision={decision} />
               <tbody>
                 {niveau
-                  ? lignesNiveau.map((l) => <LigneNiveau key={l.id} l={l} niveau={niveau} campagne={campagneDe.get(l.campagne.id)} pilote={lienPilote(l)} />)
-                  : affichees.map((l) => <LigneCampagne key={l.id} l={l} />)}
-                <LigneTotal lignes={niveau ? lignesNiveau : affichees} nom={niveau === 'adsets' ? 'ad set' : niveau === 'ads' ? 'pub' : 'campagne'} />
+                  ? lignesNiveau.map((l) => (
+                      <Fragment key={l.id}>
+                        <LigneNiveau l={l} niveau={niveau} campagne={campagneDe.get(l.campagne.id)} pilote={lienPilote(l)} cols={cols} decision={decision} />
+                        {segments && <SegmentsTiktok segments={segments.get(l.id) ?? []} devise={l.devise} decision={decision} cols={cols} />}
+                      </Fragment>
+                    ))
+                  : affichees.map((l) => (
+                      <Fragment key={l.id}>
+                        <LigneCampagne l={l} cols={cols} decision={decision} dates={dates.get(l.id)} />
+                        {segments && <SegmentsTiktok segments={segments.get(l.id) ?? []} devise={l.tiktok.compte.devise} decision={decision} cols={cols} />}
+                      </Fragment>
+                    ))}
+                <LigneTotalTiktok lignes={niveau ? lignesNiveau : affichees} nom={niveau === 'adsets' ? 'ad set' : niveau === 'ads' ? 'pub' : 'campagne'} cols={cols} decision={decision} />
               </tbody>
             </table>
           </div>
         )}
       </section>
+      {decision && (
+        <div className="bloc badges-legende">
+          {(Object.keys(BADGES_SEGMENT) as BadgeSegment[]).map((b) => (
+            <div key={b}>
+              <span className={`creatif-badge ${BADGES_SEGMENT[b].ton}`}>{BADGES_SEGMENT[b].nom}</span>
+              <span className="petit">{BADGES_SEGMENT[b].regle}</span>
+            </div>
+          ))}
+          <div>
+            <b>Rubis ne change rien chez TikTok</b>
+            <span className="petit">Le badge est un conseil. Un segment dans la moyenne n’a pas de badge. Toi seul pousses ou exclus un segment.</span>
+          </div>
+        </div>
+      )}
+      {rep && rep.cle !== 'jour' && <Remarque>Par âge, genre, placement et wilaya, TikTok ne donne pas les personnes touchées ni les vues : ces lignes montrent la dépense, les impressions, les clics et les conversions.</Remarque>}
+      {rep && rep.cle !== 'jour' && <Remarque>Rubis lit chez TikTok la dernière année de répartitions : pour une campagne plus ancienne, leur somme est sous son total.</Remarque>}
+      {rep && segments && segments.size === 0 && parents.length > 0 && <Remarque>Pas encore de chiffres pour « {rep.nom} » ici : {rep.cle === 'jour' ? 'les jours se remplissent à chaque lecture de TikTok' : 'Rubis lit ces répartitions chez TikTok une fois par jour'}.</Remarque>}
+      {repChoisie && !repAuNiveau && <Remarque>« {repChoisie.nom} » n’est pas encore lu à ce niveau : cette répartition se voit dans l’onglet Campagnes.</Remarque>}
+      {repSurPeriode && repAuNiveau && <Remarque>« {repAuNiveau.nom} » ne se découpe pas sur une période : TikTok donne cette répartition sur la dernière année, d’un bloc. Choisis « Maximum » pour la voir.</Remarque>}
       <Remarque>Interrupteur : pause ou reprise chez TikTok, après confirmation ; le budget reste réservé dans le planning. Arrêter : la campagne passe « Terminée » dans le planning et ce qu’elle n’a pas dépensé revient au reste à répartir.</Remarque>
       {periode.depuis && <Remarque>Sur une période, la couverture et la répétition ne se calculent pas (TikTok ne les additionne pas jour après jour) : choisis « Maximum » pour les voir.</Remarque>}
     </>

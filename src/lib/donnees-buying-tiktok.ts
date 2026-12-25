@@ -18,9 +18,15 @@ export type ChiffresTiktokPeriode = {
   lectures: number
   vues_2s: number
   vues_6s: number
+  // Les seuils de la vidéo et les abonnés gagnés (lot E, colonnes au choix, maquette validée le 25/12/2026).
+  p25: number
+  p50: number
+  p75: number
+  p100: number
   jaime: number
   commentaires: number
   partages: number
+  abonnes: number
   visites_profil: number
   conversions: number
 }
@@ -55,11 +61,15 @@ export type LigneNiveauTiktok = {
   adgroup: { id: string; nom: string } | null
   devise: string
   chiffres: ChiffresTiktokPeriode | null
+  // Le calendrier de l'ad set (celui de son ad set, pour une pub) : colonnes Début et Fin. Sans fin : il continue.
+  debut: string | null
+  fin: string | null
 }
 
-const CHIFFRES = ['depense', 'impressions', 'clics', 'lectures', 'vues_2s', 'vues_6s', 'jaime', 'commentaires', 'partages', 'visites_profil', 'conversions'] as const
+export const CHIFFRES_TIKTOK = ['depense', 'impressions', 'clics', 'lectures', 'vues_2s', 'vues_6s', 'p25', 'p50', 'p75', 'p100', 'jaime', 'commentaires', 'partages', 'abonnes', 'visites_profil', 'conversions'] as const
+const CHIFFRES = CHIFFRES_TIKTOK
 type Somme = Record<(typeof CHIFFRES)[number], number>
-const vide = (): Somme => ({ depense: 0, impressions: 0, clics: 0, lectures: 0, vues_2s: 0, vues_6s: 0, jaime: 0, commentaires: 0, partages: 0, visites_profil: 0, conversions: 0 })
+const vide = (): Somme => Object.fromEntries(CHIFFRES.map((k) => [k, 0])) as Somme
 const lire = (l: Record<string, unknown>): Somme => Object.fromEntries(CHIFFRES.map((k) => [k, Number(l[k] ?? 0)])) as Somme
 // Une liste d'identifiants trop longue ne tient pas dans une adresse : elle se demande par paquets.
 const paquets = <T,>(liste: T[], taille = 150) => Array.from({ length: Math.ceil(liste.length / taille) }, (_, i) => liste.slice(i * taille, (i + 1) * taille))
@@ -161,19 +171,19 @@ export async function lireNiveauTiktok(niveau: 'adgroup' | 'ad', campagnes: Lign
   const { dollarsDe } = await comptesLus()
   const parId = new Map(campagnes.map((l) => [l.id, l]))
   const table = niveau === 'adgroup' ? 'tiktok_adgroups' : 'tiktok_ads'
-  const champs = niveau === 'adgroup' ? 'id,compte_id,campagne_id,nom,etat,statut' : 'id,compte_id,campagne_id,adgroup_id,nom,etat,statut'
-  const lus: { id: string; compte_id: string; campagne_id: string; adgroup_id?: string; nom: string; etat: string; statut: string }[] = []
+  const champs = niveau === 'adgroup' ? 'id,compte_id,campagne_id,nom,etat,statut,debut,fin' : 'id,compte_id,campagne_id,adgroup_id,nom,etat,statut'
+  const lus: { id: string; compte_id: string; campagne_id: string; adgroup_id?: string; nom: string; etat: string; statut: string; debut?: string | null; fin?: string | null }[] = []
   for (const paquet of paquets([...parId.keys()])) {
     const r = await toutes<(typeof lus)[number]>(`Lecture des ${niveau === 'adgroup' ? 'ad sets' : 'pubs'} de TikTok`, (de, a) => supabase.from(table).select(champs).in('campagne_id', paquet).order('id').range(de, a))
     lus.push(...r)
   }
   const visibles = lus.filter((x) => !(supprimeeTiktok(x) && parId.get(x.campagne_id)?.statut !== 'terminee'))
-  // Le nom des ad groups des pubs.
-  const nomsAdgroups = new Map<string, string>()
+  // Le nom et le calendrier des ad groups des pubs.
+  const adgroupsDesPubs = new Map<string, { nom: string; debut: string | null; fin: string | null }>()
   if (niveau === 'ad') {
     for (const paquet of paquets([...new Set(visibles.map((x) => x.adgroup_id ?? ''))].filter(Boolean))) {
-      const { data } = await supabase.from('tiktok_adgroups').select('id,nom').in('id', paquet)
-      for (const g of (data ?? []) as { id: string; nom: string }[]) nomsAdgroups.set(g.id, g.nom)
+      const { data } = await supabase.from('tiktok_adgroups').select('id,nom,debut,fin').in('id', paquet)
+      for (const g of (data ?? []) as { id: string; nom: string; debut: string | null; fin: string | null }[]) adgroupsDesPubs.set(g.id, { nom: g.nom, debut: g.debut, fin: g.fin })
     }
   }
   const chiffres = new Map<string, ChiffresTiktokPeriode>()
@@ -190,18 +200,43 @@ export async function lireNiveauTiktok(niveau: 'adgroup' | 'ad', campagnes: Lign
   return visibles
     .map((x) => {
       const c = parId.get(x.campagne_id)!
+      const g = x.adgroup_id ? adgroupsDesPubs.get(x.adgroup_id) : undefined
       return {
         id: x.id,
         nom: x.nom,
         etat: x.etat,
         statut: x.statut,
         campagne: { id: c.id, nom: c.tiktok.nom },
-        adgroup: x.adgroup_id ? { id: x.adgroup_id, nom: nomsAdgroups.get(x.adgroup_id) ?? '' } : null,
+        adgroup: x.adgroup_id ? { id: x.adgroup_id, nom: g?.nom ?? '' } : null,
         devise: c.tiktok.compte.devise,
         chiffres: chiffres.get(x.id) ?? null,
+        debut: (niveau === 'adgroup' ? x.debut : g?.debut) ?? null,
+        fin: (niveau === 'adgroup' ? x.fin : g?.fin) ?? null,
       }
     })
     .sort((a, b) => (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0) || a.nom.localeCompare(b.nom))
+}
+
+// Le calendrier des campagnes (colonnes Début et Fin, lot E) : chez TikTok, il est sur leurs ad sets. Le début : le plus tôt ;
+// la fin : la plus tard, et aucune dès qu'un ad set continue. Les ad sets supprimés ne comptent pas.
+export async function lireDatesCampagnesTiktok(ids: string[]): Promise<Map<string, { debut: string | null; fin: string | null }>> {
+  const dates = new Map<string, { debut: string | null; fin: string | null; continue: boolean }>()
+  if (ids.length === 0) return new Map()
+  const supabase = await createClient()
+  for (const paquet of paquets(ids)) {
+    const lus = await toutes<{ campagne_id: string; debut: string | null; fin: string | null; etat: string; statut: string }>('Lecture du calendrier des ad sets de TikTok', (de, a) =>
+      supabase.from('tiktok_adgroups').select('id,campagne_id,debut,fin,etat,statut').in('campagne_id', paquet).order('id').range(de, a),
+    )
+    for (const g of lus) {
+      if (supprimeeTiktok(g)) continue
+      const d = dates.get(g.campagne_id) ?? { debut: null, fin: null, continue: false }
+      if (g.debut && (!d.debut || g.debut < d.debut)) d.debut = g.debut
+      if (!g.fin) d.continue = true
+      else if (!d.fin || g.fin > d.fin) d.fin = g.fin
+      dates.set(g.campagne_id, d)
+    }
+  }
+  return new Map([...dates].map(([id, d]) => [id, { debut: d.debut, fin: d.continue ? null : d.fin }]))
 }
 
 // Le nombre de campagnes de chaque onglet, sans tout relire (celui de l'onglet ouvert se compte sur sa liste).
