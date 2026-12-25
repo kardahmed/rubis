@@ -6,7 +6,7 @@ import { DiffusionTiktok } from '@/components/tiktok-campagnes'
 import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { compterCampagnesMeta, lireBuyingTiktok, lireNiveauTiktok, type ChiffresTiktokPeriode, type LigneNiveauTiktok, type LigneTiktok } from '@/lib/donnees-buying-tiktok'
+import { compterCampagnesMeta, lireBuyingTiktok, lireNiveauTiktok, supprimeeTiktok, type ChiffresTiktokPeriode, type LigneNiveauTiktok, type LigneTiktok } from '@/lib/donnees-buying-tiktok'
 import { nombre, usd } from '@/lib/format'
 import { coutParResultat, decimal, enDollarsSiPossible } from '@/lib/meta-libelles'
 import { paramsPeriode, periodeDe } from '@/lib/periodes'
@@ -14,8 +14,8 @@ import { lienAdsManagerTiktok } from '@/lib/tiktok-envoi'
 import { objectifTiktok, resultatCampagneTiktok, typeCoutTiktok, type ResultatTiktok } from '@/lib/tiktok-libelles'
 
 // Media buying, onglet TikTok (maquette validée le 24/12/2026) : la page Meta, pour ce qui est chez TikTok. Colonnes fixes
-// (celles de « Performance » que TikTok donne) ; pas encore d'interrupteur, de choix des colonnes, de répartition, de
-// regroupement, de comparaison ni d'attribution en lot.
+// (celles de « Performance » que TikTok donne). L'interrupteur comme Meta (lot D, maquette validée le 24/12/2026) ; pas
+// encore de choix des colonnes, de répartition, de regroupement, de comparaison ni d'attribution en lot.
 
 type Params = Record<string, string | string[] | undefined>
 const NB = '\u00a0'
@@ -154,8 +154,26 @@ function LigneCampagne({ l }: { l: LigneTiktok }) {
   const libre = !p && !l.interne && !l.rattache
   const editeur = p ? `/clients/${p.budget.client_id}/budgets/${p.budget.id}/editeur?campagne=${p.id}` : null
   const r = resultatDe(l.chiffres, c.objectif, p?.objectif ?? null)
+  // Attribuée, publiée et pas terminée : l'interrupteur ouvre « Actions sur la campagne », comme Meta ; la pause et la
+  // reprise partent d'abord chez TikTok. Sinon il est grisé, la raison au survol.
+  const basculer = p && l.statut !== 'brouillon' && l.statut !== 'terminee' ? `/plan/actions?id=${p.id}` : null
+  const on = l.statut === 'active'
+  const rond = (
+    <span className={`allume-meta${on ? ' on' : ''}${basculer ? '' : ' inactif'}`} role="switch" aria-checked={on} aria-label={on ? 'Allumée : mettre en pause' : 'En pause : allumer'}>
+      <span />
+    </span>
+  )
   return (
     <tr className={l.statut === 'brouillon' ? 'ligne-brouillon' : l.statut === 'terminee' ? 'ligne-suivie' : libre ? 'ligne-libre' : undefined}>
+      <td>
+        {basculer ? (
+          <Link href={basculer} title={on ? 'Mettre en pause chez TikTok' : 'Allumer chez TikTok'}>
+            {rond}
+          </Link>
+        ) : (
+          <span title={!p ? 'Attribue-la pour la piloter d’ici' : l.statut === 'brouillon' ? 'Pas encore publiée' : 'Terminée dans le planning'}>{rond}</span>
+        )}
+      </td>
       <td>
         <div className="deux-lignes" style={{ gap: 4 }}>
           <Link href={`/campagnes/tiktok/${c.id}`} className="fort" style={{ color: 'inherit', overflowWrap: 'anywhere' }}>
@@ -236,6 +254,7 @@ function LigneTotal({ lignes, nom }: { lignes: { chiffres: ChiffresTiktokPeriode
   const clics = somme((c) => c.clics)
   return (
     <tr className="total">
+      <td />
       <td className="fort">
         Résultats de {lignes.length} {nom}
         {lignes.length > 1 ? 's' : ''}
@@ -257,10 +276,23 @@ function LigneTotal({ lignes, nom }: { lignes: { chiffres: ChiffresTiktokPeriode
   )
 }
 
-function LigneNiveau({ l, niveau, campagne }: { l: LigneNiveauTiktok; niveau: 'adsets' | 'ads'; campagne: LigneTiktok | undefined }) {
+function LigneNiveau({ l, niveau, campagne, pilote }: { l: LigneNiveauTiktok; niveau: 'adsets' | 'ads'; campagne: LigneTiktok | undefined; pilote: string }) {
   const r = resultatDe(l.chiffres, campagne?.tiktok.objectif ?? '', campagne?.plan?.objectif ?? null)
+  const on = l.etat === 'ENABLE'
   return (
     <tr>
+      <td>
+        {/* L'interrupteur : la fenêtre qui envoie l'ordre à TikTok, puis relit TikTok. Supprimé chez TikTok : grisé. */}
+        {supprimeeTiktok(l) ? (
+          <span className={`allume-meta${on ? ' on' : ''} inactif`} role="switch" aria-checked={on} aria-disabled="true" aria-label={on ? 'Allumé' : 'En pause'} title={niveau === 'ads' ? 'Supprimée chez TikTok : ne se rallume pas d’ici' : 'Supprimé chez TikTok : ne se rallume pas d’ici'}>
+            <span />
+          </span>
+        ) : (
+          <Link href={pilote} scroll={false} className={`allume-meta${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={on ? 'Allumé : mettre en pause chez TikTok' : 'En pause : allumer chez TikTok'} title={on ? 'Mettre en pause chez TikTok' : 'Allumer chez TikTok'}>
+            <span />
+          </Link>
+        )}
+      </td>
       <td>
         <div className="deux-lignes" style={{ gap: 4 }}>
           <span className="fort" style={{ overflowWrap: 'anywhere' }}>
@@ -294,6 +326,9 @@ function EnTetes({ premiere }: { premiere: string }) {
   return (
     <thead>
       <tr>
+        <th scope="col" style={{ ...COLLE, width: 60 }}>
+          <span className="hors-ecran">Allumée</span>
+        </th>
         <th scope="col" style={{ ...COLLE, minWidth: 360 }}>
           {premiere}
         </th>
@@ -351,6 +386,9 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
   }
   const lignesNiveau = niveau ? await lireNiveauTiktok(niveau === 'adsets' ? 'adgroup' : 'ad', affichees, periode) : []
   const campagneDe = new Map(toutes.map((l) => [l.id, l]))
+  // L'interrupteur d'un ad set ou d'une pub : la fenêtre qui envoie l'ordre à TikTok, puis relit TikTok.
+  const lienPilote = (l: LigneNiveauTiktok) =>
+    `/media-buying/piloter-tiktok?${new URLSearchParams([['niveau', niveau === 'adsets' ? 'adgroup' : 'ad'], ['id', l.id], ['retour', adresse({}).split('?')[1] ?? ''], ...(client ? [['client', client] as [string, string]] : [])]).toString()}`
   const nom = (c: { nom: string; id: string; devise: string }) => `${c.nom || c.id} (${c.id}, ${c.devise})`
 
   return (
@@ -469,11 +507,11 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
         ) : (
           // La liste reste dans sa boîte, qui défile ; les titres des colonnes restent en haut.
           <div className="tableau buying-table" style={{ maxHeight: 620, overflow: 'auto' }}>
-            <table style={{ minWidth: 1720 }}>
+            <table style={{ minWidth: 1780 }}>
               <EnTetes premiere={niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'} />
               <tbody>
                 {niveau
-                  ? lignesNiveau.map((l) => <LigneNiveau key={l.id} l={l} niveau={niveau} campagne={campagneDe.get(l.campagne.id)} />)
+                  ? lignesNiveau.map((l) => <LigneNiveau key={l.id} l={l} niveau={niveau} campagne={campagneDe.get(l.campagne.id)} pilote={lienPilote(l)} />)
                   : affichees.map((l) => <LigneCampagne key={l.id} l={l} />)}
                 <LigneTotal lignes={niveau ? lignesNiveau : affichees} nom={niveau === 'adsets' ? 'ad set' : niveau === 'ads' ? 'pub' : 'campagne'} />
               </tbody>
@@ -481,7 +519,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
           </div>
         )}
       </section>
-      <Remarque>Rubis ne pilote pas encore TikTok : la pause et la reprise se font dans TikTok Ads Manager.</Remarque>
+      <Remarque>Interrupteur : pause ou reprise chez TikTok, après confirmation ; le budget reste réservé dans le planning. Arrêter : la campagne passe « Terminée » dans le planning et ce qu’elle n’a pas dépensé revient au reste à répartir.</Remarque>
       {periode.depuis && <Remarque>Sur une période, la couverture et la répétition ne se calculent pas (TikTok ne les additionne pas jour après jour) : choisis « Maximum » pour les voir.</Remarque>}
     </>
   )

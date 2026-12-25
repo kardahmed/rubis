@@ -18,6 +18,8 @@ import { appelerMeta } from '@/lib/meta-api'
 import { jetonTiktok } from '@/lib/donnees-tiktok'
 import { adminClient } from '@/lib/supabase/admin'
 import { appelerTiktok } from '@/lib/tiktok-api'
+import { lireEtatSurTiktok } from '@/lib/tiktok-envoi'
+import { rangerEtatTiktok } from '@/lib/piloter-tiktok'
 import { resultatTiktok, synchroniserCampagnesTiktok, type TotauxCampagneTiktok } from '@/lib/tiktok-liaison'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat, MediaMeta } from '@/lib/types'
@@ -506,6 +508,12 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
   if (campagne.meta_campagne_id && !campagne.meta_publiee_le && (action === 'lancer' || action === 'reprendre'))
     return { erreur: 'Cette campagne est en brouillon sur Meta : publie-la depuis « Publier sur Meta ».' }
   if (campagne.meta_campagne_id && campagne.meta_publiee_le && action === 'lancer') return { erreur: 'Cette campagne est déjà publiée sur Meta.' }
+  // De même pour TikTok (lot D, 24/12/2026) : une campagne envoyée par Rubis se publie depuis « Vérifier et publier ». Reliée à
+  // une campagne qui existe chez TikTok (publiée, ou créée chez TikTok puis attribuée), elle se pilote chez TikTok.
+  const surTiktok = Boolean(campagne.tiktok_campagne_id) && (Boolean(campagne.tiktok_publiee_le) || !campagne.tiktok_envoyee_le)
+  if (campagne.tiktok_campagne_id && !surTiktok && (action === 'lancer' || action === 'reprendre'))
+    return { erreur: 'Cette campagne est en brouillon sur TikTok : publie-la depuis « Vérifier et publier ».' }
+  if (campagne.tiktok_campagne_id && campagne.tiktok_publiee_le && action === 'lancer') return { erreur: 'Cette campagne est déjà publiée sur TikTok.' }
   if (action === 'lancer' && campagne.etat === 'alancer') {
     const ads = campagne.adsets.flatMap((a) => a.ads)
     if (ads.length === 0) return { erreur: 'Ajoute au moins un ad set et un ad avant de lancer la campagne.' }
@@ -530,6 +538,26 @@ export async function agirSurCampagne(_: Etat, formData: FormData): Promise<Etat
       await appelerMeta(campagne.meta_campagne_id, { status: action === 'reprendre' ? 'ACTIVE' : 'PAUSED' }, { jeton, methode: 'POST' })
     } catch (e) {
       return { erreur: `Meta a refusé : ${e instanceof Error ? e.message : 'Meta ne répond pas'}. Rien n’a changé.` }
+    }
+  }
+  // Sur TikTok : la pause, la reprise et l'arrêt se font d'abord chez TikTok. Si TikTok refuse, rien ne change dans Rubis.
+  if (surTiktok && campagne.tiktok_campagne_id && action !== 'lancer') {
+    const jeton = await jetonTiktok(moi)
+    if (!jeton) return { erreur: 'TikTok n’est plus connecté : reconnecte-le dans Mes informations, puis recommence.' }
+    const { data: lue } = await supabase.from('tiktok_campagnes').select('compte_id').eq('id', campagne.tiktok_campagne_id).maybeSingle()
+    const compte = (lue as { compte_id: string } | null)?.compte_id
+    if (!compte) return { erreur: 'Rubis ne lit plus cette campagne chez TikTok : rien n’a changé.' }
+    try {
+      await appelerTiktok('/campaign/status/update/', { advertiser_id: compte, campaign_ids: [campagne.tiktok_campagne_id], operation_status: action === 'reprendre' ? 'ENABLE' : 'DISABLE' }, jeton, 'POST')
+    } catch (e) {
+      return { erreur: `TikTok a refusé : ${e instanceof Error ? e.message.replace(/[.\s]+$/, '') : 'TikTok ne répond pas'}. Rien n’a changé.` }
+    }
+    // Relu chez TikTok et rangé, pour que Media buying soit juste tout de suite (sans attendre la lecture de l'heure).
+    try {
+      const e = await lireEtatSurTiktok(jeton, compte, campagne.tiktok_campagne_id)
+      await rangerEtatTiktok(moi, { objet: e.campagne, campagne: e.campagne, adgroup: null, tous: { adgroups: e.adgroups, ads: e.ads } })
+    } catch {
+      // La lecture de l'heure rangera ce que TikTok dit.
     }
   }
   const { error } = await supabase.from('campagnes').update(maj).eq('id', campagne.id)

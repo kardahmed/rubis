@@ -3,12 +3,16 @@
 import { revalidatePath } from 'next/cache'
 import { COLONNES, PREREGLAGES, colonnesValables, formuleComplete, lireFormule, type FormatIndicateur, type Indicateur } from '@/lib/colonnes'
 import { jetonMeta } from '@/lib/donnees-meta'
+import { jetonTiktok } from '@/lib/donnees-tiktok'
 import { ErreurMeta, apercuPubMeta, phraseErreurMeta } from '@/lib/meta-api'
 import { metaPret } from '@/lib/meta-cle'
 import { diffusionMeta } from '@/lib/meta-libelles'
 import { TABLE_PILOTE, basculerChezMeta, rangerEtat, type NiveauPilote } from '@/lib/piloter-meta'
+import { TABLE_TIKTOK, basculerChezTiktok, rangerEtatTiktok, supprimeChezTiktok, type NiveauTiktok } from '@/lib/piloter-tiktok'
 import { adminPret } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
+import { ErreurTiktok } from '@/lib/tiktok-api'
+import { diffusionTiktok } from '@/lib/tiktok-envoi'
 
 export type ApercuPub = { src: string; largeur: number; hauteur: number } | { probleme: string }
 
@@ -159,6 +163,56 @@ export async function piloterMeta(_: EtatPilote, formData: FormData): Promise<Et
           : e.genre === 'droit'
             ? 'Meta refuse : il manque la permission de modifier les pubs. Reconnecte Meta et accepte tout ce qui est demandé.'
             : `Meta a refusé : ${e.message.replace(/[.\s]+$/, '')}.`
+    await noter('erreur', avant, dit)
+    return { erreur: `${dit} Rien n’a changé.` }
+  }
+}
+
+// Le même interrupteur pour TikTok (lot D, maquette validée le 24/12/2026) : l'ordre part chez TikTok, puis Rubis relit
+// TikTok ; c'est la relecture qui est montrée et rangée dans la liste. Chaque clic laisse une ligne dans le journal de Nigrou.
+export type EtatPiloteTiktok = { fait?: { vers: 'DISABLE' | 'ENABLE'; diffuse: boolean; diffusion: string; heure: string }; erreur?: string }
+export async function piloterTiktok(_: EtatPiloteTiktok, formData: FormData): Promise<EtatPiloteTiktok> {
+  const niveau: NiveauTiktok = formData.get('niveau') === 'adgroup' ? 'adgroup' : 'ad'
+  const id = String(formData.get('id') ?? '')
+  const vers = formData.get('vers') === 'ENABLE' ? 'ENABLE' : 'DISABLE'
+  if (!/^\d{1,32}$/.test(id)) return { erreur: 'Objet inconnu.' }
+  const m = await moi()
+  if (!m) return { erreur: 'Reconnecte-toi à Rubis.' }
+  // C'est bien un des miens : la base ne montre que mes lignes.
+  const { data } = await m.supabase.from(TABLE_TIKTOK[niveau]).select('id,nom,etat,statut,compte_id,campagne_id').eq('id', id).maybeSingle()
+  const ligne = data as { id: string; nom: string; etat: string; statut: string; compte_id: string; campagne_id: string } | null
+  if (!ligne) return { erreur: niveau === 'ad' ? 'Pub inconnue.' : 'Ad set inconnu.' }
+  if (supprimeChezTiktok(ligne)) return { erreur: niveau === 'ad' ? 'Cette pub est supprimée chez TikTok : elle ne se rallume pas d’ici.' : 'Cet ad set est supprimé chez TikTok : il ne se rallume pas d’ici.' }
+  if (!adminPret()) return { erreur: 'TikTok n’est pas relié à Rubis.' }
+  const jeton = await jetonTiktok(m.id)
+  if (!jeton) return { erreur: 'TikTok a fermé la connexion. Reconnecte TikTok dans Mes informations.' }
+  const masculin = niveau === 'adgroup'
+  const demande = `Interrupteur de Media buying, TikTok : ${vers === 'DISABLE' ? 'mettre en pause' : 'allumer'} ${niveau === 'ad' ? 'la pub' : 'l’ad set'}`
+  const avant = diffusionTiktok(ligne, masculin).label
+  const noter = (resultat: 'fait' | 'erreur', apres: string, detail: string) =>
+    m.supabase.from('nigrou_journal').insert({ origine: 'ordre', demande, cible: (ligne.nom || id).slice(0, 300), avant, apres, resultat, detail: detail.slice(0, 500) })
+  try {
+    const lu = await basculerChezTiktok(jeton, ligne.compte_id, niveau, id, ligne.campagne_id, vers)
+    await rangerEtatTiktok(m.id, lu)
+    revalidatePath('/media-buying')
+    const d = diffusionTiktok(lu.objet, masculin)
+    if (lu.objet.etat !== vers) {
+      await noter('erreur', avant, `TikTok dit encore « ${d.label} ».`)
+      return { erreur: `TikTok n’a pas appliqué le changement : il dit encore « ${d.label} ». Rien n’a changé.` }
+    }
+    await noter('fait', d.label, 'Vérifié sur TikTok.')
+    const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Algiers' }).format(new Date())
+    return { fait: { vers, diffuse: d.ton === 'ok', diffusion: d.label, heure } }
+  } catch (e) {
+    const dit = !(e instanceof ErreurTiktok)
+      ? 'TikTok n’a pas répondu.'
+      : e.genre === 'jeton'
+        ? 'TikTok a fermé la connexion. Reconnecte TikTok dans Mes informations.'
+        : e.genre === 'limite'
+          ? 'TikTok demande d’attendre un peu. Réessaie dans quelques minutes.'
+          : e.genre === 'droit'
+            ? 'TikTok refuse : il manque la permission de modifier les pubs. Reconnecte TikTok et accepte tout ce qui est demandé.'
+            : `TikTok a refusé : ${e.message.replace(/[.\s]+$/, '')}.`
     await noter('erreur', avant, dit)
     return { erreur: `${dit} Rien n’a changé.` }
   }
