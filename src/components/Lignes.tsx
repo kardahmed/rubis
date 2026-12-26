@@ -38,7 +38,8 @@ export const depuisService = (s: Service, cle: number): LigneSaisie => ({
   description: s.description,
   quantite: '1',
   unite: s.facturation === 'mois' ? 'mois' : '',
-  prix: nombre(s.prix),
+  // Le prix dépend du client : il ne vient plus du catalogue, il se saisit dans le devis (26/12/2026).
+  prix: '',
   remise: '',
 })
 

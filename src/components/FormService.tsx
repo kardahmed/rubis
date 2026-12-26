@@ -28,7 +28,6 @@ function Formulaire({ service, activites, codes }: Props) {
   const [suivante, setSuivante] = useState(lignes.length)
 
   const v = (cle: 'nom' | 'description' | 'facturation') => etat.valeurs?.[cle] ?? service?.[cle] ?? ''
-  const prix = etat.valeurs?.prix ?? (service ? nombre(service.prix) : '')
   const ajouter = () => {
     setLignes((l) => [...l, { cle: suivante, nom: '', prix: '', cout: '' }])
     setSuivante((n) => n + 1)
@@ -83,7 +82,6 @@ function Formulaire({ service, activites, codes }: Props) {
         </div>
         <div className="rangee">
           <Champ id="nom" label="Nom du service" taille="moyen" defaultValue={v('nom')} maxLength={160} required />
-          <Champ id="prix" label="Prix (DA)" taille="court" inputMode="numeric" droite defaultValue={prix} />
           <Segment
             nom="facturation"
             label="Facturation"

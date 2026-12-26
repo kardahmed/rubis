@@ -40,7 +40,7 @@ export async function enregistrerService(_: Etat, formData: FormData): Promise<E
     nom: texte(formData.get('nom'), 160),
     code: texte(formData.get('code'), 20).replace(/[^0-9-]/g, ''),
     description: texte(formData.get('description'), 300),
-    prix: lireMontant(formData.get('prix')),
+    // Pas de prix fixe au catalogue : il dépend du client et se met dans chaque devis (26/12/2026).
     facturation: formData.get('facturation') === 'mois' ? 'mois' : 'forfait',
   }
   if (!fiche.nom) return { erreur: 'Saisis le nom du service.', valeurs }

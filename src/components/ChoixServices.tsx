@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { activiteDuCode } from '@/lib/codes-services'
-import { da } from '@/lib/format'
 import type { Activite, Service } from '@/lib/types'
 import { Icone, classeBouton } from './ui'
 
 // « Ajouter des services » dans le devis (maquette validée le 10/12/2026) : recherche par nom ou code, une activité
 // ou toutes, plusieurs services cochés d'un coup. Le prix, la quantité et la description se changent ensuite dans le devis.
+// Pas de prix dans le catalogue : il dépend du client et se met dans chaque devis (demandé le 26/12/2026).
 export function ChoixServices({ services, activites, ajouter }: { services: Service[]; activites: Activite[]; ajouter: (s: Service[]) => void }) {
   const [ouvert, setOuvert] = useState(false)
   return (
@@ -103,9 +103,6 @@ function Fenetre({ services, activites, fermer, valider }: { services: Service[]
                     <span className="fort" style={{ flex: 1 }}>
                       {s.nom}
                     </span>
-                    <span className={s.prix ? 'fort' : 'sous'} style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {s.prix ? da(s.prix) : 'À fixer'}
-                    </span>
                   </label>
                 )
               })}
@@ -114,11 +111,8 @@ function Fenetre({ services, activites, fermer, valider }: { services: Service[]
         </div>
         <div className="ligne entre" style={{ borderTop: '1px solid var(--filet)', paddingTop: 12, gap: 12, flexWrap: 'wrap' }}>
           <span className="deux-lignes">
-            <span>
-              <span className="fort">
-                {selection.length} service{selection.length > 1 ? 's' : ''} choisi{selection.length > 1 ? 's' : ''}
-              </span>{' '}
-              · {da(selection.reduce((t, s) => t + s.prix, 0))}
+            <span className="fort">
+              {selection.length} service{selection.length > 1 ? 's' : ''} choisi{selection.length > 1 ? 's' : ''}
             </span>
             <span className="petit">Tu changes le prix, la quantité et la description dans le devis.</span>
           </span>

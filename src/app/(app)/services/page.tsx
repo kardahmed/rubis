@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { Entete, Icone, LienBouton } from '@/components/ui'
 import { activiteDuCode } from '@/lib/codes-services'
 import { lireProfil, listerServices } from '@/lib/donnees'
-import { da } from '@/lib/format'
 
 export const metadata: Metadata = { title: 'Services' }
 
@@ -66,7 +65,6 @@ export default async function Services({ searchParams }: { searchParams: Promise
                       <tr>
                         <th scope="col" style={{ width: 130 }}>Code</th>
                         <th scope="col">Service</th>
-                        <th scope="col" className="num">Prix</th>
                         <th scope="col" aria-label="Ouvrir le service" style={{ width: 56 }} />
                       </tr>
                     </thead>
@@ -80,7 +78,6 @@ export default async function Services({ searchParams }: { searchParams: Promise
                               {s.description && <span className="petit">{s.description}</span>}
                             </Link>
                           </td>
-                          <td className="num">{s.prix ? `${da(s.prix)}${s.facturation === 'mois' ? ' / mois' : ''}` : <span className="sous">À fixer</span>}</td>
                           <td>
                             <Link href={`/services/${s.id}`} className="ouvrir" aria-label={`Ouvrir ${s.nom}`}>
                               <Icone nom="droite" />
