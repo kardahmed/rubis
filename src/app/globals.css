@@ -583,6 +583,12 @@ fieldset.champ {
 .recherche input::placeholder {
   color: var(--gris);
 }
+/* Dans une fenêtre, tout s'empile en colonne : la recherche y garde sa hauteur et prend toute la largeur, au lieu de
+   s'étirer vers le bas (« Ajouter des services au devis », « Lier des dépenses », 26/12/2026). */
+.dialogue .recherche {
+  flex: none;
+  max-width: none;
+}
 
 /* Contrôle segmenté : piste en verre (rayon 12 px), option choisie blanche opaque (rayon 9 px), ombre légère */
 .segment {
