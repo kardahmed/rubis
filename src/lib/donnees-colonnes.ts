@@ -1,5 +1,6 @@
 import { CATALOGUE_META, PREREGLAGE_DEFAUT, colonnesValables, lireFormule, type Catalogue, type FormatIndicateur, type Indicateur, type MonPrereglage, type ReglagesColonnes } from './colonnes'
 import { CATALOGUE_TIKTOK } from './colonnes-tiktok'
+import { lireLargeurs, type Largeurs } from './largeurs'
 import { toutes } from './donnees-buying'
 import type { Periode } from './periodes'
 import { createClient } from './supabase/server'
@@ -22,11 +23,16 @@ export const TABLES_COLONNES: Record<PlateformeColonnes, { reglages: string; pre
   tiktok: { reglages: 'tiktok_buying_reglages', prereglages: 'tiktok_buying_prereglages', indicateurs: 'tiktok_buying_indicateurs', catalogue: CATALOGUE_TIKTOK },
 }
 
-export async function lireReglagesColonnes(plateforme: PlateformeColonnes = 'meta'): Promise<{ reglages: ReglagesColonnes; miens: MonPrereglage[]; indicateurs: Indicateur[] }> {
+export async function lireReglagesColonnes(plateforme: PlateformeColonnes = 'meta'): Promise<{ reglages: ReglagesColonnes; miens: MonPrereglage[]; indicateurs: Indicateur[]; largeurs: Largeurs }> {
   const supabase = await createClient()
   const t = TABLES_COLONNES[plateforme]
+  // La largeur des colonnes (26/12/2026) vient avec ; si elle ne se lit pas, les colonnes choisies se lisent quand même.
+  const lireAvecLargeurs = async () => {
+    const avec = await supabase.from(t.reglages).select('prereglage,colonnes,largeurs').maybeSingle()
+    return avec.error ? await supabase.from(t.reglages).select('prereglage,colonnes').maybeSingle() : avec
+  }
   const [r, p, i] = await Promise.all([
-    supabase.from(t.reglages).select('prereglage,colonnes').maybeSingle(),
+    lireAvecLargeurs(),
     supabase.from(t.prereglages).select('id,nom,colonnes').order('nom'),
     supabase.from(t.indicateurs).select('id,nom,formule,format,description').order('nom'),
   ])
@@ -36,8 +42,8 @@ export async function lireReglagesColonnes(plateforme: PlateformeColonnes = 'met
     return formule ? [{ id: x.id, nom: x.nom, formule, format: (['nombre', 'pourcentage', 'dollars'].includes(x.format) ? x.format : 'nombre') as FormatIndicateur, description: x.description ?? '' }] : []
   })
   const miens = ((p.data ?? []) as { id: string; nom: string; colonnes: unknown }[]).map((x) => ({ id: x.id, nom: x.nom, colonnes: colonnesValables(x.colonnes, indicateurs, t.catalogue) }))
-  const brut = r.data as { prereglage: string; colonnes: unknown } | null
-  return { reglages: { prereglage: brut?.prereglage || PREREGLAGE_DEFAUT, colonnes: colonnesValables(brut?.colonnes, indicateurs, t.catalogue) }, miens, indicateurs }
+  const brut = r.data as { prereglage: string; colonnes: unknown; largeurs?: unknown } | null
+  return { reglages: { prereglage: brut?.prereglage || PREREGLAGE_DEFAUT, colonnes: colonnesValables(brut?.colonnes, indicateurs, t.catalogue) }, miens, indicateurs, largeurs: lireLargeurs(brut?.largeurs) }
 }
 
 // Les sommes Vidéo et Interactions de chaque campagne, ad set ou pub des campagnes données, sur la période.

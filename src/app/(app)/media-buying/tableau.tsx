@@ -12,6 +12,8 @@ import { formatVisuel } from '@/lib/format-visuel'
 import { coutParResultat, decimal, diffusionMeta, enDollarsSiPossible, objectifMeta, resultatMeta } from '@/lib/meta-libelles'
 import { BADGES_SEGMENT, type Segment } from '@/lib/repartitions'
 import { NOTES, direCout, noter, type Repere } from '@/lib/reperes'
+import { PoigneeColonne } from '@/components/LargeurColonnes'
+import { colonneFixe, colonneReglable, largeurDepart, largeurTotale, type LargeurColonne, type Largeurs } from '@/lib/largeurs'
 
 // Media buying : les trois tableaux (campagnes, ad sets, pubs), dessinés à partir des colonnes choisies
 // (ligne 2, maquettes validées le 15/12/2026). Le préréglage « Performance » donne le tableau d'avant, à l'identique.
@@ -307,14 +309,34 @@ export function EnTetes({ cols, tri }: { cols: ColonneTableau[]; tri?: Tri }) {
       {cols.map((c) => (
         <th key={c.cle} scope="col" className={c.droite ? 'num' : undefined} aria-sort={tri && tri.cle === c.cle ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
           {estTriable(c) ? <TitreTri cle={c.cle} nom={c.nom} tri={tri} /> : c.nom}
+          <PoigneeColonne cle={c.cle} nom={c.nom} plateforme="meta" />
         </th>
       ))}
     </>
   )
 }
-// La largeur du tableau suit le nombre de colonnes : il défile de côté plutôt que d'écraser les chiffres.
-// Avec le préréglage « Performance », les largeurs d'avant : 2 000 px pour les campagnes, 1 900 pour les ad sets.
-export const largeurTableau = (cols: ColonneTableau[], plus = 0) => Math.max(1300 + cols.length * 50, 500 + cols.length * 105) + plus
+// La largeur de chaque colonne (maquette validée le 26/12/2026) : la mienne, glissée au bord du titre, sinon celle de départ.
+// Le tableau fait la somme de ses colonnes : il défile de côté plutôt que d'écraser les chiffres. « nom » : Campagne, Ad set
+// ou Ad, la même largeur sur les trois onglets.
+export function planColonnes(o: { largeurs: Largeurs; coche: boolean; nom: string; departNom: number; creatif?: boolean; decision: boolean; cols: ColonneTableau[]; tri?: (c: ColonneTableau) => boolean }): LargeurColonne[] {
+  return [
+    ...(o.coche ? [colonneFixe('coche', 'Cocher', 44)] : []),
+    colonneFixe('allume', 'Allumée', 60),
+    colonneReglable(o.largeurs, 'nom', o.nom, o.departNom),
+    ...(o.creatif ? [colonneReglable(o.largeurs, 'creatif', 'Créatif', largeurDepart('creatif', 'Créatif'))] : []),
+    ...(o.decision ? [colonneReglable(o.largeurs, 'decision', 'Décision', largeurDepart('decision', 'Décision'))] : []),
+    ...o.cols.map((c) => colonneReglable(o.largeurs, c.cle, c.nom, largeurDepart(c.cle, c.nom, { droite: c.droite, indicateur: Boolean(c.indicateur), tri: o.tri ? o.tri(c) : false }))),
+  ]
+}
+export function ColGroupe({ plan }: { plan: LargeurColonne[] }) {
+  return (
+    <colgroup>
+      {plan.map((c) => (
+        <col key={c.cle} data-cle={c.cle} style={{ width: c.largeur }} />
+      ))}
+    </colgroup>
+  )
+}
 
 // Ce que Rubis sait d'une campagne et que Meta ne connaît pas : le client, le bon de commande.
 function rubis(cle: string, l: LigneBuying | undefined): ReactNode | undefined {
@@ -601,24 +623,38 @@ export function LigneSomme({ titre, detail, sacs, cols, decision, creatif = fals
 // Les mêmes colonnes que les campagnes (sans celles qui ne vivent que sur la campagne du plan).
 // « coche » : ce qui est coché à ce niveau, et l'adresse qui coche ou décoche une ligne. Onglet Ads : la vignette du créatif en plus.
 // « groupes » : les lignes rangées par groupe (regroupement), avec ceux qui sont repliés et l'adresse qui replie ou déplie.
-export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi, repereDe, tri, pilote }: { tri?: Tri; pilote?: (l: LigneNiveau) => string; lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string; repereDe?: (campagneId: string, resultatType: string) => Repere | undefined }) {
+export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols, plusDe, campagneDe, groupes, avantDe, pourquoi, repereDe, tri, pilote, largeurs }: { largeurs: Largeurs; tri?: Tri; pilote?: (l: LigneNiveau) => string; lignes: LigneNiveau[]; niveau: 'adsets' | 'ads'; coche: { ids: string[]; lien: (id: string) => string }; segmentsDe: (id: string) => Segment[]; decision: boolean; cols: ColonneTableau[]; plusDe: Map<string, Plus> | null; campagneDe: (id: string) => LigneBuying | undefined; groupes: { liste: Groupe<LigneNiveau>[]; plies: string[]; lien: (cle: string) => string } | null; avantDe?: (l: LigneNiveau) => Sac | null; pourquoi?: (id: string) => string; repereDe?: (campagneId: string, resultatType: string) => Repere | undefined }) {
   if (lignes.length === 0) return <p className="sous" style={{ padding: 20 }}>{niveau === 'adsets' ? 'Aucun ad set ici.' : 'Aucune pub ici.'}</p>
   const ads = niveau === 'ads'
   const sacs = (l: LigneNiveau[]) => l.map((x) => sacDe(x.chiffres, x.devise, plusDe?.get(x.id) ?? null))
   const combien = (n: number) => `${n} ${niveau === 'adsets' ? 'ad set' : 'ad'}${n > 1 ? 's' : ''}`
+  const nomColonne = niveau === 'adsets' ? 'Ad set' : 'Ad'
+  const plan = planColonnes({ largeurs, coche: true, nom: nomColonne, departNom: 320, creatif: ads, decision, cols, tri: tri ? estTriable : undefined })
   return (
     <>
       <div className="tableau buying-table">
-        <table style={{ minWidth: largeurTableau(cols, ads ? 120 : 0) }}>
+        <table className="reglable" style={{ width: largeurTotale(plan), minWidth: '100%' }}>
+          <ColGroupe plan={plan} />
           <thead>
             <tr>
-              <th scope="col" style={{ width: 44 }}><span className="hors-ecran">Cocher</span></th>
-              <th scope="col" style={{ width: 60 }}><span className="hors-ecran">Allumé</span></th>
-              <th scope="col" style={{ minWidth: 320 }} aria-sort={tri && tri.cle === 'nom' ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
-                <TitreTri cle="nom" nom={niveau === 'adsets' ? 'Ad set' : 'Ad'} tri={tri} texte />
+              <th scope="col"><span className="hors-ecran">Cocher</span></th>
+              <th scope="col"><span className="hors-ecran">Allumé</span></th>
+              <th scope="col" aria-sort={tri && tri.cle === 'nom' ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
+                <TitreTri cle="nom" nom={nomColonne} tri={tri} texte />
+                <PoigneeColonne cle="nom" nom={nomColonne} plateforme="meta" />
               </th>
-              {ads && <th scope="col">Créatif</th>}
-              {decision && <th scope="col">Décision</th>}
+              {ads && (
+                <th scope="col">
+                  Créatif
+                  <PoigneeColonne cle="creatif" nom="Créatif" plateforme="meta" />
+                </th>
+              )}
+              {decision && (
+                <th scope="col">
+                  Décision
+                  <PoigneeColonne cle="decision" nom="Décision" plateforme="meta" />
+                </th>
+              )}
               <EnTetes cols={cols} tri={tri} />
             </tr>
           </thead>

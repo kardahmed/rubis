@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { colonnesValables, formuleComplete, lireFormule, type FormatIndicateur, type Indicateur } from '@/lib/colonnes'
 import { TABLES_COLONNES, type PlateformeColonnes } from '@/lib/donnees-colonnes'
+import { clePropre, largeurPropre, lireLargeurs } from '@/lib/largeurs'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { jetonTiktok } from '@/lib/donnees-tiktok'
 import { ErreurMeta, apercuPubMeta, phraseErreurMeta } from '@/lib/meta-api'
@@ -124,6 +125,32 @@ export async function enregistrerIndicateur(v: { nom: string; formule: unknown; 
   if (error || !data) return { probleme: REFUS }
   revalidatePath('/media-buying')
   return { indicateur: { id: (data as { id: string }).id, nom, formule, format, description } }
+}
+
+// La largeur d'une colonne, glissée au bord de son titre (maquette validée le 26/12/2026) : elle reste en place à la prochaine
+// visite, sur les trois onglets. L'écran l'a déjà prise : rien à redessiner.
+export async function reglerLargeur(cle: string, largeur: number, plateforme?: PlateformeColonnes): Promise<Fait> {
+  const m = await moi()
+  if (!m) return { probleme: 'Reconnecte-toi à Rubis.' }
+  const l = largeurPropre(largeur)
+  if (l === null || !clePropre(cle)) return { probleme: 'Largeur inconnue.' }
+  const t = TABLES_COLONNES[plateformeDe(plateforme)]
+  const { data, error: e1 } = await m.supabase.from(t.reglages).select('largeurs').maybeSingle()
+  if (e1) return { probleme: REFUS }
+  const largeurs = { ...lireLargeurs((data as { largeurs?: unknown } | null)?.largeurs), [cle]: l }
+  const { error } = await m.supabase.from(t.reglages).upsert({ user_id: m.id, largeurs, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
+  return error ? { probleme: REFUS } : { ok: true }
+}
+
+// « Remettre les largeurs d'origine » (menu Colonnes) : chaque colonne reprend la largeur de départ de Rubis.
+export async function remettreLargeurs(plateforme?: PlateformeColonnes): Promise<Fait> {
+  const m = await moi()
+  if (!m) return { probleme: 'Reconnecte-toi à Rubis.' }
+  const t = TABLES_COLONNES[plateformeDe(plateforme)]
+  const { error } = await m.supabase.from(t.reglages).upsert({ user_id: m.id, largeurs: {}, modifie_le: new Date().toISOString() }, { onConflict: 'user_id' })
+  if (error) return { probleme: REFUS }
+  revalidatePath('/media-buying')
+  return { ok: true }
 }
 
 // ---------- Allumer ou mettre en pause un ad set ou une pub (16/12/2026) ----------

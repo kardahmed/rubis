@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { appliquerColonnes, choisirPrereglage, enregistrerIndicateur, enregistrerPrereglage } from '@/app/(app)/media-buying/actions'
+import { appliquerColonnes, choisirPrereglage, enregistrerIndicateur, enregistrerPrereglage, remettreLargeurs } from '@/app/(app)/media-buying/actions'
 import { CATALOGUE_META, FAMILLES, SIGNES, calculer, cleIndicateur, direFormule, direIndicateur, formuleComplete, nomColonne, type Catalogue, type FormatIndicateur, type Indicateur, type Jeton, type MonPrereglage } from '@/lib/colonnes'
 import { CATALOGUE_TIKTOK } from '@/lib/colonnes-tiktok'
 import { nombre } from '@/lib/format'
@@ -22,7 +22,7 @@ const EXEMPLES: Record<Plateforme, { formule: string; nom: string; description: 
 // Les nombres d'une ligne du tableau, pour montrer ce que donne une formule avant de l'enregistrer.
 export type ApercuLigne = { nom: string; valeurs: Record<string, number | null> }
 
-export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu, plateforme = 'meta' }: { actuel: { prereglage: string; nom: string; cles: string[] }; miens: MonPrereglage[]; indicateurs: Indicateur[]; premiere: string; apercu: ApercuLigne | null; plateforme?: Plateforme }) {
+export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu, plateforme = 'meta', largeursReglees = false }: { actuel: { prereglage: string; nom: string; cles: string[] }; miens: MonPrereglage[]; indicateurs: Indicateur[]; premiere: string; apercu: ApercuLigne | null; plateforme?: Plateforme; largeursReglees?: boolean }) {
   const router = useRouter()
   const [ouvert, setOuvert] = useState(false)
   const [perso, setPerso] = useState(false)
@@ -78,6 +78,22 @@ export function MenuColonnes({ actuel, miens, indicateurs, premiere, apercu, pla
             >
               Personnaliser les colonnes
             </button>
+            {/* La largeur des colonnes (26/12/2026) : dès qu'une a été glissée, chacune peut reprendre celle de départ. */}
+            {largeursReglees && (
+              <button
+                type="button"
+                className="btn controle"
+                onClick={() => {
+                  setOuvert(false)
+                  demarrer(async () => {
+                    const r = await remettreLargeurs(plateforme)
+                    if ('ok' in r) router.refresh()
+                  })
+                }}
+              >
+                Remettre les largeurs d’origine
+              </button>
+            )}
             <p className="petit fm-note">Le préréglage choisi reste en place sur les trois onglets, et à ta prochaine visite.</p>
           </div>
         </div>

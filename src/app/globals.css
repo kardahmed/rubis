@@ -4114,6 +4114,62 @@ a.allume-meta.on:hover {
 .buying-table tr.total td {
   background: rgba(22, 22, 30, 0.03);
 }
+/* La largeur de chaque colonne, réglable comme dans Meta (maquette validée le 26/12/2026) : le tableau suit les largeurs de
+   son <colgroup>. On glisse la poignée au bord droit d'un titre ; un titre trop long passe à la ligne, un chiffre trop large
+   pour sa colonne est coupé. */
+.buying-table table.reglable {
+  table-layout: fixed;
+}
+.buying-table table.reglable th {
+  position: relative;
+}
+.buying-table table.reglable thead th {
+  white-space: normal;
+}
+.buying-table table.reglable td {
+  overflow: hidden;
+}
+.col-poignee {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+.col-poignee::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 4px;
+  width: 1px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+th:hover > .col-poignee::after {
+  background: rgba(22, 22, 30, 0.22);
+}
+.col-poignee:hover::after,
+.col-poignee:focus-visible::after,
+.col-poignee.vue::after {
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: var(--rouge-profond);
+}
+.col-poignee:focus-visible {
+  outline: none;
+}
+body.col-glisse,
+body.col-glisse * {
+  cursor: col-resize !important;
+  user-select: none;
+}
 .buying-libre {
   display: inline-flex;
   align-items: center;

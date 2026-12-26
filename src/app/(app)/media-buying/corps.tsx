@@ -15,8 +15,10 @@ import { BADGES_SEGMENT, REPARTITIONS, lireRepartition, type BadgeSegment } from
 import { ChoixDates } from '@/components/ChoixDates'
 import { aujourdhui } from '@/lib/calculs'
 import { diffusionMeta, objectifMeta } from '@/lib/meta-libelles'
-import { EnTetes, LigneCampagne, LigneSomme, LigneTotal, Segments, TableNiveau, TitreTri, estTriable, gestionnaire, largeurTableau, sacDe, valeurMesure, valeurTri, type Groupe, type Tri } from './tableau'
+import { ColGroupe, EnTetes, LigneCampagne, LigneSomme, LigneTotal, Segments, TableNiveau, TitreTri, estTriable, gestionnaire, planColonnes, sacDe, valeurMesure, valeurTri, type Groupe, type Tri } from './tableau'
 import { CorpsTiktok, OngletsPlateforme } from './tiktok'
+import { PoigneeColonne } from '@/components/LargeurColonnes'
+import { largeurTotale } from '@/lib/largeurs'
 import { compterCampagnesTiktok } from '@/lib/donnees-buying-tiktok'
 
 // Regroupement (ligne 3, maquette validée le 15/12/2026). Client et Bon de commande n'existent que dans Rubis.
@@ -157,7 +159,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const lienAdset = (id: string) => (adsetsCoches.includes(id) ? adresse({ selas: selas.filter((x) => x !== id), selad: selad.filter((x) => parentsCoches.ads.get(x)!.adset !== id) }) : adresse({ niveau: 'ads', selas: [...selas, id] }))
   const lienAd = (id: string) => adresse({ selad: basculer(selad, id) })
   // Les colonnes choisies (préréglage de Rubis, un des miens, ou cochées à la main) : les mêmes sur les trois onglets.
-  const { reglages, miens, indicateurs } = await lireReglagesColonnes()
+  const { reglages, miens, indicateurs, largeurs } = await lireReglagesColonnes()
   const affiche = colonnesAffichees(reglages, miens, indicateurs)
   const cols = colonnesDuTableau(affiche.cles, niveauRep, indicateurs)
   // Les sommes Vidéo et Interactions ne se lisent que si une colonne affichée en a besoin.
@@ -215,6 +217,8 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const sacCampagne = (l: LigneBuying) => sacDe(l.chiffres, l.meta?.compte.devise ?? 'USD', l.meta ? (plusDe?.get(l.meta.id) ?? null) : null)
   // Le tri d'une colonne : les lignes se rangent par ce chiffre, dans leur groupe s'il y en a. Une ligne sans chiffre va en bas,
   // dans les deux sens. Sans tri : l'ordre de Rubis (ce qui diffuse d'abord, puis la plus grosse dépense).
+  // La largeur de chaque colonne des campagnes (26/12/2026) : la mienne, sinon celle de départ.
+  const planCampagnes = planColonnes({ largeurs, coche: true, nom: 'Campagne', departNom: 320, decision, cols, tri: estTriable })
   const colTri = triDemande === 'nom' ? null : (cols.find((c) => c.cle === triDemande && estTriable(c)) ?? null)
   const triCle = triDemande === 'nom' ? 'nom' : (colTri?.cle ?? '')
   const classer = <T,>(lignes: T[], valeur: (l: T) => number | string | null): T[] => {
@@ -393,7 +397,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
             {periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}
           </span>
           <div className="ligne buying-menus">
-          <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'} apercu={apercu} />
+          <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'} apercu={apercu} largeursReglees={Object.keys(largeurs).length > 0} />
           <MenuFiltre
             label="Répartition"
             valeur={rep?.nom ?? 'Aucune'}
@@ -421,26 +425,33 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
           </p>
         )}
         {niveau ? (
-          <TableNiveau tri={tri} pilote={lienPilote} lignes={niveauTrie} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} repereDe={reperes.de} />
+          <TableNiveau tri={tri} pilote={lienPilote} lignes={niveauTrie} niveau={niveau} coche={niveau === 'adsets' ? { ids: adsetsCoches, lien: lienAdset } : { ids: selad, lien: lienAd }} segmentsDe={segmentsDe} decision={decision} cols={cols} plusDe={plusDe} campagneDe={(id) => ligneDe.get(id)} groupes={groupesNiveau ? { liste: groupesNiveau, plies, lien: lienGroupe } : null} avantDe={chiffresAvant ? (l) => sacAvant(l.id, l.devise) ?? null : undefined} pourquoi={avantPeriode ? lienPourquoi : undefined} repereDe={reperes.de} largeurs={largeurs} />
         ) : affichees.length === 0 ? (
           <p className="sous" style={{ padding: 20 }}>
             {!client && toutes.length === 0 ? 'Aucune campagne chez Meta pour l’instant. Relie un compte pub dans Mes informations, Meta.' : 'Aucune campagne ne correspond.'}
           </p>
         ) : (
           <div className="tableau buying-table">
-            <table style={{ minWidth: largeurTableau(cols) }}>
+            <table className="reglable" style={{ width: largeurTotale(planCampagnes), minWidth: '100%' }}>
+              <ColGroupe plan={planCampagnes} />
               <thead>
                 <tr>
-                  <th scope="col" style={{ width: 44 }}>
+                  <th scope="col">
                     <span className="hors-ecran">Cocher</span>
                   </th>
-                  <th scope="col" style={{ width: 60 }}>
+                  <th scope="col">
                     <span className="hors-ecran">Allumée</span>
                   </th>
-                  <th scope="col" style={{ minWidth: 320 }} aria-sort={tri.cle === 'nom' ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
+                  <th scope="col" aria-sort={tri.cle === 'nom' ? (tri.sens === 'asc' ? 'ascending' : 'descending') : undefined}>
                     <TitreTri cle="nom" nom="Campagne" tri={tri} texte />
+                    <PoigneeColonne cle="nom" nom="Campagne" plateforme="meta" />
                   </th>
-                  {decision && <th scope="col">Décision</th>}
+                  {decision && (
+                    <th scope="col">
+                      Décision
+                      <PoigneeColonne cle="decision" nom="Décision" plateforme="meta" />
+                    </th>
+                  )}
                   <EnTetes cols={cols} tri={tri} />
                 </tr>
               </thead>

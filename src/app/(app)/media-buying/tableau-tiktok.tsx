@@ -7,7 +7,9 @@ import { coutParResultat, decimal, enDollarsSiPossible } from '@/lib/meta-libell
 import { BADGES_SEGMENT } from '@/lib/repartitions'
 import type { PlusTiktok, SegmentTiktok } from '@/lib/repartitions-tiktok'
 import { objectifTiktok, typeCoutTiktok, type ResultatTiktok } from '@/lib/tiktok-libelles'
-import { largeurTableau } from './tableau'
+import { PoigneeColonne } from '@/components/LargeurColonnes'
+import type { LargeurColonne, Largeurs } from '@/lib/largeurs'
+import { planColonnes } from './tableau'
 
 // Media buying, onglet TikTok : le tableau dessiné à partir des colonnes choisies (lot E, maquette validée le 25/12/2026),
 // comme l'onglet Meta. Le préréglage « Performance » donne le tableau d'avant, à l'identique.
@@ -166,24 +168,28 @@ export function Cases({ cols, sac, campagne, propre }: { cols: ColonneTableau[];
   )
 }
 
+// Les titres, chacun avec sa poignée pour régler la largeur (maquette validée le 26/12/2026), comme l'onglet Meta.
 export function EnTetesTiktok({ premiere, cols, decision }: { premiere: string; cols: ColonneTableau[]; decision: boolean }) {
   return (
     <thead>
       <tr>
-        <th scope="col" style={{ ...COLLE, width: 60 }}>
+        <th scope="col" style={COLLE}>
           <span className="hors-ecran">Allumée</span>
         </th>
-        <th scope="col" style={{ ...COLLE, minWidth: 360 }}>
+        <th scope="col" style={COLLE}>
           {premiere}
+          <PoigneeColonne cle="nom" nom={premiere} plateforme="tiktok" />
         </th>
         {decision && (
           <th scope="col" style={COLLE}>
             Décision
+            <PoigneeColonne cle="decision" nom="Décision" plateforme="tiktok" />
           </th>
         )}
         {cols.map((c) => (
           <th key={c.cle} scope="col" className={c.droite ? 'num' : undefined} style={COLLE}>
             {c.nom}
+            <PoigneeColonne cle={c.cle} nom={c.nom} plateforme="tiktok" />
           </th>
         ))}
       </tr>
@@ -191,8 +197,8 @@ export function EnTetesTiktok({ premiere, cols, decision }: { premiere: string; 
   )
 }
 
-// La largeur suit le nombre de colonnes, comme l'onglet Meta (sans la colonne des cases à cocher) ; la décision en plus.
-export const largeurTiktok = (cols: ColonneTableau[], decision: boolean) => largeurTableau(cols) - 70 + (decision ? 160 : 0)
+// La largeur de chaque colonne : la mienne, sinon celle de départ (sans cases à cocher ; « nom » : 360 px au départ).
+export const planTiktok = (largeurs: Largeurs, premiere: string, cols: ColonneTableau[], decision: boolean): LargeurColonne[] => planColonnes({ largeurs, coche: false, nom: premiere, departNom: 360, decision, cols })
 
 // Le total des lignes affichées, en dollars quand toutes ont leur conversion. Ce qui ne s'additionne pas reste vide :
 // les résultats (objectifs différents), la couverture, la répétition et le coût pour 1 000 personnes.

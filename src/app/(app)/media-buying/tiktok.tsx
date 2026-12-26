@@ -19,7 +19,9 @@ import { BADGES_SEGMENT, type BadgeSegment, type NiveauRepartition } from '@/lib
 import { REPARTITIONS_TIKTOK, lireRepartitionTiktok, type ParentTiktok } from '@/lib/repartitions-tiktok'
 import { lienAdsManagerTiktok } from '@/lib/tiktok-envoi'
 import { objectifTiktok, resultatCampagneTiktok, type ResultatTiktok } from '@/lib/tiktok-libelles'
-import { Cases, EnTetesTiktok, LigneTotalTiktok, SegmentsTiktok, VIDE, largeurTiktok, sacTiktok, valeurMesureTiktok } from './tableau-tiktok'
+import { ColGroupe } from './tableau'
+import { Cases, EnTetesTiktok, LigneTotalTiktok, SegmentsTiktok, VIDE, planTiktok, sacTiktok, valeurMesureTiktok } from './tableau-tiktok'
+import { largeurTotale } from '@/lib/largeurs'
 
 // Media buying, onglet TikTok (maquette validée le 24/12/2026) : la page Meta, pour ce qui est chez TikTok. L'interrupteur
 // comme Meta (lot D, maquette validée le 24/12/2026). Les colonnes au choix et la répartition comme Meta (lot E, maquette
@@ -333,7 +335,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
   const lignesNiveau = niveau ? await lireNiveauTiktok(niveau === 'adsets' ? 'adgroup' : 'ad', affichees, periode) : []
   const campagneDe = new Map(toutes.map((l) => [l.id, l]))
   // Les colonnes choisies (préréglage de Rubis, un des miens, ou cochées à la main) : les mêmes sur les trois onglets.
-  const { reglages, miens, indicateurs } = reglagesColonnes
+  const { reglages, miens, indicateurs, largeurs } = reglagesColonnes
   const affiche = colonnesAffichees(reglages, miens, indicateurs, CATALOGUE_TIKTOK)
   const cols = colonnesDuTableau(affiche.cles, niveauRep, indicateurs, CATALOGUE_TIKTOK)
   // Le calendrier des campagnes : seulement si une colonne Début ou Fin est affichée.
@@ -475,7 +477,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
           {!client && <span className="petit buying-aide">Créée chez TikTok, elle arrive ici à la prochaine lecture, « Non attribuée » : tu l’attribues ensuite à un bon de commande.</span>}
           <span className="petit">{periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}</span>
           <div className="ligne buying-menus">
-            <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={premiere} apercu={apercu} plateforme="tiktok" />
+            <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={premiere} apercu={apercu} plateforme="tiktok" largeursReglees={Object.keys(largeurs).length > 0} />
             <MenuFiltre
               label="Répartition"
               valeur={repAuNiveau?.nom ?? 'Aucune'}
@@ -496,7 +498,8 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
         ) : (
           // La liste reste dans sa boîte, qui défile ; les titres des colonnes restent en haut.
           <div className="tableau buying-table" style={{ maxHeight: 620, overflow: 'auto' }}>
-            <table style={{ minWidth: largeurTiktok(cols, decision) }}>
+            <table className="reglable" style={{ width: largeurTotale(planTiktok(largeurs, premiere, cols, decision)), minWidth: '100%' }}>
+              <ColGroupe plan={planTiktok(largeurs, premiere, cols, decision)} />
               <EnTetesTiktok premiere={premiere} cols={cols} decision={decision} />
               <tbody>
                 {niveau
