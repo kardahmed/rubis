@@ -20,6 +20,8 @@ const GROUPES: { titre?: string; entrees: Entree[] }[] = [
   {
     titre: 'Ventes',
     entrees: [
+      // Les demandes des formulaires d'ahmatkard.com (maquette validée le 27/12/2026).
+      { href: '/demandes-site', label: 'Demandes du site', icone: 'cloche' },
       { href: '/devis', label: 'Devis', icone: 'devis' },
       { href: '/factures', label: 'Factures', icone: 'facture' },
       { href: '/clients', label: 'Clients', icone: 'clients' },
@@ -101,10 +103,10 @@ function Lien({ href, label, icone, chemin, nombre }: Entree & { chemin: string;
 // Lignes de 42 px, icônes Rouge Rubis. La ligne active est une carte blanche, en graisse 650.
 // « À valider » porte le nombre d'envois qui attendent ma réponse.
 // « Media planning » porte les demandes reçues, « Media buying » les brouillons à publier.
-export type Compteurs = { attente?: number; demandes?: number; brouillons?: number }
-const compteurDe = (href: string, c: Compteurs) => (href === '/a-valider' ? c.attente : href === '/media-planning' ? c.demandes : href === '/media-buying' ? c.brouillons : undefined)
+export type Compteurs = { attente?: number; demandes?: number; brouillons?: number; site?: number }
+const compteurDe = (href: string, c: Compteurs) => (href === '/demandes-site' ? c.site : href === '/a-valider' ? c.attente : href === '/media-planning' ? c.demandes : href === '/media-buying' ? c.brouillons : undefined)
 
-export function MenuLiens({ chemin, attente = 0, demandes = 0, brouillons = 0 }: { chemin: string } & Compteurs) {
+export function MenuLiens({ chemin, attente = 0, demandes = 0, brouillons = 0, site = 0 }: { chemin: string } & Compteurs) {
   return (
     <>
     <ChoixEntreprise chemin={chemin} />
@@ -117,7 +119,7 @@ export function MenuLiens({ chemin, attente = 0, demandes = 0, brouillons = 0 }:
             </div>
           )}
           {g.entrees.map((e) => (
-            <Lien key={e.href} {...e} chemin={chemin} nombre={compteurDe(e.href, { attente, demandes, brouillons })} />
+            <Lien key={e.href} {...e} chemin={chemin} nombre={compteurDe(e.href, { attente, demandes, brouillons, site })} />
           ))}
         </div>
       ))}
@@ -201,6 +203,7 @@ export function CompteActif({ nom, logo, nomLlc }: { nom: string; logo: boolean;
 
 const RUBRIQUES: Record<string, string> = {
   'tableau-de-bord': 'Tableau de bord',
+  'demandes-site': 'Demandes du site',
   devis: 'Devis',
   factures: 'Factures',
   clients: 'Clients',

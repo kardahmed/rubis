@@ -101,6 +101,9 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
 
   // Son dossier Drive : créé pour un nouveau client, partagé de nouveau si son email a changé. Après la réponse, sans l'attendre.
   const nouveau = !id
+  // Créé depuis une demande du site : la demande garde le lien vers sa fiche et devient « Devenue client ».
+  const demande = String(formData.get('demande') ?? '')
+  if (nouveau && estIdentifiant(demande)) await supabase.from('demandes_site').update({ etat: 'client', client_id: cible }).eq('id', demande)
   after(async () => {
     if (nouveau) await dossierAuDepart(moi, cible)
     else await partagerDossierClient(moi, cible).catch(() => {})
@@ -108,6 +111,7 @@ export async function enregistrerClient(_: Etat, formData: FormData): Promise<Et
 
   // Toutes les pages sous /clients (liste, fiches, groupes) se mettent à jour.
   revalidatePath('/clients', 'layout')
+  if (nouveau && demande) revalidatePath('/', 'layout')
   redirect(`/clients/${cible}`)
 }
 

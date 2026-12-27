@@ -10,7 +10,7 @@ const CLE = 'rubis-fenetre'
 export function FenetreDirecte() {
   const router = useRouter()
   useEffect(() => {
-    const lien = document.querySelector<HTMLAnchorElement>('main.dialogue .actions a[href^="/"]')
+    const lien = document.querySelector<HTMLAnchorElement>('main.dialogue a[data-retour]') ?? document.querySelector<HTMLAnchorElement>('main.dialogue .actions a[href^="/"]')
     const de = lien?.getAttribute('href')
     const ici = location.pathname + location.search
     if (!de || de.split('?')[0] === location.pathname) return

@@ -8380,3 +8380,95 @@ details.pj-repli .pj-liste {
     height: 330px;
   }
 }
+
+/* ---------- Demandes du site (maquette validée le 27/12/2026) ---------- */
+.onglets-demandes {
+  align-self: flex-start;
+}
+.demandes-table {
+  max-height: 560px;
+  overflow-y: auto;
+}
+.demande-extrait {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.demandes-tel {
+  display: none;
+  max-height: 440px;
+  overflow-y: auto;
+}
+.demandes-tel > a {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.demandes-tel > a + a {
+  border-top: 1px solid var(--filet);
+}
+.demande-haut,
+.demande-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.demande-tete {
+  align-items: flex-start;
+}
+.demande-contacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.demande-contacts > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+}
+.demande-contacts svg {
+  color: var(--rubis);
+}
+.demande-contacts .deux-lignes,
+.demande-texte {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.demande-texte {
+  white-space: pre-line;
+}
+.demande-details,
+.demande-reponses {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+}
+.demande-reponses {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.demande-reperes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 32px;
+}
+@media (max-width: 760px) {
+  .demandes-table {
+    display: none;
+  }
+  .demandes-tel {
+    display: block;
+  }
+  .onglets-demandes {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .onglets-demandes a {
+    white-space: nowrap;
+  }
+}
