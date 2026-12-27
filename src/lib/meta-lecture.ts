@@ -1,5 +1,5 @@
 import { jetonMeta, rangerListeMeta } from './donnees-meta'
-import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesDuBmMeta, lirePagesMeta, lirePagesPromuesMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
+import { ErreurMeta, lireAdSetsMeta, lireAdsMeta, lireCampagnesMeta, lireChiffresMeta, lireComptesMeta, lireCreatifsAdsMeta, lireEtiquettesCampagnesMeta, lireFormatsImagesMeta, lireFormatsVideosMeta, lireJournalMeta, lireNomsPagesMeta, lirePagesAdsMeta, lirePagesDuBmMeta, lirePagesMeta, lirePagesPromuesMeta, attenteMeta, usageMeta, type Chiffres, type Decoupe, type FormatMedia, type LigneBase } from './meta-api'
 import { lireAudiencesMeta, lireEnregistreesMeta } from './meta-audiences'
 import { remplirTaux } from './meta-taux'
 import { adminClient } from './supabase/admin'
@@ -12,6 +12,9 @@ const MINUTE = 60_000
 const HEURE = 60 * MINUTE
 // À quel âge chaque chose se relit.
 const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, heures: 55 * MINUTE, journal: 55 * MINUTE, creatifs: 55 * MINUTE, semaine: 20 * HEURE, repartitions: 20 * HEURE, totaux: 20 * HEURE, audiences: 5 * HEURE }
+// Un compte qui diffuse (maquette validée par Ahmad le 27/12/2026) : ses campagnes, ses chiffres du jour et ses totaux se relisent
+// toutes les quinze minutes. La tâche planifiée passe toutes les cinq minutes : quatorze minutes tombent au quart d'heure.
+const VIF = 14 * MINUTE
 // Au-delà de cette part du plafond de Meta, la lecture s'arrête et reprend plus tard.
 const PLAFOND = 80
 
@@ -91,24 +94,32 @@ const COLONNES =
 type Issue = 'ok' | 'erreur' | 'limite' | 'jeton'
 export type Bilan = { etat: 'ok' | 'reconnecter' | 'limite' | 'occupe'; etapes: number; erreurs: number }
 
-export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bilan> {
+// « forcer » (« Actualiser » sur Media buying) : ces comptes-là seulement, et tout de suite leurs campagnes, leurs chiffres du jour
+// et leurs totaux, quel que soit leur âge ; ni la liste, ni le reste, ni le passé.
+export async function lireToutMeta(moi: string, budgetMs = 30_000, o: { forcer?: string[] } = {}): Promise<Bilan> {
   const admin = adminClient()
   const fin = Date.now() + budgetMs
   const jeton = await jetonMeta(moi)
   if (!jeton) return { etat: 'reconnecter', etapes: 0, erreurs: 0 }
 
-  // Une seule lecture à la fois. Un verrou laissé par une lecture interrompue saute au bout de six minutes.
-  const depart = new Date()
-  const perime = new Date(depart.getTime() - 6 * MINUTE).toISOString()
-  const { data: pris } = await admin.from('meta_connexions').update({ lecture_debut: depart.toISOString() }).eq('user_id', moi).or(`lecture_debut.is.null,lecture_debut.lt."${perime}"`).select('liste_lue_le')
-  if (!pris?.length) return { etat: 'occupe', etapes: 0, erreurs: 0 }
+  // Une seule lecture à la fois. Un verrou laissé par une lecture interrompue saute au bout de six minutes. « Actualiser » ne
+  // prend pas le verrou : il ne relit que les campagnes, les chiffres du jour et les totaux, et n'attend pas la fin d'une longue
+  // lecture du passé.
+  let listeLue: string | null = null
+  if (!o.forcer) {
+    const depart = new Date()
+    const perime = new Date(depart.getTime() - 6 * MINUTE).toISOString()
+    const { data: pris } = await admin.from('meta_connexions').update({ lecture_debut: depart.toISOString() }).eq('user_id', moi).or(`lecture_debut.is.null,lecture_debut.lt."${perime}"`).select('liste_lue_le')
+    if (!pris?.length) return { etat: 'occupe', etapes: 0, erreurs: 0 }
+    listeLue = (pris[0] as { liste_lue_le: string | null }).liste_lue_le
+  }
 
   const bilan: Bilan = { etat: 'ok', etapes: 0, erreurs: 0 }
 
   // Les taux du marché des devises des comptes lus : les jours qui manquent, au plus vingt secondes.
   try {
     const debutTaux = Date.now()
-    const ajoutes = await remplirTaux(Math.min(20_000, Math.max(0, fin - Date.now() - 5_000)))
+    const ajoutes = await remplirTaux(Math.min(o.forcer ? 5_000 : 20_000, Math.max(0, fin - Date.now() - 5_000)))
     if (ajoutes) await admin.from('meta_lectures').insert({ user_id: moi, quoi: 'taux', compte_id: '', etat: 'ok', lignes: ajoutes, duree_ms: Date.now() - debutTaux, message: '' })
   } catch {
     // Les taux se reprendront à la lecture suivante.
@@ -122,13 +133,14 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     let lignes = 0
     let message = ''
     // Le verrou est daté du début de l'étape en cours : une longue lecture, faite d'étapes de quelques minutes, ne passe pas pour interrompue.
-    await admin.from('meta_connexions').update({ lecture_debut: new Date(debut).toISOString() }).eq('user_id', moi)
+    if (!o.forcer) await admin.from('meta_connexions').update({ lecture_debut: new Date(debut).toISOString() }).eq('user_id', moi)
     try {
       lignes = await faire()
     } catch (e) {
       if (e instanceof ErreurMeta) {
         issue = e.genre === 'limite' ? 'limite' : e.genre === 'jeton' ? 'jeton' : 'erreur'
-        message = `${e.code}${e.sous ? `/${e.sous}` : ''} ${e.message}`
+        // Media buying lit « reprise dans N min » pour dire à quelle heure « Actualiser » pourra réessayer.
+        message = `${e.code}${e.sous ? `/${e.sous}` : ''} ${e.message}${issue === 'limite' && attenteMeta() > 0 ? ` (reprise dans ${attenteMeta()} min)` : ''}`
       } else {
         issue = 'erreur'
         message = e instanceof Error ? e.message : 'erreur'
@@ -400,7 +412,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
 
   try {
     // La liste des comptes et des pages, une fois par jour.
-    if (vieux((pris[0] as { liste_lue_le: string | null }).liste_lue_le, AGE.liste)) {
+    if (!o.forcer && vieux(listeLue, AGE.liste)) {
       const issue = await etape('liste', '', async () => (await lireListeMeta(moi, jeton)).comptes)
       if (stop(issue)) return bilan
     }
@@ -408,7 +420,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     const { data, error } = await admin.from('meta_comptes').select(COLONNES).eq('user_id', moi).eq('lu', true).eq('donne', true)
     if (error) throw new Error(`meta_comptes : ${error.message}`)
     // Le compte lu il y a le plus longtemps passe en premier.
-    const comptes = (data as unknown as Compte[]).sort((a, b) => (a.recent_lu_le ?? '').localeCompare(b.recent_lu_le ?? ''))
+    const comptes = (data as unknown as Compte[]).filter((c) => !o.forcer || o.forcer.includes(c.id)).sort((a, b) => (a.recent_lu_le ?? '').localeCompare(b.recent_lu_le ?? ''))
 
     // Premier tour : ce qui change d'heure en heure, puis ce qui se relit une fois par jour.
     // Chaque compte a ses chiffres du jour avant qu'on remonte dans le passé.
@@ -418,10 +430,10 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
       // Media buying montre des chiffres vieux de près d'un jour sur une campagne active. Un compte à l'arrêt : une fois par jour.
       const { count: allumees } = await admin.from('meta_ads').select('id', { count: 'exact', head: true }).eq('user_id', moi).eq('compte_id', c.id).eq('etat', 'ACTIVE')
       const etapes: { quoi: string; du: string | null; age: number; faire: () => Promise<number>; champs: () => Record<string, string> }[] = [
-        { quoi: 'structure', du: c.structure_lue_le, age: AGE.structure, faire: () => lireStructure(c.id), champs: () => ({ structure_lue_le: maintenant() }) },
+        { quoi: 'structure', du: c.structure_lue_le, age: allumees ? VIF : AGE.structure, faire: () => lireStructure(c.id), champs: () => ({ structure_lue_le: maintenant() }) },
         // Aujourd'hui et les deux jours d'avant : Meta corrige encore ses chiffres pendant ce temps.
-        { quoi: 'recent', du: c.recent_lu_le, age: AGE.recent, faire: () => lireJours(c.id, decaler(jour, -2), jour), champs: () => ({ recent_lu_le: maintenant(), lu_le: maintenant() }) },
-        { quoi: 'totaux', du: c.totaux_lus_le, age: allumees ? AGE.recent : AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
+        { quoi: 'recent', du: c.recent_lu_le, age: allumees ? VIF : AGE.recent, faire: () => lireJours(c.id, decaler(jour, -2), jour), champs: () => ({ recent_lu_le: maintenant(), lu_le: maintenant() }) },
+        { quoi: 'totaux', du: c.totaux_lus_le, age: allumees ? VIF : AGE.totaux, faire: () => lireTotaux(c.id), champs: () => ({ totaux_lus_le: maintenant() }) },
         { quoi: 'heures', du: c.heures_lues_le, age: AGE.heures, faire: () => lireHeures(c.id, decaler(jour, -1), jour), champs: () => ({ heures_lues_le: maintenant() }) },
         { quoi: 'journal', du: c.journal_lu_le, age: AGE.journal, faire: () => lireJournal(c.id, decaler(jour, -3), jour), champs: () => ({ journal_lu_le: maintenant() }) },
         { quoi: 'creatifs', du: c.creatifs_lus_le, age: AGE.creatifs, faire: () => lireCreatifs(c.id), champs: () => ({ creatifs_lus_le: maintenant() }) },
@@ -433,7 +445,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
       ]
       for (const e of etapes) {
         if (assez()) return bilan
-        if (!vieux(e.du, e.age)) continue
+        if (o.forcer ? !['structure', 'recent', 'totaux'].includes(e.quoi) : !vieux(e.du, e.age)) continue
         const issue = await etape(e.quoi, c.id, async () => {
           const n = await e.faire()
           await noter(c.id, e.champs())
@@ -442,6 +454,8 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
         if (stop(issue)) return bilan
       }
     }
+
+    if (o.forcer) return bilan
 
     // Deuxième tour : le passé. Un morceau par compte et par sorte de chiffres à la fois, tant qu'il reste du temps.
     const abandonnes = new Set<string>()
@@ -486,7 +500,7 @@ export async function lireToutMeta(moi: string, budgetMs = 30_000): Promise<Bila
     await admin.from('meta_lectures').insert({ user_id: moi, quoi: 'lecture', etat: 'erreur', message: propre(e instanceof Error ? e.message : 'erreur') })
     return bilan
   } finally {
-    await admin.from('meta_connexions').update({ lecture_debut: null }).eq('user_id', moi)
+    if (!o.forcer) await admin.from('meta_connexions').update({ lecture_debut: null }).eq('user_id', moi)
   }
 }
 

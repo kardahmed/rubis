@@ -11,6 +11,9 @@ const MINUTE = 60_000
 const HEURE = 60 * MINUTE
 // À quel âge chaque chose se relit.
 const AGE = { liste: 24 * HEURE, structure: 55 * MINUTE, recent: 55 * MINUTE, totaux: 55 * MINUTE, repartitions: 20 * HEURE }
+// Un compte qui diffuse (maquette validée par Ahmad le 27/12/2026) : ses campagnes, ses chiffres du jour et ses totaux se relisent
+// toutes les quinze minutes, comme chez Meta.
+const VIF = 14 * MINUTE
 // Le passé se lit par morceaux de 30 jours (la limite de TikTok avec le jour en découpe), du plus récent au plus ancien,
 // jusqu'à la création du compte, sans remonter plus de trois ans.
 const MORCEAU = 30
@@ -130,27 +133,32 @@ async function lireRepartitions(moi: string, jeton: string, compte: string, debu
 }
 
 // Toute la lecture d'une personne : la liste si elle a vieilli, puis, compte coché par compte coché, ce qui a l'âge d'être relu,
-// puis le passé, morceau par morceau, tant qu'il reste du temps.
-export async function lireToutTiktok(moi: string, duree: number) {
+// puis le passé, morceau par morceau, tant qu'il reste du temps. « forcer » (« Actualiser » sur Media buying) : ces comptes-là
+// seulement, et tout de suite leurs campagnes, leurs chiffres du jour et leurs totaux ; ni la liste, ni le reste, ni le passé.
+export async function lireToutTiktok(moi: string, duree: number, o: { forcer?: string[] } = {}) {
   const finLecture = Date.now() + duree
   const jeton = await jetonTiktok(moi)
   if (!jeton) return
   const admin = adminClient()
   const { data: connexion } = await admin.from('tiktok_connexions').select('liste_lue_le').eq('user_id', moi).maybeSingle()
   if (!connexion) return
-  if (vieux((connexion as { liste_lue_le: string | null }).liste_lue_le, AGE.liste)) {
+  if (!o.forcer && vieux((connexion as { liste_lue_le: string | null }).liste_lue_le, AGE.liste)) {
     const issue = await etape(moi, 'liste', '', () => lireListeTiktok(moi, jeton))
     if (issue === 'stop') return
   }
   const { data } = await admin.from('tiktok_comptes').select('id,cree_le,lu_le,structure_le,totaux_le,repartitions_le,historique_jusqua,historique_fini').eq('user_id', moi).eq('lu', true).eq('donne', true)
-  const comptes = (data ?? []) as CompteALire[]
+  const comptes = ((data ?? []) as CompteALire[]).filter((c) => !o.forcer || o.forcer.includes(c.id))
   const reste = () => Date.now() < finLecture
+  // Les comptes qui ont une campagne allumée.
+  const { data: allumees } = await admin.from('tiktok_campagnes').select('compte_id').eq('user_id', moi).eq('etat', 'ENABLE').limit(2000)
+  const vifs = new Set(((allumees ?? []) as { compte_id: string }[]).map((x) => x.compte_id))
+  const du = (quand: string | null, age: number, compte: string) => Boolean(o.forcer) || vieux(quand, vifs.has(compte) ? VIF : age)
 
   for (const c of comptes) {
     if (!reste()) return
-    if (vieux(c.structure_le, AGE.structure) && (await etape(moi, 'structure', c.id, () => lireStructure(moi, jeton, c.id))) === 'stop') return
+    if (du(c.structure_le, AGE.structure, c.id) && (await etape(moi, 'structure', c.id, () => lireStructure(moi, jeton, c.id))) === 'stop') return
     if (!reste()) return
-    if (vieux(c.lu_le, AGE.recent)) {
+    if (du(c.lu_le, AGE.recent, c.id)) {
       const issue = await etape(moi, 'recent', c.id, async () => {
         const n = await lireJours(moi, jeton, c.id, decaler(jour(), -2), jour())
         await marquer(moi, c.id, { lu_le: new Date().toISOString() })
@@ -159,10 +167,11 @@ export async function lireToutTiktok(moi: string, duree: number) {
       if (issue === 'stop') return
     }
     if (!reste()) return
-    if (vieux(c.totaux_le, AGE.totaux) && (await etape(moi, 'totaux', c.id, () => lireTotaux(moi, jeton, c.id))) === 'stop') return
-    if (!reste()) return
+    if (du(c.totaux_le, AGE.totaux, c.id) && (await etape(moi, 'totaux', c.id, () => lireTotaux(moi, jeton, c.id))) === 'stop') return
+    if (!reste() || o.forcer) continue
     if (vieux(c.repartitions_le, AGE.repartitions) && (await etape(moi, 'repartitions', c.id, () => lireRepartitions(moi, jeton, c.id, c.cree_le))) === 'stop') return
   }
+  if (o.forcer) return
 
   // Le passé, du plus récent au plus ancien : chaque compte avance d'un morceau à la fois, tant qu'il reste du temps.
   for (const c of comptes) {

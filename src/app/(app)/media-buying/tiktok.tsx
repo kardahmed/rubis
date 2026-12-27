@@ -22,6 +22,9 @@ import { objectifTiktok, resultatCampagneTiktok, type ResultatTiktok } from '@/l
 import { ColGroupe } from './tableau'
 import { Cases, EnTetesTiktok, LigneTotalTiktok, SegmentsTiktok, VIDE, planTiktok, sacTiktok, valeurMesureTiktok } from './tableau-tiktok'
 import { largeurTotale } from '@/lib/largeurs'
+import { FraicheurLecture } from '@/components/FraicheurLecture'
+import { fraicheur } from '@/lib/fraicheur'
+import { createClient } from '@/lib/supabase/server'
 
 // Media buying, onglet TikTok (maquette validée le 24/12/2026) : la page Meta, pour ce qui est chez TikTok. L'interrupteur
 // comme Meta (lot D, maquette validée le 24/12/2026). Les colonnes au choix et la répartition comme Meta (lot E, maquette
@@ -303,6 +306,10 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
   const [toutes, nMeta, reglagesColonnes] = await Promise.all([lireBuyingTiktok(periode), compterCampagnesMeta(client), lireReglagesColonnes('tiktok')])
   const duClient = client ? toutes.filter((l) => (l.plan?.budget.client_id ?? l.rattache?.client_id) === client) : toutes
   const comptes = [...new Map(duClient.map((l) => [l.tiktok.compte.id, l.tiktok.compte])).values()]
+  // L'heure des chiffres (maquette validée le 27/12/2026) : le compte choisi, sinon les comptes qui diffusent, sinon tous.
+  const diffusent = [...new Set(duClient.filter((l) => l.statut === 'active').map((l) => l.tiktok.compte.id))]
+  const concernes = compteChoisi ? [compteChoisi] : diffusent.length ? diffusent : comptes.map((c) => c.id)
+  const frais = await fraicheur(await createClient(), 'tiktok', concernes, !periode.depuis)
   const duCompte = duClient.filter((l) => !compteChoisi || l.tiktok.compte.id === compteChoisi)
   const cherchees = duCompte.filter((l) => {
     if (!q) return true
@@ -374,7 +381,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
 
       <div className="ligne buying-barre">
         {comptes.length > 1 && (
-          <form action={base} className="ligne" style={{ gap: 8 }}>
+          <form action={base} className="ligne buying-comptes" style={{ gap: 8 }}>
             <input type="hidden" name="plateforme" value="tiktok" />
             {vue && <input type="hidden" name="vue" value={vue} />}
             {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
@@ -401,7 +408,7 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
           </span>
         )}
         <span style={{ flex: 1 }} />
-        <span className="petit">Lu chez TikTok toutes les heures</span>
+        <FraicheurLecture key={`${frais.lu}|${frais.reprise}`} plateforme="tiktok" comptes={frais.comptes.length ? frais.comptes : concernes} maximum={!periode.depuis} lu={frais.lu} reprise={frais.reprise} />
         {brouillons.length > 0 && (
           <Link href={brouillons.length === 1 && brouillons[0].plan ? `/campagnes/envoyer-tiktok/${brouillons[0].plan.id}` : adresse({ vue: 'brouillons' })} className={classeBouton('principal')}>
             <Icone nom="envoi" />
@@ -475,7 +482,6 @@ export async function CorpsTiktok({ sp, client = '' }: { sp: Params; client?: st
             </a>
           )}
           {!client && <span className="petit buying-aide">Créée chez TikTok, elle arrive ici à la prochaine lecture, « Non attribuée » : tu l’attribues ensuite à un bon de commande.</span>}
-          <span className="petit">{periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}</span>
           <div className="ligne buying-menus">
             <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={premiere} apercu={apercu} plateforme="tiktok" largeursReglees={Object.keys(largeurs).length > 0} />
             <MenuFiltre

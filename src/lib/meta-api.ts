@@ -42,13 +42,18 @@ type Options = { jeton?: string; methode?: 'GET' | 'POST' | 'DELETE'; attente?: 
 // La lecture s'arrête d'elle-même avant le plafond, et reprend à la lecture suivante.
 let usage = 0
 export const usageMeta = () => usage
+// Quand Meta demande d'attendre, il dit souvent dans combien de minutes on retrouve l'accès : c'est l'heure du prochain essai.
+let attente = 0
+export const attenteMeta = () => attente
 const PARTS = ['call_count', 'total_cputime', 'total_time', 'acc_id_util_pct']
 function noterUsage(entetes: Headers) {
   let max = 0
+  let minutes = 0
   const voir = (v: unknown) => {
     if (!v || typeof v !== 'object') return
     for (const [cle, valeur] of Object.entries(v as Record<string, unknown>)) {
       if (PARTS.includes(cle) && typeof valeur === 'number' && Number.isFinite(valeur)) max = Math.max(max, valeur)
+      else if (cle === 'estimated_time_to_regain_access' && typeof valeur === 'number' && Number.isFinite(valeur)) minutes = Math.max(minutes, valeur)
       else voir(valeur)
     }
   }
@@ -63,7 +68,10 @@ function noterUsage(entetes: Headers) {
       // Un en-tête illisible ne dit rien : on l'ignore.
     }
   }
-  if (vu) usage = max
+  if (vu) {
+    usage = max
+    attente = minutes
+  }
 }
 
 export async function appelerMeta<T>(chemin: string, params: Params = {}, o: Options = {}): Promise<T> {

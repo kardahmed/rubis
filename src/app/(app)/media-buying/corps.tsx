@@ -5,7 +5,6 @@ import { MenuFiltre } from '@/components/MenuFiltre'
 import { Remarque } from '@/components/plan'
 import { Entete, Icone, Message, classeBouton } from '@/components/ui'
 import { nomBudget } from '@/lib/budgets'
-import { dateFr } from '@/lib/calculs'
 import { MESURES, colonnesAffichees, colonnesDuTableau, demandePlus } from '@/lib/colonnes'
 import { lireReperes } from '@/lib/donnees-reperes'
 import { lireBuying, lireChiffresAvant, lireNiveau, lireParents, periodeAvant, periodeDe, type LigneBuying, type LigneNiveau } from '@/lib/donnees-buying'
@@ -20,6 +19,9 @@ import { CorpsTiktok, OngletsPlateforme } from './tiktok'
 import { PoigneeColonne } from '@/components/LargeurColonnes'
 import { largeurTotale } from '@/lib/largeurs'
 import { compterCampagnesTiktok } from '@/lib/donnees-buying-tiktok'
+import { FraicheurLecture } from '@/components/FraicheurLecture'
+import { fraicheur } from '@/lib/fraicheur'
+import { createClient } from '@/lib/supabase/server'
 
 // Regroupement (ligne 3, maquette validée le 15/12/2026). Client et Bon de commande n'existent que dans Rubis.
 const GROUPES: [string, string][] = [
@@ -94,6 +96,10 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const adsetsCoches = [...new Set([...selas, ...selad.map((id) => parentsCoches.ads.get(id)!.adset)])]
   const comptes = [...new Map(duClient.flatMap((l) => (l.meta ? [[l.meta.compte.id, l.meta.compte] as const] : []))).values()]
   const duCompte = duClient.filter((l) => !compteChoisi || l.meta?.compte.id === compteChoisi)
+  // L'heure des chiffres (maquette validée le 27/12/2026) : le compte choisi, sinon les comptes qui diffusent, sinon tous.
+  const diffusent = [...new Set(duClient.filter((l) => l.statut === 'active' && l.meta).map((l) => l.meta!.compte.id))]
+  const concernes = compteChoisi ? [compteChoisi] : diffusent.length ? diffusent : comptes.map((c) => c.id)
+  const frais = await fraicheur(await createClient(), 'meta', concernes, !periode.depuis)
   const cherchees = duCompte.filter((l) => {
     if (!q) return true
     const t = [l.meta?.nom, l.plan?.nom, l.plan?.client_nom, l.plan ? nomBudget(l.plan.budget) : '', l.meta ? objectifMeta(l.meta.objectif) : l.plan?.objectif].join(' ').toLowerCase()
@@ -270,7 +276,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
 
       <div className="ligne buying-barre">
         {comptes.length > 1 && (
-          <form action={base} className="ligne" style={{ gap: 8 }}>
+          <form action={base} className="ligne buying-comptes" style={{ gap: 8 }}>
             {vue && <input type="hidden" name="vue" value={vue} />}
             {repChoisie && <input type="hidden" name="rep" value={repChoisie.cle} />}
             {grp && <input type="hidden" name="grp" value={grp} />}
@@ -300,7 +306,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
           </span>
         )}
         <span style={{ flex: 1 }} />
-        <span className="petit">Lu chez Meta toutes les heures</span>
+        <FraicheurLecture key={`${frais.lu}|${frais.reprise}`} plateforme="meta" comptes={frais.comptes.length ? frais.comptes : concernes} maximum={!periode.depuis} lu={frais.lu} reprise={frais.reprise} />
         {brouillons.length > 0 && (
           <Link href={brouillons.length === 1 && brouillons[0].plan ? `/campagnes/envoyer/${brouillons[0].plan.id}` : adresse({ vue: 'brouillons' })} className={classeBouton('principal')}>
             <Icone nom="envoi" />
@@ -403,9 +409,6 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
             </Link>
           )}
           {!client && <span className="petit buying-aide">Créée chez Meta, elle arrive ici à la prochaine lecture, « Non attribuée » : tu l’attribues ensuite à un bon de commande.</span>}
-          <span className="petit">
-            {periode.depuis ? `Du ${dateFr(periode.depuis)} au ${dateFr(periode.jusqua)}` : `Jusqu’au ${dateFr(periode.jusqua)}`}
-          </span>
           <div className="ligne buying-menus">
           <MenuColonnes actuel={affiche} miens={miens} indicateurs={indicateurs} premiere={niveau === 'adsets' ? 'Ad set' : niveau === 'ads' ? 'Ad' : 'Campagne'} apercu={apercu} largeursReglees={Object.keys(largeurs).length > 0} />
           <MenuFiltre
