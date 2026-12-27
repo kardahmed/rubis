@@ -57,10 +57,12 @@ export function LegendePublications() {
   )
 }
 
+// Une publication dans le calendrier. Sans lien (espace du client) : la même puce, sans clic.
 function Puce({ l }: { l: LignePublication }) {
   const pub = l.diffusion.genre === 'pub' || l.diffusion.genre === 'darkpost'
-  return (
-    <Link className={`pu-puce ${l.couleur}`} href={l.lien} scroll={false} title={l.trace ? `${l.titre} ${l.trace}` : l.titre}>
+  const titre = l.trace ? `${l.titre} ${l.trace}` : l.titre
+  const contenu = (
+    <>
       <span className="l1">
         {l.plateformes.map((p) => (
           <span key={p} className="pu-pf">
@@ -71,7 +73,16 @@ function Puce({ l }: { l: LignePublication }) {
         <span>{pub ? 'Pub' : l.format || 'Publication'}</span>
       </span>
       <span className="t">{l.titre}</span>
+    </>
+  )
+  return l.lien ? (
+    <Link className={`pu-puce ${l.couleur}`} href={l.lien} scroll={false} title={titre}>
+      {contenu}
     </Link>
+  ) : (
+    <span className={`pu-puce ${l.couleur}`} title={titre}>
+      {contenu}
+    </span>
   )
 }
 
@@ -135,8 +146,8 @@ export function CalendrierPublications({ lignes, mois, jour }: { lignes: LignePu
   )
 }
 
-// Toutes les publications du projet, dans une boîte qui défile.
-export function ListePublications({ lignes }: { lignes: LignePublication[] }) {
+// Toutes les publications du projet, dans une boîte qui défile. voirPost (espace du client) : le lien du post publié.
+export function ListePublications({ lignes, voirPost }: { lignes: LignePublication[]; voirPost?: boolean }) {
   if (!lignes.length) return <p className="sous">Aucune publication pour l’instant.</p>
   return (
     <div className="tableau bloc pu-boite" style={{ margin: 0 }}>
@@ -159,9 +170,13 @@ export function ListePublications({ lignes }: { lignes: LignePublication[] }) {
                 {l.heure && <span className="pu-trace">{l.heure}</span>}
               </td>
               <td>
-                <Link className="fort" href={l.lien} scroll={false} style={{ color: 'inherit' }}>
-                  {l.titre}
-                </Link>
+                {l.lien ? (
+                  <Link className="fort" href={l.lien} scroll={false} style={{ color: 'inherit' }}>
+                    {l.titre}
+                  </Link>
+                ) : (
+                  <span className="fort">{l.titre}</span>
+                )}
                 {l.trace && <span className="pu-trace">{l.trace}</span>}
               </td>
               <td>{l.plateformes.length ? noms(l) : <span className="sous">—</span>}</td>
@@ -170,7 +185,16 @@ export function ListePublications({ lignes }: { lignes: LignePublication[] }) {
                 <DiffusionPublication l={l} />
               </td>
               <td>
-                <StatutPublication l={l} />
+                {voirPost && l.publication?.lien_post ? (
+                  <span className="ligne" style={{ gap: 10, flexWrap: 'wrap' }}>
+                    <StatutPublication l={l} />
+                    <a className="lien-rouge" href={l.publication.lien_post} target="_blank" rel="noopener noreferrer">
+                      Voir la publication
+                    </a>
+                  </span>
+                ) : (
+                  <StatutPublication l={l} />
+                )}
               </td>
             </tr>
           ))}

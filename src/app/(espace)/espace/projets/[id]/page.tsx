@@ -15,5 +15,6 @@ export default async function ProjetClient({ params, searchParams }: { params: P
   const [espace, p] = await Promise.all([lireMonEspace(), lireMonProjet(id)])
   if (!espace || !p) notFound()
   const ads = p.budget_id ? await lireMesAds() : AUCUNE
-  return <CorpsProjet p={p} ads={ads} base={cheminEspace('/espace')} onglet={typeof sp.page === 'string' ? sp.page : ''} vue={Boolean(clientVu())} />
+  const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
+  return <CorpsProjet p={p} ads={ads} base={cheminEspace('/espace')} onglet={un(sp.page)} vue={Boolean(clientVu())} affichage={un(sp.vue)} mois={un(sp.mois)} />
 }

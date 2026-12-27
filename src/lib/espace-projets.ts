@@ -2,12 +2,15 @@
 // mes tâches (les siennes et les étapes clés seulement). L'avancement compte toutes les tâches. Lu par la fonction
 // espace_projets de la base ; dans la vue client de sa fiche, par espace_vue.
 import { cache } from 'react'
-import { versBlocs, versBriefMission, versBriefPage, versFichiers, versObjectifs, versVideos, versVisuels, type Bloc, type BriefMission, type BriefPage, type EtatTache, type FichierReponse, type GenrePage, type ObjectifMission, type Video, type Visuel } from './missions'
+import { versBlocs, versBriefMission, versBriefPage, versFichiers, versObjectifs, versPublications, versVideos, versVisuels, type Bloc, type BriefMission, type BriefPage, type EtatTache, type FichierReponse, type GenrePage, type ObjectifMission, type Publication, type Video, type Visuel } from './missions'
 import { createClient } from './supabase/server'
 import { clientVu } from './vue-client'
 
+// Une publication datée de la page Publications, vue par le client (maquette du 27/12/2026) : sans la légende, les hashtags
+// ni le lien du média ; le titre de son contenu vient de la base.
+export type PublicationClient = Publication & { titre: string; trace: string }
 // suivi : une page annulée reste visible du client, barrée, sans la raison (maquette validée le 20/12/2026).
-export type PageClient = { id: string; genre: GenrePage; titre: string; ordre: number; publiee_le: string; brief: BriefPage; echeance: string | null; blocs: Bloc[]; videos: Video[]; visuels: Visuel[]; annulee: boolean }
+export type PageClient = { id: string; genre: GenrePage; titre: string; ordre: number; publiee_le: string; brief: BriefPage; echeance: string | null; blocs: Bloc[]; videos: Video[]; visuels: Visuel[]; publications: PublicationClient[]; annulee: boolean }
 export type TacheClient = { id: string; titre: string; date: string; etat: EtatTache; cle: boolean; responsable: 'moi' | 'client'; fait_le: string | null; reponse: string; reponse_fichiers: FichierReponse[] }
 export type ProjetClient = {
   id: string
@@ -37,6 +40,23 @@ type Brut = Record<string, unknown>
 const jour = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null)
 const texte = (v: unknown) => (typeof v === 'string' ? v : null)
 
+// Seulement les publications datées, chacune avec le titre de son contenu (une ligne sans contenu : « Publication »).
+const versPublicationsClient = (v: unknown): PublicationClient[] => {
+  const brutes = Array.isArray(v) ? (v as Brut[]) : []
+  return versPublications(brutes)
+    .map((x, i) => ({
+      ...x,
+      contenu: null,
+      legende: '',
+      hashtags: '',
+      lien: '',
+      lien_post: x.statut === 'publiee' && /^https:\/\//.test(x.lien_post) ? x.lien_post : '',
+      titre: String(brutes[i]?.titre ?? '').slice(0, 120) || 'Publication',
+      trace: String(brutes[i]?.trace ?? '').slice(0, 140),
+    }))
+    .filter((x) => x.date)
+}
+
 const versProjet = (p: Brut): ProjetClient => ({
   id: String(p.id),
   nom: String(p.nom ?? ''),
@@ -55,12 +75,13 @@ const versProjet = (p: Brut): ProjetClient => ({
   brief_publie_le: jour(p.brief_publie_le),
   societe: String(p.societe ?? ''),
   objectifs: versObjectifs(p.objectifs),
-  // La page Publications reste de mon côté tant que sa vue client n'est pas décidée (22/12/2026).
+  // La page Publications : visible du client une fois publiée (maquette du 27/12/2026). Sans la migration qui lui donne ses
+  // publications, elle reste de mon côté.
   pages: (Array.isArray(p.pages) ? (p.pages as Brut[]) : [])
-    .filter((g) => g.genre !== 'publications')
+    .filter((g) => g.genre !== 'publications' || Array.isArray(g.publications))
     .map((g) => ({
     id: String(g.id),
-    genre: (['marketing', 'ads', 'creatives', 'design'] as const).find((x) => x === g.genre) ?? 'libre',
+    genre: (['marketing', 'ads', 'creatives', 'design', 'publications'] as const).find((x) => x === g.genre) ?? 'libre',
     titre: String(g.titre ?? ''),
     ordre: Number(g.ordre) || 0,
     publiee_le: String(g.publiee_le ?? '').slice(0, 10),
@@ -82,6 +103,7 @@ const versProjet = (p: Brut): ProjetClient => ({
       retouche: '',
       depose_le: null,
     })),
+    publications: versPublicationsClient(g.publications),
     annulee: g.suivi === 'annulee',
   })),
   taches: (Array.isArray(p.taches) ? (p.taches as Brut[]) : []).map((t) => ({

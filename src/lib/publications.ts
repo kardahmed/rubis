@@ -115,6 +115,36 @@ export function contenusDuProjet(pages: PageMission[]): Contenu[] {
 
 const PAR_FAMILLE: Record<Famille, Plateforme[]> = { meta: ['facebook', 'instagram'], tiktok: ['tiktok'], autre: [] }
 
+// Une publication de la page en ligne du calendrier et de la liste. Dans l'espace du client : sans lien (lien vide), le
+// titre de son contenu venant de la base.
+export function lignePublication(p: Publication, c: { titre: string; trace: string } | undefined, lien: string): LignePublication {
+  const publiee = p.statut === 'publiee'
+  const programmee = p.statut === 'programmee'
+  return {
+    cle: `p:${p.id}`,
+    date: p.date,
+    heure: p.heure,
+    titre: c?.titre ?? 'Sans contenu',
+    trace: c?.trace ?? '',
+    plateformes: p.plateformes,
+    format: p.format,
+    diffusion: { genre: p.diffusion === 'pub' ? 'darkpost' : 'organique', pubs: 0 },
+    statut: publiee
+      ? { label: p.publiee_le ? `Publiée le ${p.publiee_le.slice(8, 10)}/${p.publiee_le.slice(5, 7)}` : 'Publiée', genre: 'ok', icone: 'coche' }
+      : programmee
+        ? { label: 'Programmée', genre: 'neutre', icone: 'calendrier' }
+        : { label: 'Prête', genre: 'discret', icone: 'coche' },
+    couleur: publiee ? 'publiee' : programmee ? 'programmee' : 'neutre',
+    categorie: !p.date ? 'sansdate' : publiee ? 'publiee' : p.diffusion === 'pub' ? 'pub' : programmee ? 'programmee' : 'prete',
+    lien,
+    publication: p,
+  }
+}
+
+// Le même ordre que la page : par date, puis heure, puis titre ; sans date à la fin.
+export const parDatePublication = (a: LignePublication, b: LignePublication) =>
+  (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.heure.localeCompare(b.heure) || a.titre.localeCompare(b.titre)
+
 // Toutes les lignes de la page, et ce qui reste à planifier. lien(x) : l'adresse d'une fenêtre ou d'une page du projet.
 export function construirePublications(
   page: PageMission,
@@ -129,30 +159,7 @@ export function construirePublications(
   const lignes: LignePublication[] = []
 
   // 1. Les publications de la page.
-  for (const p of page.publications) {
-    const c = trouve(p.contenu)
-    const publiee = p.statut === 'publiee'
-    const programmee = p.statut === 'programmee'
-    lignes.push({
-      cle: `p:${p.id}`,
-      date: p.date,
-      heure: p.heure,
-      titre: c?.titre ?? 'Sans contenu',
-      trace: c?.trace ?? '',
-      plateformes: p.plateformes,
-      format: p.format,
-      diffusion: { genre: p.diffusion === 'pub' ? 'darkpost' : 'organique', pubs: 0 },
-      statut: publiee
-        ? { label: p.publiee_le ? `Publiée le ${p.publiee_le.slice(8, 10)}/${p.publiee_le.slice(5, 7)}` : 'Publiée', genre: 'ok', icone: 'coche' }
-        : programmee
-          ? { label: 'Programmée', genre: 'neutre', icone: 'calendrier' }
-          : { label: 'Prête', genre: 'discret', icone: 'coche' },
-      couleur: publiee ? 'publiee' : programmee ? 'programmee' : 'neutre',
-      categorie: !p.date ? 'sansdate' : publiee ? 'publiee' : p.diffusion === 'pub' ? 'pub' : programmee ? 'programmee' : 'prete',
-      lien: liens.publication(p.id),
-      publication: p,
-    })
-  }
+  for (const p of page.publications) lignes.push(lignePublication(p, trouve(p.contenu), liens.publication(p.id)))
 
   // 2. Les pubs liées de chaque contenu, par plateforme, à la date de la première.
   const liees = new Set<string>()
@@ -225,7 +232,7 @@ export function construirePublications(
     })
   }
   lignes.push(...aPlanifier.filter((l) => !l.publication))
-  lignes.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.heure.localeCompare(b.heure) || a.titre.localeCompare(b.titre))
+  lignes.sort(parDatePublication)
   return { lignes, aPlanifier }
 }
 

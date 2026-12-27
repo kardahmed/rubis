@@ -3,12 +3,14 @@
 // pages publiées, sa partie Ads en dinars, ses étapes clés. Jamais de dollars, de taux, de notes internes ni de mes tâches.
 import Link from 'next/link'
 import { trouverObjectif } from '@/lib/ads'
-import { dateFr } from '@/lib/calculs'
+import { aujourdhui, dateFr } from '@/lib/calculs'
 import type { CampagneClient, MesAds } from '@/lib/espace-client'
 import type { PageClient, ProjetClient, TacheClient } from '@/lib/espace-projets'
 import { da, nombre } from '@/lib/format'
 import { ICONE_PAGE, jourMois, parMois, type ObjectifMission } from '@/lib/missions'
+import { lignePublication, parDatePublication, resumePublications } from '@/lib/publications'
 import { PastilleCampagneClient } from './espace'
+import { CalendrierPublications, ListePublications, MoisPublications } from './Publications'
 import { Pastille } from './pastilles'
 import { ChampsBrief, ChampsBriefPage, DateTache, DefinitionsBrief, DetailsBlocs, JaugeProjet, PastilleStatut, ScriptsVideos, TableVisuels } from './Projets'
 import { Entete, Icone, classeBouton } from './ui'
@@ -523,7 +525,63 @@ function DetailsClient({ g, titre = 'Détails' }: { g: PageClient; titre?: strin
   )
 }
 
-export function CorpsProjet({ p, ads, base, onglet, vue }: Base & { p: ProjetClient; ads: MesAds; onglet: string; vue?: boolean }) {
+// La page Publications vue par le client (maquette du 27/12/2026) : ses publications datées, en calendrier (par défaut) ou en
+// liste, sans rien à planifier ni à relier. Le mois : celui de la prochaine publication, sinon de la dernière.
+function PublicationsClient({ g, lien, affichage, mois: demande }: { g: PageClient; lien: string; affichage: string; mois: string }) {
+  const jour = aujourdhui()
+  const lignes = g.publications.map((x) => lignePublication(x, x, '')).sort(parDatePublication)
+  const vue = affichage === 'liste' ? 'liste' : 'calendrier'
+  const valide = /^\d{4}-(0[1-9]|1[0-2])$/.test(demande)
+  const datees = lignes.map((l) => l.date).filter((d): d is string => Boolean(d))
+  const mois = valide ? demande : (datees.find((d) => d >= jour) ?? datees[datees.length - 1] ?? jour).slice(0, 7)
+  const adresse = (o: { vue?: string; mois?: string }) => {
+    const v = o.vue ?? vue
+    const q = new URLSearchParams({ page: g.id })
+    if (v === 'liste') q.set('vue', 'liste')
+    if (v === 'calendrier' && (o.mois || valide)) q.set('mois', o.mois ?? mois)
+    return `${lien}?${q.toString()}`
+  }
+  return (
+    <section className="pile" style={{ gap: 14 }}>
+      <div className="pu-barre">
+        <div className="ligne" style={{ gap: 16 }}>
+          <nav className="segment controle pj-segment" aria-label="Affichage des publications">
+            <Link href={adresse({ vue: 'calendrier' })} aria-current={vue === 'calendrier' ? 'true' : undefined} scroll={false}>
+              Calendrier
+            </Link>
+            <Link href={adresse({ vue: 'liste' })} aria-current={vue === 'liste' ? 'true' : undefined} scroll={false}>
+              Liste
+            </Link>
+          </nav>
+          {vue === 'calendrier' ? <MoisPublications mois={mois} lienMois={(x) => adresse({ mois: x })} /> : <span className="pj-compte">{resumePublications(lignes)}</span>}
+        </div>
+      </div>
+      {vue === 'calendrier' ? (
+        <>
+          <div className="pu-legende">
+            <span>
+              <i className="pu-point publiee" />
+              Publiée
+            </span>
+            <span>
+              <i className="pu-point programmee" />
+              Programmée
+            </span>
+            <span>
+              <i className="pu-point" />
+              Prête
+            </span>
+          </div>
+          <CalendrierPublications lignes={lignes} mois={mois} jour={jour} />
+        </>
+      ) : (
+        <ListePublications lignes={lignes} voirPost />
+      )}
+    </section>
+  )
+}
+
+export function CorpsProjet({ p, ads, base, onglet, vue, affichage = '', mois = '' }: Base & { p: ProjetClient; ads: MesAds; onglet: string; vue?: boolean; affichage?: string; mois?: string }) {
   const page = p.pages.find((g) => g.id === onglet) ?? null
   const surPlanning = onglet === 'planning'
   const lien = `${base}/projets/${p.id}`
@@ -586,6 +644,7 @@ export function CorpsProjet({ p, ads, base, onglet, vue }: Base & { p: ProjetCli
         <>
           <EntetePageClient g={page} />
           {page.genre === 'ads' && <PlanMediaClient ads={ads} p={p} base={base} />}
+          {page.genre === 'publications' && <PublicationsClient g={page} lien={lien} affichage={affichage} mois={mois} />}
           {page.genre === 'creatives' && page.videos.length > 0 && (
             <section className="pile">
               <div className="ligne entre">
