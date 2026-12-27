@@ -6871,6 +6871,113 @@ button.creatif-vignette {
   min-width: 230px;
   width: 230px;
 }
+/* L'analyse et les recommandations validées, dans le rapport (maquette validée le 27/12/2026) : les parties sur deux
+   colonnes, chacune sous un filet ; les recommandations numérotées. */
+.ra-section {
+  gap: 14px;
+  padding-top: 6px;
+}
+.ra-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+}
+.ra-partie {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--filet);
+}
+.ra-nom {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gris);
+}
+.ra-partie b,
+.ra-recos b {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.ra-partie p,
+.ra-recos p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.ra-recos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ra-recos li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.ra-recos li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ra-num,
+.va-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--encre);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .ra-parties {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* L'onglet « Rapport » : le brouillon de Nigrou à corriger, une carte par partie et par recommandation. */
+.va-grille {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.va-partie {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+}
+.va-partie .champ {
+  flex: none;
+}
+.va-titre {
+  font-weight: 600;
+}
+.va-reco {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 16px 18px;
+}
+.va-num {
+  width: 28px;
+  height: 28px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .va-grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* Le rapport ouvert par son lien, sans compte (17/12/2026). */
 .rapport-public {
   width: min(1240px, 100%);

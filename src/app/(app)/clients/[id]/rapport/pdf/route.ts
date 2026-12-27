@@ -3,12 +3,14 @@ import { aujourdhui } from '@/lib/calculs'
 import { couvertureDesCampagnes } from '@/lib/couverture-meta'
 import { couvertureTiktokDesCampagnes } from '@/lib/couverture-tiktok'
 import { lireClient, lireProfil } from '@/lib/donnees'
+import { lireAnalyseValidee, periodeAnalyse } from '@/lib/donnees-rapport-analyse'
 import { logoPourPdf } from '@/lib/fichiers'
 import { periodeDe } from '@/lib/periodes'
 import { documentRapport } from '@/lib/pdf-rapport'
 import { chiffresRapport, direPeriode, lireRapport } from '@/lib/rapport'
 
-// Le rapport d'un client en PDF (onglet « Rapport », maquette validée le 17/12/2026), pour la période choisie.
+// Le rapport d'un client en PDF (onglet « Rapport », maquette validée le 17/12/2026), pour la période choisie ; avec l'analyse
+// et les recommandations que j'ai validées pour elle (maquette validée le 27/12/2026).
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const client = await lireClient(id)
@@ -16,11 +18,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const sp = new URL(request.url).searchParams
   const jour = aujourdhui()
   const periode = periodeDe(sp.get('periode') ?? '', sp.get('du') ?? undefined, sp.get('au') ?? undefined, jour)
-  const [ads, profil] = await Promise.all([lireRapport(client.id, periode, jour), lireProfil()])
+  const [ads, profil, analyse] = await Promise.all([lireRapport(client.id, periode, jour), lireProfil(), lireAnalyseValidee(client.id, periode)])
   const ids = ads.campagnes.map((c) => c.id)
   const [logo, meta, tiktok] = await Promise.all([logoPourPdf(profil.logo), couvertureDesCampagnes(ids), couvertureTiktokDesCampagnes(ids)])
   const texte = direPeriode(periode, jour)
-  const pdf = await renderToBuffer(documentRapport({ client: client.nom, periode: texte, agence: profil.nom, logo, chiffres: chiffresRapport(ads, client.budget_ads === 'bc'), ads, jour, ensembles: { meta, tiktok } }))
+  const pdf = await renderToBuffer(documentRapport({ client: client.nom, periode: texte, agence: profil.nom, logo, chiffres: chiffresRapport(ads, client.budget_ads === 'bc'), ads, jour, ensembles: { meta, tiktok }, analyse: analyse?.texte ? { texte: analyse.texte, periode: periodeAnalyse(analyse) } : null }))
   const nom = `Rapport ${client.nom} ${texte}`.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim()
   return new Response(new Uint8Array(pdf), {
     headers: {

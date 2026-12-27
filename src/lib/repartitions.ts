@@ -106,6 +106,9 @@ const LIRE: Record<Exclude<CleRepartition, 'jour' | 'heure'>, { genre: string; c
   wilaya: { genre: 'region', cle: (c) => c, nom: wilaya },
 }
 
+// Le nom lisible d'une clé gardée en base (« 35-44|male » : « Hommes, 35-44 ans » ; « Algiers Province » : « Alger »).
+export const nomSegment = (rep: Exclude<CleRepartition, 'jour' | 'heure'>, cle: string) => LIRE[rep].nom(LIRE[rep].cle(cle))
+
 type Brut = { parent: string; compte_id: string; jour: string; cle: string; depense: number; impressions: number; clics: number; clics_lien: number; resultats: number | null; resultat_type: string }
 const COLONNE: Record<NiveauRepartition, 'campagne_id' | 'adset_id' | 'ad_id'> = { campagne: 'campagne_id', adset: 'adset_id', ad: 'ad_id' }
 const CHAMPS = 'compte_id,jour,depense,impressions,clics,clics_lien,resultats,resultat_type'

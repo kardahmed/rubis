@@ -164,7 +164,7 @@ export async function demanderAnalyse(titre: string, dossier: Dossier, plus: str
 // ---------- Les règles d'Ahmad, tenues par Rubis et pas seulement demandées à l'IA ----------
 
 // Jamais de date de fin ni de limite de diffusion (règle d'Ahmad du 5/11/2026) : une action qui en propose une est retirée.
-const INTERDIT = /date de fin|fin de diffusion|limite de diffusion|limiter la diffusion|plafond de d[ée]pense|limite de d[ée]penses? (de|du|sur) (la |le |les |sa |son |ses )?(campagne|compte)/i
+export const INTERDIT = /date de fin|fin de diffusion|limite de diffusion|limiter la diffusion|plafond de d[ée]pense|limite de d[ée]penses? (de|du|sur) (la |le |les |sa |son |ses )?(campagne|compte)/i
 // « Rentable » ne se dit qu'avec des ventes saisies et un retour visé.
 export function tenirLesRegles(a: ResultatAnalyse, dossier: Dossier): ResultatAnalyse {
   const ventes = dossier.ventes as { saisies?: boolean } | null | undefined
@@ -327,14 +327,14 @@ export function soigner(texte: unknown): string {
     .join('')
 }
 
-// Chaque texte de l'analyse est relu : ce que Rubis ne retrouve ni dans le dossier ni dans un calcul refait est noté « à vérifier ».
+// Le vérificateur d'un texte écrit par l'IA sur un dossier : il rend, pour un bloc de textes, les nombres que Rubis ne retrouve
+// ni dans le dossier ni dans un calcul déclaré qu'il a refait. Il sert aux analyses de Nigrou et à l'analyse du rapport client.
 // « enPlus » : des nombres connus hors du dossier (le numéro du bon de commande écrit dans le titre).
-export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[] = []): ResultatAnalyse {
+export function verificateur(dossier: Dossier, declares: Calcul[], enPlus: number[] = []): (textes: string[]) => string[] {
   const { vrais, noms } = nombresDuDossier(dossier)
   for (const n of enPlus) noms.add(n)
   // Un calcul est bon quand sa formule se refait et que chacun de ses nombres vient du dossier, d'un autre calcul déjà refait,
   // ou est une constante évidente (un petit entier, 60, 100, 1 000).
-  const declares = [...a.constats, ...a.actions].flatMap((x) => (Array.isArray(x.calculs) ? x.calculs : [])).filter((c) => c && typeof c.formule === 'string')
   const refaits: number[] = []
   const faits = new Set<Calcul>()
   for (let tour = 0; tour < 4; tour++) {
@@ -355,7 +355,7 @@ export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[
   // Les nombres écrits dans les connaissances validées (« environ 50 résultats », « + 2,4 % ») sont connus eux aussi.
   const savoir = nombresDuTexte(JSON.stringify(dossier.connaissances ?? '')).map((n) => n.valeur)
   const connus = [...vrais, ...refaits, ...savoir]
-  const manquants = (textes: string[]) => {
+  return (textes: string[]) => {
     const bloc = textes.map((t) => String(t ?? ''))
     // Un pourcentage que l'IA n'a pas déclaré se refait quand même avec deux nombres retrouvés du même bloc
     // (« 594 appels lancés, 166 de 20 secondes (28 %) » : 166 / 594 = 28 %).
@@ -371,6 +371,12 @@ export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[
       ),
     ]
   }
+}
+
+// Chaque texte de l'analyse est relu : ce que Rubis ne retrouve ni dans le dossier ni dans un calcul refait est noté « à vérifier ».
+export function reverifier(a: ResultatAnalyse, dossier: Dossier, enPlus: number[] = []): ResultatAnalyse {
+  const declares = [...a.constats, ...a.actions].flatMap((x) => (Array.isArray(x.calculs) ? x.calculs : [])).filter((c) => c && typeof c.formule === 'string')
+  const manquants = verificateur(dossier, declares, enPlus)
   // Les textes sont vérifiés tels que l'IA les a écrits, puis mis en forme (montants à deux décimales, dates en clair).
   return {
     verdict: { etat: a.verdict.etat, phrase: soigner(a.verdict.phrase), suite: soigner(a.verdict.suite), a_verifier: manquants([a.verdict.phrase, a.verdict.suite]) },

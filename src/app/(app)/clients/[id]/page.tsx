@@ -282,8 +282,9 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     ...(client.acces === false ? [] : [['espace', 'Espace client'] as [string, string]]),
     // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).
     ...(client.type === 'agence' || client.acces === false ? [] : [['vue', 'Vue client'] as [string, string]]),
-    // Sans accès : son rapport, à lui envoyer (maquette validée le 17/12/2026).
-    ...(client.acces === false && client.type !== 'agence' ? [['rapport', 'Rapport'] as [string, string]] : []),
+    // Son rapport, à lui envoyer (maquette validée le 17/12/2026) ; avec l'analyse que je valide, il vaut aussi pour un client
+    // qui a son espace (maquette validée le 27/12/2026). Pas pour une agence : ses rapports sont ceux de ses clients.
+    ...(client.type !== 'agence' ? [['rapport', 'Rapport'] as [string, string]] : []),
     ['infos', 'Informations'],
   ]
   const demande = typeof ongletDemande === 'string' ? ongletDemande : ''
