@@ -79,7 +79,12 @@ export async function partagerDossierClient(proprio: string, clientId: string) {
     await partagerDrive(proprio, f.drive_dossier_id, email, 'Votre dossier pour vos visuels publicitaires. Vous pouvez aussi les déposer directement depuis votre espace Rubis.')
     await adminClient().from('clients').update({ drive_partage: email, drive_erreur: '' }).eq('id', f.id)
   } catch (e) {
-    const message = e instanceof ErreurGoogle && /not.*google account|invalidSharingRequest/i.test(e.message) ? `${email} n’est pas un compte Google : le client téléverse depuis Rubis, mais n’ouvre pas le dossier dans Drive.` : `Le partage avec ${email} n’a pas abouti.`
+    // La raison de Google reste notée (27/12/2026) : sans elle, on ne savait pas pourquoi un partage n'avait pas abouti.
+    const raison = e instanceof ErreurGoogle ? e.raison || e.message : e instanceof Error ? e.message : ''
+    const pasGoogle = e instanceof ErreurGoogle && (e.raison === 'invalidSharingRequest' || /not.*google account|invalidSharingRequest/i.test(e.message))
+    const message = pasGoogle
+      ? `${email} n’est pas un compte Google : le client téléverse depuis Rubis, mais n’ouvre pas le dossier dans Drive.`
+      : `Le partage avec ${email} n’a pas abouti${raison ? ` (Google : ${raison.slice(0, 120)})` : ''}.`
     await adminClient().from('clients').update({ drive_erreur: message }).eq('id', f.id)
   }
 }

@@ -8,6 +8,8 @@ export class ErreurGoogle extends Error {
     message: string,
     public statut = 0,
     public genre: 'reconnecter' | 'introuvable' | 'refus' | 'autre' = 'autre',
+    // La raison donnée par Google (ex. « invalidSharingRequest »), pour savoir pourquoi un partage n'a pas abouti.
+    public raison = '',
   ) {
     super(message)
   }
@@ -77,11 +79,12 @@ async function appel<T>(proprio: string, adresse: string, init: RequestInit = {}
   const jeton = await jetonDrive(proprio)
   const r = await fetch(adresse, { ...init, headers: { Authorization: `Bearer ${jeton}`, ...(init.headers ?? {}) }, cache: 'no-store', signal: AbortSignal.timeout(attente) })
   if (r.status === 204) return {} as T
-  const j = (await r.json().catch(() => ({}))) as T & { error?: { message?: string } }
+  const j = (await r.json().catch(() => ({}))) as T & { error?: { message?: string; errors?: { reason?: string }[] } }
   if (!r.ok) {
     if (r.status === 401) memoire.delete(proprio)
     const message = j.error?.message ?? `Drive a répondu ${r.status}`
-    throw new ErreurGoogle(message, r.status, r.status === 404 ? 'introuvable' : r.status === 401 ? 'reconnecter' : r.status === 403 ? 'refus' : 'autre')
+    const raison = String(j.error?.errors?.[0]?.reason ?? '').slice(0, 60)
+    throw new ErreurGoogle(message, r.status, r.status === 404 ? 'introuvable' : r.status === 401 ? 'reconnecter' : r.status === 403 ? 'refus' : 'autre', raison)
   }
   return j
 }
