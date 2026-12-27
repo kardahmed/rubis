@@ -40,23 +40,23 @@ const Remarque = ({ children }: { children: string }) => (
   </p>
 )
 
-type Props = { client?: Client; lecture?: boolean; groupes: Groupe[]; groupeInitial?: string }
+type Props = { client?: Client; lecture?: boolean; groupes: Groupe[]; groupeInitial?: string; demande?: { id: string; nom: string; contact: string; telephone: string; email: string } }
 
-function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
+function Formulaire({ client, lecture, groupes, groupeInitial, demande }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerClient, {})
   const [groupe, setGroupe] = useState(
     etat.valeurs?.groupe ?? groupes.find((g) => g.id === (client?.groupe_id ?? groupeInitial))?.nom ?? '',
   )
   const [saisie, setSaisie] = useState<Record<Cle, string>>({
-    nom: client?.nom ?? '',
+    nom: client?.nom ?? demande?.nom ?? '',
     nif: client?.nif ?? '',
     nis: client?.nis ?? '',
     rc: client?.rc ?? '',
     article_imposition: client?.article_imposition ?? '',
-    contact: client?.contact ?? '',
+    contact: client?.contact ?? demande?.contact ?? '',
     adresse: client?.adresse ?? '',
-    telephone: client?.telephone ?? '',
-    email: client?.email ?? '',
+    telephone: client?.telephone ?? demande?.telephone ?? '',
+    email: client?.email ?? demande?.email ?? '',
   })
   const [joint, setJoint] = useState<Joint | null>(null)
   const [lus, setLus] = useState<Cle[]>([])
@@ -100,6 +100,7 @@ function Formulaire({ client, lecture, groupes, groupeInitial }: Props) {
   return (
     <form action={action}>
       {client && <input type="hidden" name="id" value={client.id} />}
+      {demande && <input type="hidden" name="demande" value={demande.id} />}
       {lecture && (
         <ZoneScan
           genre="client"

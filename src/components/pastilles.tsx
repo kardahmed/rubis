@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { EtatFacture } from '@/lib/calculs'
+import type { EtatDemandeSite } from '@/lib/demandes-site'
 import type { StatutDevis } from '@/lib/types'
 import { Icone, type NomIcone } from './ui'
 
@@ -21,6 +22,13 @@ export function PastilleDevis({ statut }: { statut: StatutDevis }) {
   if (statut === 'negociation') return <Pastille genre="attention" icone="bulle">En négociation</Pastille>
   if (statut === 'refuse') return <Pastille genre="discret" icone="croix">Refusé</Pastille>
   return <Pastille genre="discret" icone="crayon">Brouillon</Pastille>
+}
+
+export function PastilleDemandeSite({ etat }: { etat: EtatDemandeSite }) {
+  if (etat === 'client') return <Pastille genre="ok" icone="coche">Devenue client</Pastille>
+  if (etat === 'contactee') return <Pastille genre="neutre" icone="bulle">Contactée</Pastille>
+  if (etat === 'sans_suite') return <Pastille genre="discret" icone="croix">Sans suite</Pastille>
+  return <Pastille genre="attention" icone="cloche">Nouvelle</Pastille>
 }
 
 const jours = (n: number) => `${n} jour${n > 1 ? 's' : ''}`
