@@ -221,12 +221,15 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   const planCampagnes = planColonnes({ largeurs, coche: true, nom: 'Campagne', departNom: 320, decision, cols, tri: estTriable })
   const colTri = triDemande === 'nom' ? null : (cols.find((c) => c.cle === triDemande && estTriable(c)) ?? null)
   const triCle = triDemande === 'nom' ? 'nom' : (colTri?.cle ?? '')
-  const classer = <T,>(lignes: T[], valeur: (l: T) => number | string | null): T[] => {
+  // Les actives restent toujours en haut, même triées par une colonne (demandé le 27/12/2026) : le tri range les actives entre
+  // elles, puis le reste.
+  const classer = <T,>(lignes: T[], valeur: (l: T) => number | string | null, actif: (l: T) => boolean): T[] => {
     if (!triCle) return lignes
     const signe = sensDemande === 'asc' ? 1 : -1
     return lignes
-      .map((l) => ({ l, v: valeur(l) }))
+      .map((l) => ({ l, v: valeur(l), a: actif(l) }))
       .sort((a, b) => {
+        if (a.a !== b.a) return Number(b.a) - Number(a.a)
         if (a.v === null || b.v === null) return Number(a.v === null) - Number(b.v === null)
         return (typeof a.v === 'string' || typeof b.v === 'string' ? String(a.v).localeCompare(String(b.v), 'fr', { numeric: true, sensitivity: 'base' }) : a.v - b.v) * signe
       })
@@ -234,10 +237,17 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   }
   const RANG_STATUT = { active: 3, pause: 2, brouillon: 1, terminee: 0 }
   const rangEtat = (e: string) => (e === 'ACTIVE' ? 5 : ['PENDING_REVIEW', 'IN_PROCESS', 'PREAPPROVED'].includes(e) ? 4 : ['WITH_ISSUES', 'DISAPPROVED', 'PENDING_BILLING_INFO'].includes(e) ? 3 : e.endsWith('PAUSED') ? 2 : e === 'ARCHIVED' ? 1 : 0)
-  const campagnesTriees = classer(affichees, (l) =>
-    triCle === 'nom' ? l.meta?.nom || l.plan?.nom || null : triCle === 'diffusion' ? RANG_STATUT[l.statut] : triCle === 'debut' ? (l.meta?.debut ?? l.plan?.debut ?? null) : triCle === 'fin' ? (l.meta?.fin ?? (l.plan?.etat === 'terminee' ? (l.plan.arretee_le ?? null) : null)) : colTri ? valeurTri(colTri, sacCampagne(l)) : null,
+  const campagnesTriees = classer(
+    affichees,
+    (l) =>
+      triCle === 'nom' ? l.meta?.nom || l.plan?.nom || null : triCle === 'diffusion' ? RANG_STATUT[l.statut] : triCle === 'debut' ? (l.meta?.debut ?? l.plan?.debut ?? null) : triCle === 'fin' ? (l.meta?.fin ?? (l.plan?.etat === 'terminee' ? (l.plan.arretee_le ?? null) : null)) : colTri ? valeurTri(colTri, sacCampagne(l)) : null,
+    (l) => l.statut === 'active',
   )
-  const niveauTrie = classer<LigneNiveau>(lignesNiveau, (l) => (triCle === 'nom' ? l.nom || null : triCle === 'diffusion' ? rangEtat(l.etat) : triCle === 'debut' ? l.debut : triCle === 'fin' ? l.fin : colTri ? valeurTri(colTri, sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)) : null))
+  const niveauTrie = classer<LigneNiveau>(
+    lignesNiveau,
+    (l) => (triCle === 'nom' ? l.nom || null : triCle === 'diffusion' ? rangEtat(l.etat) : triCle === 'debut' ? l.debut : triCle === 'fin' ? l.fin : colTri ? valeurTri(colTri, sacDe(l.chiffres, l.devise, plusDe?.get(l.id) ?? null)) : null),
+    (l) => l.etat === 'ACTIVE',
+  )
   // Un clic sur un titre : du plus grand au plus petit (un nom : de A à Z), puis l'inverse, puis retour à l'ordre de Rubis.
   const lienTri = (cle: string) => {
     const premier: 'asc' | 'desc' = cle === 'nom' ? 'asc' : 'desc'
@@ -462,7 +472,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
                     {!(groupesCampagnes && plies.includes(g.cle)) &&
                       g.lignes.map((l) => (
                         <Fragment key={l.id + (l.plan?.id ?? '')}>
-                          <LigneCampagne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} decision={decision} cols={cols} plus={l.meta ? (plusDe?.get(l.meta.id) ?? null) : null} avant={l.meta ? sacAvant(l.meta.id, l.meta.compte.devise) : undefined} pourquoi={l.meta && avantPeriode ? lienPourquoi(l.meta.id) : undefined} repere={l.meta ? (type) => reperes.de(l.meta!.id, type) : undefined} />
+                          <LigneCampagne l={l} coche={l.meta ? { on: campagnesCochees.includes(l.meta.id), href: lienCampagne(l.meta.id) } : null} ouvrir={l.meta ? adresse({ niveau: 'adsets', sel: [l.meta.id], selas: [], selad: [] }) : undefined} decision={decision} cols={cols} plus={l.meta ? (plusDe?.get(l.meta.id) ?? null) : null} avant={l.meta ? sacAvant(l.meta.id, l.meta.compte.devise) : undefined} pourquoi={l.meta && avantPeriode ? lienPourquoi(l.meta.id) : undefined} repere={l.meta ? (type) => reperes.de(l.meta!.id, type) : undefined} />
                           {l.meta && <Segments segments={segmentsDe(l.meta.id)} devise={l.meta.compte.devise} decision={decision} cols={cols} />}
                         </Fragment>
                       ))}

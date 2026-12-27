@@ -166,7 +166,8 @@ export async function lireBuying(periode: Periode): Promise<LigneBuying[]> {
   // Les brouillons envoyés depuis le planning et pas encore relus chez Meta.
   const vus = new Set(ids)
   for (const p of plans) if (p.meta_campagne_id && !vus.has(p.meta_campagne_id) && p.etat !== 'terminee') lignes.push({ id: p.meta_campagne_id, meta: null, plan: p, budgetMeta: null, chiffres: null, statut: statutDe(null, p), interne: false, rattache: null })
-  const rang = { brouillon: 0, active: 1, pause: 2, terminee: 3 }
+  // Les actives toujours en premier (demandé le 27/12/2026), puis les brouillons, en pause et terminées ; la plus grosse dépense d'abord.
+  const rang = { active: 0, brouillon: 1, pause: 2, terminee: 3 }
   return lignes.sort((a, b) => rang[a.statut] - rang[b.statut] || (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0))
 }
 

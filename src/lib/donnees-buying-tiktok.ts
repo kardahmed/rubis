@@ -3,6 +3,7 @@ import { toutes } from './donnees-buying'
 import type { CompteDeTiktok } from './donnees-campagnes-tiktok'
 import type { Periode } from './periodes'
 import { createClient } from './supabase/server'
+import { diffusionTiktok } from './tiktok-envoi'
 
 // Media buying, onglet TikTok (maquette validée le 24/12/2026) : tout ce qui est chez TikTok, comme l'onglet Meta, avec la
 // campagne du plan qui lui est attribuée et les chiffres sur la période choisie. Tout passe par le compte connecté.
@@ -160,7 +161,8 @@ export async function lireBuyingTiktok(periode: Periode): Promise<LigneTiktok[]>
     const rattache = p ? null : (rattaches.get(c.id) ?? null)
     lignes.push({ id: c.id, tiktok: c, plan: p, chiffres, statut: statutDe(c, p), interne: !p && !rattache && internes.has(c.id), rattache })
   }
-  const rang = { brouillon: 0, active: 1, pause: 2, terminee: 3 }
+  // Les actives toujours en premier (demandé le 27/12/2026), puis les brouillons, en pause et terminées ; la plus grosse dépense d'abord.
+  const rang = { active: 0, brouillon: 1, pause: 2, terminee: 3 }
   return lignes.sort((a, b) => rang[a.statut] - rang[b.statut] || (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0))
 }
 
@@ -214,7 +216,8 @@ export async function lireNiveauTiktok(niveau: 'adgroup' | 'ad', campagnes: Lign
         fin: (niveau === 'adgroup' ? x.fin : g?.fin) ?? null,
       }
     })
-    .sort((a, b) => (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0) || a.nom.localeCompare(b.nom))
+    // Ce qui diffuse d'abord (demandé le 27/12/2026), puis la plus grosse dépense.
+    .sort((a, b) => Number(diffusionTiktok(b).ton === 'ok') - Number(diffusionTiktok(a).ton === 'ok') || (b.chiffres?.dollars ?? b.chiffres?.depense ?? 0) - (a.chiffres?.dollars ?? a.chiffres?.depense ?? 0) || a.nom.localeCompare(b.nom))
 }
 
 // Le calendrier des campagnes (colonnes Début et Fin, lot E) : chez TikTok, il est sur leurs ad sets. Le début : le plus tôt ;

@@ -350,7 +350,7 @@ function rubis(cle: string, l: LigneBuying | undefined): ReactNode | undefined {
 
 // ---------- Une campagne ----------
 
-export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi, repere }: { l: LigneBuying; coche: { on: boolean; href: string } | null; decision: boolean; cols: ColonneTableau[]; plus: Plus | null; avant?: Sac | null; pourquoi?: string; repere?: (resultatType: string) => Repere | undefined }) {
+export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi, repere, ouvrir }: { l: LigneBuying; coche: { on: boolean; href: string } | null; decision: boolean; cols: ColonneTableau[]; plus: Plus | null; avant?: Sac | null; pourquoi?: string; repere?: (resultatType: string) => Repere | undefined; ouvrir?: string }) {
   const p = l.plan
   const m = l.meta
   const devise = m?.compte.devise ?? 'USD'
@@ -421,7 +421,7 @@ export function LigneCampagne({ l, coche, decision, cols, plus, avant, pourquoi,
       <td>
         <div className="deux-lignes" style={{ gap: 4 }}>
           {m ? (
-            <Link href={`/campagnes/meta/${m.id}`} className="fort" style={{ color: 'inherit', overflowWrap: 'anywhere' }}>
+            <Link href={ouvrir ?? `/campagnes/meta/${m.id}`} className="fort" style={{ color: 'inherit', overflowWrap: 'anywhere' }} scroll={false}>
               {nom}
             </Link>
           ) : (
