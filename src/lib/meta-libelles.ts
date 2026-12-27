@@ -72,9 +72,12 @@ const DIFFUSIONS: Record<string, { label: string; masculin?: string; ton: Ton }>
 // L'état de diffusion d'une campagne, d'un ad set ou d'une pub.
 // Meta dit « active » même quand la date de fin est passée, ou quand plus aucune pub ne peut tourner : Rubis le dit comme c'est.
 // « finie » : la date de fin prévue est passée. « muette » : allumée, mais aucune de ses pubs n'est en diffusion.
-export function diffusionMeta(etat: string, o: { masculin?: boolean; finie?: boolean; muette?: boolean } = {}): { label: string; ton: Ton } {
+// « apprentissage » (maquette validée le 27/12/2026) : celui de l'ad set, que ses pubs montrent aussi, comme dans le Gestionnaire.
+export function diffusionMeta(etat: string, o: { masculin?: boolean; finie?: boolean; muette?: boolean; apprentissage?: string } = {}): { label: string; ton: Ton } {
   if (etat === 'ACTIVE' && o.finie) return { label: o.masculin ? 'Terminé' : 'Terminée', ton: 'discret' }
   if (etat === 'ACTIVE' && o.muette) return { label: 'Aucune pub en diffusion', ton: 'neutre' }
+  if (etat === 'ACTIVE' && o.apprentissage === 'LEARNING') return { label: 'Apprentissage', ton: 'ok' }
+  if (etat === 'ACTIVE' && o.apprentissage === 'FAIL') return { label: 'Apprentissage limité', ton: 'attention' }
   const d = DIFFUSIONS[etat]
   if (!d) return { label: etat ? etat.toLowerCase().replace(/_/g, ' ') : 'État inconnu', ton: 'discret' }
   return { label: o.masculin && d.masculin ? d.masculin : d.label, ton: d.ton }

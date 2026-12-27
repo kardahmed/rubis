@@ -264,7 +264,7 @@ export async function CorpsMediaBuying({ sp, client = '' }: { sp: ParamsBuying; 
   // L'interrupteur d'un ad set ou d'une pub : la fenêtre qui envoie l'ordre à Meta, puis relit Meta.
   const lienPilote = (l: LigneNiveau) => `/media-buying/piloter?${new URLSearchParams([['niveau', niveau === 'adsets' ? 'adset' : 'ad'], ['id', l.id], ['retour', adresse({}).split('?')[1] ?? ''], ...(client ? [['client', client] as [string, string]] : [])]).toString()}`
   const groupesCampagnes = grp && !niveau ? grouper(campagnesTriees, (l) => groupeDe(l, { cle: `d-${l.statut}`, nom: STATUTS[l.statut] }), (l) => l.chiffres?.dollars ?? 0) : null
-  const groupesNiveau = grp && niveau ? grouper<LigneNiveau>(niveauTrie, (l) => groupeDe(ligneDe.get(l.campagne.id), { cle: `d-${l.etat || 'aucun'}`, nom: diffusionMeta(l.etat, { masculin: niveau === 'adsets' }).label }), (l) => l.chiffres?.dollars ?? 0) : null
+  const groupesNiveau = grp && niveau ? grouper<LigneNiveau>(niveauTrie, (l) => groupeDe(ligneDe.get(l.campagne.id), { cle: `d-${l.etat || 'aucun'}${l.etat === 'ACTIVE' && l.apprentissage ? `-${l.apprentissage}` : ''}`, nom: diffusionMeta(l.etat, { masculin: niveau === 'adsets', apprentissage: l.apprentissage }).label }), (l) => l.chiffres?.dollars ?? 0) : null
   const lienGroupe = (cle: string) => adresse({ plie: basculer(plies, cle) })
   // Le premier jour dont Meta garde encore les répartitions.
   const treizeMois = new Date(Date.parse(`${aujourdhui()}T00:00:00Z`) - 395 * 86400000).toISOString().slice(0, 10)

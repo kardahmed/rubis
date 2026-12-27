@@ -663,7 +663,7 @@ export function TableNiveau({ lignes, niveau, coche, segmentsDe, decision, cols,
               <Fragment key={g.cle}>
                 {groupes && <LigneSomme titre={g.nom} detail={combien(g.lignes.length)} sacs={sacs(g.lignes)} cols={cols} decision={decision} creatif={ads} href={groupes.lien(g.cle)} plie={groupes.plies.includes(g.cle)} classe={`ligne-groupe${g.ton ? ' attention' : ''}`} />}
                 {!(groupes && groupes.plies.includes(g.cle)) && g.lignes.map((l) => {
-              const d = diffusionMeta(l.etat, { masculin: niveau === 'adsets' })
+              const d = diffusionMeta(l.etat, { masculin: niveau === 'adsets', apprentissage: l.apprentissage })
               const b = l.budget?.jour ? { n: l.budget.jour, sous: 'Quotidien' } : l.budget?.total ? { n: l.budget.total, sous: 'Au total' } : null
               // L'interrupteur montre celui de l'objet lui-même (comme dans Meta) ; la colonne Diffusion dit s'il diffuse vraiment.
               const on = l.statut ? l.statut === 'ACTIVE' : l.etat === 'ACTIVE'

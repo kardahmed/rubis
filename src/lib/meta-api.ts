@@ -274,7 +274,7 @@ export async function lireCampagnesMeta(jeton: string, compte: string): Promise<
 }
 
 export async function lireAdSetsMeta(jeton: string, compte: string): Promise<LigneBase[]> {
-  const champs = 'id,name,campaign_id,status,effective_status,optimization_goal,destination_type,billing_event,daily_budget,lifetime_budget,start_time,end_time,targeting,promoted_object,adset_schedule,created_time,updated_time'
+  const champs = 'id,name,campaign_id,status,effective_status,optimization_goal,destination_type,billing_event,daily_budget,lifetime_budget,start_time,end_time,targeting,promoted_object,adset_schedule,learning_stage_info,created_time,updated_time'
   const bruts = await listeAvecArchives(`act_${compte}/adsets`, { fields: champs, limit: 100 }, jeton)
   return bruts
     .filter((a) => numero(a.id))
@@ -295,6 +295,8 @@ export async function lireAdSetsMeta(jeton: string, compte: string): Promise<Lig
       ciblage: objetJson(a.targeting),
       objet: objetJson(a.promoted_object),
       horaires: Array.isArray(a.adset_schedule) ? a.adset_schedule : [],
+      // En apprentissage, sorti, ou limité (maquette validée le 27/12/2026) : Media buying le dit comme le Gestionnaire.
+      apprentissage: mot((a.learning_stage_info as { status?: unknown } | null | undefined)?.status, 40),
       cree_le: instant(a.created_time),
       modifie_le: instant(a.updated_time),
     }))
