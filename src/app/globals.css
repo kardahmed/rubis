@@ -6960,6 +6960,10 @@ button.creatif-vignette {
 .va-titre {
   font-weight: 600;
 }
+/* La fin de la table des audiences reste au-dessus du bouton de Nigrou. */
+.va-recos {
+  padding-bottom: 72px;
+}
 .va-reco {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);

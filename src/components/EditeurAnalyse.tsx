@@ -171,7 +171,7 @@ export function OngletsRapport({
               ))}
             </div>
           </div>
-          <div hidden={vue !== 'recos'}>
+          <div hidden={vue !== 'recos'} className="va-recos">
             <div className="pile" style={{ gap: 12 }}>
               {editeur.recos.map((r, i) => (
                 <section key={i} className="bloc va-reco">

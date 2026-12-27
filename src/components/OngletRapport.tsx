@@ -172,6 +172,7 @@ export async function OngletRapport({ client, sp }: { client: Client; sp: Record
     <>
       {entete}
       <OngletsRapport
+        key={faite && affiche ? faite.id : 'vide'}
         initiale={initiale}
         liens={{ rapport: lien('rapport'), analyse: lien('analyse'), recos: lien('recos') }}
         apercu={cadre}
