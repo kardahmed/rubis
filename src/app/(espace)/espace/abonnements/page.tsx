@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
 import { PastilleEcheance } from '@/components/pastilles'
 import { Entete, Tuiles, type Chiffre } from '@/components/ui'
@@ -13,6 +14,8 @@ export const metadata: Metadata = { title: 'Abonnements' }
 // Le prix est en DA, jamais en dollars (21/12/2026). Un espace de groupe : le filtre par société et la société de chaque élément.
 export default async function Abonnements({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const [espace, abonnements, params] = await Promise.all([lireMonEspace(), lireMesAbonnements(), searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>)])
+  // Un project manager d'agence (27/12/2026) : les abonnements, les devis, les factures et les paiements restent au propriétaire.
+  if (espace?.membre) notFound()
   const jour = aujourdhui()
   const societes = societesDeLEspace(espace)
   const groupe = societes.length > 1

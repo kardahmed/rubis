@@ -1052,6 +1052,39 @@ export async function listerClientsAgence(agenceId: string): Promise<ClientAgenc
   })
 }
 
+// L'équipe d'une agence (maquette validée le 27/12/2026) : ses project managers, le project manager de chacun de ses clients
+// (rien : le propriétaire de l'agence) et qui a fait chaque bon de commande dans son espace. Ces lectures rendent du vide tant
+// que la base n'a pas l'équipe.
+export type MembreAgence = { id: string; nom: string; email: string; invite_le: string; connecte_le: string | null }
+// Rien (null) tant que la base n'a pas l'équipe : la fiche ne montre pas encore la section « Équipe ».
+export async function listerEquipeAgence(agenceId: string): Promise<MembreAgence[] | null> {
+  if (!estIdentifiant(agenceId)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('espace_membres').select('id,nom,email,invite_le,connecte_le').eq('agence_id', agenceId).order('nom')
+  return error ? null : ((data ?? []) as MembreAgence[])
+}
+// Les clients d'une agence, nom et identifiant seulement (clients à confier à un project manager).
+export async function listerNomsClientsAgence(agenceId: string): Promise<{ id: string; nom: string }[]> {
+  if (!estIdentifiant(agenceId)) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select('id,nom').eq('agence_id', agenceId).order('nom')
+  if (error) throw new Error(`Lecture des clients de l’agence : ${error.message}`)
+  return (data ?? []) as { id: string; nom: string }[]
+}
+export async function lireProjectManagers(agenceId: string): Promise<Map<string, string | null>> {
+  if (!estIdentifiant(agenceId)) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('clients').select('id,pm_id').eq('agence_id', agenceId)
+  return error ? new Map() : new Map(((data ?? []) as { id: string; pm_id: string | null }[]).map((c) => [c.id, c.pm_id]))
+}
+export async function lireFaitPar(budgetIds: string[]): Promise<Map<string, string>> {
+  const ids = budgetIds.filter(estIdentifiant)
+  if (!ids.length) return new Map()
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('budgets').select('id,fait_par').in('id', ids)
+  return error ? new Map() : new Map(((data ?? []) as { id: string; fait_par: string }[]).filter((b) => b.fait_par).map((b) => [b.id, b.fait_par]))
+}
+
 // Mes clients, nom et identifiant seulement (choix d'un client dans une liste).
 export async function listerClientsCourts(): Promise<{ id: string; nom: string }[]> {
   const supabase = await createClient()

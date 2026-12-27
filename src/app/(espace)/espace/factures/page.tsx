@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
 import { PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
@@ -16,6 +17,8 @@ const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 // le filtre par société, la société de chaque facture, les totaux par société et les factures de l'année en un seul PDF.
 export default async function FacturesEtPaiements({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const [espace, { factures: lues }, params] = await Promise.all([lireMonEspace(), lireMesFactures(), searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>)])
+  // Un project manager d'agence (27/12/2026) : les abonnements, les devis, les factures et les paiements restent au propriétaire.
+  if (espace?.membre) notFound()
   const jour = aujourdhui()
   const annee = jour.slice(0, 4)
   const societes = societesDeLEspace(espace)

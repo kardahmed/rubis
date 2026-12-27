@@ -14,17 +14,18 @@ async function CompteConnecte() {
 }
 
 // Le menu, la barre du haut et la barre du bas suivent le type de client : une agence a « Mes clients ».
+// Dans une agence, ils suivent aussi qui est connecté : son propriétaire ou un de ses project managers (27/12/2026).
 async function MenuConnecte() {
   const espace = await lireMonEspace()
-  return <MenuEspaceActif type={espace?.client.type} />
+  return <MenuEspaceActif type={espace?.client.type} membre={Boolean(espace?.membre)} />
 }
 async function BarreHautConnectee() {
   const espace = await lireMonEspace()
-  return <BarreHautEspaceActive type={espace?.client.type} nonLues={await nonLuesDe(espace)} whatsapp={lienWhatsApp(espace?.agence?.telephone)} />
+  return <BarreHautEspaceActive type={espace?.client.type} membre={Boolean(espace?.membre)} nonLues={await nonLuesDe(espace)} whatsapp={lienWhatsApp(espace?.agence?.telephone)} />
 }
 async function BarreBasConnectee() {
   const espace = await lireMonEspace()
-  return <BarreBasEspace type={espace?.client.type} nonLues={await nonLuesDe(espace)} whatsapp={lienWhatsApp(espace?.agence?.telephone)} />
+  return <BarreBasEspace type={espace?.client.type} membre={Boolean(espace?.membre)} nonLues={await nonLuesDe(espace)} whatsapp={lienWhatsApp(espace?.agence?.telephone)} />
 }
 
 // L'espace d'un client : son menu à gauche, son nom en bas, sa page à droite. Même cadre que mon côté, autre contenu.

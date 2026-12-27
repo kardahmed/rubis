@@ -89,7 +89,11 @@ export async function retirerAcces(formData: FormData) {
   if (!espace) return
   const { data } = await supabase.from('espaces').select('user_id').eq('client_id', espace.client_id).maybeSingle()
   if (!data) return
-  await adminClient().auth.admin.deleteUser((data as { user_id: string }).user_id)
+  const admin = adminClient()
+  // Une agence : les comptes de ses project managers partent avec son espace (27/12/2026). Rien tant que la base n'a pas l'équipe.
+  const { data: membres } = await supabase.from('espace_membres').select('user_id').eq('agence_id', espace.client_id)
+  for (const m of (membres ?? []) as { user_id: string }[]) await admin.auth.admin.deleteUser(m.user_id)
+  await admin.auth.admin.deleteUser((data as { user_id: string }).user_id)
   revalidatePath('/clients', 'layout')
   redirect(`/clients/${clientId}?onglet=espace`)
 }

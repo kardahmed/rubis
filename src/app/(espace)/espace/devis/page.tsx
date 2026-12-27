@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { PastilleDevisClient, TableBudgetsClient } from '@/components/espace'
+import { PastilleBudgetClient, PastilleDevisClient, TableBudgetsClient } from '@/components/espace'
 import { FiltreSocietes, compterParSociete, societeChoisie } from '@/components/FiltreSocietes'
 import { Remarque } from '@/components/plan'
 import { Entete, LienBouton } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { devisAAccepter, devisExpire, lireMesAds, lireMesDevis, lireMonEspace, nomBudgetClient, objetDevis, societesDeLEspace } from '@/lib/espace-client'
+import { partDe } from '@/lib/budgets'
+import { devisAAccepter, devisExpire, lireAdsClientAgence, lireMesAds, lireMesClients, lireMesDevis, lireMonEspace, nomBudgetClient, objetDevis, societesDeLEspace } from '@/lib/espace-client'
 import { da } from '@/lib/format'
 import { cheminEspace } from '@/lib/vue-client'
 
@@ -15,6 +16,8 @@ export const metadata: Metadata = { title: 'Devis et bons de commande' }
 // Les devis préparés par l'agence (le client les accepte ici) et, en mode « Bon de commande », ses bons de commande.
 // Un espace de groupe (maquette validée le 21/12/2026) : le filtre par société et la société de chaque devis.
 export default async function DevisEtBonsDeCommande({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  // Un project manager d'agence (27/12/2026) : ni devis ni factures, seulement les bons de commande de ses clients.
+  if ((await lireMonEspace())?.membre) return <BonsDeMesClients />
   const [espace, ads, tous, params] = await Promise.all([lireMonEspace(), lireMesAds(), lireMesDevis(), searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>)])
   if (!espace) notFound()
   const jour = aujourdhui()
@@ -115,6 +118,77 @@ export default async function DevisEtBonsDeCommande({ searchParams }: { searchPa
           <Remarque key={d.id}>{d.numero} a été préparé par votre agence : il attend votre accord.</Remarque>
         ))}
       </section>
+    </>
+  )
+}
+
+// « Bons de commande » d'un project manager (maquette de l'équipe validée le 27/12/2026) : ceux des clients qui lui sont confiés,
+// du plus récent au plus ancien. Il les crée depuis la page de chaque client.
+async function BonsDeMesClients() {
+  const clients = await lireMesClients()
+  const lus = await Promise.all(clients.map(async (c) => ({ client: c, ads: await lireAdsClientAgence(c.id) })))
+  const bons = lus
+    .flatMap(({ client, ads }) => ads.budgets.filter((b) => b.genre === 'bc').map((b) => ({ ...b, client })))
+    .sort((a, b) => b.date.localeCompare(a.date))
+  return (
+    <>
+      <Entete titre="Bons de commande" sous={`${bons.length} ${bons.length > 1 ? 'bons de commande' : 'bon de commande'}, ${clients.length} client${clients.length > 1 ? 's' : ''}`} />
+      {bons.length === 0 ? (
+        <p className="sous">Aucun bon de commande pour l’instant.</p>
+      ) : (
+        <div className="tableau bloc">
+          <table style={{ minWidth: 860 }}>
+            <thead>
+              <tr>
+                <th scope="col">Client</th>
+                <th scope="col">Numéro</th>
+                <th scope="col">Date</th>
+                <th scope="col" className="num">
+                  Budget
+                </th>
+                <th scope="col" className="num">
+                  Consommé
+                </th>
+                <th scope="col">État</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bons.map((b) => (
+                <tr key={b.id}>
+                  <td>
+                    <Link href={`/espace/clients/${b.client.id}`} className="fort" style={{ color: 'inherit' }}>
+                      {b.client.nom}
+                    </Link>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{nomBudgetClient(b)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{dateFr(b.date)}</td>
+                  <td className="num">{da(b.budget)}</td>
+                  <td className="num">
+                    {b.etat === 'attente' || b.etat === 'refuse' ? (
+                      <span className="sous">—</span>
+                    ) : (
+                      <div className="deux-lignes">
+                        <span>{da(b.consomme)}</span>
+                        <span className="petit">{partDe(b.consomme, b.budget) || '0\u00A0%'}</span>
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <PastilleBudgetClient budget={b} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {bons
+        .filter((b) => b.etat === 'attente')
+        .map((b) => (
+          <Remarque key={b.id}>
+            {nomBudgetClient(b)} ({b.client.nom}) attend la validation de votre agence. Le budget s’ouvre ensuite.
+          </Remarque>
+        ))}
     </>
   )
 }

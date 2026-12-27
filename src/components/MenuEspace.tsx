@@ -12,6 +12,9 @@ export type TypeEspace = 'pro' | 'particulier' | 'agence'
 // Les rubriques de l'espace, selon le type de client.
 // Une agence a « Mes clients » à la place de « Ads » : ses campagnes sont celles de ses clients.
 // « Mes demandes » est pour une entreprise : un particulier ne demande pas de campagne.
+// L'équipe d'une agence (maquette validée le 27/12/2026) : son propriétaire a aussi « Équipe » ; un project manager (« membre »)
+// a seulement ses clients, les services, leurs bons de commande et les informations.
+const MES_CLIENTS: Entree = { href: '/espace/clients', label: 'Mes clients', court: 'Clients', icone: 'clients' }
 const COMMUNES: Entree[] = [
   { href: '/espace/services', label: 'Services', court: 'Services', icone: 'services' },
   { href: '/espace/abonnements', label: 'Abonnements', court: 'Abonnements', icone: 'cycle' },
@@ -21,9 +24,16 @@ const COMMUNES: Entree[] = [
 ]
 // L'accueil « Mon espace » (maquette validée le 21/12/2026), en tête du menu, sauf pour une agence : elle arrive sur ses clients.
 const ACCUEIL: Entree = { href: '/espace', label: 'Accueil', court: 'Accueil', icone: 'maison' }
-export const rubriquesEspace = (type: TypeEspace = 'particulier'): Entree[] =>
+export const rubriquesEspace = (type: TypeEspace = 'particulier', membre = false): Entree[] =>
   type === 'agence'
-    ? [{ href: '/espace/clients', label: 'Mes clients', court: 'Clients', icone: 'clients' }, ...COMMUNES]
+    ? membre
+      ? [
+          MES_CLIENTS,
+          COMMUNES[0],
+          { href: '/espace/devis', label: 'Bons de commande', court: 'Commandes', icone: 'devis' },
+          COMMUNES[COMMUNES.length - 1],
+        ]
+      : [MES_CLIENTS, { href: '/espace/equipe', label: 'Équipe', court: 'Équipe', icone: 'personne' }, ...COMMUNES]
     : [
         ACCUEIL,
         // Ses projets (maquette validée le 18/12/2026) : en tête du menu, après l'accueil.
@@ -38,11 +48,11 @@ const estActif = (chemin: string, href: string, exact = false) => chemin === hre
 // « base » : la vue client de sa fiche (/apercu/<client>), où ses rubriques restent dans la vue.
 const vers = (href: string, base?: string) => (base ? href.replace(/^\/espace/, base) : href)
 
-export function MenuEspaceLiens({ chemin, type, base }: { chemin: string; type?: TypeEspace; base?: string }) {
+export function MenuEspaceLiens({ chemin, type, base, membre }: { chemin: string; type?: TypeEspace; base?: string; membre?: boolean }) {
   return (
     <div className="groupes">
       <div className="groupe">
-        {rubriquesEspace(type).map((e) => (
+        {rubriquesEspace(type, membre).map((e) => (
           <Link key={e.href} href={vers(e.href, base)} className="lien" aria-current={estActif(chemin, vers(e.href, base), e.href === '/espace') ? 'page' : undefined}>
             <span className="ic">
               <Icone nom={e.icone} taille={19} />
@@ -55,8 +65,8 @@ export function MenuEspaceLiens({ chemin, type, base }: { chemin: string; type?:
   )
 }
 
-export function MenuEspaceActif({ type, base }: { type?: TypeEspace; base?: string }) {
-  return <MenuEspaceLiens chemin={usePathname()} type={type} base={base} />
+export function MenuEspaceActif({ type, base, membre }: { type?: TypeEspace; base?: string; membre?: boolean }) {
+  return <MenuEspaceLiens chemin={usePathname()} type={type} base={base} membre={membre} />
 }
 
 const initiales = (nom: string) =>
@@ -92,8 +102,8 @@ export function CompteEspace({ nom, agence, base, role }: { nom: string; agence:
 
 // Barre du haut : où l'on se trouve dans l'espace, la cloche de ses notifications (tous les clients, maquette validée le
 // 21/12/2026) et « Écrire à l'agence » sur WhatsApp quand l'agence a un numéro.
-export function BarreHautEspace({ chemin = '', type, nonLues = 0, base, whatsapp }: { chemin?: string; type?: TypeEspace; nonLues?: number; base?: string; whatsapp?: string | null }) {
-  const rubrique = rubriquesEspace(type)
+export function BarreHautEspace({ chemin = '', type, nonLues = 0, base, whatsapp, membre }: { chemin?: string; type?: TypeEspace; nonLues?: number; base?: string; whatsapp?: string | null; membre?: boolean }) {
+  const rubrique = rubriquesEspace(type, membre)
     .filter((e) => e.href !== '/espace')
     .find((e) => estActif(chemin, vers(e.href, base)))
   const dedans = rubrique && chemin !== vers(rubrique.href, base)
@@ -136,18 +146,18 @@ export function BarreHautEspace({ chemin = '', type, nonLues = 0, base, whatsapp
   )
 }
 
-export function BarreHautEspaceActive({ type, nonLues, base, whatsapp }: { type?: TypeEspace; nonLues?: number; base?: string; whatsapp?: string | null }) {
-  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} base={base} whatsapp={whatsapp} />
+export function BarreHautEspaceActive({ type, nonLues, base, whatsapp, membre }: { type?: TypeEspace; nonLues?: number; base?: string; whatsapp?: string | null; membre?: boolean }) {
+  return <BarreHautEspace chemin={usePathname()} type={type} nonLues={nonLues} base={base} whatsapp={whatsapp} membre={membre} />
 }
 
 // Sur téléphone : la barre du bas de l'espace, et « Plus » pour le reste, les notifications, WhatsApp et la déconnexion.
 const PRINCIPALES = ['/espace', '/espace/ads', '/espace/clients', '/espace/devis', '/espace/factures']
 const PRINCIPALES_AGENCE = ['/espace/clients', '/espace/devis', '/espace/factures', '/espace/informations']
 
-export function BarreBasEspace({ type, nonLues = 0, whatsapp }: { type?: TypeEspace; nonLues?: number; whatsapp?: string | null }) {
+export function BarreBasEspace({ type, nonLues = 0, whatsapp, membre }: { type?: TypeEspace; nonLues?: number; whatsapp?: string | null; membre?: boolean }) {
   const chemin = usePathname()
   const [ouvert, setOuvert] = useState(false)
-  const rubriques = rubriquesEspace(type)
+  const rubriques = rubriquesEspace(type, membre)
   const liste = type === 'agence' ? PRINCIPALES_AGENCE : PRINCIPALES
   const principales = rubriques.filter((e) => liste.includes(e.href))
   const autres = rubriques.filter((e) => !liste.includes(e.href))

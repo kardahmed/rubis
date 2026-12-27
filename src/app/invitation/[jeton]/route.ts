@@ -5,7 +5,7 @@ import { allerVers } from '@/lib/redirection'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/supabase/config'
 
-// Arrivée d'un client par son lien d'invitation. Le jeton du lien est comparé à l'empreinte gardée en base ;
+// Arrivée d'un client (ou d'un project manager de son agence) par son lien d'invitation. Le jeton du lien est comparé à l'empreinte gardée en base ;
 // s'il est bon et pas expiré, la session du client s'ouvre et il va choisir son mot de passe.
 // Les cookies de session sont écrits sur la réponse elle-même : c'est elle qui part au navigateur avec la redirection.
 export async function GET(request: NextRequest, { params }: { params: Promise<{ jeton: string }> }) {
@@ -16,8 +16,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const admin = adminClient()
   const empreinte = createHash('sha256').update(jeton).digest('hex')
   const { data: espace, error: lecture } = await admin.from('espaces').select('email,jeton_jusqua').eq('jeton', empreinte).maybeSingle()
-  const lu = espace as { email: string; jeton_jusqua: string | null } | null
+  let lu = espace as { email: string; jeton_jusqua: string | null } | null
   if (lecture) console.error(JSON.stringify({ level: 'error', message: `invitation : lecture de l'espace impossible (${lecture.message})`, timestamp: new Date().toISOString() }))
+  // Sinon, le lien d'un project manager de l'équipe d'une agence (27/12/2026) : même arrivée, dans l'espace de son agence.
+  if (!lu) {
+    const { data: membre } = await admin.from('espace_membres').select('email,jeton_jusqua').eq('jeton', empreinte).maybeSingle()
+    lu = membre as { email: string; jeton_jusqua: string | null } | null
+  }
   if (!lu || !lu.jeton_jusqua || Date.parse(lu.jeton_jusqua) < Date.now()) {
     console.warn(JSON.stringify({ level: 'warn', message: `invitation : jeton ${lu ? 'expiré' : 'inconnu'}`, timestamp: new Date().toISOString() }))
     return refus

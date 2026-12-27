@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
 import { EspaceClient } from '@/components/EspaceClient'
+import { TableEquipe } from '@/components/Equipe'
 import { DossierDriveClient } from '@/components/DossierDriveClient'
 import { CorpsMediaBuying, type ParamsBuying } from '@/app/(app)/media-buying/corps'
 import { CorpsAbonnements } from '@/app/(app)/abonnements/corps'
@@ -18,7 +19,7 @@ import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, jourDe, joursEntre } from '@/lib/calculs'
 import { INDICATEURS_CLIENT, lireCaches } from '@/lib/colonnes-client'
-import { estIdentifiant, lireClient, lireEspace, listerAbonnements, listerAcces, listerBudgets, listerClientsAgence, listerFactures, listerGroupes } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireEspace, lireFaitPar, lireProjectManagers, listerAbonnements, listerAcces, listerBudgets, listerClientsAgence, listerEquipeAgence, listerFactures, listerGroupes, type MembreAgence } from '@/lib/donnees'
 import { BUDGETS_ADS, GESTIONS, PLANS_AGENCE, TYPES_CLIENT, VOIT_ADSETS, estSociete, libelle, pourcent } from '@/lib/espace'
 import { da, taux, usd } from '@/lib/format'
 
@@ -259,6 +260,14 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     { label: 'Campagnes actives', valeur: String(activesAgence), note: 'Tous ses clients réunis' },
   ]
   const ETAT_BC: Record<string, string> = { ouvert: 'en cours', attente: 'à accepter', termine: 'terminé', refuse: 'refusé' }
+  // L'équipe d'une agence (maquette validée le 27/12/2026) : ses project managers (rien tant que la base n'a pas l'équipe),
+  // le project manager de chacun de ses clients (rien : le propriétaire) et qui a fait chaque bon de commande dans son espace.
+  const [equipe, pms, faitPar]: [MembreAgence[] | null, Map<string, string | null>, Map<string, string>] =
+    client.type === 'agence'
+      ? await Promise.all([listerEquipeAgence(client.id), lireProjectManagers(client.id), lireFaitPar(clientsAgence.flatMap((c) => c.budgets.map((b) => b.id)))])
+      : [null, new Map(), new Map()]
+  const proprietaire = (client.contact ?? '').trim() || client.nom
+  const nomPm = (clientId: string) => equipe?.find((m) => m.id === pms.get(clientId))?.nom ?? proprietaire
 
   // La fiche en onglets (maquette validée le 17/12/2026) : le haut reste ; le reste se range par sujet, un onglet à la fois.
   // Une agence a « Ses clients » à la place de « Ads ». Le retour de Google Drive ouvre « Informations », où est le dossier.
@@ -361,6 +370,14 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
                             <span className="petit">
                               Ajouté par {c.client.ajoute_par_agence ? 'l’agence' : 'toi'} le {dateFr(jourDe(c.client.created_at))}
                             </span>
+                            {equipe && equipe.length > 0 && (
+                              <span className="petit">
+                                Project manager : {nomPm(c.client.id)}{' '}
+                                <Link href={`/clients/${c.client.id}/project-manager`} className="lien-rouge" style={{ marginLeft: 6 }}>
+                                  Changer
+                                </Link>
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td>
@@ -378,11 +395,14 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
                           {c.budgets.length ? (
                             <div className="pile" style={{ gap: 4 }}>
                               {c.budgets.map((b) => (
-                                <span key={b.id}>
-                                  <Link href={b.etat === 'attente' ? `/plan/accepter?budget=${b.id}` : `/clients/${c.client.id}/budgets/${b.id}`} className="fort" style={{ whiteSpace: 'nowrap' }}>
-                                    {b.nom}
-                                  </Link>
-                                  <span className="petit">, {ETAT_BC[b.etat]}</span>
+                                <span key={b.id} className="deux-lignes">
+                                  <span>
+                                    <Link href={b.etat === 'attente' ? `/plan/accepter?budget=${b.id}` : `/clients/${c.client.id}/budgets/${b.id}`} className="fort" style={{ whiteSpace: 'nowrap' }}>
+                                      {b.nom}
+                                    </Link>
+                                    <span className="petit">, {ETAT_BC[b.etat]}</span>
+                                  </span>
+                                  {faitPar.get(b.id) && <span className="petit">Fait par {faitPar.get(b.id)}</span>}
                                 </span>
                               ))}
                             </div>
@@ -460,6 +480,22 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
         </section>
           {/* Une agence partenaire a son propre espace, avec ses clients dedans : ici, son invitation seulement. */}
         <EspaceClient client={client} espace={espace} acces={acces} invitationSeule={client.type === 'agence'} />
+          {/* Son équipe (maquette validée le 27/12/2026) : elle se rattache à son espace, une fois l'agence invitée. */}
+          {client.type === 'agence' && espace && equipe && (
+            <section className="pile">
+              <div className="ligne entre">
+                <h2>Équipe</h2>
+                <LienBouton href={`/clients/${client.id}/equipe/inviter`} icone="plus">
+                  Inviter un project manager
+                </LienBouton>
+              </div>
+              <TableEquipe
+                proprietaire={{ nom: proprietaire, email: espace.email, invite_le: espace.invite_le, connecte_le: espace.connecte_le, clients: clientsAgence.filter((c) => !pms.get(c.client.id)).length }}
+                membres={equipe.map((m) => ({ ...m, clients: clientsAgence.filter((c) => pms.get(c.client.id) === m.id).length }))}
+                base={`/clients/${client.id}/equipe`}
+              />
+            </section>
+          )}
         </>
       )}
       {onglet === 'vue' && (

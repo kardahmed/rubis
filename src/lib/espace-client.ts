@@ -34,6 +34,8 @@ export type MonEspace = {
   colonnes: ChoixColonnes
   // Un seul espace par groupe (maquette validée le 21/12/2026) : son groupe et ses sociétés, lui d'abord. Rien sans groupe.
   groupe: { id: string; nom: string; societes: SocieteEspace[] } | null
+  // L'équipe d'une agence (maquette validée le 27/12/2026) : le project manager connecté. Rien pour le propriétaire.
+  membre: { id: string; nom: string } | null
 }
 
 // Le client connecté, son agence et où en sont ses accès. Rien si le compte n'est relié à aucun client.
@@ -41,11 +43,18 @@ export type MonEspace = {
 export const lireMonEspace = cache(async (): Promise<MonEspace | null> => {
   const { data, error } = await appelEspace('moi')
   if (error) throw new Error(`Lecture de l’espace : ${error.message}`)
-  const espace = (data as (Omit<MonEspace, 'colonnes' | 'groupe'> & { colonnes?: unknown; groupe?: MonEspace['groupe'] }) | null) ?? null
+  const espace = (data as (Omit<MonEspace, 'colonnes' | 'groupe' | 'membre'> & { colonnes?: unknown; groupe?: MonEspace['groupe']; membre?: unknown }) | null) ?? null
   if (!espace) return null
   const groupe = espace.groupe && Array.isArray(espace.groupe.societes) ? espace.groupe : null
-  return { ...espace, colonnes: lireChoix(espace.colonnes), groupe }
+  const m = espace.membre as { id?: unknown; nom?: unknown } | null | undefined
+  const membre = m && typeof m.id === 'string' && typeof m.nom === 'string' ? { id: m.id, nom: m.nom } : null
+  return { ...espace, colonnes: lireChoix(espace.colonnes), groupe, membre }
 })
+
+// Un project manager de l'agence (pas le propriétaire de l'espace) : il ne voit que ses clients et leurs bons de commande.
+export const estMembre = (e: Pick<MonEspace, 'membre'> | null) => Boolean(e?.membre)
+// Le nom du propriétaire d'une agence : son contact, sinon le nom de l'agence.
+export const nomProprietaire = (e: Pick<MonEspace, 'client'>) => (e.client.contact ?? '').trim() || e.client.nom
 
 // Les sociétés de son espace, pour le filtre par société : celles de son groupe quand il en a plusieurs, sinon aucune.
 export const societesDeLEspace = (e: Pick<MonEspace, 'groupe'> | null): SocieteEspace[] => (e?.groupe && e.groupe.societes.length > 1 ? e.groupe.societes : [])
@@ -173,12 +182,31 @@ export type ClientDeLAgence = {
   // Sur ses bons de commande en cours, au prix de l'agence. Rien sans bon de commande en cours.
   depense: number | null
   dispo: number | null
+  // Son project manager (rien : le propriétaire de l'agence).
+  pm_id?: string | null
+  pm_nom?: string | null
 }
 export async function lireMesClients(): Promise<ClientDeLAgence[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('espace_agence_clients')
   if (error) throw new Error(`Lecture de vos clients : ${error.message}`)
   return ((data as ClientDeLAgence[] | null) ?? []).map((c) => ({ ...c, depense: c.depense === null ? null : Number(c.depense), dispo: c.dispo === null ? null : Number(c.dispo) }))
+}
+
+// L'équipe de l'agence, pour son propriétaire (maquette validée le 27/12/2026) : lui, puis ses project managers.
+// Rien pour un project manager, ni tant que la base n'a pas l'équipe.
+export type MembreEquipe = { id: string; nom: string; email: string; invite_le: string; connecte_le: string | null; clients: number }
+export type Equipe = { proprietaire: Omit<MembreEquipe, 'id'>; membres: MembreEquipe[] }
+export async function lireEquipe(): Promise<Equipe | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('espace_equipe')
+  if (error || !data || typeof data !== 'object') return null
+  const d = data as { proprietaire?: Omit<MembreEquipe, 'id'>; membres?: MembreEquipe[] }
+  if (!d.proprietaire) return null
+  return {
+    proprietaire: { ...d.proprietaire, clients: Number(d.proprietaire.clients ?? 0) },
+    membres: (Array.isArray(d.membres) ? d.membres : []).map((m) => ({ ...m, clients: Number(m.clients ?? 0) })),
+  }
 }
 
 // Un client de l'agence : ses réglages, ses plateformes demandées et où en sont ses accès. Rien s'il n'est pas à elle.
@@ -465,6 +493,10 @@ export const lireMesEvenements = cache(async (): Promise<EvenementClient[]> => {
 
 // Bas du menu : le client et son agence ; un espace de groupe, le groupe et ses sociétés (maquette validée le 21/12/2026).
 export const identiteEspace = (espace: MonEspace | null): { nom: string; role?: string } => {
+  // Une agence (maquette validée le 27/12/2026) : « Anis Hamidi, Propriétaire, META FRAME » ou « Yasmine Benali, Project manager, META FRAME ».
+  if (espace?.client.type === 'agence') {
+    return espace.membre ? { nom: espace.membre.nom, role: `Project manager, ${espace.client.nom}` } : { nom: nomProprietaire(espace), role: `Propriétaire, ${espace.client.nom}` }
+  }
   const societes = societesDeLEspace(espace)
   return societes.length > 1 && espace?.groupe ? { nom: espace.groupe.nom, role: `${societes.length} sociétés, espace client` } : { nom: espace?.client.nom ?? '' }
 }
