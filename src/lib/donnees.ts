@@ -19,6 +19,7 @@ import type {
   Demande,
   CoutPeriode,
   Depense,
+  DerniersPrix,
   Groupe,
   Frais,
   Devis,
@@ -132,6 +133,58 @@ export async function listerServices(): Promise<Service[]> {
   const { data, error } = await supabase.from('services').select(SERVICE).order('code').order('nom')
   if (error) throw new Error(`Lecture des services : ${error.message}`)
   return (data as LigneService[]).map(ranger)
+}
+
+// Le dernier prix fait à chaque client pour chaque service du catalogue (demandé le 27/12/2026) : le prix ne vient plus
+// du catalogue, il dépend du client. On lit ses devis envoyés, en négociation ou acceptés, et ceux des autres sociétés
+// de son groupe, du plus récent au plus ancien : la première ligne trouvée pour un service donne le prix et la description.
+// `sauf` : le devis ouvert, qui ne sert pas de repère à lui-même.
+export async function lireDerniersPrix(sauf?: string): Promise<DerniersPrix> {
+  const supabase = await createClient()
+  let requete = supabase
+    .from('devis')
+    .select('id,numero,client_id,date')
+    .in('statut', ['envoye', 'negociation', 'accepte'])
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (sauf && estIdentifiant(sauf)) requete = requete.neq('id', sauf)
+  const [{ data: devis, error }, { data: clients, error: erreurClients }] = await Promise.all([
+    requete,
+    supabase.from('clients').select('id,groupe_id').is('agence_id', null),
+  ])
+  if (error) throw new Error(`Lecture des derniers prix : ${error.message}`)
+  if (erreurClients) throw new Error(`Lecture des derniers prix : ${erreurClients.message}`)
+  if (!devis?.length) return {}
+  const { data: lignes, error: erreurLignes } = await supabase
+    .from('devis_lignes')
+    .select('devis_id,service_id,prix_unitaire,description')
+    .in(
+      'devis_id',
+      devis.map((d) => d.id),
+    )
+    .not('service_id', 'is', null)
+    .gt('prix_unitaire', 0)
+    .order('position')
+  if (erreurLignes) throw new Error(`Lecture des derniers prix : ${erreurLignes.message}`)
+  const parDevis = new Map<string, { service_id: string; prix_unitaire: number; description: string }[]>()
+  for (const l of (lignes ?? []) as { devis_id: string; service_id: string; prix_unitaire: number; description: string }[]) {
+    const liste = parDevis.get(l.devis_id) ?? []
+    liste.push(l)
+    parDevis.set(l.devis_id, liste)
+  }
+  const tous = (clients ?? []) as { id: string; groupe_id: string | null }[]
+  const resultat: DerniersPrix = {}
+  for (const c of tous) {
+    const proches = new Set(tous.filter((x) => x.id === c.id || (c.groupe_id && x.groupe_id === c.groupe_id)).map((x) => x.id))
+    const carte: DerniersPrix[string] = {}
+    for (const d of devis as { id: string; numero: string; client_id: string; date: string }[]) {
+      if (!proches.has(d.client_id)) continue
+      for (const l of parDevis.get(d.id) ?? [])
+        if (!carte[l.service_id]) carte[l.service_id] = { prix: l.prix_unitaire, description: l.description, numero: d.numero, date: d.date }
+    }
+    if (Object.keys(carte).length) resultat[c.id] = carte
+  }
+  return resultat
 }
 
 export async function lireService(id: string): Promise<Service | null> {

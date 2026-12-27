@@ -1,14 +1,27 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { dateFr } from '@/lib/calculs'
 import { activiteDuCode } from '@/lib/codes-services'
-import type { Activite, Service } from '@/lib/types'
+import { da } from '@/lib/format'
+import type { Activite, DernierPrix, Service } from '@/lib/types'
 import { Icone, classeBouton } from './ui'
 
 // « Ajouter des services » dans le devis (maquette validée le 10/12/2026) : recherche par nom ou code, une activité
 // ou toutes, plusieurs services cochés d'un coup. Le prix, la quantité et la description se changent ensuite dans le devis.
 // Pas de prix dans le catalogue : il dépend du client et se met dans chaque devis (demandé le 26/12/2026).
-export function ChoixServices({ services, activites, ajouter }: { services: Service[]; activites: Activite[]; ajouter: (s: Service[]) => void }) {
+// À droite de chaque service déjà vendu à ce client : son dernier prix et le devis d'où il vient (maquette validée le 27/12/2026).
+export function ChoixServices({
+  services,
+  activites,
+  derniers = {},
+  ajouter,
+}: {
+  services: Service[]
+  activites: Activite[]
+  derniers?: Record<string, DernierPrix>
+  ajouter: (s: Service[]) => void
+}) {
   const [ouvert, setOuvert] = useState(false)
   return (
     <>
@@ -23,6 +36,7 @@ export function ChoixServices({ services, activites, ajouter }: { services: Serv
         <Fenetre
           services={services}
           activites={activites}
+          derniers={derniers}
           fermer={() => setOuvert(false)}
           valider={(l) => {
             ajouter(l)
@@ -34,7 +48,19 @@ export function ChoixServices({ services, activites, ajouter }: { services: Serv
   )
 }
 
-function Fenetre({ services, activites, fermer, valider }: { services: Service[]; activites: Activite[]; fermer: () => void; valider: (s: Service[]) => void }) {
+function Fenetre({
+  services,
+  activites,
+  derniers,
+  fermer,
+  valider,
+}: {
+  services: Service[]
+  activites: Activite[]
+  derniers: Record<string, DernierPrix>
+  fermer: () => void
+  valider: (s: Service[]) => void
+}) {
   const fenetre = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (fenetre.current && !fenetre.current.open) fenetre.current.showModal()
@@ -84,6 +110,11 @@ function Fenetre({ services, activites, fermer, valider }: { services: Service[]
             </button>
           ))}
         </div>
+        {services.some((s) => derniers[s.id]) && (
+          <div className="choix-entete petit">
+            <span>Dernier prix de ce client</span>
+          </div>
+        )}
         <div className="choix-liste">
           {groupes.length === 0 && <p className="sous">Aucun service ne correspond.</p>}
           {groupes.map((g) => (
@@ -103,6 +134,14 @@ function Fenetre({ services, activites, fermer, valider }: { services: Service[]
                     <span className="fort" style={{ flex: 1 }}>
                       {s.nom}
                     </span>
+                    {derniers[s.id] && (
+                      <span className="choix-prix">
+                        <span className="sous">
+                          {derniers[s.id].numero} · {dateFr(derniers[s.id].date)}
+                        </span>
+                        <span className="fort">{da(derniers[s.id].prix)}</span>
+                      </span>
+                    )}
                   </label>
                 )
               })}

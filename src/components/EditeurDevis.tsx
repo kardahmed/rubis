@@ -8,7 +8,7 @@ import { ajouterAns, ajouterJours, calculerLigne, dateFr, ecrireRemise, estDate,
 import { da, lireEntier, lireMontant, nombre } from '@/lib/format'
 import { ETAPE_VIDE, lirePlan, nomsEtapes, type EtapePlan } from '@/lib/plan'
 import { parActivite } from '@/lib/codes-services'
-import type { Activite, Client, Devis, Service } from '@/lib/types'
+import type { Activite, Client, DerniersPrix, Devis, Service } from '@/lib/types'
 import { comparerContenus, marquesLignes, type ContenuDevis, type MarqueLigne, type SuiviDevis, type VersionDevis } from '@/lib/versions'
 import { ANeuf } from './ANeuf'
 import { ConfirmationDevis, type Reponse } from './ConfirmationDevis'
@@ -25,6 +25,8 @@ type Props = {
   devis?: Devis
   clients: Client[]
   services: Service[]
+  // Le dernier prix fait à chaque client pour chaque service, lu dans ses devis (27/12/2026).
+  derniersPrix?: DerniersPrix
   // Les activités de la carte : le choix des services et le total par activité (10/12/2026).
   activites: Activite[]
   defauts: { acompte_pct: number; validite_jours: number; mention_tva: string }
@@ -54,7 +56,7 @@ function Etape({ etat, titre, note }: { etat: 'faite' | 'encours' | 'avenir'; ti
   )
 }
 
-function Editeur({ devis, clients, services, activites, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi, paye }: Props) {
+function Editeur({ devis, clients, services, derniersPrix, activites, defauts, jour, clientInitial, facturation, actionFacturer, rouvrable, suivi, paye }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerDevis, {})
   // Modifiable tant que le devis n'est pas facturé (demandé le 09/12/2026) ; refusé, il est clos.
   const fige = devis ? devis.statut === 'refuse' || (devis.statut === 'accepte' && !rouvrable) : false
@@ -109,9 +111,11 @@ function Editeur({ devis, clients, services, activites, defauts, jour, clientIni
   const echeanceEffective = echeance || (estDate(date) ? ajouterAns(date, 1) : '')
 
   // Plusieurs services d'un coup ; leurs éléments annuels suivent sur le devis.
+  // Le prix et la description viennent du dernier devis de ce client, quand le service lui a déjà été vendu.
+  const derniers = derniersPrix?.[clientId] ?? {}
   const ajouterServices = (liste: Service[]) => {
     let cle = suivante
-    const nouvellesLignes = liste.map((s) => depuisService(s, cle++))
+    const nouvellesLignes = liste.map((s) => depuisService(s, cle++, derniers[s.id]))
     const noms = annuels.map((a) => a.nom)
     const nouveaux: { cle: number; nom: string; prix: string; cout: number }[] = []
     for (const s of liste)
@@ -380,7 +384,7 @@ function Editeur({ devis, clients, services, activites, defauts, jour, clientIni
                 </button>
               </div>
             )}
-            {!fige && <ChoixServices services={services} activites={activites} ajouter={ajouterServices} />}
+            {!fige && <ChoixServices services={services} activites={activites} derniers={derniers} ajouter={ajouterServices} />}
             {lignes.length > 0 && [...repartition.keys()].some((k) => k) && (
               <div className="pile carte" style={{ gap: 8, maxWidth: 620 }}>
                 <h3 style={{ margin: 0 }}>Par activité</h3>

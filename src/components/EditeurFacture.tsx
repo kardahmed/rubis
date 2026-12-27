@@ -9,7 +9,7 @@ import { ajouterJours, calculerLigne, ecrireRemise, lireRemise, montantRemiseGlo
 import { controlerFacture, type Controle, type Reperes } from '@/lib/controles'
 import { da } from '@/lib/format'
 import type { Projet } from '@/lib/projets'
-import type { Client, Facture, ModePaiement, Service } from '@/lib/types'
+import type { Client, DerniersPrix, Facture, ModePaiement, Service } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { ChoixProjet } from './FormsProjets'
 import { AjoutServices, TableLignes, depuisService, ligneLibre, versSaisie, type LigneSaisie } from './Lignes'
@@ -26,6 +26,8 @@ const MODES_FACTURE: [ModePaiement, string][] = [
 type Props = {
   clients: Client[]
   services: Service[]
+  // Le dernier prix fait à chaque client pour chaque service, lu dans ses devis (27/12/2026).
+  derniersPrix?: DerniersPrix
   defauts: { delai_jours: number; mention_tva: string }
   jour: string
   // Brouillon existant. Sans lui, c'est une nouvelle facture.
@@ -75,7 +77,7 @@ function Fenetre({ fermer, children }: { fermer: () => void; children: ReactNode
 const part = (montant: number, total: number) => `${String(Math.round((montant / total) * 1000) / 10).replace('.', ',')} %`
 
 // Une facture en brouillon : tout se modifie. Elle prend son numéro quand on la valide, puis ne change plus.
-function Editeur({ clients, services, defauts, jour, facture, prochainNumero, totalDevis, clientInitial, projets, reperes }: Props) {
+function Editeur({ clients, services, derniersPrix, defauts, jour, facture, prochainNumero, totalDevis, clientInitial, projets, reperes }: Props) {
   const [etat, action, enCours] = useActionState(enregistrerFacture, {})
   const [clientId, setClientId] = useState(facture?.client_id ?? clientInitial ?? '')
   const [choix, setChoix] = useState(false)
@@ -288,7 +290,7 @@ function Editeur({ clients, services, defauts, jour, facture, prochainNumero, to
                   services={services}
                   pris={lignes.map((l) => l.service_id)}
                   ajouter={(s) => {
-                    setLignes((l) => [...l, depuisService(s, suivante)])
+                    setLignes((l) => [...l, depuisService(s, suivante, derniersPrix?.[clientId]?.[s.id])])
                     setSuivante((n) => n + 1)
                   }}
                 />

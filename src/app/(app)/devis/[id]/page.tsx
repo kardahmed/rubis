@@ -5,7 +5,7 @@ import { EditeurDevis } from '@/components/EditeurDevis'
 import { PastilleFacture } from '@/components/pastilles'
 import { Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, etatFacture } from '@/lib/calculs'
-import { estIdentifiant, lireDevis, lireProfil, lireSuiviDevis, listerClients, listerFactures, listerServices } from '@/lib/donnees'
+import { estIdentifiant, lireDerniersPrix, lireDevis, lireProfil, lireSuiviDevis, listerClients, listerFactures, listerServices } from '@/lib/donnees'
 import { budgetsPourLots, lireFraisDevis, lireTresorerie } from '@/lib/donnees-tresorerie'
 import { da } from '@/lib/format'
 import { calculerLots } from '@/lib/lots'
@@ -19,13 +19,14 @@ const part = (montant: number, total: number) => (total > 0 ? `${String(Math.rou
 export default async function FicheDevis({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   // Tout est lu en une seule fois, en parallèle : le devis, ses factures, ses versions et son historique, les listes de l'éditeur.
-  const [devis, liees, clients, services, profil, suivi] = await Promise.all([
+  const [devis, liees, clients, services, profil, suivi, derniersPrix] = await Promise.all([
     lireDevis(id),
     estIdentifiant(id) ? listerFactures({ devisId: id, brouillons: true }) : Promise.resolve([]),
     listerClients(),
     listerServices(),
     lireProfil(),
     lireSuiviDevis(id),
+    lireDerniersPrix(id),
   ])
   if (!devis) notFound()
 
@@ -184,6 +185,7 @@ export default async function FicheDevis({ params }: { params: Promise<{ id: str
       devis={devis}
       clients={clients}
       services={services}
+      derniersPrix={derniersPrix}
       activites={profil.activites}
       defauts={{ acompte_pct: profil.acompte_pct, validite_jours: profil.validite_jours, mention_tva: profil.mention_tva }}
       jour={jour}

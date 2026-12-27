@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { calculerLigne, ecrireRemise } from '@/lib/calculs'
+import { calculerLigne, dateFr, ecrireRemise } from '@/lib/calculs'
 import { da, nombre } from '@/lib/format'
-import type { Ligne, Service } from '@/lib/types'
+import type { DernierPrix, Ligne, Service } from '@/lib/types'
 import type { MarqueLigne } from '@/lib/versions'
 import { Icone, classeBouton } from './ui'
 
@@ -17,6 +17,8 @@ export type LigneSaisie = {
   unite: string
   prix: string
   remise: string
+  // Prix repris du dernier devis de ce client (27/12/2026) : « Dernier prix » s'affiche tant qu'on ne le change pas.
+  repris?: { prix: string; source: string }
 }
 
 export const versSaisie = (lignes: Ligne[]): LigneSaisie[] =>
@@ -31,16 +33,18 @@ export const versSaisie = (lignes: Ligne[]): LigneSaisie[] =>
     remise: ecrireRemise(l.remise_type, l.remise_valeur),
   }))
 
-export const depuisService = (s: Service, cle: number): LigneSaisie => ({
+// Le prix dépend du client : il ne vient plus du catalogue (26/12/2026). Il vient du dernier devis de ce client,
+// avec sa description (27/12/2026) ; un service jamais vendu à ce client garde un prix vide et la description du catalogue.
+export const depuisService = (s: Service, cle: number, dernier?: DernierPrix): LigneSaisie => ({
   cle,
   service_id: s.id,
   designation: s.nom,
-  description: s.description,
+  description: dernier ? dernier.description : s.description,
   quantite: '1',
   unite: s.facturation === 'mois' ? 'mois' : '',
-  // Le prix dépend du client : il ne vient plus du catalogue, il se saisit dans le devis (26/12/2026).
-  prix: '',
+  prix: dernier ? nombre(dernier.prix) : '',
   remise: '',
+  ...(dernier ? { repris: { prix: nombre(dernier.prix), source: `${dernier.numero} du ${dateFr(dernier.date)}` } } : {}),
 })
 
 // Ligne libre, saisie à la main sur un brouillon de facture.
@@ -178,6 +182,11 @@ export function TableLignes({
                     onChange={(e) => changer(l.cle, 'prix', e.target.value)}
                   />
                   {marque?.prixAvant !== undefined && <span className="avant">Avant : {nombre(marque.prixAvant)}</span>}
+                  {l.repris && l.prix === l.repris.prix && (
+                    <span className="repris" title={`Repris du devis ${l.repris.source}`}>
+                      Dernier prix
+                    </span>
+                  )}
                 </td>
                 <td>
                   <input

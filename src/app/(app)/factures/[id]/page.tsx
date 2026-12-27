@@ -9,7 +9,7 @@ import { PastilleFacture } from '@/components/pastilles'
 import { SuiviCheque } from '@/components/SuiviCheque'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, ecrireQuantite, ecrireRemise, etatFacture, joursEntre, totaux } from '@/lib/calculs'
-import { lireClient, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
+import { lireClient, lireDerniersPrix, lireDevis, lireFacture, lireProfil, listerClients, listerServices, reperesValidation } from '@/lib/donnees'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
 import { lireFraisFacture } from '@/lib/donnees-tresorerie'
 import { da } from '@/lib/format'
@@ -25,12 +25,13 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
 
   // Un brouillon s'ouvre dans l'éditeur : tout se modifie jusqu'à la validation.
   if (facture.statut === 'brouillon') {
-    const [clients, services, devis, reperes, projets] = await Promise.all([
+    const [clients, services, devis, reperes, projets, derniersPrix] = await Promise.all([
       listerClients(),
       listerServices(),
       facture.devis_id ? lireDevis(facture.devis_id) : Promise.resolve(null),
       reperesValidation(profil),
       listerProjets(),
+      lireDerniersPrix(),
     ])
     const profilBrouillon = profil
     return (
@@ -39,6 +40,7 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
         facture={facture}
         clients={clients}
         services={services}
+        derniersPrix={derniersPrix}
         defauts={{
           delai_jours: profilBrouillon.delai_jours,
           mention_tva: profilBrouillon.mention_tva,

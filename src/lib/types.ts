@@ -67,6 +67,12 @@ export type Service = {
 
 export type Activite = { nom: string; code: string }
 
+// Le dernier prix fait à un client pour un service du catalogue (27/12/2026) : il vient de son dernier devis envoyé,
+// en négociation ou accepté (ou de celui d'une société de son groupe) où le service figure, avec sa description.
+export type DernierPrix = { prix: number; description: string; numero: string; date: string }
+// Par client, puis par service.
+export type DerniersPrix = Record<string, Record<string, DernierPrix>>
+
 export type Profil = {
   nom: string
   activite: string

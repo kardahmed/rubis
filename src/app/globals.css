@@ -4950,6 +4950,30 @@ dialog.choix-services {
 .choix-service.choisi {
   background: var(--rouge-clair);
 }
+/* Le dernier prix fait à ce client, à droite de chaque service déjà vendu (maquette validée le 27/12/2026). */
+.choix-prix {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.choix-entete {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 12px;
+  margin-bottom: -6px;
+}
+/* Sous le prix d'une ligne ajoutée depuis le catalogue : il vient du dernier devis de ce client. */
+.lignes .repris {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--gris);
+  text-align: right;
+  white-space: nowrap;
+}
 .choix-service input {
   width: 18px;
   height: 18px;
