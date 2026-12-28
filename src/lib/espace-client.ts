@@ -456,9 +456,10 @@ export async function lireMesDemandes(): Promise<DemandeClient[]> {
 
 // Ce qui s'est passé sur ses projets, ses factures, ses abonnements et ses campagnes, lu dans ses documents par la base.
 // detail : le projet d'un livrable, la plateforme d'une campagne. L'échéance d'un abonnement tombe 30 jours après « le ».
+// Une analyse validée (27/12/2026) : « titre » et « detail » disent sa période (premier jour, vide depuis le début ; dernier jour).
 export type EvenementClient = {
   cle: string
-  genre: 'livrable' | 'facture' | 'paiement' | 'abonnement' | 'resultats'
+  genre: 'livrable' | 'facture' | 'paiement' | 'abonnement' | 'resultats' | 'analyse'
   le: string
   titre: string
   detail: string | null
@@ -467,7 +468,7 @@ export type EvenementClient = {
   lien: string
   nouvelle: boolean
 }
-const GENRES_EVENEMENT = ['livrable', 'facture', 'paiement', 'abonnement', 'resultats'] as const
+const GENRES_EVENEMENT = ['livrable', 'facture', 'paiement', 'abonnement', 'resultats', 'analyse'] as const
 export const lireMesEvenements = cache(async (): Promise<EvenementClient[]> => {
   const { data, error } = await appelEspace('evenements')
   // Tant que la base n'a pas la fonction : aucune notification.

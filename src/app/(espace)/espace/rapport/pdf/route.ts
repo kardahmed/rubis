@@ -25,5 +25,6 @@ export async function GET(request: Request) {
     societe: choisie?.id ?? null,
     periode,
     jour,
+    pour: 'client',
   })
 }

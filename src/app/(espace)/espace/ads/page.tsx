@@ -10,6 +10,7 @@ import { ResultatsOnglets } from '@/components/ResultatsOnglets'
 import { Entete, LienBouton } from '@/components/ui'
 import { aujourdhui } from '@/lib/calculs'
 import { QuiRepond } from '@/components/QuiRepond'
+import { RecommandationEspace } from '@/components/RecommandationEspace'
 import { lireCarte } from '@/lib/donnees-carte'
 import { lireQuiRepond } from '@/lib/donnees-qui-repond'
 import { lireMesAds, lireMonEspace, nomBudgetClient, societesDeLEspace, type MesAds } from '@/lib/espace-client'
@@ -17,6 +18,7 @@ import { lireMesProjets } from '@/lib/espace-projets'
 import { budgetRegarde, nomPourClient, resultatsDuBudget } from '@/lib/espace-resume'
 import type { OngletResultats } from '@/lib/espace-resultats'
 import { nombre } from '@/lib/format'
+import { lireRecommandation, marqueDemande } from '@/lib/recommandation'
 import { cheminEspace, clientVu, colonnesDeLaVue } from '@/lib/vue-client'
 
 export const metadata: Metadata = { title: 'Ads' }
@@ -49,8 +51,13 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
   const courant = ads.budgets.find((b) => b.etat === 'ouvert')
   // « Qui répond le mieux » (ligne 9) : pour son budget en cours, sinon le dernier terminé.
   const regarde = courant ?? ads.budgets.find((b) => b.etat === 'termine')
+  // La recommandation de sa dernière analyse validée (proposition validée le 27/12/2026) : pour la société choisie, sinon la
+  // plus récente de son groupe.
+  const recoLue = lireRecommandation(choisie, societes.length ? societes.map((s) => ({ id: s.id, nom: s.nom })) : [{ id: client.id, nom: client.nom }])
   // La carte animée (maquette validée le 21/12/2026) : à la place de « Répartition du budget », pour le même budget.
   const [quiRepond, carte] = regarde ? await Promise.all([lireQuiRepond(regarde.id), lireCarte(regarde, ads)]) : [null, null]
+  const reco = await recoLue
+  const demandee = reco ? toutes.demandes.find((d) => d.etat !== 'classee' && d.texte.includes(marqueDemande(reco))) : undefined
   // « Vos résultats » (maquette validée le 21/12/2026) : les résultats du budget regardé, en clair, avant les chiffres du budget.
   const resume = budgetRegarde(ads.budgets)
   const resultats = resume ? resultatsDuBudget(ads, resume) : []
@@ -91,6 +98,7 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
           <ResultatsComplets ads={ads} budget={resume} titre={titreResultats} objectifs={objectifs} />
         </Suspense>
       )}
+      {reco && <RecommandationEspace reco={reco} demandeLe={demandee?.date ?? null} />}
       <CorpsAds
         budgetAds={client.budget_ads}
         ads={ads}

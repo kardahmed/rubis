@@ -4,9 +4,12 @@ import { Document, Image as ImagePdf, Page, StyleSheet, Text, View, type Documen
 import type { ReactElement } from 'react'
 import { caseTotal, colonnesDuClient, colonnesTableauClient, ligneCampagne, texteCase, type Ensembles } from './colonnes-client'
 import type { Chiffre } from '@/components/ui'
+import type { AudienceRapport } from './carte'
 import type { MesAds } from './espace-client'
 import { da, nombre } from './format'
 import { vueAnalyse, type TexteAnalyse } from './rapport-analyse-base'
+import type { LigneResultats, PageCreatifs, PageResultats, PagesRapport } from './rapport-pages'
+import { retourDa } from './resultats-reels'
 
 const ENCRE = '#1B1B1F'
 const GRIS = '#66666E'
@@ -70,6 +73,8 @@ export type DonneesRapportPdf = {
   ensembles?: Ensembles | null
   analyse?: { texte: TexteAnalyse; periode: string } | null
   analyses?: { client: string; texte: TexteAnalyse; periode: string }[]
+  // Les pages en plus (propositions validées le 27/12/2026) : « Vos résultats », « Votre audience », « Vos créatifs ».
+  pages?: PagesRapport | null
 }
 
 function Tete({ d, periode }: { d: DonneesRapportPdf; periode: string }) {
@@ -191,6 +196,177 @@ function PagesAnalyse({ d, texte, periode }: { d: DonneesRapportPdf; texte: Text
   )
 }
 
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+const pct = (n: number) => `${n}\u00a0%`
+
+// Une barre de part : le rail gris, la part en encre (la plus grande remplit le rail).
+function Barre({ largeur }: { largeur: number }) {
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: FILET }}>
+      <View style={{ width: `${Math.max(0, Math.min(100, largeur))}%`, height: 6, borderRadius: 3, backgroundColor: ENCRE }} />
+    </View>
+  )
+}
+
+// « Vos résultats, mois par mois » : ce que le client a saisi (rendez-vous, ventes, chiffre d'affaires), avec le coût par
+// vente et le retour pour 1 DA de pub, au prix convenu.
+function PageResultatsPdf({ d, p }: { d: DonneesRapportPdf; p: PageResultats }) {
+  const cols: [string, (l: LigneResultats) => string][] = [
+    ['Rendez-vous', (l) => (l.rdv === null ? '—' : nombre(l.rdv))],
+    ['Ventes', (l) => (l.ventes === null ? '—' : nombre(l.ventes))],
+    ['Chiffre d’affaires', (l) => (l.ca === null ? '—' : da(l.ca))],
+    ['Coût par vente', (l) => (l.coutVente === null ? '—' : da(l.coutVente))],
+    ['Retour pour 1 DA de pub', (l) => (l.retour === null ? '—' : retourDa(l.retour))],
+  ]
+  const derniere = cols.length - 1
+  return (
+    <Page size="A4" orientation="landscape" style={s.page}>
+      <Tete d={d} periode={d.periode} />
+      {p.tuiles.length > 0 && <TuilesPdf chiffres={p.tuiles} />}
+      <Text style={s.section}>Vos résultats, mois par mois</Text>
+      <View style={s.entete}>
+        <Text style={[s.th, { width: 170, paddingLeft: 4 }]}>Mois</Text>
+        {cols.map(([nom], i) => (
+          <Text key={nom} style={[s.th, s.cell, s.droite, i === derniere ? { paddingRight: 4 } : {}]} hyphenationCallback={entier}>
+            {nom}
+          </Text>
+        ))}
+      </View>
+      {p.lignes.map((l) => (
+        <View key={l.mois} style={s.ligne} wrap={false}>
+          <Text style={[s.fort, { width: 170, paddingLeft: 4 }]}>{l.mois}</Text>
+          {cols.map(([nom, v], i) => (
+            <Text key={nom} style={[s.cell, s.droite, i === derniere ? { paddingRight: 4 } : {}]}>
+              {ecrit(v(l))}
+            </Text>
+          ))}
+        </View>
+      ))}
+      <View style={s.total} wrap={false}>
+        <Text style={[s.fort, { width: 170, paddingLeft: 4 }]}>Total</Text>
+        {cols.map(([nom, v], i) => (
+          <Text key={nom} style={[s.cell, s.droite, s.fort, i === derniere ? { paddingRight: 4 } : {}]}>
+            {ecrit(v(p.total))}
+          </Text>
+        ))}
+      </View>
+      <Pied agence={d.agence} />
+    </Page>
+  )
+}
+
+// « Votre audience » : la carte de la page Ads, en tableaux. Où (les zones ciblées), qui a été ciblé, et qui a répondu.
+function PageAudiencePdf({ d, a }: { d: DonneesRapportPdf; a: AudienceRapport }) {
+  const max = Math.max(1, ...(a.public?.lignes ?? []).map((l) => l.part))
+  return (
+    <Page size="A4" orientation="landscape" style={s.page}>
+      <Tete d={d} periode={d.periode} />
+      {a.tuiles.length > 0 && <TuilesPdf chiffres={a.tuiles} />}
+      <View style={{ flexDirection: 'row' }}>
+        {(a.zones.length > 0 || a.regles.length > 0) && (
+          <View style={{ flex: 1, paddingRight: a.public ? 12 : 0 }}>
+            {a.zones.length > 0 && (
+              <View wrap={false}>
+                <Text style={s.section}>Où</Text>
+                <View style={s.entete}>
+                  <Text style={[s.th, { flex: 2, paddingLeft: 4 }]}>Zone ciblée</Text>
+                  <Text style={[s.th, s.droite, { flex: 1, paddingRight: a.partDe ? 0 : 4 }]}>Campagnes</Text>
+                  {a.partDe && <Text style={[s.th, s.droite, { flex: 1, paddingRight: 4 }]}>Part des {a.partDe}</Text>}
+                </View>
+                {a.zones.map((z) => (
+                  <View key={z.nom} style={s.ligne}>
+                    <Text style={[s.fort, { flex: 2, paddingLeft: 4, paddingRight: 6 }]}>{z.nom}</Text>
+                    <Text style={[s.droite, { flex: 1, paddingRight: a.partDe ? 0 : 4 }]}>{nombre(z.campagnes)}</Text>
+                    {a.partDe && <Text style={[s.droite, z.part === null ? { color: GRIS } : s.fort, { flex: 1, paddingRight: 4 }]}>{z.part === null ? '—' : pct(z.part)}</Text>}
+                  </View>
+                ))}
+              </View>
+            )}
+            {a.regles.length > 0 && (
+              <View wrap={false} style={{ marginTop: a.zones.length > 0 ? 16 : 0 }}>
+                <Text style={s.section}>Qui vous avez ciblé</Text>
+                <View style={s.entete}>
+                  <Text style={[s.th, { paddingLeft: 4 }]}>Ciblage</Text>
+                </View>
+                {a.regles.map(([nom, valeur, note]) => (
+                  <View key={nom} style={s.ligne}>
+                    <Text style={[s.fort, { width: 110, paddingLeft: 4 }]}>{nom}</Text>
+                    <Text style={{ flex: 1, paddingRight: 4 }}>{ecrit(note ? `${valeur} (${note.charAt(0).toLowerCase()}${note.slice(1)})` : valeur)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+        {a.public && (
+          <View style={{ flex: 1, paddingLeft: a.zones.length > 0 || a.regles.length > 0 ? 12 : 0 }} wrap={false}>
+            <Text style={s.section}>{a.public.titre}</Text>
+            {a.public.lignes.map((l) => (
+              <View key={l.nom} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 7 }}>
+                <Text style={{ width: 100 }}>{l.nom}</Text>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Barre largeur={(l.part / max) * 100} />
+                </View>
+                <Text style={[s.fort, s.droite, { width: 36 }]}>{pct(l.part)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+      <Pied agence={d.agence} />
+    </Page>
+  )
+}
+
+// « Vos créatifs, classés par appels » : toutes les pubs qui ont amené le résultat, de la première à la dernière.
+const CRE = { rang: 30, nom: 230, format: 105, n: 62, part: 44 }
+function PageCreatifsPdf({ d, c }: { d: DonneesRapportPdf; c: PageCreatifs }) {
+  return (
+    <Page size="A4" orientation="landscape" style={s.page}>
+      <Tete d={d} periode={d.periode} />
+      {c.tuiles.length > 0 && <TuilesPdf chiffres={c.tuiles} />}
+      <Text style={s.section}>Vos créatifs, classés par {c.resultats}</Text>
+      <View style={s.entete} fixed>
+        <Text style={[s.th, s.droite, { width: CRE.rang }]}>Rang</Text>
+        <Text style={[s.th, { width: CRE.nom, paddingLeft: 10 }]}>Créatif</Text>
+        <Text style={[s.th, { width: CRE.format }]}>Format</Text>
+        <Text style={[s.th, s.droite, { width: CRE.n }]}>{majuscule(c.resultats)}</Text>
+        <View style={{ flex: 1 }} />
+        <Text style={[s.th, s.droite, { width: CRE.part, paddingRight: 4 }]}>Part</Text>
+      </View>
+      {c.lignes.map((l) => (
+        <View key={l.rang} style={[s.ligne, { alignItems: 'center' }]} wrap={false}>
+          <Text style={[s.fort, s.droite, { width: CRE.rang }]}>{l.rang}</Text>
+          <Text style={[s.fort, { width: CRE.nom, paddingLeft: 10, paddingRight: 6 }]}>{l.nom}</Text>
+          <Text style={{ width: CRE.format }}>{l.format}</Text>
+          <Text style={[s.fort, s.droite, { width: CRE.n }]}>{nombre(l.n)}</Text>
+          <View style={{ flex: 1, paddingHorizontal: 10 }}>
+            <Barre largeur={l.barre} />
+          </View>
+          <Text style={[s.droite, { width: CRE.part, paddingRight: 4 }]}>{pct(l.part)}</Text>
+        </View>
+      ))}
+      {c.autres && (
+        <View style={[s.ligne, { alignItems: 'center' }]} wrap={false}>
+          <Text style={{ width: CRE.rang }} />
+          <Text style={[{ width: CRE.nom + CRE.format, paddingLeft: 10, color: GRIS }]}>{c.autres.pubs > 1 ? `Les ${nombre(c.autres.pubs)} autres créatifs` : 'L’autre créatif'}</Text>
+          <Text style={[s.droite, { width: CRE.n, color: GRIS }]}>{nombre(c.autres.n)}</Text>
+          <View style={{ flex: 1 }} />
+          <Text style={[s.droite, { width: CRE.part, paddingRight: 4, color: GRIS }]}>{pct(c.autres.part)}</Text>
+        </View>
+      )}
+      <View style={s.total} wrap={false}>
+        <Text style={{ width: CRE.rang }} />
+        <Text style={[s.fort, { width: CRE.nom + CRE.format, paddingLeft: 10 }]}>Total des {nombre(c.pubs)} créatifs</Text>
+        <Text style={[s.fort, s.droite, { width: CRE.n }]}>{nombre(c.total)}</Text>
+        <View style={{ flex: 1 }} />
+        <Text style={[s.fort, s.droite, { width: CRE.part, paddingRight: 4 }]}>{pct(100)}</Text>
+      </View>
+      <Pied agence={d.agence} />
+    </Page>
+  )
+}
+
 export function documentRapport(d: DonneesRapportPdf): ReactElement<DocumentProps> {
   const cles = colonnesDuClient({ prereglage: '', colonnes: [] }, d.ads.indicateurs_caches).cles
   const cols = colonnesTableauClient(cles)
@@ -269,6 +445,9 @@ export function documentRapport(d: DonneesRapportPdf): ReactElement<DocumentProp
 
         <Pied agence={d.agence} />
       </Page>
+      {d.pages?.resultats && <PageResultatsPdf d={d} p={d.pages.resultats} />}
+      {d.pages?.audience && <PageAudiencePdf d={d} a={d.pages.audience} />}
+      {d.pages?.creatifs && <PageCreatifsPdf d={d} c={d.pages.creatifs} />}
       {(d.analyses ?? (d.analyse ? [{ client: d.client, ...d.analyse }] : [])).map((a, i) => (
         <PagesAnalyse key={i} d={{ ...d, client: a.client }} texte={a.texte} periode={a.periode} />
       ))}

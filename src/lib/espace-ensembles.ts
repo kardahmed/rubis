@@ -11,10 +11,6 @@ export type TiktokEspace = { user_id: string; id: string; compte_id: string }
 export type PlateformesEspace = { meta: MetaEspace[]; tiktok: TiktokEspace[]; tiktok_du: string | null; tiktok_au: string | null }
 
 type Lu = { data: unknown; error: { code?: string; message: string } | null }
-const vide = (d: unknown) => {
-  const x = (d ?? {}) as Partial<PlateformesEspace>
-  return !x.meta?.length && !x.tiktok?.length
-}
 
 // Une seule lecture par demande, que la couverture de Meta et celle de TikTok se partagent.
 const lire = cache(async (cle: string): Promise<PlateformesEspace | null> => {
@@ -24,26 +20,28 @@ const lire = cache(async (cle: string): Promise<PlateformesEspace | null> => {
   const { data } = await supabase.auth.getClaims()
   if ((data?.claims?.app_metadata as { rubis?: string } | undefined)?.rubis !== 'client') return null
   const admin = adminClient()
-  const campagnes = cle.split(',')
-  const { data: e } = await admin.from('espaces').select('client_id').eq('user_id', id).maybeSingle()
-  const client = (e as { client_id: string } | null)?.client_id
-  // Un client : les campagnes de son groupe. Rien chez lui (une agence, son propriétaire ou un de ses project managers) :
-  // celles des clients de l'agence auxquels il a droit (fonction espace_ensembles_agence, migration 20261228010000, 27/12/2026).
-  let lu: Lu | null = client ? await admin.rpc('espace_ensembles_de', { p_client: client, p_campagnes: campagnes }) : null
-  if (!lu || (!lu.error && vide(lu.data))) {
-    const agence: Lu = await admin.rpc('espace_ensembles_agence', { p_user: id, p_campagnes: campagnes })
-    // Tant que la base n'a pas la fonction de l'agence : ce que la première lecture a rendu.
-    if (!agence.error || !lu) lu = agence
+  const [plan, metas] = cle.split('|').map((x) => (x ? x.split(',') : []))
+  // Toute personne d'un espace : un client (son groupe), une agence ou un de ses project managers (leurs clients), avec les
+  // campagnes de Meta rattachées sans bon de commande (fonction espace_ensembles, migration 20261228010000, 27/12/2026).
+  let lu: Lu = await admin.rpc('espace_ensembles', { p_user: id, p_campagnes: plan, p_meta: metas })
+  // Tant que la base n'a pas cette fonction : celle d'avant, pour un client et les campagnes de son plan.
+  if (lu.error && /espace_ensembles|PGRST202/.test(`${lu.error.code ?? ''} ${lu.error.message}`)) {
+    const { data: e } = await admin.from('espaces').select('client_id').eq('user_id', id).maybeSingle()
+    const client = (e as { client_id: string } | null)?.client_id
+    if (!client || plan.length === 0) return null
+    lu = await admin.rpc('espace_ensembles_de', { p_client: client, p_campagnes: plan })
   }
   if (lu.error) {
-    if (!/espace_ensembles_agence|PGRST202/.test(`${lu.error.code ?? ''} ${lu.error.message}`)) console.warn(`[espace] campagnes Meta et TikTok de l’espace : ${lu.error.message}`)
+    console.warn(`[espace] campagnes Meta et TikTok de l’espace : ${lu.error.message}`)
     return null
   }
   const x = (lu.data ?? {}) as Partial<PlateformesEspace>
   return { meta: x.meta ?? [], tiktok: x.tiktok ?? [], tiktok_du: x.tiktok_du ?? null, tiktok_au: x.tiktok_au ?? null }
 })
 
-export async function plateformesDeLEspace(plan: string[]): Promise<PlateformesEspace | null> {
-  const ids = [...new Set(plan)].sort()
-  return ids.length ? lire(ids.join(',')) : null
+// « plan » : les campagnes du plan (dans Rubis) ; « metas » : les campagnes de Meta rattachées sans bon de commande.
+export async function plateformesDeLEspace(plan: string[], metas: string[] = []): Promise<PlateformesEspace | null> {
+  const p = [...new Set(plan)].sort()
+  const m = [...new Set(metas)].sort()
+  return p.length || m.length ? lire(`${p.join(',')}|${m.join(',')}`) : null
 }

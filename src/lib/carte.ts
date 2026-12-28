@@ -72,6 +72,8 @@ export type PointsWilaya = { wilaya: string; nom: string; poids: number; couleur
 export type ZoneCarte = {
   nom: string
   detail: string
+  // Le nombre de ses campagnes (page « Votre audience » du rapport).
+  campagnes?: number
   forme: 'cercle' | 'wilaya' | 'deux' | 'pays'
   algerie: boolean
   pays: string[]
@@ -83,7 +85,8 @@ export type Carte = {
   tuiles: { v: string; l: string }[]
   zones: ZoneCarte[]
   qui: string
-  wilayas: { titre: string; lignes: LigneCarte[]; points: PointsWilaya[] } | null
+  // « de » : ce dont les parts sont faites (« appels », ou « clics » quand Meta ne donne pas le résultat par wilaya).
+  wilayas: { titre: string; de?: string; lignes: LigneCarte[]; points: PointsWilaya[] } | null
   public: { titre: string; regles: Regle[]; lignes: LigneCarte[] } | null
   emplacements: { titre: string; regles: Regle[]; lignes: LigneCarte[] } | null
   heures: { titre: string; regles: Regle[]; parts: number[]; creneau: string } | null
@@ -207,6 +210,7 @@ function zonesCiblees(lue: CarteLue, ads: MesAds): ZoneCarte[] {
     const zone: ZoneCarte = {
       nom: nomDeZone(l),
       detail,
+      campagnes: campagnes.size,
       forme: formeDe(l),
       algerie: l.pays.has('DZ'),
       pays: [...l.pays].filter((p) => p !== 'DZ').flatMap((p) => (PAYS_CARTE[p] ? [PAYS_CARTE[p]] : [])),
@@ -250,7 +254,7 @@ function wilayasDe(q: QuiRepondLu, resultats: string): Carte['wilayas'] {
   if (parts[tete.length] > 0) lignes.push({ nom: 'Autres', part: parts[tete.length], couleur: GRIS })
   const total = triees.reduce((s, [, n]) => s + n, 0) + ailleurs
   const points = triees.map(([w, n], i): PointsWilaya => ({ wilaya: w, nom: nomWilaya(w), poids: n / total, couleur: i < 5 ? COULEURS[i] : GRIS, legende: i < 5 ? i : tete.length, chefLieu: chefLieu(w) }))
-  return { titre: `Part des ${parResultats ? resultats : 'clics'}, par wilaya`, lignes, points }
+  return { titre: `Part des ${parResultats ? resultats : 'clics'}, par wilaya`, de: parResultats ? resultats : 'clics', lignes, points }
 }
 
 // ---------- Les emplacements : la part des affichages sur Meta ----------
@@ -382,5 +386,64 @@ export function composerCarte(lue: CarteLue | null, qui: QuiRepondLu | null, ads
     heures: q?.heures
       ? { titre: `Quand les ${resultats} arrivent`, regles: ensembles.length ? [['Horaires', ensembles.some((e) => e.horaires) ? 'Certaines heures seulement' : 'Toute la journée']] : [], parts: q.heures.parts, creneau: q.heures.creneau.replace(/\.$/, '') }
       : null,
+  }
+}
+
+// ---------- La page « Votre audience » du rapport (proposition validée par Ahmad le 27/12/2026) ----------
+
+// La carte de la page Ads, en tableaux, pour les campagnes du rapport et sa période : où (les zones ciblées, et la part des
+// clics ou des résultats quand une zone est faite de wilayas), qui a été ciblé, et qui a répondu (âge et genre).
+export type TuileAudience = { valeur: string; label: string; note: string }
+export type AudienceRapport = {
+  tuiles: TuileAudience[]
+  zones: { nom: string; campagnes: number; part: number | null }[]
+  // Ce dont la colonne « Part » est faite : « clics », « appels » ; vide quand aucune zone n'en a.
+  partDe: string
+  regles: Regle[]
+  public: { titre: string; lignes: { nom: string; part: number }[] } | null
+}
+
+const QUI_A: Record<string, string> = {
+  appels: 'Qui a appelé',
+  conversations: 'Qui vous a écrit',
+  prospects: 'Qui a laissé ses coordonnées',
+  achats: 'Qui a acheté',
+  inscriptions: 'Qui s’est inscrit',
+}
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+// « Chlef », « Chlef, Oran et Alger », « Chlef, Oran, Alger et 4 autres ».
+const premiers = (noms: string[]) => (noms.length <= 3 ? enListe(noms) : `${noms.slice(0, 3).join(', ')} et ${pluriel(noms.length - 3, 'autre')}`)
+
+export function composerAudience(lue: CarteLue | null, qui: QuiRepondLu | null, ads: MesAds): AudienceRapport | null {
+  const q = qui ? composer(qui) : null
+  const resultats = q?.resultats ?? 'résultats'
+  const campagnes = ads.campagnes.filter((c) => c.etat !== 'alancer')
+  const ensembles = (lue?.campagnes ?? []).flatMap((c) => (c.sur_meta ? c.ensembles : []))
+  const zonesLues = lue ? zonesCiblees(lue, ads) : []
+  const wilayas = qui ? wilayasDe(qui, resultats) : null
+  const regles = reglesPublic(ensembles)
+  const lignes = (q?.ageGenre ?? []).map((b) => ({ nom: b.nom, part: b.pct }))
+  if (!zonesLues.length && !wilayas && !regles.length && !lignes.length) return null
+  const poids = new Map((wilayas?.points ?? []).map((p) => [p.wilaya, p.poids]))
+  const zones = zonesLues.map((z) => ({
+    nom: z.nom,
+    campagnes: z.campagnes ?? 0,
+    part: wilayas && z.wilayas.length && !z.pays.length && !z.algerie ? Math.round(z.wilayas.reduce((s, w) => s + (poids.get(w) ?? 0), 0) * 100) : null,
+  }))
+  const touchees = (wilayas?.points ?? []).map((p) => p.nom)
+  const plateformes = [...new Set(campagnes.map((c) => c.plateforme).filter(Boolean))]
+  const tuiles: TuileAudience[] = [
+    touchees.length
+      ? { valeur: nombre(touchees.length), label: touchees.length > 1 ? 'Wilayas touchées' : 'Wilaya touchée', note: premiers(touchees) }
+      : { valeur: nombre(zones.length), label: zones.length > 1 ? 'Zones ciblées' : 'Zone ciblée', note: premiers(zones.map((z) => z.nom)) },
+    { valeur: nombre(campagnes.length), label: campagnes.length > 1 ? 'Campagnes' : 'Campagne', note: enListe(plateformes) },
+  ]
+  if (q && q.total > 0) tuiles.push({ valeur: nombre(q.total), label: `${majuscule(resultats)} sur Meta`, note: qui?.campagnes ? pluriel(qui.campagnes, 'campagne') : '' })
+  return {
+    tuiles,
+    zones,
+    partDe: zones.some((z) => z.part !== null) ? (wilayas?.de ?? '') : '',
+    regles,
+    public: lignes.length ? { titre: QUI_A[resultats] ?? `Part des ${resultats}`, lignes } : null,
   }
 }

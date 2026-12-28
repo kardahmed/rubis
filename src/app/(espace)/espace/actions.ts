@@ -7,7 +7,8 @@ import { OBJECTIFS, PAYS, PLATEFORMES, WILAYAS, ecrireZone, lireZone, partiesObj
 import { estIdentifiant } from '@/lib/donnees'
 import { PREREGLAGES_CLIENT, estIndicateurClient } from '@/lib/colonnes-client'
 import { CHANGEMENTS, type Changement, type QuoiChangement } from '@/lib/demandes-plan'
-import { lireAdsClientAgence, lirePlanBC } from '@/lib/espace-client'
+import { lireAdsClientAgence, lireMonEspace, lirePlanBC, societesDeLEspace } from '@/lib/espace-client'
+import { lireRecommandation, texteDemandeBudget } from '@/lib/recommandation'
 import { LIEN_SUR, lirePlan } from '@/lib/plan-agence'
 import { estLien, estNombre, lireMontant, saisies, texte } from '@/lib/format'
 import { utilisateur } from '@/lib/supabase/server'
@@ -104,6 +105,23 @@ export async function demanderCampagne(_: Etat, formData: FormData): Promise<Eta
   if (error) return { erreur: /attendent/.test(error.message) ? 'Plusieurs demandes attendent déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.', valeurs }
   revalidatePath('/espace', 'layout')
   redirect(client ? `/espace/clients/${client}` : '/espace/demandes')
+}
+
+// « Demander ce budget » (proposition validée par Ahmad le 27/12/2026) : le budget de test de sa dernière analyse validée,
+// relu dans la base (rien ne vient du formulaire, sauf l'analyse qu'il avait sous les yeux), envoyé comme une demande de
+// campagne : elle arrive dans ma file « À valider » et dans « Mes demandes ».
+export async function demanderBudget(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const analyse = String(formData.get('analyse') ?? '')
+  const societe = String(formData.get('societe') ?? '')
+  if (!estIdentifiant(analyse) || !estIdentifiant(societe)) return { erreur: 'Cette recommandation est introuvable.' }
+  const [espace, reco] = await Promise.all([lireMonEspace(), lireRecommandation(societe, [])])
+  if (!espace || !reco || reco.analyse !== analyse) return { erreur: 'Cette recommandation a changé : rechargez la page.' }
+  const { error } = await supabase.rpc('espace_demander_campagne', { p_texte: texteDemandeBudget(reco, societesDeLEspace(espace).length > 1) })
+  if (error) return { erreur: /attendent/.test(error.message) ? 'Plusieurs demandes attendent déjà la réponse de votre agence.' : 'Votre demande n’a pas pu être envoyée. Réessayez.' }
+  revalidatePath('/espace', 'layout')
+  redirect('/espace/demandes')
 }
 
 // Le client accepte un devis envoyé par son agence : son accord est enregistré avec sa date.

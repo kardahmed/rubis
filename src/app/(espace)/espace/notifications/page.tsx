@@ -7,6 +7,7 @@ import { trouverObjectif } from '@/lib/ads'
 import { ajouterJours, dateFr, jourDe } from '@/lib/calculs'
 import { lireMesEvenements, lireMonEspace, lireNotifications, societesDeLEspace, type EvenementClient } from '@/lib/espace-client'
 import { da, nombre } from '@/lib/format'
+import { direPeriode } from '@/lib/rapport'
 import { cheminEspace } from '@/lib/vue-client'
 
 export const metadata: Metadata = { title: 'Notifications' }
@@ -25,7 +26,7 @@ const SUJETS: [string, string][] = [
 ]
 
 // Une notification de son espace, en clair : son icône, son titre et sa ligne de détail (maquette validée le 21/12/2026).
-const ICONE_EVENEMENT: Record<EvenementClient['genre'], NomIcone> = { livrable: 'dossier', facture: 'facture', paiement: 'portefeuille', abonnement: 'cycle', resultats: 'megaphone' }
+const ICONE_EVENEMENT: Record<EvenementClient['genre'], NomIcone> = { livrable: 'dossier', facture: 'facture', paiement: 'portefeuille', abonnement: 'cycle', resultats: 'megaphone', analyse: 'info' }
 function texteEvenement(e: EvenementClient, groupe: boolean): { titre: string; detail: string } {
   const societe = groupe && e.societe ? `${e.societe}, ` : ''
   const montant = e.montant === null ? '' : da(e.montant)
@@ -40,6 +41,12 @@ function texteEvenement(e: EvenementClient, groupe: boolean): { titre: string; d
       return { titre: `Abonnement à renouveler : ${e.titre}`, detail: `${societe}échéance le ${dateFr(ajouterJours(e.le, 30))}` }
     case 'resultats':
       return { titre: 'Résultats mis à jour', detail: `${e.titre} : ${nombre(e.montant ?? 0)} ${trouverObjectif(e.titre)?.resultats ?? 'résultats'}` }
+    case 'analyse': {
+      // L'analyse validée de ses campagnes (proposition validée le 27/12/2026) : sa période, en clair.
+      const au = /^\d{4}-\d{2}-\d{2}$/.test(e.detail ?? '') ? (e.detail as string) : e.le
+      const du = /^\d{4}-\d{2}-\d{2}$/.test(e.titre) ? e.titre : null
+      return { titre: 'Analyse de vos campagnes', detail: `${societe}${direPeriode({ cle: du ? 'dates' : '', label: '', depuis: du, jusqua: au }, au)}` }
+    }
   }
 }
 

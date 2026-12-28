@@ -28,6 +28,8 @@ export const moisDe = (jour: string) => `${jour.slice(0, 7)}-01`
 // Le coût par vente (ou par rendez-vous) : le budget consommé, divisé. Et le retour : le chiffre d'affaires pour 1 DA de pub.
 export const coutPar = (consomme: number, n: number | null) => (n && n > 0 && consomme > 0 ? Math.round(consomme / n) : null)
 export const retour = (consomme: number, chiffre: number | null) => (chiffre && chiffre > 0 && consomme > 0 ? Math.round(chiffre / consomme) : null)
+// « 2,70 DA » : ce que rapporte 1 DA de pub, au centime (page « Vos résultats » du rapport, 27/12/2026).
+export const retourDa = (n: number) => `${n.toFixed(2).replace('.', ',')}\u00a0DA`
 
 // Le total : seuls les mois saisis comptent pour le coût par vente et le retour, sinon un mois sans saisie le fausserait.
 export function totaliser(mois: MoisReel[]) {

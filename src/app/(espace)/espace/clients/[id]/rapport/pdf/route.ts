@@ -14,5 +14,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const sp = new URL(request.url).searchParams
   const jour = aujourdhui()
   const periode = periodeDe(sp.get('periode') ?? '', sp.get('du') ?? undefined, sp.get('au') ?? undefined, jour)
-  return pdfRapportEspace({ client: fiche.client.nom, agence: espace.client.nom, bc: fiche.client.budget_ads === 'bc', ads, societe: fiche.client.id, periode, jour })
+  return pdfRapportEspace({ client: fiche.client.nom, agence: espace.client.nom, bc: fiche.client.budget_ads === 'bc', ads, societe: fiche.client.id, periode, jour, pour: 'agence' })
 }

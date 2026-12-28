@@ -20,6 +20,9 @@ export type QuiRepondLu = {
   pubs_total: number
   // « plateformes » : pour la meilleure pub, [plateforme, résultats, impressions] ; vide tant que ce n'est pas lu.
   meilleur: { nom: string; genre: string; vignette: string; largeur: number | null; hauteur: number | null; resultats: number; plateformes?: [string, number, number][] } | null
+  // Le rapport (fonction rapport_audience, 27/12/2026) : les campagnes qui comptent ce résultat, et les pubs classées par lui.
+  campagnes?: number
+  classement?: { nom: string; genre: string; largeur: number | null; hauteur: number | null; resultats: number }[]
 }
 
 export type Barre = { nom: string; pct: number }
@@ -96,7 +99,7 @@ function heuresDe(lignes: [number, number][], resultats: string): QuiRepond['heu
 }
 
 // « Vidéo verticale », « Image carrée » : ce que le client reconnaît.
-function formatDe(genre: string, largeur: number | null, hauteur: number | null) {
+export function formatDe(genre: string, largeur: number | null, hauteur: number | null) {
   const quoi = genre === 'video' ? 'Vidéo' : genre === 'image' ? 'Image' : ''
   if (!quoi) return 'Publicité'
   if (!largeur || !hauteur) return quoi

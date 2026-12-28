@@ -5,34 +5,13 @@ import { periodeAnalyse } from './donnees-rapport-analyse'
 import type { MesAds } from './espace-client'
 import { documentRapport } from './pdf-rapport'
 import type { Periode } from './periodes'
-import { chiffresRapport, construireRapport, direPeriode, type Rattachee } from './rapport'
+import { chiffresRapport, construireRapport, direPeriode } from './rapport'
 import { lireTexte } from './rapport-analyse-base'
-import { createClient } from './supabase/server'
+import { lirePagesRapport } from './rapport-pages'
+import { lireSocietesRapport } from './societes-rapport'
 
 // Le rapport téléchargé depuis l'espace (maquettes validées par Ahmad le 27/12/2026) : le même PDF que celui de la fiche,
 // pour un particulier, une entreprise (une société de son groupe, ou toutes) et une agence (un de ses clients, depuis sa page).
-
-// Une société du rapport, telle que la base la rend : ses campagnes de Meta rattachées et son analyse validée.
-export type SocieteRapport = {
-  id: string
-  nom: string
-  rattachees: Rattachee[] | null
-  analyse: { du: string | null; au: string; valide_le: string; texte: unknown } | null
-}
-
-// Ce que l'espace ne lit pas déjà (fonction espace_rapport, migration 20261228010000). « periode » vide : la dernière analyse
-// validée de chaque société, quelle que soit sa période. Tant que la base n'a pas la fonction : rien, et le rapport sort sans
-// les campagnes rattachées ni l'analyse.
-export async function lireSocietesRapport(societe: string | null, periode: Periode | null): Promise<SocieteRapport[]> {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('espace_rapport', { p_societe: societe, p_du: periode?.depuis ?? null, p_au: periode?.jusqua ?? null })
-  if (error) {
-    if (!/espace_rapport|PGRST202|42883/.test(`${error.code} ${error.message}`)) console.warn(`[rapport espace] ${error.message}`)
-    return []
-  }
-  const lues = (data as { societes?: unknown } | null)?.societes
-  return Array.isArray(lues) ? (lues as SocieteRapport[]) : []
-}
 
 type DemandeRapport = {
   // Le nom en tête du rapport : la société, le groupe (toutes ses sociétés) ou le client de l'agence.
@@ -47,6 +26,8 @@ type DemandeRapport = {
   societe: string | null
   periode: Periode
   jour: string
+  // Qui le télécharge : le client (« saisis par vous »), ou l'agence pour son client.
+  pour: 'client' | 'agence'
 }
 
 export async function pdfRapportEspace(d: DemandeRapport): Promise<Response> {
@@ -54,11 +35,11 @@ export async function pdfRapportEspace(d: DemandeRapport): Promise<Response> {
   const rattachees = societes.flatMap((s) => s.rattachees ?? [])
   const ads = construireRapport(d.ads, rattachees, d.periode, d.jour)
   const ids = ads.campagnes.map((c) => c.id)
-  const [meta, tiktok] = await Promise.all([couvertureDesCampagnes(ids), couvertureTiktokDesCampagnes(ids)])
+  const [meta, tiktok, pages] = await Promise.all([couvertureDesCampagnes(ids), couvertureTiktokDesCampagnes(ids), lirePagesRapport(ads, d.periode, d.pour)])
   const texte = direPeriode(d.periode, d.jour)
   const analyses = societes.flatMap((s) => (s.analyse?.texte ? [{ client: societes.length > 1 ? s.nom : d.client, texte: lireTexte(s.analyse.texte), periode: periodeAnalyse({ du: s.analyse.du ?? null, au: String(s.analyse.au) }) }] : []))
   const pdf = await renderToBuffer(
-    documentRapport({ client: d.client, periode: texte, agence: d.agence, logo: d.logo, chiffres: chiffresRapport(ads, d.bc), ads, jour: d.jour, ensembles: { meta, tiktok }, analyses }),
+    documentRapport({ client: d.client, periode: texte, agence: d.agence, logo: d.logo, chiffres: chiffresRapport(ads, d.bc), ads, jour: d.jour, ensembles: { meta, tiktok }, analyses, pages }),
   )
   return reponseRapport(pdf, `Rapport ${d.client} ${texte}`)
 }

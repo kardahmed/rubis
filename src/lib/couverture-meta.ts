@@ -32,30 +32,30 @@ async function lireCouverture(ids: string[]): Promise<Ensemble | null> {
     return null
   }
   if (!adminPret()) return rien('pas de client d’administration')
-  // Les campagnes se lisent avec la session (mes règles de lecture) : le client d'administration n'a pas le droit de lire
-  // la table des campagnes. Depuis l'espace d'un client, le serveur lit celles de son groupe (« Vos résultats » en onglets,
-  // 24/12/2026). Sans session (lien sans compte), rien ne se lit : « — ».
-  const db = await createClient()
   const plan = ids.filter((x) => EST_UUID.test(x))
-  const metas = new Set(ids.filter((x) => EST_META.test(x)))
-  let lignes: MetaEspace[] | null = null
-  if (plan.length) {
-    const { data, error: e1 } = await db.from('campagnes').select('meta_campagne_id, meta_publiee_le, meta_envoyee_le').in('id', plan)
-    for (const k of (data ?? []) as { meta_campagne_id: string | null; meta_publiee_le: string | null; meta_envoyee_le: string | null }[])
-      if (k.meta_campagne_id && (k.meta_publiee_le || !k.meta_envoyee_le)) metas.add(k.meta_campagne_id)
-    if (e1 || metas.size === 0) {
-      const espace = await plateformesDeLEspace(plan)
-      if (espace?.meta.length) lignes = espace.meta
-      else if (e1) return rien(`lecture du plan : ${e1.message}`)
+  const rattachees = ids.filter((x) => EST_META.test(x))
+  // Depuis un espace (un client, une agence, un project manager), la session ne lit pas mes tables : le serveur lit les
+  // campagnes Meta du plan et celles rattachées sans bon de commande que cette personne a le droit de voir (« Vos résultats »
+  // en onglets, 24/12/2026 ; rapport de l'espace, 27/12/2026). Rien pour moi : ma session lit mes tables, ci-dessous. Sans
+  // session (lien sans compte), rien ne se lit : « — ».
+  const espace = await plateformesDeLEspace(plan, rattachees)
+  let lignes: MetaEspace[]
+  if (espace) lignes = espace.meta
+  else {
+    const db = await createClient()
+    const metas = new Set(rattachees)
+    if (plan.length) {
+      const { data, error: e1 } = await db.from('campagnes').select('meta_campagne_id, meta_publiee_le, meta_envoyee_le').in('id', plan)
+      if (e1) return rien(`lecture du plan : ${e1.message}`)
+      for (const k of (data ?? []) as { meta_campagne_id: string | null; meta_publiee_le: string | null; meta_envoyee_le: string | null }[])
+        if (k.meta_campagne_id && (k.meta_publiee_le || !k.meta_envoyee_le)) metas.add(k.meta_campagne_id)
     }
-  }
-  if (!lignes) {
     if (metas.size === 0) return rien('aucune campagne Meta')
     const { data: lues, error } = await db.from('meta_campagnes').select('user_id, id, compte_id, debut, fin').in('id', [...metas])
     if (error) return rien(`lecture des campagnes Meta : ${error.message}`)
     lignes = (lues ?? []) as MetaEspace[]
-    if (lignes.length === 0) return rien(`${metas.size} campagnes Meta, aucune connue de Rubis`)
   }
+  if (lignes.length === 0) return rien('aucune campagne Meta connue de Rubis')
   const proprios = new Set(lignes.map((l) => l.user_id))
   const comptes = new Set(lignes.map((l) => l.compte_id))
   if (proprios.size !== 1 || comptes.size !== 1) return rien(`${comptes.size} comptes pub, ${proprios.size} agences`)
