@@ -22,7 +22,8 @@ export type QuiRepondLu = {
   meilleur: { nom: string; genre: string; vignette: string; largeur: number | null; hauteur: number | null; resultats: number; plateformes?: [string, number, number][] } | null
   // Le rapport (fonction rapport_audience, 27/12/2026) : les campagnes qui comptent ce résultat, et les pubs classées par lui.
   campagnes?: number
-  classement?: { nom: string; genre: string; largeur: number | null; hauteur: number | null; resultats: number }[]
+  // « du » et « au » : les jours où la pub a dépensé dans la période (migration 20261228020000), pour nommer une pub au nom de note.
+  classement?: { nom: string; genre: string; largeur: number | null; hauteur: number | null; resultats: number; du?: string | null; au?: string | null }[]
 }
 
 export type Barre = { nom: string; pct: number }

@@ -4,6 +4,7 @@ import { lireResultatsReels } from './donnees-resultats'
 import type { MesAds } from './espace-client'
 import { da, nombre } from './format'
 import type { Periode } from './periodes'
+import { direPeriode } from './rapport'
 import { composer, formatDe, type QuiRepondLu } from './qui-repond'
 import { moisCourt, nomMois, retourDa, type ResultatsReels } from './resultats-reels'
 import { createClient } from './supabase/server'
@@ -54,6 +55,8 @@ async function lireAudience(budgets: string[], periode: Periode): Promise<QuiRep
       largeur: p.largeur === null || p.largeur === undefined ? null : Number(p.largeur),
       hauteur: p.hauteur === null || p.hauteur === undefined ? null : Number(p.hauteur),
       resultats: Number(p.resultats) || 0,
+      du: typeof p.du === 'string' ? p.du.slice(0, 10) : null,
+      au: typeof p.au === 'string' ? p.au.slice(0, 10) : null,
     })),
   }
 }
@@ -138,6 +141,18 @@ export function composerResultats(lus: (ResultatsReels | null)[], periode: Perio
 // ---------- Vos créatifs ----------
 
 const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+// Un nom de pub qui est une note de l'agence (« ERREUR », « TEST », « COPIE »…), vide ou un simple numéro : comme dans
+// l'analyse, la pub se désigne par son format et ses dates, « Image du 15 au 16 juillet 2026 » (proposition faite à Ahmad
+// le 28/12/2026). Sans ses dates (base sans la migration 20261228020000), le nom reste tel quel.
+const NOTE = /^(?:erreur|error|test|tests|essai|copie|copy|brouillon|draft|nouvelle pub|nouvelle publicit[ée]|new ad|sans titre|untitled|pub|publicit[ée])[\s\d#()._-]*$/i
+type PubClassee = NonNullable<QuiRepondLu['classement']>[number]
+export function nomDePub(p: PubClassee): string {
+  const nom = p.nom.trim()
+  if (nom && !NOTE.test(nom) && !/^[\d\s#._-]+$/.test(nom)) return nom
+  if (!p.du || !p.au) return nom || 'Publicité sans nom'
+  const quand = direPeriode({ cle: 'dates', label: '', depuis: p.du, jusqua: p.au }, p.au).replace(/^le /, 'du ')
+  return `${formatDe(p.genre, p.largeur, p.hauteur)} ${quand}`
+}
 // « Vidéo verticale » → « vidéos verticales » : chaque mot au pluriel.
 const auPluriel = (format: string, n: number) => (n > 1 ? format.toLowerCase().split(' ').map((m) => `${m}s`).join(' ') : format.toLowerCase())
 
@@ -151,12 +166,22 @@ export function composerCreatifs(lu: QuiRepondLu | null): PageCreatifs | null {
   const part = (n: number) => (n > 0 ? Math.max(1, Math.round((n * 100) / total)) : 0)
   const lignes: LigneCreatif[] = liste.map((p, i) => ({
     rang: i + 1,
-    nom: p.nom.trim() || 'Publicité sans nom',
+    nom: nomDePub(p),
     format: formatDe(p.genre, p.largeur, p.hauteur),
     n: p.resultats,
     part: part(p.resultats),
     barre: liste[0].resultats > 0 ? Math.round((p.resultats * 100) / liste[0].resultats) : 0,
   }))
+  // Deux pubs au même nom de format et de dates (deux images « ERREUR » des 15 et 16 juillet) : numérotées, pour les distinguer.
+  const fois = new Map<string, number>()
+  for (const l of lignes) fois.set(l.nom, (fois.get(l.nom) ?? 0) + 1)
+  const vus = new Map<string, number>()
+  for (const l of lignes)
+    if ((fois.get(l.nom) ?? 0) > 1 && l.nom !== liste[l.rang - 1].nom.trim()) {
+      const k = (vus.get(l.nom) ?? 0) + 1
+      vus.set(l.nom, k)
+      l.nom = `${l.nom} (${k})`
+    }
   const listes = lignes.reduce((s, l) => s + l.n, 0)
   const autres = lu.pubs > lignes.length && total > listes ? { pubs: lu.pubs - lignes.length, n: total - listes, part: part(total - listes) } : null
   const formats = new Map<string, number>()
