@@ -57,6 +57,8 @@ const entier = (mot: string) => [mot]
 // « ensembles » : la couverture sans doublon des campagnes Meta, lue chez Meta, et celle des campagnes reliées à TikTok,
 // lue chez TikTok (la ligne de total, comme celle de Meta).
 // « analyse » : l'analyse validée qui couvre la période, et sa propre période en clair. Absente : le rapport s'arrête aux campagnes.
+// « analyses » : à sa place, celles de plusieurs sociétés (rapport d'un groupe téléchargé depuis son espace, « toutes les
+// sociétés », 27/12/2026), chacune sous le nom de sa société.
 export type DonneesRapportPdf = {
   client: string
   periode: string
@@ -67,6 +69,7 @@ export type DonneesRapportPdf = {
   jour: string
   ensembles?: Ensembles | null
   analyse?: { texte: TexteAnalyse; periode: string } | null
+  analyses?: { client: string; texte: TexteAnalyse; periode: string }[]
 }
 
 function Tete({ d, periode }: { d: DonneesRapportPdf; periode: string }) {
@@ -266,7 +269,9 @@ export function documentRapport(d: DonneesRapportPdf): ReactElement<DocumentProp
 
         <Pied agence={d.agence} />
       </Page>
-      {d.analyse && <PagesAnalyse d={d} texte={d.analyse.texte} periode={d.analyse.periode} />}
+      {(d.analyses ?? (d.analyse ? [{ client: d.client, ...d.analyse }] : [])).map((a, i) => (
+        <PagesAnalyse key={i} d={{ ...d, client: a.client }} texte={a.texte} periode={a.periode} />
+      ))}
     </Document>
   )
 }

@@ -11,7 +11,7 @@ import { createClient } from './supabase/server'
 // limité aux campagnes de la période, plus ses campagnes de Meta rattachées sans bon de commande. Les chiffres sont ceux
 // des campagnes à ce jour.
 
-type Rattachee = {
+export type Rattachee = {
   id: string
   nom: string
   objectif_meta: string

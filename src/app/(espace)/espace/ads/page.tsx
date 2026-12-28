@@ -59,13 +59,15 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
   const objectifs: OngletResultats[] = resultats.length
     ? [{ cle: 'objectifs', nom: 'Objectifs', chiffres: resultats.map((r) => ({ label: r.label, valeur: nombre(r.valeur), note: r.note })) }]
     : []
+  // Le rapport de ses campagnes (maquettes validées le 27/12/2026) : dès qu'il a un budget ou une campagne.
+  const rapport = toutes.budgets.length > 0 || toutes.campagnes.length > 0
   return (
     <>
       <Entete
         titre="Ads"
         sous="Vos campagnes, vos résultats et votre budget."
         actions={
-          entreprise || courant ? (
+          entreprise || courant || rapport ? (
             <>
               {cree && (
                 <LienBouton href="/espace/bon-de-commande" genre="principal" icone="plus">
@@ -74,6 +76,11 @@ export default async function AdsClient({ searchParams }: { searchParams: Promis
               )}
               {entreprise && <LienBouton href="/espace/demande">Demander une campagne</LienBouton>}
               {courant && <LienBouton href={`/espace/resultats?budget=${courant.id}`}>Saisir vos résultats du mois</LienBouton>}
+              {rapport && (
+                <LienBouton href={choisie ? `/espace/rapport?societe=${choisie}` : '/espace/rapport'} icone="telecharger">
+                  Télécharger le rapport
+                </LienBouton>
+              )}
             </>
           ) : undefined
         }

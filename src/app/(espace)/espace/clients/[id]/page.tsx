@@ -50,6 +50,11 @@ export default async function ClientDeLAgence({ params, searchParams }: { params
             <LienBouton href={`/espace/clients/${client.id}/demande`} genre="principal" icone="megaphone">
               Demander une campagne
             </LienBouton>
+            {(ads.budgets.length > 0 || ads.campagnes.length > 0) && (
+              <LienBouton href={`/espace/clients/${client.id}/rapport`} icone="telecharger">
+                Télécharger le rapport
+              </LienBouton>
+            )}
           </>
         }
       />
