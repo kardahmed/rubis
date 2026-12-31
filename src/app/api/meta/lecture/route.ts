@@ -1,6 +1,7 @@
 import { after, connection } from 'next/server'
 import { metaPret } from '@/lib/meta-cle'
 import { lireToutMeta } from '@/lib/meta-lecture'
+import { envoyerPublications } from '@/lib/moteur-publications'
 import { verifierNigrou } from '@/lib/nigrou-regles'
 import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { basePrete } from '@/lib/supabase/config'
@@ -33,13 +34,17 @@ export async function GET() {
     }
   }
   // La réponse part tout de suite ; la lecture continue ensuite, jusqu'à quatre minutes pour Meta, puis deux pour TikTok.
-  after(async () => {
+  const lire = async () => {
     for (const moi of aLire) {
       await lireToutMeta(moi, 4 * 60_000).catch(() => null)
       // Après la lecture : les règles de Nigrou, et son point du matin par e-mail.
       await verifierNigrou(moi).catch(() => null)
     }
     for (const moi of tiktok) await lireToutTiktok(moi, 2 * 60_000).catch(() => null)
-  })
+  }
+  // L'envoi automatique des publications (maquette validée le 31/12/2026) : à chaque passage de la tâche planifiée, en même
+  // temps que la lecture et sans l'attendre, ce qui doit partir dans les minutes qui viennent est préparé, puis publié à
+  // l'heure.
+  after(() => Promise.all([lire(), envoyerPublications().catch(() => undefined)]))
   return Response.json({ ok: true }, { headers: sans })
 }

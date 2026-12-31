@@ -31,6 +31,9 @@ export const PERMISSIONS: { nom: string; label: string; avec?: string[] }[] = [
   { nom: 'ads_management', label: 'Gérer tes pubs' },
   // Sans elle, Meta ne donne ni le BM d'un compte pub, ni les pages tenues à travers un BM.
   { nom: 'business_management', label: 'Accéder à tes BM' },
+  // L'envoi automatique des publications (maquette validée le 31/12/2026).
+  { nom: 'pages_manage_posts', label: 'Publier sur tes pages' },
+  { nom: 'instagram_content_publish', label: 'Publier sur tes comptes Instagram', avec: ['instagram_basic'] },
 ]
 export const permissionAccordee = (p: { nom: string; avec?: string[] }, accordees: string[]) => [p.nom, ...(p.avec ?? [])].every((n) => accordees.includes(n))
 

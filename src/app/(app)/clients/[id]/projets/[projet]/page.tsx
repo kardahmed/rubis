@@ -36,6 +36,7 @@ import { PLATEFORMES, avancement, avancementProjet, bloque, jourMois, pageReport
 import { construirePublications, pubsDatees, resumePublications, type Categorie } from '@/lib/publications'
 import { partSeule } from '@/lib/envoi-publications'
 import { lireConnexionMeta } from '@/lib/donnees-meta'
+import { lireEnvois } from '@/lib/donnees-envoi-publications'
 import { RappelConnexionMeta } from '@/components/RappelMeta'
 
 export const metadata: Metadata = { title: 'Projet' }
@@ -696,12 +697,21 @@ async function PagePublications({ m, page, jour, base, sp, journal, taches, note
   // Des envois automatiques programmés (31/12/2026) : le rappel, sept jours avant la fin de la connexion à Meta.
   const connexion = page.publications.some((p) => partSeule(p) && p.statut === 'programmee') ? await lireConnexionMeta().catch(() => null) : null
   const creatives = m.pages.find((p) => p.genre === 'creatives' && !p.suivi)
-  const { lignes, aPlanifier } = construirePublications(page, m.pages, pubs, jour, {
-    publication: (id) => `${base}/publication?page=${page.id}&id=${id}`,
-    planifier: (c) => `${base}/publication?page=${page.id}&contenu=${c.genre}:${c.page}:${c.id}`,
-    contenu: (c) => (c.genre === 'visuel' ? `${base}/visuel?page=${c.page}&id=${c.id}` : `${base}?page=${c.page}`),
-    lier: creatives ? `${base}?page=${creatives.id}` : `${base}?page=${page.id}`,
-  })
+  // Ce que Rubis a fait de ses envois automatiques (31/12/2026) : « par Rubis, à 18:00 », ou « Échec » et sa raison.
+  const envois = page.publications.some((p) => p.envoi === 'auto') ? await lireEnvois(page.id) : []
+  const { lignes, aPlanifier } = construirePublications(
+    page,
+    m.pages,
+    pubs,
+    jour,
+    {
+      publication: (id) => `${base}/publication?page=${page.id}&id=${id}`,
+      planifier: (c) => `${base}/publication?page=${page.id}&contenu=${c.genre}:${c.page}:${c.id}`,
+      contenu: (c) => (c.genre === 'visuel' ? `${base}/visuel?page=${c.page}&id=${c.id}` : `${base}?page=${c.page}`),
+      lier: creatives ? `${base}?page=${creatives.id}` : `${base}?page=${page.id}`,
+    },
+    envois,
+  )
   // Calendrier (par défaut) ou liste ; le mois : celui de la prochaine publication, sinon de la dernière.
   const vue = un(sp.vue) === 'liste' ? 'liste' : 'calendrier'
   const datees = lignes.map((l) => l.date).filter((d): d is string => Boolean(d))

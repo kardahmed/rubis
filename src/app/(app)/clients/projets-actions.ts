@@ -4,13 +4,14 @@
 // ses tâches, ses détails, ses vidéos et ses visuels. Tout passe par ma session : la base vérifie que tout est à moi.
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { aujourdhui, ajouterJours, joursEntre } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
 import { dossierVideos, estDossierVideos } from '@/lib/depot-designer'
 import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
 import { contexteEnvoi } from '@/lib/donnees-envoi-publications'
 import { lireMission } from '@/lib/donnees-missions'
-import { estEnvoi, instantPrevu, verifierEnvoi } from '@/lib/envoi-publications'
+import { estEnvoi, instantPrevu, partSeule, verifierEnvoi } from '@/lib/envoi-publications'
 import { ErreurGoogle, corbeilleDrive, infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
 import { saisies, texte } from '@/lib/format'
 import {
@@ -40,6 +41,8 @@ import {
   type Video,
   type Visuel,
 } from '@/lib/missions'
+import { envoyerPublications } from '@/lib/moteur-publications'
+import { adminClient, adminPret } from '@/lib/supabase/admin'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
 
@@ -1139,6 +1142,55 @@ export async function supprimerPublication(_: Etat, formData: FormData): Promise
   await supabase.from('mission_journal').delete().eq('page_id', page.id).eq('element', id)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
+}
+
+// ---------- Après un échec de l'envoi automatique (maquette validée le 31/12/2026) ----------
+
+// La publication visée, encore programmée en automatique.
+async function publicationAuto(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi || !adminPret()) return null
+  const m = await missionDe(formData)
+  const page = m?.pages.find((p) => p.id === formData.get('page_id') && p.genre === 'publications')
+  const publication = page?.publications.find((p) => p.id === formData.get('id'))
+  return m && page && publication && partSeule(publication) && publication.statut === 'programmee' ? { supabase, moi, m, page, publication } : null
+}
+
+// « Réessayer » : les échecs de cette publication s'effacent devant un nouvel essai, qui part tout de suite (même si son
+// heure est passée) et continue tout seul après la réponse.
+export async function reessayerEnvoi(formData: FormData) {
+  const cible = await publicationAuto(formData)
+  if (!cible) return
+  const { moi, m, page, publication } = cible
+  const prevu = instantPrevu(publication.date, publication.heure)?.toISOString()
+  if (!prevu) return
+  const admin = adminClient()
+  const envois = () => admin.from('publication_envois')
+  await envois().update({ etat: 'annule' }).eq('user_id', moi).eq('page_id', page.id).eq('publication', publication.id).eq('etat', 'echec')
+  // Une ligne neuve par plateforme qui n'est pas partie : la fenêtre dit « en cours » dès maintenant, et le moteur la prend.
+  // (Si un passage vient d'en créer une, l'index unique refuse la nôtre : c'est lui qui la tient.)
+  const { data } = await envois().select('plateforme').eq('page_id', page.id).eq('publication', publication.id).eq('prevu_le', prevu).in('etat', ['ok', 'encours'])
+  const tenues = new Set(((data ?? []) as { plateforme: string }[]).map((l) => l.plateforme))
+  for (const plateforme of publication.plateformes)
+    if (plateforme !== 'tiktok' && !tenues.has(plateforme)) await envois().insert({ user_id: moi, mission_id: m.id, page_id: page.id, publication: publication.id, plateforme, prevu_le: prevu })
+  after(() => envoyerPublications(180_000, { page: page.id, publication: publication.id }).catch(() => undefined))
+  rafraichir(m.client_id)
+}
+
+// « Passer à la main » : la publication revient au community manager (son lien la montre de nouveau), et ses échecs sont
+// rangés.
+export async function passerALaMain(formData: FormData) {
+  const cible = await publicationAuto(formData)
+  if (!cible) return
+  const { supabase, moi, m, page, publication } = cible
+  const { error } = await supabase
+    .from('mission_pages')
+    .update({ publications: page.publications.map((p) => (p.id === publication.id ? { ...p, envoi: 'main' } : p)) })
+    .eq('id', page.id)
+  if (error) return
+  await adminClient().from('publication_envois').update({ etat: 'annule' }).eq('user_id', moi).eq('page_id', page.id).eq('publication', publication.id).in('etat', ['echec', 'encours'])
+  await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: publication.id, quoi: 'statut', avant: publication.statut, apres: publication.statut, texte: 'main' }])
+  rafraichir(m.client_id)
 }
 
 // ---------- Partager la page Design avec le designer (proposition 3) ----------

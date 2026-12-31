@@ -16,9 +16,13 @@ const noms = (l: LignePublication) => l.plateformes.map((p) => PLATEFORMES.find(
 export function StatutPublication({ l }: { l: LignePublication }) {
   if (!l.statut.icone) return <span className={`pastille ${l.statut.genre}`}>{l.statut.label}</span>
   return (
-    <Pastille genre={l.statut.genre} icone={l.statut.icone}>
-      {l.statut.label}
-    </Pastille>
+    <>
+      <Pastille genre={l.statut.genre} icone={l.statut.icone}>
+        {l.statut.label}
+      </Pastille>
+      {/* Ce que Rubis a fait à l'envoi (31/12/2026) : « par Rubis, à 18:00 », ou la raison d'un échec. */}
+      {l.statut.trace && <span className="pu-trace">{l.statut.trace}</span>}
+    </>
   )
 }
 

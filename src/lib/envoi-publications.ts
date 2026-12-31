@@ -187,3 +187,44 @@ export function instantPrevu(date: string | null, heure: string): Date | null {
   const d = new Date(`${date}T${heure}:00+01:00`)
   return Number.isNaN(d.getTime()) ? null : d
 }
+
+// ---------- Où en est un envoi ----------
+
+// Une ligne de « publication_envois », telle que la liste et la fenêtre la lisent.
+export type EnvoiVu = { publication: string; plateforme: 'instagram' | 'facebook'; prevu_le: string; etat: 'encours' | 'ok' | 'echec' | 'annule'; etape: string; debut: string; fin: string | null; lien: string; erreur: string }
+// Ce que Rubis a fait d'une publication : publiée par lui (quand), en cours d'envoi, ou en échec (où, pourquoi, quand ;
+// « parties » : les plateformes où elle est quand même partie).
+type Reseau = 'instagram' | 'facebook'
+export type EchecEnvoi = { genre: 'echec'; le: string; raisons: { plateforme: Reseau; raison: string }[]; parties: Reseau[] }
+export type EtatEnvoi = { genre: 'publiee'; le: string } | { genre: 'encours' } | EchecEnvoi
+
+export function etatEnvoi(p: Pick<Publication, 'id' | 'diffusion' | 'envoi' | 'statut' | 'date' | 'heure'>, lignes: EnvoiVu[]): EtatEnvoi | null {
+  const siennes = lignes.filter((l) => l.publication === p.id)
+  if (!siennes.length) return null
+  if (p.statut === 'publiee') {
+    const le = siennes.filter((l) => l.etat === 'ok' && l.fin).map((l) => l.fin as string).sort().pop()
+    return le ? { genre: 'publiee', le } : null
+  }
+  const prevu = partSeule(p) && p.statut === 'programmee' ? instantPrevu(p.date, p.heure)?.getTime() : undefined
+  if (!prevu) return null
+  // La dernière ligne de chaque plateforme, pour l'heure prévue aujourd'hui (une publication déplacée repart de zéro).
+  const dernieres = new Map<string, EnvoiVu>()
+  for (const l of [...siennes].sort((a, b) => a.debut.localeCompare(b.debut))) if (new Date(l.prevu_le).getTime() === prevu && l.etat !== 'annule') dernieres.set(l.plateforme, l)
+  const echecs = [...dernieres.values()].filter((l) => l.etat === 'echec')
+  if (echecs.length)
+    return {
+      genre: 'echec',
+      le: echecs.map((l) => l.fin ?? l.debut).sort().pop() as string,
+      raisons: echecs.map((l) => ({ plateforme: l.plateforme, raison: l.erreur || 'Erreur inconnue' })),
+      parties: [...dernieres.values()].filter((l) => l.etat === 'ok').map((l) => l.plateforme),
+    }
+  return [...dernieres.values()].some((l) => l.etat === 'encours') && prevu <= Date.now() + 60_000 ? { genre: 'encours' } : null
+}
+
+// Un échec en une phrase : la raison seule si rien n'est parti et qu'elle est la même partout ; sinon plateforme par
+// plateforme, en commençant par celles où la publication est partie (« Instagram : partie ; Facebook : … »).
+export function direEchec(e: Pick<EchecEnvoi, 'raisons' | 'parties'>, nom: (p: Reseau) => string) {
+  const uniques = [...new Set(e.raisons.map((r) => r.raison))]
+  if (uniques.length === 1 && !e.parties.length) return uniques[0]
+  return [...e.parties.map((p) => `${nom(p)} : partie`), ...e.raisons.map((r) => `${nom(r.plateforme)} : ${r.raison}`)].join(' ; ')
+}

@@ -1,7 +1,7 @@
 import { jourDe } from './calculs'
 import { listerCampagnes } from './donnees'
-import { raisonALaMain } from './envoi-publications'
-import { libelleStatutVideo, libelleStatutVisuel, videoReportee, type EnvoiPublication, type PageMission, type Plateforme, type Publication } from './missions'
+import { direEchec, etatEnvoi, raisonALaMain, type EnvoiVu } from './envoi-publications'
+import { libelleStatutVideo, libelleStatutVisuel, nomPlateforme, videoReportee, type EnvoiPublication, type PageMission, type Plateforme, type Publication } from './missions'
 import { createClient } from './supabase/server'
 
 // La page Publications d'un projet (maquette validée le 22/12/2026), comme Meta Business Suite : ses publications à elle
@@ -64,7 +64,8 @@ export type LignePublication = {
   format: string
   // La diffusion : organique, des pubs (combien), une pub en dark post pas encore lancée, ou rien.
   diffusion: { genre: 'organique' | 'pub' | 'darkpost' | 'aucune'; pubs: number }
-  statut: { label: string; genre: 'ok' | 'attention' | 'discret' | 'neutre'; icone: 'coche' | 'horloge' | 'calendrier' | 'megaphone' | null }
+  // « trace » : ce que Rubis a fait à l'envoi (« par Rubis, à 18:00 », ou la raison d'un échec).
+  statut: { label: string; genre: 'ok' | 'attention' | 'alerte' | 'discret' | 'neutre'; icone: 'coche' | 'horloge' | 'calendrier' | 'megaphone' | 'alerte' | null; trace?: string }
   couleur: Couleur
   categorie: Categorie
   lien: string
@@ -120,11 +121,14 @@ export function contenusDuProjet(pages: PageMission[]): Contenu[] {
 
 const PAR_FAMILLE: Record<Famille, Plateforme[]> = { meta: ['facebook', 'instagram'], tiktok: ['tiktok'], autre: [] }
 
+const HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit' })
+
 // Une publication de la page en ligne du calendrier et de la liste. Dans l'espace du client : sans lien (lien vide), le
-// titre de son contenu venant de la base.
-export function lignePublication(p: Publication, c: { titre: string; trace: string } | undefined, lien: string): LignePublication {
+// titre de son contenu venant de la base. « envois » (de mon côté) : ce que Rubis a fait de ses envois automatiques.
+export function lignePublication(p: Publication, c: { titre: string; trace: string } | undefined, lien: string, envois?: EnvoiVu[]): LignePublication {
   const publiee = p.statut === 'publiee'
   const programmee = p.statut === 'programmee'
+  const envoi = envois ? etatEnvoi(p, envois) : null
   return {
     cle: `p:${p.id}`,
     date: p.date,
@@ -135,10 +139,12 @@ export function lignePublication(p: Publication, c: { titre: string; trace: stri
     format: p.format,
     diffusion: { genre: p.diffusion === 'pub' ? 'darkpost' : 'organique', pubs: 0 },
     statut: publiee
-      ? { label: p.publiee_le ? `Publiée le ${p.publiee_le.slice(8, 10)}/${p.publiee_le.slice(5, 7)}` : 'Publiée', genre: 'ok', icone: 'coche' }
-      : programmee
-        ? { label: 'Programmée', genre: 'neutre', icone: 'calendrier' }
-        : { label: 'Prête', genre: 'discret', icone: 'coche' },
+      ? { label: p.publiee_le ? `Publiée le ${p.publiee_le.slice(8, 10)}/${p.publiee_le.slice(5, 7)}` : 'Publiée', genre: 'ok', icone: 'coche', trace: envoi?.genre === 'publiee' ? `par Rubis, à ${HEURE.format(new Date(envoi.le))}` : undefined }
+      : envoi?.genre === 'echec'
+        ? { label: 'Échec', genre: 'alerte', icone: 'alerte', trace: direEchec(envoi, nomPlateforme) }
+        : programmee
+          ? { label: 'Programmée', genre: 'neutre', icone: 'calendrier', trace: envoi?.genre === 'encours' ? 'envoi en cours' : undefined }
+          : { label: 'Prête', genre: 'discret', icone: 'coche' },
     couleur: publiee ? 'publiee' : programmee ? 'programmee' : 'neutre',
     categorie: !p.date ? 'sansdate' : publiee ? 'publiee' : p.diffusion === 'pub' ? 'pub' : programmee ? 'programmee' : 'prete',
     lien,
@@ -159,6 +165,7 @@ export function construirePublications(
   pubs: PubDatee[],
   jour: string,
   liens: { publication: (id: string) => string; planifier: (c: { genre: 'video' | 'visuel'; page: string; id: string }) => string; contenu: (c: { genre: 'video' | 'visuel'; page: string; id: string }) => string; lier: string },
+  envois?: EnvoiVu[],
 ): { lignes: LignePublication[]; aPlanifier: LignePublication[] } {
   const contenus = contenusDuProjet(pages)
   const trouve = (c: Publication['contenu']) => (c ? contenus.find((x) => x.genre === c.genre && x.id === c.id && x.page.id === c.page) : undefined)
@@ -166,7 +173,7 @@ export function construirePublications(
   const lignes: LignePublication[] = []
 
   // 1. Les publications de la page.
-  for (const p of page.publications) lignes.push(lignePublication(p, trouve(p.contenu), liens.publication(p.id)))
+  for (const p of page.publications) lignes.push(lignePublication(p, trouve(p.contenu), liens.publication(p.id), envois))
 
   // 2. Les pubs liées de chaque contenu, par plateforme, à la date de la première.
   const liees = new Set<string>()
