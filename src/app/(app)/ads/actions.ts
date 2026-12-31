@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { PLATEFORMES, calculPassee, clientEtBudget, dateDuNom, depenseDe, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, objectifDeTiktok, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
+import { PLATEFORMES, calculPassee, clientEtBudget, coutDuPrix, daParDollar, dateDuNom, depenseDe, ecrireCout, ecrirePrix, ecrireZone, lireZone, limiteDe, nomCampagne, objectifCalcule, objectifDeMeta, objectifDeTiktok, trimestreDe, trouverObjectif, type Limites } from '@/lib/ads'
 import { calculDe, calculerBudget, margeUsd, nomBudget } from '@/lib/budgets'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireBudget, lireCampagne, lireClient, lirePlanRecu, lireProfil, listerCampagnes, listerCampagnesDuCompte, listerComptesPub } from '@/lib/donnees'
@@ -153,6 +153,11 @@ const pagePlan = (b: Pick<Budget, 'id' | 'client_id'>) => `/clients/${b.client_i
 // Ce que la répartition peut prendre en plus du budget : jusqu'à 100 DA, en dollars de ce budget (17/12/2026).
 const margeDe = (b: Budget) => margeUsd(b.budget, calculDe(b).dollars)
 
+// Le prix client (maquettes validées le 29/12/2026) : ce que vaut 1 $ de pub pour le client d'un budget, en dinars de son
+// budget ; le coût prévu en dollars d'une campagne au prix client en est tiré. Une campagne sans prix garde son coût.
+const tauxClient = (b: Budget) => daParDollar(b.budget, calculDe(b).dollars)
+const prixDe = (c: Pick<Campagne, 'prix_client'>) => (Number(c.prix_client) > 0 ? Number(c.prix_client) : null)
+
 // Ce qui reste à répartir sur un budget, en dollars, sans compter une campagne (celle qu'on modifie).
 function resteARepartir(budget: Budget, campagnes: Campagne[], sauf?: string) {
   const { dollars } = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
@@ -160,7 +165,7 @@ function resteARepartir(budget: Budget, campagnes: Campagne[], sauf?: string) {
 }
 
 // Crée une campagne dans un budget, ou la modifie. Son nom se compose tout seul, et son objectif se calcule
-// avec le coût de la période du compte choisi.
+// avec le prix client : budget de la campagne ÷ prix, au prix du dollar de ce budget (maquettes validées le 29/12/2026).
 export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
   const { supabase, id: moi } = await utilisateur()
@@ -188,18 +193,15 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
   if (compte.plateforme !== plateforme) return { erreur: `Le compte ${compte.nom} est un compte ${compte.plateforme}, pas ${plateforme}.`, valeurs, champ: 'compte_id' }
   if (compte.ferme_le && compte.id !== ancienne?.compte_id) return { erreur: `Le compte ${compte.nom} est fermé.`, valeurs, champ: 'compte_id' }
 
-  // Le coût de la période vient de mes réglages, pour ce compte et cet objectif.
-  const { data: reglage } = await supabase
-    .from('couts_periode')
-    .select('cout')
-    .eq('compte_id', compte.id)
-    .eq('objectif', objectif.nom)
-    .eq('trimestre', trimestreDe(aujourdhui()))
-    .maybeSingle()
-  // Le coût prévu saisi dans la fenêtre (il varie d'un produit et d'une niche à l'autre) ; à défaut, mon coût de la période.
-  const saisi = decimal(formData.get('cout') ?? '')
-  const cout = lancee ? ancienne!.cout : saisi && saisi > 0 ? saisi : reglage ? Number(reglage.cout) : null
-  if (!cout) return { erreur: 'Saisis le coût prévu de cette campagne.', valeurs, champ: 'cout' }
+  // Le prix client saisi dans la fenêtre : le prix envoyé au client dans le plan média. Une campagne lancée garde le sien.
+  const prix = lancee ? null : decimal(formData.get('prix'))
+  if (!lancee && (prix === null || prix <= 0)) return { erreur: 'Saisis le prix client : ce que le client paie un résultat dans ton plan média.', valeurs, champ: 'prix' }
+  if (prix !== null && prix > 1_000_000_000) return { erreur: 'Ce prix est trop grand.', valeurs, champ: 'prix' }
+  const taux = tauxClient(budget)
+  if (!lancee && taux <= 0) return { erreur: 'Ce budget n’a pas de vrai budget pub : vérifie sa part dépensée en pub et son taux du dollar.', valeurs }
+  // Le coût prévu en dollars, tiré du prix au prix du dollar de ce budget.
+  const cout = lancee ? ancienne!.cout : coutDuPrix(prix as number, taux)
+  if (!cout) return { erreur: 'Ce prix est trop petit.', valeurs, champ: 'prix' }
 
   const mode = formData.get('mode') === 'abo' ? 'abo' : 'cbo'
   const campagnes = await listerCampagnes(budget.id)
@@ -223,16 +225,25 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
     cout,
     cpm: objectif.cpm,
     objectif_calcule: objectifCalcule(budgetUsd, cout, objectif.cpm),
+    // Avant le lancement, l'objectif suit le prix saisi : il n'est plus celui posé à la main.
+    ...(lancee ? {} : { prix_client: Math.round((prix as number) * 10000) / 10000, objectif_du_plan: false }),
     debut,
     fin,
     // La date du nom est celle où la campagne a été ajoutée au plan : elle ne change plus ensuite.
     nom: lancee ? ancienne!.nom : nomCampagne(clientEtBudget((await lireClient(budget.client_id))?.nom ?? '', nomBudget(budget)), (ancienne && dateDuNom(ancienne.nom)) ?? aujourdhui(), plateforme, objectif.nom, ordre),
   }
-  // Le lieu de conversion s'écrit s'il est choisi. Tant que la base n'a pas sa colonne « lieu », la campagne s'enregistre sans.
+  // Le lieu de conversion s'écrit s'il est choisi. Tant que la base n'a pas une colonne (« lieu », « prix_client »,
+  // « objectif_du_plan »), la campagne s'enregistre sans elle.
   const lieu = lancee ? (ancienne!.lieu ?? '') : texte(formData.get('lieu'), 80)
   const enregistrer = async (ecrire: (f: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }>) => {
-    const r = await ecrire({ ...fiche, lieu })
-    return r.error && /lieu/.test(r.error.message) ? ecrire(fiche) : r
+    let f: Record<string, unknown> = { ...fiche, lieu }
+    let r = await ecrire(f)
+    for (const colonne of ['prix_client', 'objectif_du_plan', 'lieu']) {
+      if (!r.error || !r.error.message.includes(colonne) || !(colonne in f)) continue
+      f = Object.fromEntries(Object.entries(f).filter(([cle]) => cle !== colonne))
+      r = await ecrire(f)
+    }
+    return r
   }
   if (ancienne) {
     const { error } = await enregistrer((f) => supabase.from('campagnes').update(f).eq('id', ancienne.id))
@@ -256,7 +267,8 @@ export async function enregistrerCampagne(_: Etat, formData: FormData): Promise<
       ...(ancienne.debut !== fiche.debut ? [{ quoi: `Date de début de ${etq}`, avant: dateFr(ancienne.debut) || '—', apres: dateFr(fiche.debut) || '—' }] : []),
       ...(ancienne.fin !== fiche.fin ? [{ quoi: `Date de fin de ${etq}`, avant: dateFr(ancienne.fin) || '—', apres: dateFr(fiche.fin) || '—' }] : []),
       ...(ancienne.compte_id !== fiche.compte_id ? [{ quoi: `Compte pub de ${etq}`, avant: nomCompte(ancienne.compte_id), apres: nomCompte(fiche.compte_id), prive: true }] : []),
-      ...(ancienne.cout !== fiche.cout ? [{ quoi: `Coût prévu de ${etq}`, avant: `${ancienne.cout} $`, apres: `${fiche.cout} $`, prive: true }] : []),
+      ...(!lancee && prixDe(ancienne) !== prix ? [{ quoi: `Prix client de ${etq}`, avant: prixDe(ancienne) ? `${ecrirePrix(prixDe(ancienne) as number)} DA` : '—', apres: `${ecrirePrix(prix as number)} DA` }] : []),
+      ...(ancienne.cout !== fiche.cout ? [{ quoi: `Coût prévu de ${etq}`, avant: `${ecrireCout(ancienne.cout)} $`, apres: `${ecrireCout(fiche.cout)} $`, prive: true }] : []),
     ])
     // En ABO, chaque ad set garde son budget : son objectif se recalcule avec le coût retenu. En CBO, ils n'en portent pas.
     for (const a of adsets) {
@@ -603,7 +615,9 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
     .eq('objectif', objectif.nom)
     .eq('trimestre', trimestreDe(jour))
     .maybeSingle()
-  const cout = reglage ? Number(reglage.cout) : compte.id === ancienne.compte_id ? ancienne.cout : null
+  // Une campagne au prix client garde son prix : son coût en dollars en est tiré, quel que soit le compte.
+  const prixAncien = prixDe(ancienne)
+  const cout = prixAncien ? coutDuPrix(prixAncien, tauxClient(budget)) : reglage ? Number(reglage.cout) : compte.id === ancienne.compte_id ? ancienne.cout : null
   if (!cout) return { erreur: `Règle d’abord ton coût de la période pour ${compte.nom} et « ${objectif.nom} », dans Mes informations.`, valeurs }
 
   // Ce que chaque ad set a dépensé, et ce qui lui reste (en ABO).
@@ -648,6 +662,7 @@ export async function arreterEtRelancer(_: Etat, formData: FormData): Promise<Et
       mode: ancienne.mode,
       budget_usd: nouveauBudget,
       cout,
+      ...(prixAncien ? { prix_client: prixAncien } : {}),
       cpm: ancienne.cpm,
       objectif_calcule: abo ? restes.reduce((s, r) => s + objectifCalcule(r, cout, ancienne.cpm), 0) : objectifCalcule(nouveauBudget, cout, ancienne.cpm),
       debut,
@@ -752,7 +767,8 @@ export async function choisirCompte(_: Etat, formData: FormData): Promise<Etat> 
     .eq('objectif', objectif.nom)
     .eq('trimestre', trimestreDe(aujourdhui()))
     .maybeSingle()
-  const cout = reglage ? Number(reglage.cout) : compte.id === campagne.compte_id ? campagne.cout : null
+  // Une campagne au prix client garde son coût, tiré de son prix : changer de compte ne change pas son objectif.
+  const cout = prixDe(campagne) ? campagne.cout : reglage ? Number(reglage.cout) : compte.id === campagne.compte_id ? campagne.cout : null
   if (!cout) return { erreur: `Règle d’abord ton coût de la période pour ${compte.nom} et « ${objectif.nom} », dans Mes informations.` }
   const { error } = await supabase
     .from('campagnes')
@@ -802,8 +818,10 @@ export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> 
   for (const m of modeles) {
     ordre += 1
     const abo = m.mode === 'abo'
-    // Le coût de la période d'aujourd'hui pour ce compte et cet objectif ; à défaut, celui de la campagne copiée.
-    const cout = Number(regle(m.compte_id, m.objectif) ?? m.cout)
+    // Chez le même client, une campagne au prix client garde son prix, et son coût en dollars suit le prix du dollar du budget
+    // d'arrivée. Sinon, le coût de la période d'aujourd'hui pour ce compte et cet objectif ; à défaut, celui de la campagne copiée.
+    const prix = memeClient ? prixDe(m) : null
+    const cout = prix ? coutDuPrix(prix, tauxClient(arrivee)) : Number(regle(m.compte_id, m.objectif) ?? m.cout)
     const parts = m.adsets.map((a) => part(a.budget_usd ?? 0))
     const budgetUsd = abo ? cents(parts.reduce((s, x) => s + x, 0)) : part(m.budget_usd)
     const { data: creee, error } = await supabase
@@ -820,6 +838,7 @@ export async function dupliquerPlan(_: Etat, formData: FormData): Promise<Etat> 
         mode: m.mode,
         budget_usd: budgetUsd,
         cout,
+        ...(prix ? { prix_client: prix } : {}),
         cpm: m.cpm,
         objectif_calcule: abo ? parts.reduce((s, x) => s + objectifCalcule(x, cout, m.cpm), 0) : objectifCalcule(budgetUsd, cout, m.cpm),
       })
@@ -1224,6 +1243,9 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
   const parts = ancienne.adsets.map((a) => (abo ? (total > 0 ? cents((montant * (a.budget_usd ?? 0)) / total) : cents(montant / Math.max(1, ancienne.adsets.length))) : null))
   const ordre = Math.max(0, ...campagnes.map((c) => c.ordre)) + 1
   const client = await lireClient(budget.client_id)
+  // Une campagne au prix client se relance à son prix : son coût en dollars en est tiré, et son objectif dessus.
+  const prixAncien = prixDe(ancienne)
+  const cout = prixAncien ? coutDuPrix(prixAncien, tauxClient(budget)) || ancienne.cout : ancienne.cout
   const { data: creee, error } = await supabase
     .from('campagnes')
     .insert({
@@ -1237,9 +1259,10 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
       compte_id: ancienne.compte_id,
       mode: ancienne.mode,
       budget_usd: montant,
-      cout: ancienne.cout,
+      cout,
+      ...(prixAncien ? { prix_client: prixAncien } : {}),
       cpm: ancienne.cpm,
-      objectif_calcule: objectifCalcule(montant, ancienne.cout, ancienne.cpm),
+      objectif_calcule: objectifCalcule(montant, cout, ancienne.cpm),
       debut,
       fin: null,
       relance_de: ancienne.id,
@@ -1255,7 +1278,7 @@ export async function relancerTerminee(_: Etat, formData: FormData): Promise<Eta
         ordre: a.ordre,
         ciblage: a.ciblage,
         budget_usd: parts[i],
-        objectif_calcule: parts[i] === null ? null : objectifCalcule(parts[i] ?? 0, ancienne.cout, ancienne.cpm),
+        objectif_calcule: parts[i] === null ? null : objectifCalcule(parts[i] ?? 0, cout, ancienne.cpm),
         ...(a.audience ? { audience: a.audience } : {}),
         ...(a.placements ? { placements: a.placements } : {}),
       })

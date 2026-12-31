@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { arreterEtRelancer } from '@/app/(app)/ads/actions'
-import { nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { ecrirePrix, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import type { Campagne, ComptePub, CoutPeriode } from '@/lib/types'
@@ -40,7 +40,9 @@ export function FormRelancer({ campagne, sous, retour, depense, resultat, budget
   const [compteId, setCompteId] = useState(campagne.compte_id)
   const [montant, setMontant] = useState(saisieCentimes(Math.max(reste, 0)))
   const proposes = comptes.filter((c) => c.plateforme === campagne.plateforme && !c.ferme_le)
-  const cout = couts.find((x) => x.compte_id === compteId && x.objectif === campagne.objectif)?.cout ?? (compteId === campagne.compte_id ? campagne.cout : undefined)
+  // Au prix client, la nouvelle garde le prix de l'ancienne : son coût en dollars en est tiré, quel que soit le compte.
+  const prix = Number(campagne.prix_client) > 0 ? Number(campagne.prix_client) : null
+  const cout = prix ? campagne.cout : (couts.find((x) => x.compte_id === compteId && x.objectif === campagne.objectif)?.cout ?? (compteId === campagne.compte_id ? campagne.cout : undefined))
   const nouveau = abo ? Math.max(reste, 0) : lireCentimes(montant)
   const avant = objectifCalcule(depense, campagne.cout, campagne.cpm)
   const apres = cout ? objectifCalcule(nouveau, cout, campagne.cpm) : null
@@ -84,7 +86,11 @@ export function FormRelancer({ campagne, sous, retour, depense, resultat, budget
           </div>
           {!abo && <Champ id="budget_usd" montant label="Budget pub" droite unite="$" inputMode="decimal" maxLength={12} value={montant} onChange={(e) => setMontant(e.target.value)} required />}
         </div>
-        <Ligne label="Coût de la période" valeur={cout ? nomCout(cout, o) : 'À régler pour ce compte'} />
+        {prix ? (
+          <Ligne label="Prix client" valeur={`${ecrirePrix(prix)}\u00a0DA ${o?.cpm ? 'les 1\u00a0000 impressions' : `par ${o?.par || 'résultat'}`}`} />
+        ) : (
+          <Ligne label="Coût de la période" valeur={cout ? nomCout(cout, o) : 'À régler pour ce compte'} />
+        )}
         <div className="encart">
           <span className="fort">Objectif calculé</span>
           <span className="montant">{apres !== null ? `${nombre(apres)} ${unite}` : '—'}</span>

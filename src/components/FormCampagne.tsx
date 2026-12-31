@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { enregistrerCampagne, supprimerCampagne } from '@/app/(app)/ads/actions'
-import { PAYS, PLATEFORMES, champsDemande, cleObjectif, ecrireCout, jourDemande, lireZone, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
+import { PAYS, PLATEFORMES, champsDemande, cleObjectif, coutDuPrix, ecrirePrix, jourDemande, lirePrix, lireZone, nomCampagne, nomCout, objectifCalcule, trouverObjectif } from '@/lib/ads'
 import { cleDuPlan, direCout } from '@/lib/reperes'
 import { lireCentimes, nombre, saisieCentimes, usd } from '@/lib/format'
 import type { Campagne, ComptePub, CoutPeriode, Demande, Etat } from '@/lib/types'
@@ -16,11 +16,12 @@ type Props = {
   // Le budget de la campagne : son nom (« BC 2026-003 »), la date qui entre dans le nom de la campagne (le jour où elle est ajoutée),
   // et ce qui reste à répartir (sans cette campagne).
   // « marge » : ce que la répartition peut prendre en plus du budget (jusqu'à 100 DA, en dollars).
-  budget: { id: string; nom: string; date: string; reste: number; marge?: number; retour: string }
+  // « taux » : ce que vaut 1 $ de pub pour ce client, en dinars de son budget (budget vendu ÷ vrai budget pub en dollars).
+  budget: { id: string; nom: string; date: string; reste: number; marge?: number; retour: string; taux: number }
   comptes: ComptePub[]
   couts: CoutPeriode[]
-  // Le coût déjà connu pour ce client, par objectif de performance (réel constaté, ou saisi sur sa dernière campagne).
-  historique: Record<string, { cout: number; reel: boolean; campagne: string }>
+  // Le dernier prix client fait à ce client, par objectif de performance, et la campagne qui le porte.
+  prixConnus: Record<string, { prix: number; campagne: string }>
   campagne?: Campagne
   // La demande du client d'où vient la campagne : elle préremplit la fenêtre, et quitte « À valider » à l'enregistrement.
   demande?: Demande
@@ -28,12 +29,11 @@ type Props = {
   ordre: number
   // Dans l'éditeur du plan : où revenir après l'enregistrement.
   apres?: string
-  // Mes repères maison (ligne 7) : ce que mes campagnes passées ont coûté pour cet objectif et ce pays, et mon coût du planning.
+  // Mes repères maison (ligne 7) : ce que mes campagnes passées ont coûté pour cet objectif et ce pays.
   reperes?: { cle: string; bon: number; cher: number; n: number; pays: string }[]
-  coutsReperes?: Record<string, number>
 }
 
-function Formulaire({ budget, comptes, couts, historique, campagne, demande, ordre, apres, reperes = [], coutsReperes = {} }: Props) {
+function Formulaire({ budget, comptes, couts, prixConnus, campagne, demande, ordre, apres, reperes = [] }: Props) {
   const voulu = demande ? champsDemande(demande.texte) : {}
   const [etat, action, enCours] = useActionState(enregistrerCampagne, {})
   const lancee = Boolean(campagne && campagne.etat !== 'alancer')
@@ -50,30 +50,30 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
   const compte = proposes.find((c) => c.id === compteId) ?? (proposes.length === 1 ? proposes[0] : undefined)
   const o = trouverObjectif(objectif)
   const coutRegle = (id: string) => couts.find((x) => x.compte_id === id && x.objectif === objectif)?.cout
-  // Le coût proposé : celui de la campagne si elle l'a déjà, sinon le coût connu pour ce client, sinon mon coût de la période.
-  // Une campagne lancée garde le coût qu'elle avait à son lancement.
-  const sienne = campagne && campagne.objectif === objectif ? campagne.cout : undefined
-  const connu = historique[objectif]
-  const regle = compte ? coutRegle(compte.id) : undefined
-  // Le repère maison de cet objectif dans le pays de la zone, et mon coût du planning réglé sur ce repère.
+  // Le prix client proposé (maquettes validées le 29/12/2026) : celui de la campagne si elle l'a déjà, sinon le dernier prix
+  // fait à ce client pour cet objectif. Une campagne lancée garde son prix et son coût.
+  const prixDe = (c?: Campagne) => (c && Number(c.prix_client) > 0 ? Number(c.prix_client) : undefined)
+  const sienne = campagne && campagne.objectif === objectif ? prixDe(campagne) : undefined
+  const connu = prixConnus[objectif]
+  // Le repère maison de cet objectif dans le pays de la zone.
   const [zone, setZone] = useState(etat.valeurs?.zone ?? campagne?.zone ?? voulu['Zone'] ?? '')
   const cleRepere = cleDuPlan(objectif, lireZone(zone).inclus, PAYS)
   const repere = reperes.find((r) => r.cle === cleRepere)
-  const duRepere = cleRepere ? coutsReperes[cleRepere] : undefined
-  const propose = lancee && campagne ? campagne.cout : (sienne ?? connu?.cout ?? regle ?? duRepere)
-  const origine =
-    lancee || sienne !== undefined
-      ? 'Le coût de cette campagne.'
+  const propose = lancee ? prixDe(campagne) : (sienne ?? connu?.prix)
+  const origine = lancee
+    ? prixDe(campagne)
+      ? 'La campagne est lancée : elle garde son prix.'
+      : 'La campagne est lancée sans prix client : son client voit son coût réel.'
+    : sienne !== undefined
+      ? 'Le prix de cette campagne.'
       : connu
-        ? `${connu.reel ? 'Dernier coût réel constaté' : 'Dernier coût saisi'} pour ce client, sur ${connu.campagne}.`
-        : regle
-          ? 'Ton coût de la période pour ce compte.'
-          : duRepere
-            ? 'Ton coût du planning, réglé dans tes repères maison.'
-            : ''
-  const [coutSaisi, setCoutSaisi] = useState<string | null>(etat.valeurs?.cout ?? null)
-  const lu = coutSaisi === null ? undefined : parseFloat(coutSaisi.replace(',', '.').replace(/[^\d.]/g, ''))
-  const cout = coutSaisi === null ? propose : lu && lu > 0 ? lu : undefined
+        ? `Dernier prix fait à ce client pour cet objectif, sur ${connu.campagne}.`
+        : 'Saisis le prix envoyé au client dans ton plan média.'
+  const [prixSaisi, setPrixSaisi] = useState<string | null>(etat.valeurs?.prix ?? null)
+  const lu = prixSaisi === null ? undefined : lirePrix(prixSaisi)
+  const prix = prixSaisi === null ? propose : lu && lu > 0 ? lu : undefined
+  // Le coût prévu en dollars, tiré du prix ; l'objectif se calcule dessus.
+  const cout = lancee && campagne ? campagne.cout : prix ? coutDuPrix(prix, budget.taux) : undefined
   const budgetUsd = mode === 'cbo' ? lireCentimes(montant) : (campagne?.adsets ?? []).reduce((s, a) => s + (a.budget_usd ?? 0), 0)
   // Jamais plus que ce qui reste sur le bon de commande : dit tout de suite, et l'enregistrement est bloqué.
   const depasse = budgetUsd > Math.max(budget.reste + (budget.marge ?? 0), 0) + 0.004
@@ -127,7 +127,7 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         </div>
         <ChoixObjectif objectif={objectif} lieu={campagne?.lieu ?? voulu['Lieu de conversion'] ?? ''} disabled={lancee} onChange={(x) => {
           setObjectif(x)
-          setCoutSaisi(null)
+          setPrixSaisi(null)
         }} />
         {plateforme === 'Meta' ? (
           // Meta : les lieux se règlent sur chaque ad set ; la zone demandée par le client sert de départ au premier.
@@ -140,7 +140,6 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
             <label htmlFor="compte_id">Compte pub</label>
             <select id="compte_id" name="compte_id" className="choix" value={compte?.id ?? ''} onChange={(e) => {
               setCompteId(e.target.value)
-              setCoutSaisi(null)
               toucher('compte_id')
             }} required disabled={lancee} aria-invalid={enCause('compte_id') || undefined}>
               <option value="">{proposes.length ? 'Choisir un compte' : `Aucun compte ${plateforme}`}</option>
@@ -207,27 +206,25 @@ function Formulaire({ budget, comptes, couts, historique, campagne, demande, ord
         <div className="trait" />
         <div className="rangee">
           <Champ
-            id="cout"
-            label={o?.cpm ? 'Coût prévu (CPM)' : `Coût prévu${o?.par ? ` par ${o.par}` : ''}`}
+            id="prix"
+            label={o?.cpm ? 'Prix client (CPM)' : `Prix client${o?.par ? ` par ${o.par}` : ''}`}
             taille="moyen"
             droite
-            unite="$"
+            unite="DA"
             inputMode="decimal"
-            maxLength={12}
-            placeholder={compte ? 'À saisir' : 'Choisis le compte'}
-            value={coutSaisi ?? (propose ? ecrireCout(propose) : '')}
+            maxLength={14}
+            placeholder="À saisir"
+            value={prixSaisi ?? (propose ? ecrirePrix(propose) : '')}
             onChange={(e) => {
-              setCoutSaisi(e.target.value)
-              toucher('cout')
+              setPrixSaisi(e.target.value)
+              toucher('prix')
             }}
             disabled={lancee}
-            aria-invalid={enCause('cout') || undefined}
+            aria-invalid={enCause('prix') || undefined}
           />
         </div>
-        {sous('cout')}
-        <p className="petit">
-          {lancee ? 'La campagne est lancée : elle garde son coût.' : coutSaisi !== null ? 'Coût saisi pour cette campagne : il compte pour ce produit et cette niche.' : origine || 'Aucun coût connu : saisis le coût prévu pour ce produit.'}
-        </p>
+        {sous('prix')}
+        <p className="petit">{!lancee && prixSaisi !== null ? 'Prix saisi pour cette campagne.' : origine}</p>
         {repere && (
           <p className="petit">
             Repère maison : {direCout(repere.bon).replace(' $', '')} à {direCout(repere.cher)} sur {repere.n} campagnes, {repere.pays}.

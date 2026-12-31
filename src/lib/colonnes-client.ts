@@ -9,6 +9,7 @@ import { decimal } from './meta-libelles'
 // L'espace d'un client, section « Campagnes » (maquettes validées le 17/12/2026) : les indicateurs qu'un client peut voir,
 // ceux que je lui autorise, les colonnes qu'il choisit dedans, la recherche et les filtres, chaque case et la ligne de total.
 // Ce fichier ne lit rien : il sert au serveur comme au navigateur. Tout est en dinars, au prix convenu : jamais de dollars.
+// Le coût par résultat d'une campagne est son prix client quand je l'ai saisi (maquettes validées le 29/12/2026).
 
 export type FamilleClient = 'resultats' | 'diffusion' | 'clics' | 'video' | 'interactions'
 export const FAMILLES_CLIENT: [FamilleClient, string][] = [
@@ -211,13 +212,32 @@ export function ligneCampagne(c: CampagneClient, budgets: BudgetClient[]): Ligne
 const TAUX: Record<string, [Mesure, Mesure]> = { ctr: ['clics', 'impressions'], ctr_lien: ['clics_lien', 'impressions'], accroche: ['vues_3s', 'impressions'], tenue: ['thruplays', 'vues_3s'] }
 const COUTS: Record<string, Mesure> = { cpc_lien: 'clics_lien', cpc_tous: 'clics', cout_vue_3s: 'vues_3s', cout_thruplay: 'thruplays', cout_conversation: 'conversations', cout_appel_60s: 'appels_60s' }
 
+// Le prix client (maquettes validées par Ahmad le 29/12/2026) : sur une campagne où je l'ai saisi, le client voit ce prix comme
+// coût par résultat, et comme coût de la colonne qui compte le même résultat (le coût par ThruPlay d'une campagne de vues…).
+// Les autres campagnes gardent leur coût réel.
+export const prixPrevu = (l: LigneCampagne): number | null => {
+  const p = Number(l.c.prix_client)
+  return l.c.prix_client != null && Number.isFinite(p) && p > 0 ? p : null
+}
+// Le prix de plusieurs campagnes, pondéré par leurs objectifs : seulement si chacune a son prix et son objectif.
+export function prixMoyen(lignes: LigneCampagne[]): number | null {
+  if (lignes.length === 0 || lignes.some((l) => prixPrevu(l) === null || l.c.objectif_calcule <= 0)) return null
+  const objectif = lignes.reduce((s, l) => s + l.c.objectif_calcule, 0)
+  return lignes.reduce((s, l) => s + (prixPrevu(l) as number) * l.c.objectif_calcule, 0) / objectif
+}
+// La mesure que compte chaque colonne de coût ; au prix client quand c'est celle du résultat de la campagne.
+const MESURE_DU_COUT: Record<string, Mesure> = { ...COUTS, cpm: 'impressions', cout_1000_personnes: 'couverture' }
+const auPrix = (l: LigneCampagne, cle: string) => (MESURE_DU_COUT[cle] && MESURE_DU_COUT[cle] === MESURE_DU_RESULTAT[l.resultats] ? prixPrevu(l) : null)
+
 // Le nombre derrière une case. Vide : la case s'écrit « — » (pas lancée, pas suivie sur Meta, ou rien à diviser).
 export function valeurCase(l: LigneCampagne, cle: string): number | null {
   if (EST_MESURE.has(cle)) return l.m[cle as Mesure] || null
   if (cle === 'resultats') return l.lancee ? l.c.resultat : null
   if (cle === 'objectif_calcule') return l.c.objectif_calcule > 0 ? l.c.objectif_calcule : null
   if (cle === 'consomme') return l.lancee && l.c.budget_id ? l.c.consomme_da : null
-  if (cle === 'cout_resultat') return l.c.resultat > 0 && l.cout > 0 ? (l.cout / l.c.resultat) * (l.objectif?.cpm ? 1000 : 1) : null
+  if (cle === 'cout_resultat') return prixPrevu(l) ?? (l.c.resultat > 0 && l.cout > 0 ? (l.cout / l.c.resultat) * (l.objectif?.cpm ? 1000 : 1) : null)
+  const prix = auPrix(l, cle)
+  if (prix !== null) return prix
   if (cle === 'cpm') return l.m.impressions && l.cout > 0 ? (l.cout / l.m.impressions) * 1000 : null
   if (cle === 'repetition') return l.m.couverture && l.m.impressions ? l.m.impressions / l.m.couverture : null
   if (cle === 'cout_1000_personnes') return l.m.couverture && l.cout > 0 ? (l.cout / l.m.couverture) * 1000 : null
@@ -303,6 +323,12 @@ export function caseTotal(cle: string, lignes: LigneCampagne[], ensembles?: Ense
   }
   if (cle === 'repetition')
     return ensemble && ensemble.couverture > 0 && ensemble.impressions > 0 ? { genre: 'chiffres', lignes: [{ haut: direCase('repetition', ensemble.impressions / ensemble.couverture), bas: 'Par compte Meta' }] } : TIRET
+  if (cle in MESURE_DU_COUT) {
+    // Toutes les campagnes qui comptent cette mesure sont au prix client sur ce résultat : leur prix moyen.
+    const mesurees = lignes.filter((l) => l.m[MESURE_DU_COUT[cle]])
+    const prix = mesurees.length > 0 && mesurees.every((l) => auPrix(l, cle) !== null) ? prixMoyen(mesurees) : null
+    if (prix !== null) return { genre: 'chiffres', lignes: [{ haut: direCase(cle, prix) }] }
+  }
   if (cle === 'cout_1000_personnes') {
     // Comme chez Meta : ce qu'ont coûté ses campagnes Meta, sur leur couverture sans doublon. Une campagne Meta sans coût connu : « — ».
     const metas = lignes.filter((l) => l.c.mesures && l.c.plateforme !== 'TikTok' && l.m.couverture)
@@ -329,6 +355,8 @@ export function caseTotal(cle: string, lignes: LigneCampagne[], ensembles?: Ense
     if (cle === 'resultats') return { genre: 'chiffres', lignes: [{ haut: nombre(resultat), bas: genre }] }
     if (cle === 'objectif_calcule') return { genre: 'chiffres', lignes: [{ haut: nombre(objectif), bas: genre }] }
     if (cle === 'cout_resultat') {
+      const prix = prixMoyen(avec)
+      if (prix !== null) return { genre: 'chiffres', lignes: [{ haut: daPrecis(prix), bas: parResultat(avec[0].objectif) }] }
       const cout = somme(avec, (l) => l.cout)
       return resultat > 0 && cout > 0 ? { genre: 'chiffres', lignes: [{ haut: daPrecis((cout / resultat) * (avec[0].objectif?.cpm ? 1000 : 1)), bas: parResultat(avec[0].objectif) }] } : TIRET
     }

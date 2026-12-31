@@ -103,6 +103,9 @@ export type CampagneClient = {
   consomme_da: number
   objectif_calcule: number
   resultat: number
+  // Le prix client de la campagne, en dinars par résultat (pour 1 000 impressions au CPM), quand je l'ai saisi
+  // (maquettes validées le 29/12/2026) : il voit ce prix comme coût par résultat. Rien : il voit son coût réel.
+  prix_client?: number | string | null
   // Rien si mon réglage « Ad sets et ads dans son espace » est sur « Cachés ».
   adsets: AdSetClient[] | null
   // Campagne suivie sur Meta : ses mesures (impressions, clics, vues…), celles que mes indicateurs autorisés demandent. Sinon rien.

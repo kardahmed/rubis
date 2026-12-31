@@ -250,12 +250,19 @@ const lignesAds = (ads: MesAds, budgetId: string | null): LigneAds[] =>
         })
     : []
 
+// Le prix client d'une campagne, quand je l'ai saisi : son client le voit comme coût par résultat.
+const prixDe = (c: CampagneClient) => (Number(c.prix_client) > 0 ? Number(c.prix_client) : null)
+
 function resultat(o: ObjectifMission, lignes: LigneAds[]) {
   const siennes = lignes.filter((l) => l.genre === o.resultats)
   const total = siennes.reduce((s, l) => s + l.c.resultat, 0)
   if (o.mesure === 'resultats') return { valeur: total, atteint: total >= o.cible, pct: o.cible > 0 ? Math.round((100 * total) / o.cible) : 0 }
   if (total <= 0) return { valeur: null, atteint: false, pct: 0 }
-  const cout = siennes.reduce((s, l) => s + l.c.consomme_da, 0) / total
+  // Au prix client (maquettes validées le 29/12/2026) quand chaque campagne a le sien, pondéré par les objectifs ; sinon le coût réel.
+  const prix = siennes.every((l) => prixDe(l.c) !== null && l.c.objectif_calcule > 0)
+    ? siennes.reduce((s, l) => s + (prixDe(l.c) as number) * l.c.objectif_calcule, 0) / siennes.reduce((s, l) => s + l.c.objectif_calcule, 0)
+    : null
+  const cout = prix ?? siennes.reduce((s, l) => s + l.c.consomme_da, 0) / total
   return { valeur: cout, atteint: cout <= o.cible, pct: o.cible > 0 ? Math.round((100 * cout) / o.cible) : 0 }
 }
 
@@ -392,7 +399,7 @@ function PlanMediaClient({ ads, p, base }: Base & { ads: MesAds; p: ProjetClient
                 {lignes.map(({ c, genre, par, cpm }) => {
                   const lancee = c.etat !== 'alancer'
                   const d = c.resultat - c.objectif_calcule
-                  const cout = c.resultat > 0 && c.consomme_da > 0 ? (c.consomme_da / c.resultat) * (cpm ? 1000 : 1) : null
+                  const cout = prixDe(c) ?? (c.resultat > 0 && c.consomme_da > 0 ? (c.consomme_da / c.resultat) * (cpm ? 1000 : 1) : null)
                   return (
                     <tr key={c.id}>
                       <td>

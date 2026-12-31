@@ -5,7 +5,7 @@ import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
 import { NomCampagne, PastilleCampagne, Remarque, compteDe, coutDe, resultatsDe, structure } from '@/components/plan'
 import { Entete, LienBouton } from '@/components/ui'
-import { CREATIFS, LIENS, avancement, lienFinal, limiteDe, utmAd } from '@/lib/ads'
+import { CREATIFS, LIENS, avancement, ecrirePrix, lienFinal, limiteDe, utmAd } from '@/lib/ads'
 import { nomBudget } from '@/lib/budgets'
 import { dateFr } from '@/lib/calculs'
 import { lireBudget, lireClient, lireProfil, listerCampagnes, listerComptesPub } from '@/lib/donnees'
@@ -105,8 +105,9 @@ export default async function PlanDetail({ params }: { params: Promise<{ id: str
                 <dd>{usd(c.budget_usd)}</dd>
               </div>
               <div>
-                <dt>Coût de la période</dt>
-                <dd>{coutDe(c)}</dd>
+                {/* Au prix client (maquettes validées le 29/12/2026), le coût en dollars en est tiré. */}
+                <dt>{Number(c.prix_client) > 0 ? 'Prix client' : 'Coût de la période'}</dt>
+                <dd>{Number(c.prix_client) > 0 ? `${ecrirePrix(Number(c.prix_client))}\u00a0DA, soit ${coutDe(c)}` : coutDe(c)}</dd>
               </div>
               <div>
                 <dt>Objectif calculé</dt>

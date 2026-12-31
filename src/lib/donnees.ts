@@ -899,6 +899,7 @@ const versCampagne = (c: Campagne): Campagne => ({
   ...c,
   budget_usd: Number(c.budget_usd),
   cout: Number(c.cout),
+  ...(c.prix_client !== undefined ? { prix_client: c.prix_client === null ? null : Number(c.prix_client) } : {}),
   adsets: [...(c.adsets ?? [])]
     .sort((a, b) => a.ordre - b.ordre)
     .map((a) => ({

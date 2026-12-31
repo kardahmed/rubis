@@ -1,4 +1,4 @@
-import { daPrecis, ligneCampagne, valeurCase, type LigneCampagne } from './colonnes-client'
+import { daPrecis, ligneCampagne, prixMoyen, prixPrevu, valeurCase, type LigneCampagne } from './colonnes-client'
 import { lireResultatsReels } from './donnees-resultats'
 import { da, nombre } from './format'
 import { resultatMeta } from './meta-libelles'
@@ -91,8 +91,10 @@ function tete(lignes: LigneCampagne[], p: Principal | null, meta: Map<string, Ca
     const debuts = p.lignes.map((l) => meta.get(l.c.id)?.du ?? l.c.debut).filter((d): d is string => Boolean(d)).sort()
     const fins = p.lignes.map((l) => meta.get(l.c.id)?.au ?? l.c.fin).filter((d): d is string => Boolean(d)).sort()
     tuiles.push({ valeur: nombre(p.total), label: majuscule(p.nom), note: dates(debuts[0] ?? null, fins.at(-1) ?? null) })
-    if (p.cout > 0) {
-      const valeur = dinars((p.cout / p.total) * (p.mille ? 1000 : 1))
+    // Au prix client (maquettes validées le 29/12/2026) quand chaque campagne a le sien ; sinon le coût réel.
+    const prix = prixMoyen(p.lignes)
+    if (prix !== null || p.cout > 0) {
+      const valeur = dinars(prix ?? (p.cout / p.total) * (p.mille ? 1000 : 1))
       cout_moyen = { valeur, resultats: p.nom, mille: p.mille }
       const k = p.lignes.length
       tuiles.push({
@@ -129,7 +131,8 @@ function resume(lignes: LigneCampagne[], p: Principal | null) {
   const meme = p ? lignes.filter((l) => l.lancee && l.resultats === p.nom && l.c.resultat > 0) : []
   const total = meme.reduce((s, l) => s + l.c.resultat, 0)
   const cout = meme.reduce((s, l) => s + l.cout, 0)
-  return { campagnes: lignes.length, cout_da: dinars(lignes.reduce((s, l) => s + l.cout, 0)), resultat_principal: p ? { nom: p.nom, nombre: total, cout_moyen_da: total > 0 && cout > 0 ? dinars((cout / total) * (p.mille ? 1000 : 1)) : null } : null }
+  const prix = prixMoyen(meme)
+  return { campagnes: lignes.length, cout_da: dinars(lignes.reduce((s, l) => s + l.cout, 0)), resultat_principal: p ? { nom: p.nom, nombre: total, cout_moyen_da: prix !== null ? dinars(prix) : total > 0 && cout > 0 ? dinars((cout / total) * (p.mille ? 1000 : 1)) : null } : null }
 }
 
 export type DossierRapport = { dossier: Dossier; titre: string; tete: { tuiles: Tuile[]; cout_moyen: CoutMoyen | null } }
@@ -148,6 +151,9 @@ export async function dossierRapport(client: Client, periode: Periode, jour: str
   // Le coût pour le client d'une unité de la monnaie du compte Meta, campagne par campagne : son coût dans le rapport
   // (consommé et commission compris) divisé par sa dépense chez Meta. Tout le détail Meta passe par lui.
   const facteur = new Map<string, number>()
+  // Au prix client (maquettes validées le 29/12/2026), le coût d'un résultat suit le prix de la campagne : celui d'une pub, ou
+  // d'un mois, est son coût réel multiplié par « prix ÷ coût réel d'un résultat de la campagne ». Les montants restent réels.
+  const echelle = new Map<string, number>()
   for (const l of lignes) {
     const id = ids.get(l.c.id)
     const m = id ? detail?.campagnes.find((x) => x.id === id) : undefined
@@ -155,6 +161,9 @@ export async function dossierRapport(client: Client, periode: Periode, jour: str
     meta.set(l.c.id, m)
     ligneDe.set(id, l)
     if (n(m.depense) > 0 && l.cout > 0) facteur.set(id, l.cout / n(m.depense))
+    const prix = prixPrevu(l)
+    const reel = l.c.resultat > 0 && l.cout > 0 ? (l.cout / l.c.resultat) * (l.objectif?.cpm ? 1000 : 1) : 0
+    if (prix !== null && reel > 0) echelle.set(id, prix / reel)
   }
   const p = principal(lignes)
   const duPrincipal = new Set(p ? p.lignes.flatMap((l) => (ids.get(l.c.id) ? [ids.get(l.c.id) as string] : [])) : [])
@@ -203,7 +212,7 @@ export async function dossierRapport(client: Client, periode: Periode, jour: str
         cout_da: cout === null ? null : dinars(cout),
         resultat_nom: a.resultat_type ? resultatMeta(a.resultat_type) : l.resultats,
         resultats: res,
-        cout_par_resultat_da: cout !== null && res > 0 ? dinars((cout / res) * (mille ? 1000 : 1)) : null,
+        cout_par_resultat_da: cout !== null && res > 0 ? dinars((cout / res) * (mille ? 1000 : 1) * (echelle.get(a.campagne) ?? 1)) : null,
         par_mille: mille,
         impressions: n(a.impressions),
         couverture: n(a.couverture),
@@ -224,7 +233,7 @@ export async function dossierRapport(client: Client, periode: Periode, jour: str
     o.cout += n(x.depense) * f
     if (champ && duPrincipal.has(x.campagne)) {
       o.nombre += n(x[champ])
-      o.coutPrincipal += n(x.depense) * f
+      o.coutPrincipal += n(x.depense) * f * (echelle.get(x.campagne) ?? 1)
     }
     parMois.set(x.mois, o)
   }

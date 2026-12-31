@@ -259,6 +259,9 @@ export type Campagne = {
   nom_plateforme?: string
   // Son objectif est celui du plan média, posé à la main (0 : sans objectif) : il ne se recalcule plus sur ce qu'elle a dépensé.
   objectif_du_plan?: boolean
+  // Son prix client (maquettes validées le 29/12/2026) : ce que le client paie un résultat dans mon plan média, en dinars
+  // (pour 1 000 impressions au CPM). Son client voit ce prix comme coût par résultat. Rien : il voit son coût réel.
+  prix_client?: number | null
   // Sa campagne sur Meta, quand elle est reliée : ses chiffres viennent alors de Meta.
   meta_campagne_id?: string | null
   // Le jour où Rubis l'a publiée sur Meta : son client la voit à partir de là.

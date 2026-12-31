@@ -226,6 +226,20 @@ export const ecartCout = (reel: number, regle: number) => {
 export const objectifCalcule = (budgetUsd: number, cout: number, cpm: boolean) =>
   cout > 0 ? (cpm ? Math.floor(budgetUsd / cout) * 1000 : Math.round(budgetUsd / cout)) : 0
 
+// Le prix client (maquettes validées par Ahmad le 29/12/2026) : ce que le client paie un résultat dans le plan média, en
+// dinars (pour 1 000 impressions au CPM). Le coût prévu en dollars en est tiré au prix du dollar de son budget : pour ce
+// client, 1 $ de pub vaut « budget vendu ÷ vrai budget pub en dollars » DA. Dix décimales, pour que l'objectif tombe juste
+// (3 DA à 662,50 DA le dollar : 200 000 vues, pas 201 258).
+export const daParDollar = (budget: number, dollars: number) => (budget > 0 && dollars > 0 ? budget / dollars : 0)
+export const coutDuPrix = (prix: number, taux: number) => (prix > 0 && taux > 0 ? Math.round((prix / taux) * 1e10) / 1e10 : 0)
+// « 3 », « 2,5 », « 1 000 » : un prix en dinars, au centime près, tel qu'il se relit dans la case.
+export const ecrirePrix = (n: number) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, ' ')
+// Le prix saisi (« 2,55 », « 1 200 ») ; rien s'il est vide ou illisible.
+export const lirePrix = (saisi: string) => {
+  const n = Number(saisi.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'))
+  return saisi.trim() && Number.isFinite(n) ? n : null
+}
+
 // Une campagne déjà terminée, entrée à la main : ce qu'elle a dépensé dans la devise de son compte, ramené au dollar avec le
 // taux du compte, et son coût réel (au CPM, ou par résultat). Rubis n'a pas son plan : son objectif vaut son résultat.
 export function calculPassee(depense: number, tauxDollar: number | null | undefined, resultat: number, cpm: boolean) {
