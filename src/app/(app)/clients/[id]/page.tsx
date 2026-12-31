@@ -14,6 +14,7 @@ import { CadreVueClient } from '@/components/CadreVueClient'
 import { OngletRapport } from '@/components/OngletRapport'
 import { OngletProjets } from '@/components/OngletProjets'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
+import { listerTransferts } from '@/lib/donnees-transferts'
 import { lienBudgetAOuvrir, listerBudgetsAOuvrir, restesDesBudgets } from '@/lib/donnees-budgets-ads'
 import { listerEncaissementsAE } from '@/lib/donnees-encaissements'
 import { MOYENS_AE, cartesMoyens, dansPeriode } from '@/lib/encaissements'
@@ -66,10 +67,11 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
   ])
   if (!client) notFound()
   // Budget Ads (audit du 30/12/2026) : les budgets payés dans une facture mais jamais ouverts, et ce qui reste à dépenser.
-  const [drive, aOuvrir, restes] = await Promise.all([
+  const [drive, aOuvrir, restes, transferts] = await Promise.all([
     moi ? lireConnexionGoogle(moi) : Promise.resolve(null),
     client.budget_ads === 'avance' ? listerBudgetsAOuvrir([client.id]) : Promise.resolve([]),
     restesDesBudgets(budgets),
+    listerTransferts({ client: client.id }),
   ])
   const groupe = groupes.find((g) => g.id === client.groupe_id)
   // Une agence partenaire : ses clients, rangés sous elle. Un client d'agence : son agence.
@@ -353,15 +355,31 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
         sous={[client.contact, client.adresse].filter(Boolean).join(', ') || undefined}
         actions={
           <>
-            <LienBouton href={`/devis/nouveau?client=${client.id}`} genre="principal" icone="plus">
-              Nouveau devis
-            </LienBouton>
+            {!client.en_llc && (
+              <LienBouton href={`/devis/nouveau?client=${client.id}`} genre="principal" icone="plus">
+                Nouveau devis
+              </LienBouton>
+            )}
             <LienBouton href={`/clients/${client.id}/modifier`} icone="crayon">
               Modifier
             </LienBouton>
+            {!client.en_llc && client.type !== 'agence' && (
+              <LienBouton href={`/clients/${client.id}/transferer`} icone="cycle">
+                Transférer vers la LLC
+              </LienBouton>
+            )}
           </>
         }
       />
+      {client.en_llc && (
+        <div className="message ok" role="status" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Icone nom="cycle" />
+          <span>{transferts[0]?.sens === 'vers_llc' ? `Transféré vers la LLC le ${dateFr(transferts[0].le)}.` : 'Transféré vers la LLC.'} Ses factures émises restent ici.</span>
+          <Link href={`/llc/clients/${client.en_llc}`} className="fort" style={{ marginLeft: 'auto' }}>
+            Ouvrir sa fiche dans la LLC
+          </Link>
+        </div>
+      )}
       <Tuiles chiffres={client.type === 'agence' ? chiffresAgence : chiffres} />
       <nav className="onglets controle" aria-label="Fiche client" style={{ alignSelf: 'flex-start' }}>
         {onglets.map(([cle, nom]) => (
@@ -560,6 +578,14 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
       {onglet === 'rapport' && <OngletRapport client={client} sp={sp} />}
       {onglet === 'infos' && (
         <>
+        {transferts.length > 0 && (
+          <section className="pile" style={{ gap: 6 }}>
+            <h2>Historique</h2>
+            {transferts.map((t) => (
+              <span key={t.id}>{t.sens === 'vers_llc' ? `Transféré de l’auto-entreprise vers la LLC le ${dateFr(t.le)}` : `Transféré de la LLC vers l’auto-entreprise le ${dateFr(t.le)}`}</span>
+            ))}
+          </section>
+        )}
         <section className="pile">
           <h2>Coordonnées</h2>
           <dl className="coordonnees">

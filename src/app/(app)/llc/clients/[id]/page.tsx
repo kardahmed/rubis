@@ -3,9 +3,12 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AbonnementsLlc } from '@/components/AbonnementsLlc'
 import { BudgetsLlc } from '@/components/BudgetsLlc'
+import { Pastille } from '@/components/pastilles'
+import { listerProjetsClientLlc } from '@/lib/donnees-missions'
+import { listerTransferts } from '@/lib/donnees-transferts'
 import { ChoixDates } from '@/components/ChoixDates'
 import { Diffusion } from '@/components/meta-campagnes'
-import { Entete, LienBouton, Tuiles } from '@/components/ui'
+import { Entete, Icone, LienBouton, Tuiles } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
 import { liensBudgetsLlc, lireClientLlc, listerBudgetsLlc, listerEncaissementsLlc } from '@/lib/donnees-llc'
 import { MOYENS_LLC, cartesMoyens, dansPeriode } from '@/lib/encaissements'
@@ -32,7 +35,8 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
   const [{ id }, sp] = await Promise.all([params, searchParams])
   const client = await lireClientLlc(id)
   if (!client) notFound()
-  const onglet = sp.onglet === 'campagnes' || sp.onglet === 'budgets' || sp.onglet === 'abonnements' ? sp.onglet : 'infos'
+  const onglet = sp.onglet === 'campagnes' || sp.onglet === 'budgets' || sp.onglet === 'abonnements' || sp.onglet === 'projets' ? sp.onglet : 'infos'
+  const [transferts, projets] = await Promise.all([listerTransferts({ llc: client.id }), onglet === 'projets' ? listerProjetsClientLlc(client.id) : Promise.resolve([])])
   // Ses encaissements par moyen (30/12/2026), sur la période choisie, dans chaque devise à part.
   const jour = aujourdhui()
   const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au), jour)
@@ -44,6 +48,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
     ['campagnes', 'Campagnes'],
     ['budgets', 'Budget Ads'],
     ['abonnements', 'Abonnements'],
+    ['projets', 'Projets'],
   ]
   const [campagnes, liens, budgets] = onglet === 'campagnes' ? await Promise.all([listerCampagnesClientLlc(client.id), liensBudgetsLlc(client.id), listerBudgetsLlc(client.id)]) : [[], new Map<string, string>(), []]
   // Une campagne rattachée à un budget Ads (31/12/2026) est déjà payée par ce budget : rien à facturer sur sa dépense.
@@ -80,13 +85,29 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
             <LienBouton href={`/llc/abonnements/nouveau?client=${client.id}&depuis=${client.id}`} genre="principal" icone="plus">
               Ajouter un abonnement
             </LienBouton>
-          ) : (
-            <LienBouton href={`/llc/clients/${client.id}/modifier`} icone="crayon">
-              Modifier
-            </LienBouton>
+          ) : onglet === 'projets' ? undefined : (
+            <>
+              <LienBouton href={`/llc/clients/${client.id}/modifier`} icone="crayon">
+                Modifier
+              </LienBouton>
+              {!client.en_ae && (
+                <LienBouton href={`/llc/clients/${client.id}/transferer`} icone="cycle">
+                  Transférer vers l’auto-entreprise
+                </LienBouton>
+              )}
+            </>
           )
         }
       />
+      {client.en_ae && (
+        <div className="message ok" role="status" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Icone nom="cycle" />
+          <span>{transferts[0]?.sens === 'vers_ae' ? `Transféré vers l’auto-entreprise le ${dateFr(transferts[0].le)}.` : 'Transféré vers l’auto-entreprise.'} Ses factures émises restent ici.</span>
+          <Link href={`/clients/${client.en_ae}?onglet=infos`} className="fort" style={{ marginLeft: 'auto' }}>
+            Ouvrir sa fiche dans l’auto-entreprise
+          </Link>
+        </div>
+      )}
       <nav className="onglets controle" aria-label="Fiche client" style={{ alignSelf: 'flex-start' }}>
         {onglets.map(([cle, nom]) => (
           <Link key={cle} href={cle === 'infos' ? `/llc/clients/${client.id}` : `/llc/clients/${client.id}?onglet=${cle}`} aria-current={cle === onglet ? 'true' : undefined}>
@@ -113,6 +134,55 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
           ))}
         </section>
       )}
+      {onglet === 'infos' && transferts.length > 0 && (
+        <section className="pile" style={{ gap: 6 }}>
+          <h2>Historique</h2>
+          {transferts.map((t) => (
+            <span key={t.id}>{t.sens === 'vers_llc' ? `Transféré de l’auto-entreprise vers la LLC le ${dateFr(t.le)}` : `Transféré de la LLC vers l’auto-entreprise le ${dateFr(t.le)}`}</span>
+          ))}
+        </section>
+      )}
+      {onglet === 'projets' &&
+        (projets.length === 0 ? (
+          <div className="bloc vide">
+            <p>Aucun projet pour {client.nom}.</p>
+          </div>
+        ) : (
+          <div className="tableau bloc pj-defile">
+            <table style={{ minWidth: 560 }}>
+              <thead>
+                <tr>
+                  <th scope="col">Projet</th>
+                  <th scope="col">Début</th>
+                  <th scope="col">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projets.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <Link href={`/clients/${p.client_id}/projets/${p.id}`} className="fort">
+                        {p.nom}
+                      </Link>
+                    </td>
+                    <td>{dateFr(p.debut)}</td>
+                    <td>
+                      {p.statut === 'termine' ? (
+                        <Pastille genre="discret" icone="coche">
+                          Terminé
+                        </Pastille>
+                      ) : (
+                        <Pastille genre="ok" icone="horloge">
+                          En cours
+                        </Pastille>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
       {onglet === 'infos' && (
         <section className="pile">
           <dl className="coordonnees">

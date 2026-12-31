@@ -59,6 +59,8 @@ export type ClientLlc = {
   marge_pct: number
   frais_pct: number
   created_at: string
+  // Transféré dans l'auto-entreprise (31/12/2026) : sa fiche là-bas. La fiche d'ici reste, cachée de la liste.
+  en_ae?: string | null
 }
 
 // Ce qui est facturé au client sur une dépense pub : dépense × (1 + marge) × (1 + frais de transaction). Vu par Ahmad seul.

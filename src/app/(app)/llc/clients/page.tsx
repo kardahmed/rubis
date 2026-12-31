@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: 'Clients de la LLC' }
 
 // Les clients de la LLC (partie 3, maquette du 05/12/2026) : hors d'Algérie, payés en dollars ou en euros.
 export default async function ClientsLlc() {
-  const clients = await listerClientsLlc()
+  // Un client parti dans l'auto-entreprise (31/12/2026) n'est plus dans la liste ; sa fiche reste, pour ses factures émises.
+  const clients = (await listerClientsLlc()).filter((c) => !c.en_ae)
   return (
     <>
       <Entete

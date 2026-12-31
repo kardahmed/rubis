@@ -15,7 +15,7 @@ async function lireLlcLu(): Promise<Llc> {
 }
 
 // Sa marge et ses frais (30/12/2026) : à 0 tant que la colonne n'est pas lue.
-const CHAMPS_CLIENT = 'id,nom,pays,adresse,email,numero_fiscal,devise,paiement,marge_pct,frais_pct,created_at'
+const CHAMPS_CLIENT = 'id,nom,pays,adresse,email,numero_fiscal,devise,paiement,marge_pct,frais_pct,en_ae,created_at'
 const versClientLlc = (c: Record<string, unknown>): ClientLlc => ({ ...(c as ClientLlc), marge_pct: Number(c.marge_pct ?? 0), frais_pct: Number(c.frais_pct ?? 0) })
 
 export async function listerClientsLlc(): Promise<ClientLlc[]> {

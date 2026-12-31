@@ -24,7 +24,8 @@ export type LiensMission = {
 export async function listerMissions(clientId: string): Promise<MissionComplete[]> {
   if (!estIdentifiant(clientId)) return []
   const supabase = await createClient()
-  const { data, error } = await supabase.from('missions').select(MISSION).eq('client_id', clientId).order('debut', { ascending: false })
+  // Les projets d'un client parti dans la LLC (31/12/2026) l'y suivent : ils ne se lisent plus ici.
+  const { data, error } = await supabase.from('missions').select(MISSION).eq('client_id', clientId).is('llc_client_id', null).order('debut', { ascending: false })
   if (error) {
     if (absente(error)) return []
     throw new Error(`Lecture des projets : ${error.message}`)
@@ -131,4 +132,13 @@ export async function listerTachesPlanning(): Promise<TachePlanning[]> {
     const m = parMission.get(t.mission_id)
     return { ...t, mission_nom: m?.nom ?? '', client_id: m?.client_id ?? '', client_nom: m?.clients?.nom ?? '', page_titre: t.page_id ? (titres.get(t.page_id) ?? '') : 'Brief' }
   })
+}
+
+// Les projets d'un client de la LLC venu de l'auto-entreprise (31/12/2026) : leur fiche reste celle de l'auto-entreprise.
+export type ProjetLlc = { id: string; nom: string; statut: 'en_cours' | 'termine'; debut: string; client_id: string }
+export async function listerProjetsClientLlc(llcClientId: string): Promise<ProjetLlc[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('missions').select('id,nom,statut,debut,client_id').eq('llc_client_id', llcClientId).order('debut', { ascending: false })
+  if (error) return []
+  return (data ?? []) as ProjetLlc[]
 }

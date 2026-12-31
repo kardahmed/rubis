@@ -41,6 +41,8 @@ export type Client = {
   plateformes: string[]
   // Tracking testé par moi, une fois les accès reçus.
   tracking_ok_le: string | null
+  // Transféré dans la LLC (31/12/2026) : sa fiche de la LLC. La fiche d'ici reste, cachée de la liste, pour son historique.
+  en_llc?: string | null
   // Client d'une agence partenaire : rangé sous elle, il ne voit pas Rubis. Ajouté par l'agence, dans son espace, ou par moi.
   agence_id: string | null
   ajoute_par_agence: boolean

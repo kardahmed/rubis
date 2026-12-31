@@ -12,7 +12,9 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
   const jour = await jourCourant()
   const { q } = await searchParams
   const recherche = (Array.isArray(q) ? q[0] : q) ?? ''
-  const [tous, factures, abonnements, groupes] = await Promise.all([listerClients(), listerFactures(), listerAbonnements(), listerGroupes()])
+  const [lus, factures, abonnements, groupes] = await Promise.all([listerClients(), listerFactures(), listerAbonnements(), listerGroupes()])
+  // Un client parti dans la LLC (31/12/2026) n'est plus dans la liste ; sa fiche reste, pour ses factures émises.
+  const tous = lus.filter((c) => !c.en_llc)
   const mot = recherche.trim().toLowerCase()
   const annee = jour.slice(0, 4)
   const nomGroupe = new Map(groupes.map((g) => [g.id, g.nom]))
