@@ -18,9 +18,26 @@ export type Llc = {
   // Sa série de numéros : le début (« INV 2026- ») et le prochain numéro.
   prefixe: string
   prochain: number
+  // Celle de ses devis (31/12/2026) : « QUO 2026- » et le prochain numéro.
+  prefixe_devis: string
+  prochain_devis: number
 }
-export const LLC_VIDE: Llc = { nom: '', pays: '', adresse: '', email: '', telephone: '', ein: '', virement_usd: '', virement_eur: '', prefixe: `INV ${new Date().getFullYear()}-`, prochain: 1 }
+export const LLC_VIDE: Llc = {
+  nom: '',
+  pays: '',
+  adresse: '',
+  email: '',
+  telephone: '',
+  ein: '',
+  virement_usd: '',
+  virement_eur: '',
+  prefixe: `INV ${new Date().getFullYear()}-`,
+  prochain: 1,
+  prefixe_devis: `QUO ${new Date().getFullYear()}-`,
+  prochain_devis: 1,
+}
 export const numeroSuivant = (llc: Llc) => `${llc.prefixe}${String(llc.prochain).padStart(3, '0')}`
+export const numeroDevisSuivant = (llc: Llc) => `${llc.prefixe_devis}${String(llc.prochain_devis).padStart(3, '0')}`
 
 export type ClientLlc = {
   id: string
@@ -169,3 +186,30 @@ const PAYS_EN: Record<string, string> = {
 export const paysEnAnglais = (p: string) => PAYS_EN[p.trim()] ?? p.trim()
 const MOIS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const dateAnglais = (iso: string) => `${MOIS_EN[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`
+
+// ---------- Devis de la LLC (31/12/2026) : comme ses factures, en anglais, avec leur propre série ----------
+
+export type StatutDevisLlc = 'brouillon' | 'envoye' | 'accepte' | 'refuse'
+export type DevisLlc = {
+  id: string
+  client_id: string
+  statut: StatutDevisLlc
+  numero: string | null
+  date: string
+  // Valable jusqu'au.
+  validite: string
+  devise: DeviseLlc
+  objet: string
+  remise_type: RemiseLlc
+  remise_valeur: number
+  // La facture tirée du devis accepté.
+  facture_id: string | null
+  created_at: string
+  lignes: LigneLlc[]
+  client_nom: string
+  client_pays: string
+}
+export const totalDevisLlc = (d: Pick<DevisLlc, 'lignes' | 'remise_type' | 'remise_valeur'>) => {
+  const sousTotal = totalFacture(d.lignes)
+  return Math.round((sousTotal - montantRemiseLlc(sousTotal, d.remise_type, d.remise_valeur)) * 100) / 100
+}

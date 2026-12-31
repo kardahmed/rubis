@@ -1,7 +1,7 @@
 import { cache } from 'react'
 // Lectures de la LLC : ses informations et ses clients. Ses tables sont à part de celles de l'auto-entreprise.
 import { estIdentifiant } from './donnees'
-import { LLC_VIDE, type ClientLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
+import { LLC_VIDE, type ClientLlc, type DevisLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
 import { COLONNES_COMPTE_LLC, COLONNES_MOUVEMENT_LLC, typerCompteLlc, typerMouvementLlc, type CompteLlc, type MouvementLlc, type ReglementLlc } from './tresorerie-llc'
 import type { SoldeBanque } from './tresorerie'
 import { createClient } from './supabase/server'
@@ -9,9 +9,9 @@ import { createClient } from './supabase/server'
 // Ses informations : vides tant qu'il ne les a pas enregistrées.
 async function lireLlcLu(): Promise<Llc> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain').maybeSingle()
+  const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain,prefixe_devis,prochain_devis').maybeSingle()
   if (error) throw new Error(`Lecture des informations de la LLC : ${error.message}`)
-  return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain) } : LLC_VIDE
+  return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain), prochain_devis: Number((data as Llc).prochain_devis) } : LLC_VIDE
 }
 
 // Sa marge et ses frais (30/12/2026) : à 0 tant que la colonne n'est pas lue.
@@ -175,4 +175,34 @@ export async function listerEncaissementsLlc(): Promise<EncaissementLlc[]> {
     client_nom: f?.llc_clients?.nom ?? '',
     devise: f?.devise ?? 'USD',
   }))
+}
+
+// ---------- Devis de la LLC (31/12/2026) ----------
+
+const CHAMPS_DEVIS = 'id,client_id,statut,numero,date,validite,devise,objet,remise_type,remise_valeur,facture_id,created_at,llc_clients(nom,pays),llc_devis_lignes(designation,detail,quantite,prix,position)'
+type DevisBrut = Omit<DevisLlc, 'lignes' | 'client_nom' | 'client_pays'> & { llc_clients: { nom: string; pays: string } | null; llc_devis_lignes: LigneBrute[] | null }
+const versDevis = ({ llc_clients, llc_devis_lignes, ...d }: DevisBrut): DevisLlc => ({
+  ...d,
+  remise_valeur: Number(d.remise_valeur ?? 0),
+  client_nom: llc_clients?.nom ?? '',
+  client_pays: llc_clients?.pays ?? '',
+  lignes: [...(llc_devis_lignes ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((l) => ({ designation: l.designation, detail: l.detail, quantite: Number(l.quantite), prix: Number(l.prix) })),
+})
+
+export async function listerDevisLlc(): Promise<DevisLlc[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_devis').select(CHAMPS_DEVIS).order('date', { ascending: false }).order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des devis de la LLC : ${error.message}`)
+  const devis = (data as unknown as DevisBrut[]).map(versDevis)
+  return [...devis.filter((d) => d.statut === 'brouillon'), ...devis.filter((d) => d.statut !== 'brouillon')]
+}
+
+export async function lireDevisLlc(id: string): Promise<DevisLlc | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_devis').select(CHAMPS_DEVIS).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du devis de la LLC : ${error.message}`)
+  return data ? versDevis(data as unknown as DevisBrut) : null
 }

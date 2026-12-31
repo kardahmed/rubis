@@ -56,6 +56,7 @@ const GROUPES_LLC: { titre?: string; entrees: Entree[] }[] = [
   {
     titre: 'Ventes',
     entrees: [
+      { href: '/llc/devis', label: 'Devis', icone: 'devis' },
       { href: '/llc/factures', label: 'Factures', icone: 'facture' },
       { href: '/llc/clients', label: 'Clients', icone: 'clients' },
     ],

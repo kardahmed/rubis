@@ -19,12 +19,12 @@ function ListePays() {
   )
 }
 
-function Section({ titre, aide, children }: { titre: string; aide: string; children: ReactNode }) {
+function Section({ titre, aide, children }: { titre: string; aide?: string; children: ReactNode }) {
   return (
     <section className="section">
       <div className="section-titre">
         <h2>{titre}</h2>
-        <p className="note">{aide}</p>
+        {aide && <p className="note">{aide}</p>}
       </div>
       <div className="section-corps">{children}</div>
     </section>
@@ -85,6 +85,10 @@ export function FormInfosLlc({ llc }: { llc: Llc }) {
             La prochaine facture de la LLC portera le numéro {numeroSuivant(llc)}. Elles partent en anglais.
           </span>
         </p>
+      </Section>
+      <Section titre="Devis de la LLC">
+        <Champ id="prefixe_devis" label="Début des numéros" taille="moyen" maxLength={20} defaultValue={v('prefixe_devis')} required />
+        <Champ id="prochain_devis" label="Prochain numéro" taille="moyen" droite inputMode="numeric" defaultValue={v('prochain_devis')} />
       </Section>
     </form>
   )
