@@ -409,7 +409,7 @@ export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
   return (
     <div className="tuiles">
       {chiffres.map((c) => {
-        const classe = `tuile-chiffre${c.ton ? ` ${c.ton}` : ''}${c.href ? ' lien' : ''}`
+        const classe = `tuile-chiffre${c.ton ? ` ${c.ton}` : ''}${c.href ? ' tuile-lien' : ''}`
         const contenu = (
           <>
             <div className="valeur">{c.valeur}</div>

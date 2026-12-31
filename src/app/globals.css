@@ -1606,15 +1606,15 @@ dialog.confirmation > .dialogue {
   color: var(--sombre);
 }
 /* Une carte qui filtre ou ouvre ce qu'elle compte (30/12/2026) : un lien, bordée quand son filtre est en cours. */
-a.tuile-chiffre.lien {
+a.tuile-chiffre.tuile-lien {
   color: inherit;
   text-decoration: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-a.tuile-chiffre.lien:hover {
+a.tuile-chiffre.tuile-lien:hover {
   border-color: var(--gris);
 }
-a.tuile-chiffre.lien[aria-current='true'] {
+a.tuile-chiffre.tuile-lien[aria-current='true'] {
   border-color: var(--rouge-profond);
   box-shadow: 0 0 0 1px var(--rouge-profond) inset, var(--ombre-carte);
 }
