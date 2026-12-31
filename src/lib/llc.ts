@@ -24,6 +24,9 @@ export type Llc = {
   // Et celle de ses bons de commande : « PO 2026- » et le prochain numéro.
   prefixe_bc: string
   prochain_bc: number
+  // Et celle de ses avoirs : « CN 2026- » et le prochain numéro.
+  prefixe_avoir: string
+  prochain_avoir: number
 }
 export const LLC_VIDE: Llc = {
   nom: '',
@@ -40,6 +43,8 @@ export const LLC_VIDE: Llc = {
   prochain_devis: 1,
   prefixe_bc: `PO ${new Date().getFullYear()}-`,
   prochain_bc: 1,
+  prefixe_avoir: `CN ${new Date().getFullYear()}-`,
+  prochain_avoir: 1,
 }
 export const numeroSuivant = (llc: Llc) => `${llc.prefixe}${String(llc.prochain).padStart(3, '0')}`
 export const numeroDevisSuivant = (llc: Llc) => `${llc.prefixe_devis}${String(llc.prochain_devis).padStart(3, '0')}`
@@ -113,7 +118,13 @@ export type FactureLlc = {
   // Ses paiements (lot 3) et ce qui est déjà payé.
   paiements: PaiementFactureLlc[]
   paye: number
+  // Ses avoirs (31/12/2026) et leur total ; d'où elle vient et où elle est allée, en cas de transfert entre les entités.
+  avoirs?: AvoirLlc[]
+  avoir?: number
+  vers_ae?: string | null
+  de_ae?: string | null
 }
+export type AvoirLlc = { id: string; numero: string; date: string; montant: number; motif: string }
 // Le moyen d'un encaissement (30/12/2026) : celui de la facture, ou un chèque, avec son numéro, sa banque et sa photo.
 export type ModeEncaissementLlc = PaiementLlc | 'cheque'
 export type PaiementFactureLlc = {
@@ -162,10 +173,13 @@ export const montantAnglais = (n: number, devise: DeviseLlc) =>
 
 // L'état d'une facture de la LLC, comme pour l'auto-entreprise : brouillon, non payée, en retard, partielle, payée.
 // `paye` : ce qui a déjà été reçu.
-export const etatFactureLlc = (f: FactureLlc, jour: string, paye = f.paye): { etat: 'brouillon' | 'nonpayee' | 'retard' | 'partielle' | 'payee'; retard: number; reste: number } => {
+// Un avoir (31/12/2026) réduit ce qui reste à payer ; s'il couvre toute la facture, elle est annulée par avoir.
+export const etatFactureLlc = (f: FactureLlc, jour: string, paye = f.paye): { etat: 'brouillon' | 'nonpayee' | 'retard' | 'partielle' | 'payee' | 'annulee'; retard: number; reste: number } => {
   const total = totalAPayer(f)
-  const reste = Math.max(0, Math.round((total - paye) * 100) / 100)
+  const avoir = Number(f.avoir ?? 0)
+  const reste = Math.max(0, Math.round((total - paye - avoir) * 100) / 100)
   if (f.statut === 'brouillon') return { etat: 'brouillon', retard: 0, reste: total }
+  if (avoir > 0 && avoir >= total - 0.004) return { etat: 'annulee', retard: 0, reste: 0 }
   if (reste <= 0) return { etat: 'payee', retard: 0, reste: 0 }
   const retard = Math.round((Date.parse(jour) - Date.parse(f.echeance)) / 86_400_000)
   if (retard > 0) return { etat: 'retard', retard, reste }

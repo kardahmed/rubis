@@ -9,9 +9,9 @@ import { createClient } from './supabase/server'
 // Ses informations : vides tant qu'il ne les a pas enregistrées.
 async function lireLlcLu(): Promise<Llc> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain,prefixe_devis,prochain_devis,prefixe_bc,prochain_bc').maybeSingle()
+  const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain,prefixe_devis,prochain_devis,prefixe_bc,prochain_bc,prefixe_avoir,prochain_avoir').maybeSingle()
   if (error) throw new Error(`Lecture des informations de la LLC : ${error.message}`)
-  return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain), prochain_devis: Number((data as Llc).prochain_devis), prochain_bc: Number((data as Llc).prochain_bc) } : LLC_VIDE
+  return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain), prochain_devis: Number((data as Llc).prochain_devis), prochain_bc: Number((data as Llc).prochain_bc), prochain_avoir: Number((data as Llc).prochain_avoir) } : LLC_VIDE
 }
 
 // Sa marge et ses frais (30/12/2026) : à 0 tant que la colonne n'est pas lue.
@@ -36,21 +36,25 @@ export async function lireClientLlc(id: string): Promise<ClientLlc | null> {
 // ---------- Factures de la LLC (lot 2) ----------
 
 const CHAMPS_FACTURE =
-  'id,client_id,statut,numero,date,echeance,devise,paiement,lien_stripe,objet,remise_type,remise_valeur,projet_id,created_at,llc_clients(nom,pays),llc_lignes(designation,detail,quantite,prix,position),llc_paiements(id,date,montant,frais,mode,compte_id,created_at,cheque_numero,cheque_banque,justificatif)'
+  'id,client_id,statut,numero,date,echeance,devise,paiement,lien_stripe,objet,remise_type,remise_valeur,projet_id,vers_ae,de_ae,created_at,llc_clients(nom,pays),llc_lignes(designation,detail,quantite,prix,position),llc_paiements(id,date,montant,frais,mode,compte_id,created_at,cheque_numero,cheque_banque,justificatif),llc_avoirs(id,numero,date,montant,motif)'
 type LigneBrute = { designation: string; detail: string; quantite: number | string; prix: number | string; position: number }
 type PaiementBrut = Omit<PaiementFactureLlc, 'montant' | 'frais'> & { montant: number | string; frais: number | string }
-type FactureBrute = Omit<FactureLlc, 'lignes' | 'client_nom' | 'client_pays' | 'paiements' | 'paye'> & {
+type FactureBrute = Omit<FactureLlc, 'lignes' | 'client_nom' | 'client_pays' | 'paiements' | 'paye' | 'avoirs' | 'avoir'> & {
   llc_clients: { nom: string; pays: string } | null
   llc_lignes: LigneBrute[] | null
   llc_paiements: PaiementBrut[] | null
+  llc_avoirs: { id: string; numero: string; date: string; montant: number | string; motif: string }[] | null
 }
 
-const versFacture = ({ llc_clients, llc_lignes, llc_paiements, ...f }: FactureBrute): FactureLlc => {
+const versFacture = ({ llc_clients, llc_lignes, llc_paiements, llc_avoirs, ...f }: FactureBrute): FactureLlc => {
   const paiements = [...(llc_paiements ?? [])]
     .map((p) => ({ ...p, montant: Number(p.montant), frais: Number(p.frais) }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at))
+  const avoirs = [...(llc_avoirs ?? [])].map((a) => ({ ...a, montant: Number(a.montant) })).sort((a, b) => a.date.localeCompare(b.date) || a.numero.localeCompare(b.numero))
   return {
     ...f,
+    avoirs,
+    avoir: Math.round(avoirs.reduce((t, a) => t + a.montant * 100, 0)) / 100,
     remise_valeur: Number(f.remise_valeur ?? 0),
     client_nom: llc_clients?.nom ?? '',
     client_pays: llc_clients?.pays ?? '',

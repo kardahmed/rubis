@@ -62,3 +62,43 @@ export async function transfererVersAe(_: Etat, formData: FormData): Promise<Eta
   revalidatePath('/', 'layout')
   redirect(`/clients/${data as string}?onglet=infos`)
 }
+
+// ---------- Une facture émise d'une entité à l'autre (spec B, lot 2) ----------
+// Un avoir l'annule là où elle est née ; une nouvelle facture du même montant naît en face, et ses encaissements la suivent.
+
+const MESSAGES_FACTURE: [RegExp, string][] = [
+  [/compte de la LLC/, 'Choisis le compte de la LLC qui reçoit ses encaissements.'],
+  [/avoir/, 'Cette facture a déjà un avoir : elle ne se transfère plus.'],
+  [/budget/, 'Cette facture a ouvert un budget payé d’avance : elle reste où elle est.'],
+  [/remplacée/, 'Cette facture est déjà remplacée.'],
+  [/pas dans/, 'Transfère d’abord le client.'],
+]
+const messageFacture = (message: string) => MESSAGES_FACTURE.find(([re]) => re.test(message))?.[1] ?? 'Le transfert n’a pas pu se faire. Rien n’a bougé : réessaie.'
+
+export async function transfererFactureVersLlc(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const id = String(formData.get('facture_id') ?? '')
+  const taux = lireDecimal(formData.get('taux'), 0, 1000000)
+  if (taux <= 0) return { erreur: 'Donne le taux : combien de dinars pour 1 $ ou 1 €.', valeurs }
+  const compte = String(formData.get('compte_id') ?? '')
+  const { data, error } = await supabase.rpc('transferer_facture_vers_llc', { p_facture: id, p_taux: taux, p_compte: compte || null })
+  if (error || !data) return { erreur: messageFacture(error?.message ?? ''), valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`/llc/factures/${data as string}`)
+}
+
+export async function transfererFactureVersAe(_: Etat, formData: FormData): Promise<Etat> {
+  const valeurs = saisies(formData)
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION, valeurs }
+  const id = String(formData.get('facture_id') ?? '')
+  const taux = lireDecimal(formData.get('taux'), 0, 1000000)
+  if (taux <= 0) return { erreur: 'Donne le taux : combien de dinars pour 1 $ ou 1 €.', valeurs }
+  const compte = String(formData.get('compte_id') ?? '')
+  const { data, error } = await supabase.rpc('transferer_facture_vers_ae', { p_facture: id, p_taux: taux, p_compte: compte || null })
+  if (error || !data) return { erreur: messageFacture(error?.message ?? ''), valeurs }
+  revalidatePath('/', 'layout')
+  redirect(`/factures/${data as string}`)
+}

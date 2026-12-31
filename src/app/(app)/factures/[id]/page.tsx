@@ -62,6 +62,15 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
     // Corriger : la facture qui remplace celle-ci, ou celle qu'elle remplace.
     supabase.from('factures').select('id,numero,remplacee_par').or(`id.eq.${facture.id},remplacee_par.eq.${facture.id}`),
   ])
+  // Transfert entre les entités (31/12/2026) : la facture de la LLC qui la remplace, ou celle qu'elle remplace.
+  const { data: croisement } = await supabase.from('factures').select('vers_llc,de_llc').eq('id', facture.id).maybeSingle()
+  const versLlc = (croisement as { vers_llc: string | null; de_llc: string | null } | null)?.vers_llc ?? null
+  const deLlc = (croisement as { vers_llc: string | null; de_llc: string | null } | null)?.de_llc ?? null
+  const numerosLlc = new Map<string, string>()
+  if (versLlc || deLlc) {
+    const { data } = await supabase.from('llc_factures').select('id,numero').in('id', [versLlc, deLlc].filter(Boolean) as string[])
+    for (const f of (data ?? []) as { id: string; numero: string | null }[]) numerosLlc.set(f.id, f.numero ?? '')
+  }
   const liens = (remplacement.data ?? []) as { id: string; numero: string | null; remplacee_par: string | null }[]
   const remplaceePar = liens.find((f) => f.id === facture.id)?.remplacee_par ?? null
   const nouvelle = remplaceePar ? (await supabase.from('factures').select('id,numero').eq('id', remplaceePar).maybeSingle()).data : null
@@ -112,6 +121,18 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
                 <Link href={`/factures/${ancienne.id}`}>{ancienne.numero}</Link>
               </>
             )}
+            {versLlc && (
+              <>
+                {' · transférée vers la LLC : '}
+                <Link href={`/llc/factures/${versLlc}`}>{numerosLlc.get(versLlc)}</Link>
+              </>
+            )}
+            {deLlc && (
+              <>
+                {' · remplace la facture de la LLC '}
+                <Link href={`/llc/factures/${deLlc}`}>{numerosLlc.get(deLlc)}</Link>
+              </>
+            )}
           </>
         }
         actions={
@@ -122,7 +143,13 @@ export default async function FicheFacture({ params }: { params: Promise<{ id: s
               texte={`Facture ${facture.numero}, ${facture.client_nom} : ${da(aPayer)}.`}
             />
             <ApercuPdf href={`/factures/${facture.id}/pdf`} nom={`Facture ${facture.numero}`} />
-            {!remplaceePar && facture.avoir < facture.total && (
+            {!remplaceePar && !versLlc && facture.avoir === 0 && client?.en_llc && (
+              <Link href={`/factures/${facture.id}/transferer`} className={classeBouton()}>
+                <Icone nom="cycle" />
+                Transférer vers la LLC
+              </Link>
+            )}
+            {!remplaceePar && !versLlc && facture.avoir < facture.total && (
               <Link href={`/factures/${facture.id}/corriger`} className={classeBouton()}>
                 <Icone nom="crayon" />
                 Corriger

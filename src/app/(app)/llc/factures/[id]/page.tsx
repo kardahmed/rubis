@@ -6,7 +6,8 @@ import { EditeurFactureLlc } from '@/components/EditeurFactureLlc'
 import { PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, joursEntre } from '@/lib/calculs'
-import { lireFactureLlc, lireLlc, listerClientsLlc, listerComptesLlc } from '@/lib/donnees-llc'
+import { lireClientLlc, lireFactureLlc, lireLlc, listerClientsLlc, listerComptesLlc } from '@/lib/donnees-llc'
+import { createClient } from '@/lib/supabase/server'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
 import { HORS_CA, etatFactureLlc, montantLlc, nomDevise, nomEncaissementLlc, nomPaiement, montantRemiseLlc, numeroSuivant, totalAPayer, totalFacture, totalLigne } from '@/lib/llc'
 
@@ -23,7 +24,16 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
     return <EditeurFactureLlc key={facture.id} facture={facture} clients={clients} projets={projets} prochain={numeroSuivant(llc)} jour={aujourdhui()} />
   }
 
-  const [projets, comptesLlc] = await Promise.all([listerProjets(), listerComptesLlc()])
+  const [projets, comptesLlc, client] = await Promise.all([listerProjets(), listerComptesLlc(), lireClientLlc(facture.client_id)])
+  // Transfert entre les entités (31/12/2026) : le numéro de la facture de l'auto-entreprise d'où elle vient, ou qui la remplace.
+  const autres = [facture.vers_ae, facture.de_ae].filter(Boolean) as string[]
+  const numeros = new Map<string, string>()
+  if (autres.length) {
+    const supabase = await createClient()
+    const { data } = await supabase.from('factures').select('id,numero').in('id', autres)
+    for (const f of (data ?? []) as { id: string; numero: string | null }[]) numeros.set(f.id, f.numero ?? '')
+  }
+  const transferable = !facture.vers_ae && Boolean(client?.en_ae) && !(facture.avoirs ?? []).length
   const comptes = new Map(comptesLlc.map((c) => [c.id, c.nom]))
   // Le projet de la facture (l'agence d'office), quand il y en a plusieurs.
   const projet = projets.length > 1 ? projets.find((p) => p.id === projetOuAgence(facture.projet_id, projets)) : undefined
@@ -45,6 +55,12 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
         actions={
           <>
             <ApercuPdf href={`/llc/factures/${facture.id}/pdf`} nom={`Invoice ${facture.numero}`} />
+            {transferable && (
+              <Link href={`/llc/factures/${facture.id}/transferer`} className={classeBouton()}>
+                <Icone nom="cycle" />
+                Transférer vers l’auto-entreprise
+              </Link>
+            )}
             {reste > 0 && (
               <Link href={`/llc/factures/${facture.id}/paiement`} className={classeBouton('principal')}>
                 <Icone nom="plus" />
@@ -54,6 +70,24 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
           </>
         }
       />
+      {facture.vers_ae && (
+        <div className="message ok" role="status" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Icone nom="cycle" />
+          <span>Transférée vers l’auto-entreprise : un avoir l’annule ici, ses encaissements l’ont suivie.</span>
+          <Link href={`/factures/${facture.vers_ae}`} className="fort" style={{ marginLeft: 'auto' }}>
+            Voir la facture {numeros.get(facture.vers_ae) ?? ''}
+          </Link>
+        </div>
+      )}
+      {facture.de_ae && (
+        <div className="message ok" role="status" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Icone nom="cycle" />
+          <span>Remplace la facture {numeros.get(facture.de_ae) ?? ''} de l’auto-entreprise, annulée par avoir.</span>
+          <Link href={`/factures/${facture.de_ae}`} className="fort" style={{ marginLeft: 'auto' }}>
+            Voir l’ancienne facture
+          </Link>
+        </div>
+      )}
       <dl className="reperes">
         <div>
           <dt>Client</dt>
@@ -216,12 +250,51 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
             <span>Payé</span>
             <span className="chiffre">{montantLlc(facture.paye, facture.devise)}</span>
           </div>
+          {(facture.avoir ?? 0) > 0 && (
+            <div>
+              <span>Avoirs</span>
+              <span className="chiffre">− {montantLlc(facture.avoir ?? 0, facture.devise)}</span>
+            </div>
+          )}
           <div className="grand">
             <span>Reste à payer</span>
             <span className="chiffre">{montantLlc(reste, facture.devise)}</span>
           </div>
         </div>
       </section>
+      {(facture.avoirs ?? []).length > 0 && (
+        <section className="pile">
+          <h2>Avoirs</h2>
+          <div className="tableau bloc">
+            <table style={{ minWidth: 560 }}>
+              <thead>
+                <tr>
+                  <th scope="col">Numéro</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Motif</th>
+                  <th scope="col" className="num">
+                    Montant
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(facture.avoirs ?? []).map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      <a href={`/llc/factures/${facture.id}/avoirs/${a.id}/pdf`} target="_blank" rel="noreferrer" className="numero">
+                        {a.numero}
+                      </a>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dateFr(a.date)}</td>
+                    <td>{a.motif || <span className="sous">—</span>}</td>
+                    <td className="num fort">{montantLlc(a.montant, facture.devise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <p className="remarque">
         <Icone nom="info" taille={16} />
         <span>La facture part en anglais. {HORS_CA}</span>
