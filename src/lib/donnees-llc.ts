@@ -1,7 +1,7 @@
 import { cache } from 'react'
 // Lectures de la LLC : ses informations et ses clients. Ses tables sont à part de celles de l'auto-entreprise.
 import { estIdentifiant } from './donnees'
-import { LLC_VIDE, type AbonnementLlc, type ClientLlc, type DeviseLlc, type DevisLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
+import { LLC_VIDE, type AbonnementLlc, type BudgetLlc, type ClientLlc, type DeviseLlc, type DevisLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
 import { COLONNES_COMPTE_LLC, COLONNES_MOUVEMENT_LLC, typerCompteLlc, typerMouvementLlc, type CompteLlc, type MouvementLlc, type ReglementLlc } from './tresorerie-llc'
 import type { SoldeBanque } from './tresorerie'
 import { createClient } from './supabase/server'
@@ -9,9 +9,9 @@ import { createClient } from './supabase/server'
 // Ses informations : vides tant qu'il ne les a pas enregistrées.
 async function lireLlcLu(): Promise<Llc> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain,prefixe_devis,prochain_devis').maybeSingle()
+  const { data, error } = await supabase.from('llc').select('nom,pays,adresse,email,telephone,ein,virement_usd,virement_eur,prefixe,prochain,prefixe_devis,prochain_devis,prefixe_bc,prochain_bc').maybeSingle()
   if (error) throw new Error(`Lecture des informations de la LLC : ${error.message}`)
-  return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain), prochain_devis: Number((data as Llc).prochain_devis) } : LLC_VIDE
+  return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain), prochain_devis: Number((data as Llc).prochain_devis), prochain_bc: Number((data as Llc).prochain_bc) } : LLC_VIDE
 }
 
 // Sa marge et ses frais (30/12/2026) : à 0 tant que la colonne n'est pas lue.
@@ -241,4 +241,41 @@ export async function lireAbonnementLlc(id: string): Promise<AbonnementLlc | nul
   const { data, error } = await supabase.from('llc_abonnements').select(CHAMPS_ABONNEMENT).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture de l’abonnement de la LLC : ${error.message}`)
   return data ? versAbonnement(data as unknown as AbonnementBrut) : null
+}
+
+// ---------- Bons de commande et budgets Ads de la LLC (31/12/2026) ----------
+
+const CHAMPS_BUDGET = 'id,client_id,genre,numero,facture_id,date,devise,budget,commission_pct,part_pct,taux,transaction_pct,etat,llc_factures(numero)'
+type BudgetBrut = Omit<BudgetLlc, 'facture_numero'> & { llc_factures: { numero: string | null } | null }
+const versBudget = ({ llc_factures, ...b }: BudgetBrut): BudgetLlc => ({
+  ...b,
+  facture_numero: llc_factures?.numero ?? null,
+  budget: Number(b.budget),
+  commission_pct: Number(b.commission_pct),
+  part_pct: Number(b.part_pct),
+  taux: Number(b.taux),
+  transaction_pct: Number(b.transaction_pct),
+})
+
+export async function listerBudgetsLlc(clientId: string): Promise<BudgetLlc[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_budgets').select(CHAMPS_BUDGET).eq('client_id', clientId).order('date', { ascending: false }).order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des budgets de la LLC : ${error.message}`)
+  return (data as unknown as BudgetBrut[]).map(versBudget)
+}
+
+export async function lireBudgetLlc(id: string): Promise<BudgetLlc | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_budgets').select(CHAMPS_BUDGET).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture du budget de la LLC : ${error.message}`)
+  return data ? versBudget(data as unknown as BudgetBrut) : null
+}
+
+// Les budgets rattachés aux campagnes d'un client : id de la campagne Meta -> id du budget.
+export async function liensBudgetsLlc(clientId: string): Promise<Map<string, string>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_meta_campagnes').select('meta_campagne_id,budget_id').eq('client_id', clientId).not('budget_id', 'is', null)
+  if (error) return new Map()
+  return new Map(((data ?? []) as { meta_campagne_id: string; budget_id: string }[]).map((x) => [x.meta_campagne_id, x.budget_id]))
 }

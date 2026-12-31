@@ -21,6 +21,9 @@ export type Llc = {
   // Celle de ses devis (31/12/2026) : « QUO 2026- » et le prochain numéro.
   prefixe_devis: string
   prochain_devis: number
+  // Et celle de ses bons de commande : « PO 2026- » et le prochain numéro.
+  prefixe_bc: string
+  prochain_bc: number
 }
 export const LLC_VIDE: Llc = {
   nom: '',
@@ -35,9 +38,12 @@ export const LLC_VIDE: Llc = {
   prochain: 1,
   prefixe_devis: `QUO ${new Date().getFullYear()}-`,
   prochain_devis: 1,
+  prefixe_bc: `PO ${new Date().getFullYear()}-`,
+  prochain_bc: 1,
 }
 export const numeroSuivant = (llc: Llc) => `${llc.prefixe}${String(llc.prochain).padStart(3, '0')}`
 export const numeroDevisSuivant = (llc: Llc) => `${llc.prefixe_devis}${String(llc.prochain_devis).padStart(3, '0')}`
+export const numeroBcSuivant = (llc: Llc) => `${llc.prefixe_bc}${String(llc.prochain_bc).padStart(3, '0')}`
 
 export type ClientLlc = {
   id: string
@@ -228,3 +234,30 @@ export type AbonnementLlc = {
   prix: number
   cout: number
 }
+
+// ---------- Bons de commande et budgets Ads de la LLC (31/12/2026) ----------
+
+export type BudgetLlc = {
+  id: string
+  client_id: string
+  genre: 'bc' | 'avance'
+  // Bon de commande : son numéro ; payé d'avance : celui de sa facture.
+  numero: string | null
+  facture_id: string | null
+  facture_numero: string | null
+  date: string
+  devise: DeviseLlc
+  // Budget vendu au client, dans sa devise ; la commission s'ajoute par-dessus.
+  budget: number
+  commission_pct: number
+  part_pct: number
+  // Dollars pour une unité de la devise du budget (1 en dollars).
+  taux: number
+  transaction_pct: number
+  etat: 'ouvert' | 'termine'
+}
+const deuxDecimales = (n: number) => Math.round(n * 100) / 100
+export const nomBudgetLlc = (b: Pick<BudgetLlc, 'genre' | 'numero' | 'facture_numero'>) => (b.genre === 'bc' ? (b.numero ?? '') : `Payé d’avance, ${b.facture_numero ?? 'facture'}`)
+export const commissionBudgetLlc = (b: Pick<BudgetLlc, 'budget' | 'commission_pct'>) => deuxDecimales((b.budget * b.commission_pct) / 100)
+// Le vrai budget pub, en dollars : la part dépensée en pub, au prix du dollar, frais de transaction compris.
+export const dollarsBudgetLlc = (b: Pick<BudgetLlc, 'budget' | 'part_pct' | 'taux' | 'transaction_pct'>) => deuxDecimales((b.budget * b.taux * b.part_pct) / 100 / (1 + b.transaction_pct / 100))

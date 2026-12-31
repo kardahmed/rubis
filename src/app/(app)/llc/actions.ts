@@ -31,11 +31,14 @@ export async function enregistrerLlc(_: Etat, formData: FormData): Promise<Etat>
     prochain: Math.max(1, lireEntier(formData.get('prochain'), 1, 999999)),
     prefixe_devis: texte(formData.get('prefixe_devis'), 20),
     prochain_devis: Math.max(1, lireEntier(formData.get('prochain_devis'), 1, 999999)),
+    prefixe_bc: texte(formData.get('prefixe_bc'), 20),
+    prochain_bc: Math.max(1, lireEntier(formData.get('prochain_bc'), 1, 999999)),
     updated_at: new Date().toISOString(),
   }
   if (!fiche.nom) return { erreur: 'Donne le nom de la LLC.', valeurs }
   if (!fiche.prefixe) return { erreur: 'Donne le début des numéros des factures (par exemple « INV 2026- »).', valeurs }
   if (!fiche.prefixe_devis) return { erreur: 'Donne le début des numéros des devis (par exemple « QUO 2026- »).', valeurs }
+  if (!fiche.prefixe_bc) return { erreur: 'Donne le début des numéros des bons de commande (par exemple « PO 2026- »).', valeurs }
   const { error } = await supabase.from('llc').upsert(fiche, { onConflict: 'user_id' })
   if (error) return { erreur: 'Les informations de la LLC n’ont pas pu être enregistrées. Réessaie.', valeurs }
   revalidatePath('/llc', 'layout')

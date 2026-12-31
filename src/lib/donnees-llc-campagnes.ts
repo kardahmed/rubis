@@ -69,3 +69,6 @@ export async function listerChoixCampagnesLlc(clientId: string): Promise<ChoixCa
     })
     .sort((a, b) => Number(b.coche) - Number(a.coche) || b.date.localeCompare(a.date) || a.nom.localeCompare(b.nom, 'fr'))
 }
+
+// La dépense d'une campagne en dollars (31/12/2026) : celle du compte s'il est en dollars, sinon sa conversion (null si inconnue).
+export const dollarsCampagneLlc = (c: CampagneMeta): number | null => (c.totaux ? (c.compte.devise === 'USD' ? c.totaux.depense : c.totaux.dollars) : 0)

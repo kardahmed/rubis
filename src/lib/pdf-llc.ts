@@ -46,8 +46,11 @@ type Style = NonNullable<ComponentProps<typeof View>['style']>
 const t = (style: Style, contenu: string, key?: string | number) => h(Text, { style, key } as never, contenu)
 
 // « quote » (31/12/2026) : le devis de la LLC, même page : « Quote », sa date et sa validité, sans le bloc de paiement.
-export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null, genre: 'invoice' | 'quote' = 'invoice'): ReactElement<DocumentProps> {
+// « order » (31/12/2026) : le bon de commande d'un budget Ads, « Purchase Order », sa date, sans échéance ni bloc de paiement.
+export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null, genre: 'invoice' | 'quote' | 'order' = 'invoice'): ReactElement<DocumentProps> {
   const devis = genre === 'quote'
+  const commande = genre === 'order'
+  const titre = commande ? 'Purchase Order' : devis ? 'Quote' : 'Invoice'
   const sousTotal = totalFacture(f.lignes)
   const remise = montantRemiseLlc(sousTotal, f.remise_type, f.remise_valeur)
   const total = totalAPayer(f)
@@ -66,15 +69,15 @@ export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null,
       pays ? t({}, pays) : null,
       llc.email ? t(s.gris, llc.email) : null,
     ),
-    h(View, {}, t(s.genre, devis ? 'Quote' : 'Invoice'), t(s.numero, f.numero ?? '')),
+    h(View, {}, t(s.genre, titre), t(s.numero, f.numero ?? '')),
   )
 
   const lignesClient = client
     ? [client.adresse, client.pays && paysEnAnglais(client.pays), client.email, client.numero_fiscal && `Tax ID: ${client.numero_fiscal}`].filter((l): l is string => Boolean(l))
     : [paysEnAnglais(f.client_pays)].filter(Boolean)
   const meta: [string, string][] = [
-    [devis ? 'Quote date' : 'Invoice date', dateAnglais(f.date)],
-    [devis ? 'Valid until' : 'Due date', dateAnglais(f.echeance)],
+    [commande ? 'Order date' : devis ? 'Quote date' : 'Invoice date', dateAnglais(f.date)],
+    ...(commande ? [] : ([[devis ? 'Valid until' : 'Due date', dateAnglais(f.echeance)]] as [string, string][])),
     ['Currency', f.devise === 'EUR' ? 'Euros (EUR)' : 'US dollars (USD)'],
   ]
   const parties = h(
@@ -111,7 +114,7 @@ export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null,
       h(View, { style: s.total }, t({}, 'Subtotal'), t({}, m(sousTotal))),
       ...(remise > 0 ? [h(View, { style: s.total, key: 'remise' }, t({}, f.remise_type === 'pct' ? `Discount (${f.remise_valeur}%)` : 'Discount'), t({}, `− ${m(remise)}`))] : []),
       h(View, { style: s.regle }),
-      h(View, { style: s.total }, t(s.gras, devis ? 'Total' : 'Total due'), t(s.grand, m(total))),
+      h(View, { style: s.total }, t(s.gras, devis || commande ? 'Total' : 'Total due'), t(s.grand, m(total))),
     ),
   )
 
@@ -130,7 +133,7 @@ export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null,
           t(s.petit, `Please mention the invoice number ${f.numero ?? ''} with your payment.`),
         )
 
-  const questions = contact ? t([s.gris, s.bloc], `Questions about this ${devis ? 'quote' : 'invoice'}: ${contact}`) : null
+  const questions = contact ? t([s.gris, s.bloc], `Questions about this ${commande ? 'order' : devis ? 'quote' : 'invoice'}: ${contact}`) : null
   const pied = h(
     View,
     { style: s.pied, wrap: false },
@@ -140,7 +143,7 @@ export function factureLlcPdf(f: FactureLlc, llc: Llc, client: ClientLlc | null,
 
   return h(
     Document,
-    { title: `${devis ? 'Quote' : 'Invoice'} ${f.numero ?? ''}`, author: llc.nom, language: 'en' },
-    h(Page, { size: 'A4', style: s.page }, entete, parties, objet, tableau, totaux, devis ? null : paiement, questions, h(View, { style: { flexGrow: 1 } }), pied),
+    { title: `${titre} ${f.numero ?? ''}`, author: llc.nom, language: 'en' },
+    h(Page, { size: 'A4', style: s.page }, entete, parties, objet, tableau, totaux, devis || commande ? null : paiement, questions, h(View, { style: { flexGrow: 1 } }), pied),
   )
 }

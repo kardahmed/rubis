@@ -90,6 +90,10 @@ export function FormInfosLlc({ llc }: { llc: Llc }) {
         <Champ id="prefixe_devis" label="Début des numéros" taille="moyen" maxLength={20} defaultValue={v('prefixe_devis')} required />
         <Champ id="prochain_devis" label="Prochain numéro" taille="moyen" droite inputMode="numeric" defaultValue={v('prochain_devis')} />
       </Section>
+      <Section titre="Bons de commande de la LLC">
+        <Champ id="prefixe_bc" label="Début des numéros" taille="moyen" maxLength={20} defaultValue={v('prefixe_bc')} required />
+        <Champ id="prochain_bc" label="Prochain numéro" taille="moyen" droite inputMode="numeric" defaultValue={v('prochain_bc')} />
+      </Section>
     </form>
   )
 }

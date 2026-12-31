@@ -2,16 +2,17 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AbonnementsLlc } from '@/components/AbonnementsLlc'
+import { BudgetsLlc } from '@/components/BudgetsLlc'
 import { ChoixDates } from '@/components/ChoixDates'
 import { Diffusion } from '@/components/meta-campagnes'
 import { Entete, LienBouton, Tuiles } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { lireClientLlc, listerEncaissementsLlc } from '@/lib/donnees-llc'
+import { liensBudgetsLlc, lireClientLlc, listerBudgetsLlc, listerEncaissementsLlc } from '@/lib/donnees-llc'
 import { MOYENS_LLC, cartesMoyens, dansPeriode } from '@/lib/encaissements'
 import { paramsPeriode, periodeDe } from '@/lib/periodes'
-import { dateCampagne, listerCampagnesClientLlc } from '@/lib/donnees-llc-campagnes'
+import { dateCampagne, dollarsCampagneLlc, listerCampagnesClientLlc } from '@/lib/donnees-llc-campagnes'
 import { usd } from '@/lib/format'
-import { aFacturerLlc, montantLlc, nomDevise, nomPaiement } from '@/lib/llc'
+import { aFacturerLlc, montantLlc, nomBudgetLlc, nomDevise, nomPaiement } from '@/lib/llc'
 
 export const metadata: Metadata = { title: 'Fiche client de la LLC' }
 
@@ -31,7 +32,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
   const [{ id }, sp] = await Promise.all([params, searchParams])
   const client = await lireClientLlc(id)
   if (!client) notFound()
-  const onglet = sp.onglet === 'campagnes' ? 'campagnes' : sp.onglet === 'abonnements' ? 'abonnements' : 'infos'
+  const onglet = sp.onglet === 'campagnes' || sp.onglet === 'budgets' || sp.onglet === 'abonnements' ? sp.onglet : 'infos'
   // Ses encaissements par moyen (30/12/2026), sur la période choisie, dans chaque devise à part.
   const jour = aujourdhui()
   const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au), jour)
@@ -41,12 +42,16 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
   const onglets: [string, string][] = [
     ['infos', 'Informations'],
     ['campagnes', 'Campagnes'],
+    ['budgets', 'Budget Ads'],
     ['abonnements', 'Abonnements'],
   ]
-  const campagnes = onglet === 'campagnes' ? await listerCampagnesClientLlc(client.id) : []
+  const [campagnes, liens, budgets] = onglet === 'campagnes' ? await Promise.all([listerCampagnesClientLlc(client.id), liensBudgetsLlc(client.id), listerBudgetsLlc(client.id)]) : [[], new Map<string, string>(), []]
+  // Une campagne rattachée à un budget Ads (31/12/2026) est déjà payée par ce budget : rien à facturer sur sa dépense.
+  const nomDe = new Map(budgets.map((b) => [b.id, nomBudgetLlc(b)]))
   const lignes = campagnes.map((c) => {
-    const dollars = c.totaux ? (c.compte.devise === 'USD' ? c.totaux.depense : c.totaux.dollars) : 0
-    return { c, dollars, facture: dollars === null ? null : aFacturerLlc(dollars, client) }
+    const dollars = dollarsCampagneLlc(c)
+    const budget = liens.get(c.id) ? (nomDe.get(liens.get(c.id) as string) ?? '') : ''
+    return { c, dollars, budget, facture: dollars === null || budget ? null : aFacturerLlc(dollars, client) }
   })
   const connues = lignes.every((l) => l.dollars !== null)
   const totalDollars = lignes.reduce((a, l) => a + (l.dollars ?? 0), 0)
@@ -62,6 +67,15 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
             <LienBouton href={`/llc/clients/${client.id}/campagnes`} genre="principal" icone="plus">
               Attribuer des campagnes
             </LienBouton>
+          ) : onglet === 'budgets' ? (
+            <>
+              <LienBouton href={`/llc/clients/${client.id}/budget?genre=avance`} icone="plus">
+                Budget payé d’avance
+              </LienBouton>
+              <LienBouton href={`/llc/clients/${client.id}/budget`} genre="principal" icone="plus">
+                Nouveau bon de commande
+              </LienBouton>
+            </>
           ) : onglet === 'abonnements' ? (
             <LienBouton href={`/llc/abonnements/nouveau?client=${client.id}&depuis=${client.id}`} genre="principal" icone="plus">
               Ajouter un abonnement
@@ -114,6 +128,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
           </dl>
         </section>
       )}
+      {onglet === 'budgets' && <BudgetsLlc client={client} />}
       {onglet === 'abonnements' && <AbonnementsLlc client={client.id} erreur={un(sp.erreur)} />}
       {onglet === 'campagnes' &&
         (lignes.length === 0 ? (
@@ -141,7 +156,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
                 </tr>
               </thead>
               <tbody>
-                {lignes.map(({ c, dollars, facture }) => (
+                {lignes.map(({ c, dollars, budget, facture }) => (
                   <tr key={c.id}>
                     <td className="fort">{c.nom}</td>
                     <td>{c.compte.nom}</td>
@@ -150,7 +165,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
                     </td>
                     <td>{dateFr(dateCampagne(c))}</td>
                     <td className="num">{dollars === null ? <span className="sous">—</span> : usd(dollars)}</td>
-                    <td className="num fort">{facture === null ? <span className="sous">—</span> : usd(facture)}</td>
+                    <td className="num fort">{budget ? <span className="sous">{budget}</span> : facture === null ? <span className="sous">—</span> : usd(facture)}</td>
                   </tr>
                 ))}
               </tbody>
