@@ -111,7 +111,8 @@ export async function supprimerBrouillonLlc(formData: FormData) {
   const { supabase, id: moi } = await utilisateur()
   const id = String(formData.get('id') ?? '')
   if (moi && estIdentifiant(id)) await supabase.from('llc_factures').delete().eq('id', id).eq('statut', 'brouillon')
-  revalidatePath('/llc/factures')
+  // Un brouillon de renouvellement supprimé ramène ses abonnements d'un an en arrière : toute la LLC se relit.
+  revalidatePath('/llc', 'layout')
   redirect('/llc/factures')
 }
 

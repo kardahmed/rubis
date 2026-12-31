@@ -120,17 +120,19 @@ export function EditeurDevisLlc({ devis, clients, prochain, jour, clientDepart }
                 <Champ id="date" label="Date du devis" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 <Champ id="validite" label="Valable jusqu’au" type="date" value={validite} onChange={(e) => setValidite(e.target.value)} />
               </div>
-              <fieldset className="champ">
-                <legend>Devise</legend>
-                <div className="segment controle">
-                  {DEVISES_LLC.map(([v, l]) => (
-                    <label key={v}>
-                      <input type="radio" name="devise" value={v} checked={devise === v} onChange={() => setDevise(v)} />
-                      {l}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <div className="rangee">
+                <fieldset className="champ">
+                  <legend>Devise</legend>
+                  <div className="segment controle">
+                    {DEVISES_LLC.map(([v, l]) => (
+                      <label key={v}>
+                        <input type="radio" name="devise" value={v} checked={devise === v} onChange={() => setDevise(v)} />
+                        {l}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
               <div className="rangee">
                 <Champ id="objet" label="Objet" taille="plein" maxLength={240} placeholder="En anglais, comme le devis" value={objet} onChange={(e) => setObjet(e.target.value)} />
               </div>

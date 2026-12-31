@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { AbonnementsLlc } from '@/components/AbonnementsLlc'
 import { ChoixDates } from '@/components/ChoixDates'
 import { Diffusion } from '@/components/meta-campagnes'
 import { Entete, LienBouton, Tuiles } from '@/components/ui'
@@ -30,7 +31,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
   const [{ id }, sp] = await Promise.all([params, searchParams])
   const client = await lireClientLlc(id)
   if (!client) notFound()
-  const onglet = sp.onglet === 'campagnes' ? 'campagnes' : 'infos'
+  const onglet = sp.onglet === 'campagnes' ? 'campagnes' : sp.onglet === 'abonnements' ? 'abonnements' : 'infos'
   // Ses encaissements par moyen (30/12/2026), sur la période choisie, dans chaque devise à part.
   const jour = aujourdhui()
   const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au), jour)
@@ -40,6 +41,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
   const onglets: [string, string][] = [
     ['infos', 'Informations'],
     ['campagnes', 'Campagnes'],
+    ['abonnements', 'Abonnements'],
   ]
   const campagnes = onglet === 'campagnes' ? await listerCampagnesClientLlc(client.id) : []
   const lignes = campagnes.map((c) => {
@@ -59,6 +61,10 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
           onglet === 'campagnes' ? (
             <LienBouton href={`/llc/clients/${client.id}/campagnes`} genre="principal" icone="plus">
               Attribuer des campagnes
+            </LienBouton>
+          ) : onglet === 'abonnements' ? (
+            <LienBouton href={`/llc/abonnements/nouveau?client=${client.id}&depuis=${client.id}`} genre="principal" icone="plus">
+              Ajouter un abonnement
             </LienBouton>
           ) : (
             <LienBouton href={`/llc/clients/${client.id}/modifier`} icone="crayon">
@@ -108,6 +114,7 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
           </dl>
         </section>
       )}
+      {onglet === 'abonnements' && <AbonnementsLlc client={client.id} erreur={un(sp.erreur)} />}
       {onglet === 'campagnes' &&
         (lignes.length === 0 ? (
           <div className="bloc vide">

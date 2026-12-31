@@ -213,3 +213,18 @@ export const totalDevisLlc = (d: Pick<DevisLlc, 'lignes' | 'remise_type' | 'remi
   const sousTotal = totalFacture(d.lignes)
   return Math.round((sousTotal - montantRemiseLlc(sousTotal, d.remise_type, d.remise_valeur)) * 100) / 100
 }
+
+// ---------- Abonnements de la LLC (31/12/2026) : les éléments d'un client qui se renouvellent à la même date ----------
+
+export type ElementAbonnementLlc = { nom: string; prix_an: number; cout_an: number }
+export type AbonnementLlc = {
+  id: string
+  client_id: string
+  client_nom: string
+  devise: DeviseLlc
+  echeance: string
+  elements: ElementAbonnementLlc[]
+  // Totaux par an, dans la devise de l'abonnement.
+  prix: number
+  cout: number
+}

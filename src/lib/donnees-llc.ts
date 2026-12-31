@@ -1,7 +1,7 @@
 import { cache } from 'react'
 // Lectures de la LLC : ses informations et ses clients. Ses tables sont à part de celles de l'auto-entreprise.
 import { estIdentifiant } from './donnees'
-import { LLC_VIDE, type ClientLlc, type DevisLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
+import { LLC_VIDE, type AbonnementLlc, type ClientLlc, type DeviseLlc, type DevisLlc, type FactureLlc, type Llc, type PaiementFactureLlc } from './llc'
 import { COLONNES_COMPTE_LLC, COLONNES_MOUVEMENT_LLC, typerCompteLlc, typerMouvementLlc, type CompteLlc, type MouvementLlc, type ReglementLlc } from './tresorerie-llc'
 import type { SoldeBanque } from './tresorerie'
 import { createClient } from './supabase/server'
@@ -205,4 +205,40 @@ export async function lireDevisLlc(id: string): Promise<DevisLlc | null> {
   const { data, error } = await supabase.from('llc_devis').select(CHAMPS_DEVIS).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture du devis de la LLC : ${error.message}`)
   return data ? versDevis(data as unknown as DevisBrut) : null
+}
+
+// ---------- Abonnements de la LLC (31/12/2026) ----------
+
+const CHAMPS_ABONNEMENT = 'id,client_id,devise,echeance,llc_clients(nom),llc_abonnement_elements(nom,prix_an,cout_an,position)'
+type AbonnementBrut = {
+  id: string
+  client_id: string
+  devise: DeviseLlc
+  echeance: string
+  llc_clients: { nom: string } | null
+  llc_abonnement_elements: { nom: string; prix_an: number | string; cout_an: number | string; position: number }[] | null
+}
+const versAbonnement = (a: AbonnementBrut): AbonnementLlc => {
+  const elements = [...(a.llc_abonnement_elements ?? [])]
+    .sort((x, y) => x.position - y.position)
+    .map((e) => ({ nom: e.nom, prix_an: Number(e.prix_an), cout_an: Number(e.cout_an) }))
+  const somme = (cle: 'prix_an' | 'cout_an') => Math.round(elements.reduce((t, e) => t + e[cle] * 100, 0)) / 100
+  return { id: a.id, client_id: a.client_id, client_nom: a.llc_clients?.nom ?? '', devise: a.devise, echeance: a.echeance, elements, prix: somme('prix_an'), cout: somme('cout_an') }
+}
+
+export async function listerAbonnementsLlc(clientId?: string): Promise<AbonnementLlc[]> {
+  const supabase = await createClient()
+  let requete = supabase.from('llc_abonnements').select(CHAMPS_ABONNEMENT).order('echeance').order('created_at')
+  if (clientId) requete = requete.eq('client_id', clientId)
+  const { data, error } = await requete
+  if (error) throw new Error(`Lecture des abonnements de la LLC : ${error.message}`)
+  return (data as unknown as AbonnementBrut[]).map(versAbonnement)
+}
+
+export async function lireAbonnementLlc(id: string): Promise<AbonnementLlc | null> {
+  if (!estIdentifiant(id)) return null
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('llc_abonnements').select(CHAMPS_ABONNEMENT).eq('id', id).maybeSingle()
+  if (error) throw new Error(`Lecture de l’abonnement de la LLC : ${error.message}`)
+  return data ? versAbonnement(data as unknown as AbonnementBrut) : null
 }

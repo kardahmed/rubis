@@ -33,6 +33,7 @@ const PRINCIPALES_LLC: Entree[] = [
 ]
 const AUTRES_LLC: Entree[] = [
   { href: '/llc/devis', label: 'Devis', icone: 'devis' },
+  { href: '/llc/abonnements', label: 'Abonnements', icone: 'cycle' },
   { href: '/llc/projets', label: 'Projets', icone: 'dossier' },
   { href: '/llc/informations', label: 'Informations de la LLC', icone: 'personne' },
 ]
