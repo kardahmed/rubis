@@ -16,7 +16,7 @@ export type PublicationCm = {
   titre: string
   legende: string
   lien: string
-  // Les fichiers d'un visuel validé (Livré) ; une vidéo n'a pas encore de fichier dans Rubis.
+  // Les fichiers d'un visuel validé (Livré), ou la vidéo finale d'une vidéo (31/12/2026).
   fichiers: FichierDrive[]
   video: boolean
   statut: StatutPublication
@@ -47,7 +47,8 @@ export async function publicationsPartagees(jeton: unknown): Promise<PagePublica
   const publications = versPublications(page.publications)
   const liste: PublicationCm[] = []
   for (const x of publications) {
-    if (x.diffusion !== 'organique') continue
+    // Ce que Rubis publie tout seul (31/12/2026) n'est plus à faire par le community manager.
+    if (x.diffusion !== 'organique' || x.envoi === 'auto') continue
     const source = x.contenu ? pages.find((g) => g.id === x.contenu?.page) : undefined
     let titre = 'Publication'
     let fichiers: FichierDrive[] = []
@@ -57,6 +58,7 @@ export async function publicationsPartagees(jeton: unknown): Promise<PagePublica
       if (v) {
         titre = v.titre
         video = true
+        if (v.fichier) fichiers = [v.fichier]
       }
     }
     if (x.contenu?.genre === 'visuel' && source) {

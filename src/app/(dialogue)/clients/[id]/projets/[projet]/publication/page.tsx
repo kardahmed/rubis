@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { pubsDesElements } from '@/components/AdsProjet'
 import { FormPublication, type ContenuChoix } from '@/components/FormsMissions'
 import { TablePubs } from '@/components/Projets'
+import { contexteEnvoi } from '@/lib/donnees-envoi-publications'
 import { lireJournal, lireMission } from '@/lib/donnees-missions'
 import { estRetourGroupe, retourDepuis } from '@/lib/missions'
 
@@ -37,6 +38,12 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
   const demande = un(sp.contenu)
   const contenu = publication?.contenu ? `${publication.contenu.genre}:${publication.contenu.page}:${publication.contenu.id}` : contenus.some((c) => c.valeur === demande) ? demande : ''
   const journal = publication ? (await lireJournal(page.id)).filter((e) => e.element === publication.id) : []
+  // L'envoi automatique (maquette validée le 31/12/2026) : ce que la fenêtre vérifie, et d'où déposer le fichier qui manque
+  // (la fenêtre de la vidéo ou du visuel, qui revient ici). Une nouvelle publication part en automatique dès que « Publier »
+  // est accordé chez Meta ; avant, elle reste à la main, comme toujours.
+  const base = `/clients/${id}/projets/${m.id}`
+  const ctx = await contexteEnvoi(m, (c) => `${base}/${c.genre}?page=${c.page}&id=${c.id}&depuis=${publication ? `pub.${page.id}.${publication.id}` : `pubn.${page.id}.${c.genre}.${c.page}.${c.id}`}`)
+  const envoi = { ctx, defaut: ctx.meta.connecte && (ctx.meta.facebook || ctx.meta.instagram) ? ('auto' as const) : ('main' as const) }
   // Une pub montre aussi les pubs liées de son contenu.
   const source = publication?.diffusion === 'pub' && publication.contenu ? m.pages.find((p) => p.id === publication.contenu?.page) : undefined
   const element =
@@ -51,5 +58,5 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
       <TablePubs pubs={liees} compact />
     </section>
   ) : undefined
-  return <FormPublication m={m} page={page} publication={publication} contenus={contenus} contenu={contenu} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)} journal={journal} pubs={pubs} />
+  return <FormPublication m={m} page={page} publication={publication} contenus={contenus} contenu={contenu} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)} journal={journal} pubs={pubs} envoi={envoi} />
 }

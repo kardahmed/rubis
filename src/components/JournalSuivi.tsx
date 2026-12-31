@@ -37,10 +37,33 @@ function Changement({ avant, apres }: { avant: string; apres: string }) {
   )
 }
 
+const HEURE = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit' })
+
+// L'envoi d'une publication (maquette validée le 31/12/2026) se lit dans les marques de son journal : « auto <jour>
+// <heure> » (programmée en automatique), « main » (repassée à la main), « rubis » (publiée par Rubis), et le statut
+// « echec » avec la raison donnée par Meta.
+function envoiEnMots(e: EntreeJournal): { titre: string; raison: string } | null {
+  if (e.quoi !== 'statut') return null
+  const auto = e.texte.match(/^auto (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/)
+  if (auto) return { titre: `Programmée pour le ${dateFr(auto[1])} à ${auto[2]}, envoi automatique`, raison: '' }
+  if (e.texte === 'main') return { titre: `${e.apres === 'programmee' ? 'Programmée' : 'Prête'}, envoi à la main`, raison: '' }
+  if (e.apres === 'publiee' && e.texte === 'rubis') return { titre: `Publiée par Rubis à ${HEURE.format(new Date(e.le))}`, raison: '' }
+  if (e.apres === 'echec') return { titre: `Échec de l’envoi à ${HEURE.format(new Date(e.le))}`, raison: e.texte }
+  return null
+}
+
 function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
   const f = sujet === 'visuel' ? '' : 'e'
   // Une publication marquée publiée depuis le lien du community manager porte la marque « cm » (22/12/2026).
   const parLeCm = sujet === 'publication' && e.quoi === 'statut' && e.texte === 'cm'
+  const envoi = sujet === 'publication' ? envoiEnMots(e) : null
+  if (envoi)
+    return (
+      <>
+        <span className="fort">{envoi.titre}</span>
+        {envoi.raison && <blockquote className="citation">« {envoi.raison} »</blockquote>}
+      </>
+    )
   const titre = {
     ajout: `${sujet === 'publication' ? 'Créée' : `Ajouté${f}`}, ${statutEnMots(e.apres, sujet).toLowerCase()}`,
     statut: parLeCm ? `${statutEnMots(e.apres, sujet)} par le community manager` : statutEnMots(e.apres, sujet),

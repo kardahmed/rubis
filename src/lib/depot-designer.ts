@@ -36,7 +36,7 @@ export async function depotOuvert(jeton: string): Promise<boolean> {
   return Boolean(lu && (await driveDisponible(lu.page.user_id)))
 }
 
-const marque = (missionId: string, dossier: 'projet' | 'design') => ({ rubisProjet: missionId, rubisDossier: dossier })
+const marque = (missionId: string, dossier: 'projet' | 'design' | 'videos') => ({ rubisProjet: missionId, rubisDossier: dossier })
 export const estDossierDesign = (f: InfosDrive | null, missionId: string) =>
   Boolean(f && !f.trashed && f.mimeType === DOSSIER && f.appProperties?.rubisProjet === missionId && f.appProperties?.rubisDossier === 'design')
 
@@ -51,4 +51,15 @@ export async function dossierDesign(proprio: string, mission: PagePartagee['miss
   const client = await dossierClient(proprio, mission.client_id)
   const projet = (await chercherDossierDrive(proprio, client, marque(mission.id, 'projet'))) ?? (await creerDossierDrive(proprio, mission.nom, client, marque(mission.id, 'projet'))).id
   return (await chercherDossierDrive(proprio, projet, marque(mission.id, 'design'))) ?? (await creerDossierDrive(proprio, 'Design', projet, marque(mission.id, 'design'))).id
+}
+
+// Le dossier Vidéos du projet (maquette validée le 31/12/2026) : les vidéos finales, à côté de Design. Retrouvé par sa marque
+// dans le dossier du projet, sinon créé (le dossier du client et celui du projet aussi, s'ils n'existent pas).
+export const estDossierVideos = (f: InfosDrive | null, missionId: string) =>
+  Boolean(f && !f.trashed && f.mimeType === DOSSIER && f.appProperties?.rubisProjet === missionId && f.appProperties?.rubisDossier === 'videos')
+
+export async function dossierVideos(proprio: string, mission: PagePartagee['mission']): Promise<string> {
+  const client = await dossierClient(proprio, mission.client_id)
+  const projet = (await chercherDossierDrive(proprio, client, marque(mission.id, 'projet'))) ?? (await creerDossierDrive(proprio, mission.nom, client, marque(mission.id, 'projet'))).id
+  return (await chercherDossierDrive(proprio, projet, marque(mission.id, 'videos'))) ?? (await creerDossierDrive(proprio, 'Vidéos', projet, marque(mission.id, 'videos'))).id
 }

@@ -68,7 +68,7 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
       m={m}
       page={page}
       visuel={visuel}
-      retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)}
+      retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) || /^pubn?\./.test(un(sp.depuis)) ? un(sp.depuis) : page.id)}
       suivi={suivi}
       pubs={pubs ? <SectionPubsLiees pubs={pubs} lier={lier} /> : undefined}
       fichiers={fichiers}

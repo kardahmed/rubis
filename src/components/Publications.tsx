@@ -146,8 +146,27 @@ export function CalendrierPublications({ lignes, mois, jour }: { lignes: LignePu
   )
 }
 
+// L'envoi d'une publication (maquette validée le 31/12/2026) : automatique, ou à la main avec sa raison ; rien pour une pub.
+export function EnvoiPublication({ l }: { l: LignePublication }) {
+  if (!l.envoi) return <span className="sous">—</span>
+  if (l.envoi === 'auto')
+    return (
+      <span className="pj-puce-info">
+        <Icone nom="envoi" taille={13} />
+        Automatique
+      </span>
+    )
+  return (
+    <>
+      <span className="pj-puce-info">À la main</span>
+      {l.raison && <span className="pu-trace">{l.raison}</span>}
+    </>
+  )
+}
+
 // Toutes les publications du projet, dans une boîte qui défile. voirPost (espace du client) : le lien du post publié.
-export function ListePublications({ lignes, voirPost }: { lignes: LignePublication[]; voirPost?: boolean }) {
+// envoi (de mon côté seulement) : la colonne « Envoi ».
+export function ListePublications({ lignes, voirPost, envoi }: { lignes: LignePublication[]; voirPost?: boolean; envoi?: boolean }) {
   if (!lignes.length) return <p className="sous">Aucune publication pour l’instant.</p>
   return (
     <div className="tableau bloc pu-boite" style={{ margin: 0 }}>
@@ -159,6 +178,7 @@ export function ListePublications({ lignes, voirPost }: { lignes: LignePublicati
             <th scope="col">Où</th>
             <th scope="col">Format</th>
             <th scope="col">Diffusion</th>
+            {envoi && <th scope="col">Envoi</th>}
             <th scope="col">Statut</th>
           </tr>
         </thead>
@@ -184,6 +204,11 @@ export function ListePublications({ lignes, voirPost }: { lignes: LignePublicati
               <td>
                 <DiffusionPublication l={l} />
               </td>
+              {envoi && (
+                <td>
+                  <EnvoiPublication l={l} />
+                </td>
+              )}
               <td>
                 {voirPost && l.publication?.lien_post ? (
                   <span className="ligne" style={{ gap: 10, flexWrap: 'wrap' }}>

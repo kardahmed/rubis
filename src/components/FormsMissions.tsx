@@ -5,7 +5,7 @@
 // le suivi d'une vidéo (reporter, réattribuer, annuler) ; et les notes internes, enregistrées en quittant la zone.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useActionState, useRef, useState, type ReactNode } from 'react'
+import { useActionState, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ajouterPage,
   annulerPage,
@@ -57,17 +57,21 @@ import {
   STATUTS_VISUEL,
   type Bloc,
   type EntreeJournal,
+  type EnvoiPublication,
   type GenreBloc,
   type Mission,
   type PageMission,
+  type Plateforme,
   type Publication,
   type Tache,
   type Video,
   type Visuel,
 } from '@/lib/missions'
+import { pageDeLEnvoi, verifierEnvoi, type ContexteEnvoi, type SaisieEnvoi, type Verif } from '@/lib/envoi-publications'
 import type { Etat } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { ListeJournal } from './JournalSuivi'
+import { VideoFinale } from './VideoFinale'
 import { Champ, Icone, Message, Segment, classeBouton, type NomIcone } from './ui'
 
 const dateFr = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
@@ -720,6 +724,8 @@ export function FormVideo({ m, page, video, retour }: { m: Mission; page: PageMi
           <Champ id="cta" label="Appel à l’action" defaultValue={v?.cta ?? video?.cta} maxLength={200} />
           <Champ id="musique" label="Musique" defaultValue={v?.musique ?? video?.musique} maxLength={200} />
         </div>
+        {/* La vidéo finale (maquette validée le 31/12/2026) : celle que Rubis publie. */}
+        {video && !video.suivi && <VideoFinale mission={m.id} page={page.id} video={video.id} fichier={video.fichier} />}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label={video ? 'Enregistrer' : 'Ajouter la vidéo'} enCours={enCours} icone={video ? 'coche' : 'plus'} />
       </form>
@@ -1470,8 +1476,41 @@ function CarteContenu({ c, changer }: { c: ContenuChoix; changer: () => void }) 
   )
 }
 
-// Une publication : son contenu, organique ou pub, où, le format, quand, la légende, les hashtags, le lien ou le bouton, le
-// statut et le lien du post ; puis son suivi.
+// Ce que Rubis vérifie avant un envoi automatique (maquette validée le 31/12/2026). Tout est prêt : une seule ligne, avec
+// où ça part et quel fichier. Sinon : seulement ce qui manque, chacun avec son lien.
+function Verifications({ manque, pret }: { manque: Verif[]; pret: string }) {
+  const lignes: Verif[] = manque.length ? manque : [{ cle: 'pret', ok: true, quoi: 'Prêt à partir', detail: pret }]
+  return (
+    <ul className="pj-depot-liste pu-verif">
+      {lignes.map((x) => (
+        <li key={x.cle}>
+          <span className={`pu-etat ${x.ok ? 'ok' : 'non'}`}>
+            <Icone nom={x.ok ? 'coche' : 'alerte'} taille={16} />
+          </span>
+          <span className="deux-lignes" style={{ flex: 1, minWidth: 0 }}>
+            <span className="fort">{x.quoi}</span>
+            <span className="petit">{x.detail}</span>
+          </span>
+          {x.action &&
+            (x.action.dehors ? (
+              <a className="lien-rouge" href={x.action.href}>
+                {x.action.label}
+              </a>
+            ) : (
+              <Link className="lien-rouge" href={x.action.href} scroll={false}>
+                {x.action.label}
+              </Link>
+            ))}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+type SaisiePublication = SaisieEnvoi & { diffusion: 'organique' | 'pub'; envoi: EnvoiPublication }
+
+// Une publication : son contenu, organique ou pub, où, le format, quand, son envoi (automatique ou à la main), la légende,
+// les hashtags, le lien ou le bouton, le statut et le lien du post ; puis son suivi.
 export function FormPublication({
   m,
   page,
@@ -1481,6 +1520,8 @@ export function FormPublication({
   retour,
   journal,
   pubs,
+  envoi,
+  haut,
 }: {
   m: Mission
   page: PageMission
@@ -1490,6 +1531,10 @@ export function FormPublication({
   retour: string
   journal: EntreeJournal[]
   pubs?: ReactNode
+  // L'envoi automatique : ce qu'il faut pour le vérifier, et le choix proposé à une nouvelle publication.
+  envoi: { ctx: ContexteEnvoi; defaut: EnvoiPublication }
+  // Au-dessus du formulaire : ce qui s'est passé à l'envoi (un échec, avec « Réessayer » et « Passer à la main »).
+  haut?: ReactNode
 }) {
   const [etat, action, enCours] = useActionState(enregistrerPublication, {})
   const v = etat.valeurs
@@ -1497,10 +1542,48 @@ export function FormPublication({
   const [changer, setChanger] = useState(!contenu)
   const carte = contenus.find((c) => c.valeur === choisi)
   const plateformes = v ? (v.plateformes ?? '').split(',') : (publication?.plateformes ?? [])
+  // Ce qui est saisi, relu à chaque changement : les vérifications de l'envoi suivent la saisie.
+  const formulaire = useRef<HTMLFormElement>(null)
+  const depart: SaisiePublication = {
+    contenu: v?.contenu ?? contenu,
+    diffusion: (v?.diffusion ?? publication?.diffusion) === 'pub' ? 'pub' : 'organique',
+    plateformes: PLATEFORMES.map(([k]) => k).filter((k) => plateformes.includes(k)),
+    format: v?.format ?? publication?.format ?? FORMATS_PUBLICATION[0],
+    date: (v?.date ?? publication?.date) || null,
+    heure: v?.heure ?? publication?.heure ?? '',
+    legende: v?.legende ?? publication?.legende ?? '',
+    hashtags: v?.hashtags ?? publication?.hashtags ?? '',
+    lien: v?.lien ?? publication?.lien ?? '',
+    page_meta: v?.page_meta ?? publication?.page_meta ?? '',
+    envoi: (v?.envoi ?? publication?.envoi ?? envoi.defaut) === 'auto' ? 'auto' : 'main',
+  }
+  const [saisie, setSaisie] = useState(depart)
+  const relire = () => {
+    if (!formulaire.current) return
+    const f = new FormData(formulaire.current)
+    const t = (k: string) => String(f.get(k) ?? '')
+    setSaisie({
+      contenu: t('contenu'),
+      diffusion: t('diffusion') === 'pub' ? 'pub' : 'organique',
+      plateformes: PLATEFORMES.map(([k]) => k).filter((k) => f.getAll('plateformes').includes(k)) as Plateforme[],
+      format: t('format'),
+      date: t('date') || null,
+      heure: t('heure'),
+      legende: t('legende'),
+      hashtags: t('hashtags'),
+      lien: t('lien'),
+      page_meta: t('page_meta'),
+      // Une pub ne montre pas le choix de l'envoi : il reste ce qu'il était.
+      envoi: f.has('envoi') ? (t('envoi') === 'auto' ? 'auto' : 'main') : saisie.envoi,
+    })
+  }
+  const auto = saisie.diffusion === 'organique' && saisie.envoi === 'auto'
+  const verif = useMemo(() => verifierEnvoi(envoi.ctx, saisie), [envoi.ctx, saisie])
   return (
     <>
       <Titre titre="Publication" sous={m.nom} />
-      <form action={action} className="pile" style={{ gap: 16 }}>
+      {haut}
+      <form ref={formulaire} action={action} onChange={relire} className="pile" style={{ gap: 16 }}>
         <input type="hidden" name="mission_id" value={m.id} />
         <input type="hidden" name="page_id" value={page.id} />
         <input type="hidden" name="retour" value={retour} />
@@ -1563,6 +1646,34 @@ export function FormPublication({
           <Champ id="date" label="Date" type="date" taille="court" defaultValue={v?.date ?? publication?.date ?? ''} />
           <Champ id="heure" label="Heure" type="time" taille="court" defaultValue={v?.heure ?? publication?.heure ?? ''} />
         </div>
+        {/* L'envoi (maquette validée le 31/12/2026) : automatique, Rubis publie à la date et à l'heure ; à la main, le
+            community manager. Une pub en dark post ne part pas d'ici. */}
+        {saisie.diffusion === 'organique' && (
+          <Segment
+            nom="envoi"
+            label="Envoi"
+            options={[
+              ['auto', 'Automatique'],
+              ['main', 'À la main'],
+            ]}
+            valeur={saisie.envoi}
+          />
+        )}
+        {auto && envoi.ctx.pages.length > 1 && (
+          <div className="champ">
+            <label htmlFor="page_meta">Page Facebook</label>
+            <select id="page_meta" name="page_meta" className="choix" defaultValue={pageDeLEnvoi(envoi.ctx.pages, depart.page_meta)?.id ?? ''}>
+              <option value="">Choisir la page</option>
+              {envoi.ctx.pages.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.nom || x.id}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {/* Rien tant que rien n'est choisi : une fenêtre vide ne commence pas par une liste de reproches. */}
+        {auto && (saisie.contenu || saisie.plateformes.length > 0) && <Verifications manque={verif.manque} pret={verif.pret} />}
         <div className="champ">
           <label htmlFor="legende">Légende</label>
           <textarea id="legende" name="legende" className="saisie" rows={8} maxLength={5000} defaultValue={v?.legende ?? publication?.legende ?? ''} />
@@ -1580,7 +1691,7 @@ export function FormPublication({
               ))}
             </select>
           </div>
-          <Champ id="lien_post" label="Lien du post" placeholder="Collé par le community manager" maxLength={500} defaultValue={v?.lien_post ?? publication?.lien_post ?? ''} />
+          <Champ id="lien_post" label="Lien du post" placeholder={auto ? 'Rempli par Rubis à la publication' : 'Collé par le community manager'} maxLength={500} defaultValue={v?.lien_post ?? publication?.lien_post ?? ''} />
         </div>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label={publication ? 'Enregistrer' : 'Ajouter la publication'} enCours={enCours} icone={publication ? 'coche' : 'plus'} />

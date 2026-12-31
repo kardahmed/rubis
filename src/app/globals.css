@@ -7758,6 +7758,34 @@ a.pj-puce-lien:hover {
   cursor: pointer;
   font-family: inherit;
 }
+/* L'envoi automatique d'une publication (maquette validée le 31/12/2026) : ce qui manque avant de programmer, ou « Prêt à
+   partir » ; et, dans la fenêtre d'une vidéo, le dépôt de la vidéo finale. */
+.pu-verif li {
+  align-items: center;
+}
+.pu-verif .fort {
+  font-size: 14px;
+}
+.pu-etat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+}
+.pu-etat.ok {
+  background: var(--vert-fond);
+  color: var(--vert);
+}
+.pu-etat.non {
+  background: var(--sombre-fond);
+  color: var(--sombre);
+}
+.pu-depot-video {
+  min-height: 170px;
+}
 .pu-plateformes {
   display: flex;
   gap: 8px;

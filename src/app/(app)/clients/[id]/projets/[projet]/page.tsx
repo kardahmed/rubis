@@ -34,6 +34,9 @@ import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
 import { PLATEFORMES, avancement, avancementProjet, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
 import { construirePublications, pubsDatees, resumePublications, type Categorie } from '@/lib/publications'
+import { partSeule } from '@/lib/envoi-publications'
+import { lireConnexionMeta } from '@/lib/donnees-meta'
+import { RappelConnexionMeta } from '@/components/RappelMeta'
 
 export const metadata: Metadata = { title: 'Projet' }
 
@@ -690,6 +693,8 @@ const CATEGORIES: [Categorie, string][] = [
 
 async function PagePublications({ m, page, jour, base, sp, journal, taches, notes }: { m: MissionComplete; page: PageMission; jour: string; base: string; sp: Params; journal: EntreeJournal[]; taches: ReactNode; notes: ReactNode }) {
   const pubs = m.budget_id ? await pubsDatees(m.budget_id).catch(() => []) : []
+  // Des envois automatiques programmés (31/12/2026) : le rappel, sept jours avant la fin de la connexion à Meta.
+  const connexion = page.publications.some((p) => partSeule(p) && p.statut === 'programmee') ? await lireConnexionMeta().catch(() => null) : null
   const creatives = m.pages.find((p) => p.genre === 'creatives' && !p.suivi)
   const { lignes, aPlanifier } = construirePublications(page, m.pages, pubs, jour, {
     publication: (id) => `${base}/publication?page=${page.id}&id=${id}`,
@@ -718,6 +723,7 @@ async function PagePublications({ m, page, jour, base, sp, journal, taches, note
     <>
       <EntetePage m={m} page={page} base={base} journal={journal} enPlus={page.partage ? null : <BoutonPartage m={m} page={page} />} />
       {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
+      {connexion && <RappelConnexionMeta expire={connexion.expire_le} jour={jour} />}
       <section className="pile" style={{ gap: 14 }}>
         <div className="pu-barre">
           <div className="ligne" style={{ gap: 16 }}>
@@ -740,7 +746,7 @@ async function PagePublications({ m, page, jour, base, sp, journal, taches, note
           </div>
         </div>
         {vue === 'calendrier' && <LegendePublications />}
-        {vue === 'calendrier' ? <CalendrierPublications lignes={filtrees} mois={mois} jour={jour} /> : <ListePublications lignes={filtrees} />}
+        {vue === 'calendrier' ? <CalendrierPublications lignes={filtrees} mois={mois} jour={jour} /> : <ListePublications lignes={filtrees} envoi />}
       </section>
       {vue === 'calendrier' && <APlanifier lignes={aPlanifier.filter(garde)} />}
       {page.blocs.length > 0 && <SectionDetails page={page} base={base} />}

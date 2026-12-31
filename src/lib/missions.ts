@@ -49,6 +49,9 @@ export type Video = {
   // Réattribuée : le projet qui la reçoit. Arrivée d'un autre projet : celui d'où elle vient.
   vers: LienProjet | null
   vient_de: LienProjet | null
+  // La vidéo finale (maquette validée le 31/12/2026) : déposée dans sa fenêtre (ou par le monteur, avec son lien), rangée
+  // dans le Drive du projet (Clients Rubis / client / projet / Vidéos). C'est elle que Rubis publie.
+  fichier: FichierVideo | null
 }
 
 // Le journal d'une vidéo, d'un visuel ou d'une page : daté, avec la raison écrite. Jamais côté client.
@@ -62,6 +65,8 @@ export type EntreeJournal = { id: string; mission_id: string; page_id: string | 
 export type StatutVisuel = 'afaire' | 'attente' | 'avalider' | 'retouche' | 'livre'
 // Un fichier déposé : son dossier Drive (Design du projet) et ses dimensions, lues par le navigateur au dépôt.
 export type FichierDrive = { id: string; nom: string; type: string; le: string; dossier: string; largeur: number | null; hauteur: number | null }
+// La vidéo finale : son poids (octets) et sa durée (secondes), lus par le navigateur au dépôt.
+export type FichierVideo = FichierDrive & { taille: number | null; duree: number | null }
 export type Visuel = {
   id: string
   date: string | null
@@ -124,8 +129,12 @@ export type PageMission = {
 // Publications (maquette validée le 22/12/2026), comme Meta Business Suite : on produit dans Stratégie créatives et Design,
 // on publie ici. Une publication : son contenu (une vidéo ou un visuel du projet), organique ou pub, où, le format, quand,
 // la légende, les hashtags, le lien ou le bouton, le statut et le lien du post (collé par le community manager).
+// Son envoi (maquette validée le 31/12/2026) : « auto », Rubis la publie à sa date et à son heure sur la page Facebook et
+// le compte Instagram du client ; « main », le community manager la publie, comme avant. « page_meta » : la page choisie
+// quand le client en a plusieurs.
 export type Plateforme = 'instagram' | 'facebook' | 'tiktok'
 export type StatutPublication = 'prete' | 'programmee' | 'publiee'
+export type EnvoiPublication = 'auto' | 'main'
 export type ContenuPublication = { genre: 'video' | 'visuel'; page: string; id: string }
 export type Publication = {
   id: string
@@ -141,6 +150,8 @@ export type Publication = {
   statut: StatutPublication
   lien_post: string
   publiee_le: string | null
+  envoi: EnvoiPublication
+  page_meta: string
 }
 
 export type FichierReponse = { nom: string; url: string }
@@ -296,6 +307,7 @@ export const versVideos = (v: unknown): Video[] =>
       suivi_le: jourOuRien(o.suivi_le),
       vers: lienProjet(o.vers),
       vient_de: lienProjet(o.vient_de),
+      fichier: versFichierVideo(o.fichier),
     }
   })
 export const versVisuels = (v: unknown): Visuel[] =>
@@ -337,6 +349,15 @@ export const versFichiersDrive = (v: unknown): FichierDrive[] =>
     })
     .filter((f) => /^[\w-]{10,120}$/.test(f.id))
     .slice(0, 20)
+
+const mesure = (n: unknown, max: number) => (typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= max ? n : null)
+export const versFichierVideo = (v: unknown): FichierVideo | null => {
+  const [f] = versFichiersDrive([v])
+  if (!f) return null
+  const o = objet(v)
+  const duree = mesure(o.duree, 36000)
+  return { ...f, taille: mesure(o.taille, 1e11), duree: duree === null ? null : Math.round(duree * 10) / 10 }
+}
 
 // Le format d'un fichier déposé, d'après ses dimensions : portrait 4:5, story 9:16, carré 1:1, paysage 16:9.
 export function formatDuFichier(f: Pick<FichierDrive, 'largeur' | 'hauteur'>): '' | 'portrait' | 'story' | 'carré' | 'paysage' {
@@ -393,6 +414,9 @@ export const versPublications = (v: unknown): Publication[] =>
       statut: o.statut === 'programmee' || o.statut === 'publiee' ? o.statut : 'prete',
       lien_post: chaine(o.lien_post, 500),
       publiee_le: jourOuRien(o.publiee_le),
+      // Une publication d'avant l'envoi automatique : à la main, comme elle l'a toujours été.
+      envoi: o.envoi === 'auto' ? 'auto' : 'main',
+      page_meta: typeof o.page_meta === 'string' && /^\d{5,32}$/.test(o.page_meta) ? o.page_meta : '',
     }
   })
 
@@ -627,6 +651,12 @@ export function retourDepuis(clientId: string, missionId: string, depuis: string
   if (depuis === 'general') return '/planning'
   if (depuis === 'planning') return `${base}?page=planning`
   if (/^[0-9a-f-]{36}$/i.test(depuis)) return `${base}?page=${depuis}`
+  // Depuis la fenêtre d'une publication (31/12/2026), pour y déposer le fichier qui manque : on y revient, sur la
+  // publication (« pub.<page>.<id> ») ou, pas encore enregistrée, sur son contenu (« pubn.<page>.<genre>.<page>.<id> »).
+  const pub = depuis.match(/^pub\.([0-9a-f-]{36})\.([\w-]{1,40})$/i)
+  if (pub) return `${base}/publication?page=${pub[1]}&id=${pub[2]}`
+  const neuve = depuis.match(/^pubn\.([0-9a-f-]{36})\.(video|visuel)\.([0-9a-f-]{36})\.([\w-]{1,40})$/i)
+  if (neuve) return `${base}/publication?page=${neuve[1]}&contenu=${neuve[2]}:${neuve[3]}:${neuve[4]}`
   return base
 }
 

@@ -1,6 +1,7 @@
 import { jourDe } from './calculs'
 import { listerCampagnes } from './donnees'
-import { libelleStatutVideo, libelleStatutVisuel, videoReportee, type PageMission, type Plateforme, type Publication } from './missions'
+import { raisonALaMain } from './envoi-publications'
+import { libelleStatutVideo, libelleStatutVisuel, videoReportee, type EnvoiPublication, type PageMission, type Plateforme, type Publication } from './missions'
 import { createClient } from './supabase/server'
 
 // La page Publications d'un projet (maquette validée le 22/12/2026), comme Meta Business Suite : ses publications à elle
@@ -68,6 +69,10 @@ export type LignePublication = {
   categorie: Categorie
   lien: string
   publication: Publication | null
+  // L'envoi d'une publication organique (31/12/2026) : automatique, ou à la main avec sa raison (« TikTok », « Story avec
+  // lien ») quand ce n'est pas un choix. Rien pour une pub.
+  envoi: EnvoiPublication | null
+  raison: string
 }
 
 type Contenu = { genre: 'video' | 'visuel'; page: PageMission; id: string; titre: string; trace: string; format: string; pubs: string[]; libre: boolean; statut: LignePublication['statut'] }
@@ -138,6 +143,8 @@ export function lignePublication(p: Publication, c: { titre: string; trace: stri
     categorie: !p.date ? 'sansdate' : publiee ? 'publiee' : p.diffusion === 'pub' ? 'pub' : programmee ? 'programmee' : 'prete',
     lien,
     publication: p,
+    envoi: p.diffusion === 'pub' ? null : p.envoi,
+    raison: p.diffusion !== 'pub' && p.envoi === 'main' ? raisonALaMain(p) : '',
   }
 }
 
@@ -186,6 +193,8 @@ export function construirePublications(
         categorie: debut ? 'pub' : 'sansdate',
         lien: liens.contenu({ genre: c.genre, page: c.page.id, id: c.id }),
         publication: null,
+        envoi: null,
+        raison: '',
       })
     }
   }
@@ -207,6 +216,8 @@ export function construirePublications(
       categorie: 'relier',
       lien: liens.lier,
       publication: null,
+      envoi: null,
+      raison: '',
     })
   }
 
@@ -229,6 +240,8 @@ export function construirePublications(
       categorie: 'sansdate',
       lien: liens.planifier({ genre: c.genre, page: c.page.id, id: c.id }),
       publication: null,
+      envoi: null,
+      raison: '',
     })
   }
   lignes.push(...aPlanifier.filter((l) => !l.publication))

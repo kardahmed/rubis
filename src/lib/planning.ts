@@ -177,7 +177,8 @@ export function elementsDuProjet(p: ProjetDuPlanning, jour: string, retour: stri
         date: fait ? (pub.publiee_le ?? pub.date) : pub.date,
         heure: pub.heure,
         page: page.titre,
-        qui: !fait && pub.diffusion === 'organique' ? 'Community manager' : '',
+        // Automatique (31/12/2026) : Rubis la publie, elle n'attend pas le community manager.
+        qui: !fait && pub.diffusion === 'organique' && pub.envoi !== 'auto' ? 'Community manager' : '',
         etat: fait
           ? { genre: 'ok', icone: 'coche', label: libelleStatutPublication(pub.statut) }
           : retard

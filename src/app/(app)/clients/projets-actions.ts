@@ -6,9 +6,12 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { aujourdhui, ajouterJours, joursEntre } from '@/lib/calculs'
 import { estIdentifiant } from '@/lib/donnees'
-import { driveDisponible, noterErreurGoogle } from '@/lib/donnees-drive'
+import { dossierVideos, estDossierVideos } from '@/lib/depot-designer'
+import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
+import { contexteEnvoi } from '@/lib/donnees-envoi-publications'
 import { lireMission } from '@/lib/donnees-missions'
-import { ErreurGoogle, corbeilleDrive } from '@/lib/google-api'
+import { estEnvoi, instantPrevu, verifierEnvoi } from '@/lib/envoi-publications'
+import { ErreurGoogle, corbeilleDrive, infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
 import { saisies, texte } from '@/lib/format'
 import {
   BRIEF_CHAMPS,
@@ -26,6 +29,7 @@ import {
   nouvelId,
   type Bloc,
   type EtatTache,
+  type FichierVideo,
   type GenreBloc,
   type GenrePage,
   type ObjectifMission,
@@ -47,7 +51,8 @@ const base = (clientId: string, missionId: string) => `/clients/${clientId}/proj
 const retourDe = (formData: FormData, clientId: string, missionId: string) => {
   const r = String(formData.get('retour') ?? '')
   const b = base(clientId, missionId)
-  const permis = r === b || r.startsWith(`${b}?`) || r.startsWith(`${b}/visuel?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`) || estRetourGroupe(r)
+  const permis =
+    r === b || r.startsWith(`${b}?`) || r.startsWith(`${b}/visuel?`) || r.startsWith(`${b}/publication?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`) || estRetourGroupe(r)
   return permis && !/[\s"'<>]/.test(r) ? r : b
 }
 const rafraichir = (clientId: string) => {
@@ -220,7 +225,7 @@ export async function dupliquerMission(_: Etat, formData: FormData): Promise<Eta
           .filter((v) => v.suivi !== 'reattribuee')
           .map((v) => {
             const prevue = v.prevue_depart ?? v.prevue
-            return { ...v, statut: 'script', pubs: [], prevue: prevue ? ajouterJours(prevue, decalage) : null, prevue_depart: null, publiee_le: null, suivi: null, suivi_le: null, vers: null, vient_de: null }
+            return { ...v, statut: 'script', pubs: [], prevue: prevue ? ajouterJours(prevue, decalage) : null, prevue_depart: null, publiee_le: null, suivi: null, suivi_le: null, vers: null, vient_de: null, fichier: null }
           }),
         visuels: p.visuels
           .filter((v) => v.suivi !== 'reattribuee')
@@ -504,6 +509,7 @@ export async function enregistrerVideo(_: Etat, formData: FormData): Promise<Eta
     suivi_le: avant?.suivi_le ?? null,
     vers: avant?.vers ?? null,
     vient_de: avant?.vient_de ?? null,
+    fichier: avant?.fichier ?? null,
   }
   const videos = avant ? page.videos.map((v) => (v.id === avant.id ? video : v)) : [...page.videos, video]
   const { error } = await supabase.from('mission_pages').update({ videos }).eq('id', page.id)
@@ -1082,16 +1088,39 @@ export async function enregistrerPublication(_: Etat, formData: FormData): Promi
     lien_post: texte(formData.get('lien_post'), 500),
     // Publiée : le jour où elle l'a été (la date prévue si elle est passée, sinon aujourd'hui), gardé ensuite.
     publiee_le: statut === 'publiee' ? (avant?.publiee_le ?? (date && date <= aujourd ? date : aujourd)) : null,
+    // L'envoi (maquette validée le 31/12/2026) : une pub en dark post ne part jamais d'ici.
+    envoi: formData.get('diffusion') !== 'pub' && estEnvoi(formData.get('envoi')) ? (formData.get('envoi') as 'auto' | 'main') : (avant?.envoi ?? 'main'),
+    page_meta: /^\d{5,32}$/.test(String(formData.get('page_meta') ?? '')) ? String(formData.get('page_meta')) : (avant?.page_meta ?? ''),
+  }
+  if (publication.diffusion === 'pub') publication.envoi = 'main'
+  // Programmée en automatique : rien ne doit manquer, et l'heure ne doit pas être passée.
+  const auto = publication.envoi === 'auto' && publication.statut === 'programmee'
+  if (auto) {
+    const ctx = await contexteEnvoi(m, () => '')
+    const { manque, page: pageMeta } = verifierEnvoi(ctx, { ...publication, contenu: contenu ? `${contenu.genre}:${contenu.page}:${contenu.id}` : '' })
+    if (manque.length) return { erreur: `Il reste ${manque.length} ${manque.length > 1 ? 'points' : 'point'} à régler avant de programmer.`, valeurs }
+    const prevu = instantPrevu(publication.date, publication.heure)
+    const deja = avant && avant.envoi === 'auto' && avant.statut === 'programmee' && avant.date === publication.date && avant.heure === publication.heure
+    if (!prevu || (!deja && prevu.getTime() < Date.now() - 60_000)) return { erreur: 'L’heure d’envoi est déjà passée : choisis une heure à venir.', valeurs, champ: 'heure' }
+    publication.page_meta = pageMeta?.id ?? ''
   }
   const publications = avant ? page.publications.map((p) => (p.id === avant.id ? publication : p)) : [...page.publications, publication]
   const { error } = await supabase.from('mission_pages').update({ publications }).eq('id', page.id)
   if (error) return { erreur: 'La publication n’a pas pu être enregistrée. Réessaie.', valeurs }
   const ici = { mission_id: m.id, page_id: page.id, element: publication.id }
   const notes: Note[] = []
-  if (!avant) notes.push({ ...ici, quoi: 'ajout', apres: publication.statut })
-  else {
-    if (avant.statut !== publication.statut) notes.push({ ...ici, quoi: 'statut', avant: avant.statut, apres: publication.statut })
-    if ((avant.date ?? '') !== (publication.date ?? '')) notes.push({ ...ici, quoi: 'date', avant: avant.date ?? '', apres: publication.date ?? '' })
+  // « auto <jour> <heure> » : le journal dit « Programmée pour le …, envoi automatique ».
+  const marque = auto ? `auto ${publication.date} ${publication.heure}` : ''
+  const etaitAuto = Boolean(avant && avant.envoi === 'auto' && avant.statut === 'programmee')
+  if (!avant) {
+    notes.push({ ...ici, quoi: 'ajout', apres: publication.statut })
+    if (auto) notes.push({ ...ici, quoi: 'statut', avant: 'prete', apres: 'programmee', texte: marque, le: new Date(Date.now() + 1000).toISOString() })
+  } else {
+    const change = avant.statut !== publication.statut
+    const replanifiee = auto && etaitAuto && (avant.date !== publication.date || avant.heure !== publication.heure)
+    if (change || (auto && !etaitAuto) || replanifiee) notes.push({ ...ici, quoi: 'statut', avant: avant.statut, apres: publication.statut, texte: marque })
+    else if (etaitAuto && !auto && publication.statut === 'programmee') notes.push({ ...ici, quoi: 'statut', avant: avant.statut, apres: publication.statut, texte: 'main' })
+    if ((avant.date ?? '') !== (publication.date ?? '') && !replanifiee) notes.push({ ...ici, quoi: 'date', avant: avant.date ?? '', apres: publication.date ?? '' })
   }
   await noter(supabase, notes)
   rafraichir(m.client_id)
@@ -1125,4 +1154,104 @@ export async function partagerPage(formData: FormData) {
   const jeton = retirer ? null : (page.partage ?? Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url'))
   await supabase.from('mission_pages').update({ partage: jeton }).eq('id', page.id)
   rafraichir(m.client_id)
+}
+
+// ---------- La vidéo finale (maquette validée le 31/12/2026) ----------
+
+// Je dépose la vidéo finale dans la fenêtre de la vidéo : le navigateur l'envoie lui-même au Drive (Clients Rubis / client /
+// projet / Vidéos), puis Rubis la note sur la vidéo. C'est ce fichier que Rubis publie.
+const VIDEO_FINALE_MAX = 300 * 1024 * 1024
+export type OuvertureVideo = { session: string } | { erreur: string }
+
+async function videoVisee(d: { mission: string; page: string; video: string }) {
+  const { id: moi } = await utilisateur()
+  if (!moi) return null
+  const m = estIdentifiant(String(d?.mission ?? '')) ? await lireMission(String(d.mission)) : null
+  const page = m?.pages.find((p) => p.id === d.page && p.genre === 'creatives' && !p.suivi)
+  const video = page?.videos.find((v) => v.id === d.video && !v.suivi)
+  return m && page && video ? { moi, m, page, video } : null
+}
+
+export async function ouvrirDepotVideo(d: { mission: string; page: string; video: string; nom: string; type: string; taille: number }): Promise<OuvertureVideo> {
+  const cible = await videoVisee(d)
+  if (!cible) return { erreur: 'Cette vidéo est introuvable.' }
+  const { moi, m } = cible
+  if (!(await driveDisponible(moi))) return { erreur: 'Drive n’est pas connecté : connecte-le dans Mes informations.' }
+  const type = String(d.type ?? '')
+  const taille = Number(d.taille)
+  if (!/^video\/(mp4|quicktime)$/.test(type)) return { erreur: 'Dépose une vidéo en MP4 ou en MOV.' }
+  if (!Number.isFinite(taille) || taille <= 0) return { erreur: 'Ce fichier est vide.' }
+  if (taille > VIDEO_FINALE_MAX) return { erreur: 'La vidéo dépasse 300 Mo : Instagram la refuse.' }
+  try {
+    const dossier = await dossierVideos(moi, { id: m.id, nom: m.nom, client_id: m.client_id })
+    return { session: await sessionEnvoiDrive(moi, { nom: String(d.nom ?? '').slice(0, 200) || 'video', type, taille, dossier }, await origineSite()) }
+  } catch (e) {
+    await noterErreurGoogle(moi, e).catch(() => {})
+    return { erreur: 'Le dépôt n’a pas pu commencer. Réessaie.' }
+  }
+}
+
+// La vidéo arrivée dans le Drive, notée sur la vidéo si elle est bien dans le dossier Vidéos du projet. Celle d'avant part à
+// la corbeille du Drive (récupérable 30 jours).
+export async function enregistrerDepotVideo(d: { mission: string; page: string; video: string; fichier: string; largeur: number | null; hauteur: number | null; duree: number | null }): Promise<{ erreur?: string }> {
+  const cible = await videoVisee(d)
+  if (!cible) return { erreur: 'Cette vidéo est introuvable.' }
+  const { moi, m, page, video } = cible
+  const id = typeof d.fichier === 'string' && /^[A-Za-z0-9_-]{10,120}$/.test(d.fichier) ? d.fichier : null
+  if (!id) return { erreur: 'Ce fichier est introuvable.' }
+  try {
+    const f = await infosDrive(moi, id)
+    const parent = f.parents?.[0] ? await infosDrive(moi, f.parents[0]).catch(() => null) : null
+    if (f.trashed || !parent || !estDossierVideos(parent, m.id)) return { erreur: 'Ce fichier n’est pas dans le dossier du projet.' }
+    const entier = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 20000 ? n : null)
+    const taille = Number(f.size)
+    const fichier: FichierVideo = {
+      id: f.id,
+      nom: f.name.slice(0, 200),
+      type: f.mimeType.slice(0, 100),
+      le: aujourdhui(),
+      dossier: parent.id,
+      largeur: entier(d.largeur),
+      hauteur: entier(d.hauteur),
+      taille: Number.isFinite(taille) && taille > 0 ? taille : null,
+      duree: typeof d.duree === 'number' && Number.isFinite(d.duree) && d.duree > 0 && d.duree < 36000 ? Math.round(d.duree * 10) / 10 : null,
+    }
+    const { supabase } = await utilisateur()
+    const { error } = await supabase
+      .from('mission_pages')
+      .update({ videos: page.videos.map((v) => (v.id === video.id ? { ...v, fichier } : v)) })
+      .eq('id', page.id)
+    if (error) return { erreur: 'La vidéo est arrivée, mais n’a pas pu être notée. Réessaie.' }
+    if (video.fichier && video.fichier.id !== f.id) await corbeilleDrive(moi, video.fichier.id).catch(() => null)
+    rafraichir(m.client_id)
+    return {}
+  } catch (e) {
+    await noterErreurGoogle(moi, e).catch(() => {})
+    return { erreur: 'La vidéo n’a pas pu être notée. Réessaie.' }
+  }
+}
+
+// Retirer la vidéo finale : elle part à la corbeille du Drive (récupérable 30 jours) et quitte la vidéo.
+export async function retirerVideoFinale(d: { mission: string; page: string; video: string }): Promise<{ erreur?: string }> {
+  const cible = await videoVisee(d)
+  if (!cible) return { erreur: 'Cette vidéo est introuvable.' }
+  const { moi, m, page, video } = cible
+  if (!video.fichier) return {}
+  if (!(await driveDisponible(moi))) return { erreur: 'Drive n’est pas connecté : la vidéo n’a pas pu être retirée.' }
+  try {
+    await corbeilleDrive(moi, video.fichier.id)
+  } catch (e) {
+    if (!(e instanceof ErreurGoogle && e.genre === 'introuvable')) {
+      await noterErreurGoogle(moi, e).catch(() => {})
+      return { erreur: 'La vidéo n’a pas pu être mise à la corbeille. Réessaie.' }
+    }
+  }
+  const { supabase } = await utilisateur()
+  const { error } = await supabase
+    .from('mission_pages')
+    .update({ videos: page.videos.map((v) => (v.id === video.id ? { ...v, fichier: null } : v)) })
+    .eq('id', page.id)
+  if (error) return { erreur: 'La vidéo est à la corbeille, mais n’a pas pu être retirée ici. Réessaie.' }
+  rafraichir(m.client_id)
+  return {}
 }

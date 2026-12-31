@@ -23,7 +23,8 @@ export const secretMeta = () => SECRET
 export const jetonApp = () => `${ID}|${SECRET}`
 
 // Ce que Rubis demande à Meta, dit comme sur la page « Meta ».
-export const PERMISSIONS: { nom: string; label: string }[] = [
+// « avec » : ce qui va avec elle chez Meta, sans ligne à part (une ligne n'est accordée que si tout l'est).
+export const PERMISSIONS: { nom: string; label: string; avec?: string[] }[] = [
   { nom: 'ads_read', label: 'Lire tes pubs et leurs chiffres' },
   { nom: 'pages_read_engagement', label: 'Lire le contenu de tes pages' },
   { nom: 'pages_show_list', label: 'Voir la liste de tes pages' },
@@ -31,12 +32,13 @@ export const PERMISSIONS: { nom: string; label: string }[] = [
   // Sans elle, Meta ne donne ni le BM d'un compte pub, ni les pages tenues à travers un BM.
   { nom: 'business_management', label: 'Accéder à tes BM' },
 ]
+export const permissionAccordee = (p: { nom: string; avec?: string[] }, accordees: string[]) => [p.nom, ...(p.avec ?? [])].every((n) => accordees.includes(n))
 
 // L'adresse de la fenêtre de Meta. « redemander » : Meta repropose ce qui a été refusé la fois d'avant.
 export function adresseFenetre(retour: string, etat: string, redemander = false) {
   const p = new URLSearchParams({ client_id: ID, redirect_uri: retour, state: etat, response_type: 'code' })
   if (CONFIG) p.set('config_id', CONFIG)
-  else p.set('scope', PERMISSIONS.map((x) => x.nom).join(','))
+  else p.set('scope', PERMISSIONS.flatMap((x) => [x.nom, ...(x.avec ?? [])]).join(','))
   if (redemander) p.set('auth_type', 'rerequest')
   return `https://www.facebook.com/${VERSION}/dialog/oauth?${p.toString()}`
 }

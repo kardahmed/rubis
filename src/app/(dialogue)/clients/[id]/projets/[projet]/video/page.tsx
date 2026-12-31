@@ -18,5 +18,5 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
   const idVideo = un(sp.id)
   const video = idVideo ? (page.videos.find((v) => v.id === idVideo) ?? null) : null
   if (idVideo && !video) notFound()
-  return <FormVideo m={m} page={page} video={video} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)} />
+  return <FormVideo m={m} page={page} video={video} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) || /^pubn?\./.test(un(sp.depuis)) ? un(sp.depuis) : page.id)} />
 }

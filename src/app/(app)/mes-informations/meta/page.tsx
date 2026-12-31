@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ChoixClientAudience } from '@/components/ChoixClientAudience'
 import { PhotoPage } from '@/components/PhotoPage'
+import { RappelConnexionMeta } from '@/components/RappelMeta'
 import { ChoixCompteRubis } from '@/components/ChoixCompteRubis'
 import { Copier } from '@/components/Copier'
 import { Pastille } from '@/components/pastilles'
@@ -10,7 +11,7 @@ import { ajouterJours, aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { listerClientsCourts, listerComptesPub } from '@/lib/donnees'
 import { adresseRetourMeta, etatCompteMeta, lireConnexionMeta, lireEtatLecture, listerComptesMeta, listerPagesMeta, type CompteMeta, type ConnexionMeta, type EtatLecture, type PageMeta } from '@/lib/donnees-meta'
 import { nombre, taux } from '@/lib/format'
-import { PERMISSIONS, formeSecretMeta, metaPret } from '@/lib/meta-cle'
+import { PERMISSIONS, formeSecretMeta, metaPret, permissionAccordee } from '@/lib/meta-cle'
 import { uniteDevise } from '@/lib/meta-libelles'
 import { derniersTaux, listerPeriodesTaux, type DernierTaux, type PeriodeTaux } from '@/lib/meta-taux'
 import { adminPret } from '@/lib/supabase/admin'
@@ -290,7 +291,7 @@ function Connexion({ connexion, comptes, pages, jour }: { connexion: ConnexionMe
   const expiree = fin !== null && fin < jour
   const donnes = comptes.filter((c) => c.donne)
   const bms = new Set(donnes.filter((c) => c.bm_id).map((c) => c.bm_id)).size
-  const manque = PERMISSIONS.some((p) => !connexion.accordees.includes(p.nom))
+  const manque = PERMISSIONS.some((p) => !permissionAccordee(p, connexion.accordees))
   return (
     <section className="pile">
       <div className="ligne entre">
@@ -350,7 +351,7 @@ function Connexion({ connexion, comptes, pages, jour }: { connexion: ConnexionMe
             <dd>
               <ul className="pile" style={{ gap: 4, listStyle: 'none', margin: 0, padding: 0 }}>
                 {PERMISSIONS.map((p) => {
-                  const accordee = connexion.accordees.includes(p.nom)
+                  const accordee = permissionAccordee(p, connexion.accordees)
                   return (
                     <li key={p.nom} className="ligne" style={{ gap: 8, flexWrap: 'nowrap' }}>
                       <span style={{ display: 'inline-flex', color: accordee ? 'var(--vert)' : 'var(--gris)' }}>
@@ -635,6 +636,7 @@ export default async function Meta({ searchParams }: { searchParams: Promise<{ e
         <PasConnecte />
       ) : (
         <>
+          <RappelConnexionMeta expire={connexion.expire_le} jour={jour} />
           <Connexion connexion={connexion} comptes={comptes} pages={pages} jour={jour} />
           <Comptes comptes={comptes} rubis={rubis} tauxDuJour={tauxDuJour} />
           <TauxDevises devises={devisesLues} periodes={periodes} marche={marche} />

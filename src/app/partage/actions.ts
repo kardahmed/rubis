@@ -83,7 +83,7 @@ export async function enregistrerDepot(d: { jeton: string; visuel: string; fichi
 export async function marquerPubliee(d: { jeton: string; publication: string; lien: string }): Promise<{ erreur?: string }> {
   const lu = await publicationsPartagees(d?.jeton)
   if (!lu) return { erreur: PLUS_ACTIF }
-  const p = lu.page.publications.find((x) => x.id === d.publication && x.diffusion === 'organique')
+  const p = lu.page.publications.find((x) => x.id === d.publication && x.diffusion === 'organique' && x.envoi !== 'auto')
   if (!p) return { erreur: 'Cette publication est introuvable.' }
   if (p.statut === 'publiee') return {}
   const lien = String(d.lien ?? '').trim().slice(0, 500)
