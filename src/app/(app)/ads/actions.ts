@@ -13,6 +13,7 @@ import { CTAS, GENRES, lireAudience, placementsLibres, resumeAudience, type Audi
 import { MOTIFS_REFUS, calculCampagne, changementsCorrection, lirePlan, poserCorrection, typeDeLien } from '@/lib/plan-agence'
 import { notifier } from '@/lib/notifier'
 import { lireCampagneMeta } from '@/lib/donnees-campagnes-meta'
+import { campagnesDeLaLlc } from '@/lib/campagnes-llc'
 import { jetonMeta } from '@/lib/donnees-meta'
 import { appelerMeta } from '@/lib/meta-api'
 import { jetonTiktok } from '@/lib/donnees-tiktok'
@@ -1295,6 +1296,7 @@ type Base = Awaited<ReturnType<typeof utilisateur>>['supabase']
 async function attribuerUne(supabase: Base, moi: string, meta: string, budgetId: string, montant: number, depense: number, resultats: number): Promise<{ renommee: boolean } | { probleme: string }> {
   const { data: m } = await supabase.from('meta_campagnes').select('id,compte_id,nom,objectif,etat,debut,fin,cree_le').eq('id', meta).maybeSingle()
   if (!m) return { probleme: 'Cette campagne n’est plus dans Rubis.' }
+  if ((await campagnesDeLaLlc()).has(meta)) return { probleme: 'Cette campagne est attribuée à un client de la LLC.' }
   const { data: deja } = await supabase.from('campagnes').select('id').eq('meta_campagne_id', meta).maybeSingle()
   if (deja) return { probleme: 'Cette campagne est déjà attribuée.' }
   const budget = await lireBudget(budgetId)
@@ -1412,7 +1414,8 @@ export async function attribuerEnLotInterne(metas: string[]): Promise<{ faites: 
   // Seulement des campagnes à moi, et pas encore attribuées à un bon de commande.
   const [{ data: miennes }, { data: prises }] = await Promise.all([supabase.from('meta_campagnes').select('id').in('id', ids), supabase.from('campagnes').select('meta_campagne_id').in('meta_campagne_id', ids)])
   const deja = new Set(((prises ?? []) as { meta_campagne_id: string }[]).map((x) => x.meta_campagne_id))
-  const bonnes = ((miennes ?? []) as { id: string }[]).map((x) => x.id).filter((id) => !deja.has(id))
+  const llc = await campagnesDeLaLlc()
+  const bonnes = ((miennes ?? []) as { id: string }[]).map((x) => x.id).filter((id) => !deja.has(id) && !llc.has(id))
   if (bonnes.length === 0) return { faites: 0, problemes: ['Ces campagnes sont déjà attribuées.'] }
   const { error } = await supabase.from('meta_internes').upsert(bonnes.map((id) => ({ meta_campagne_id: id })), { onConflict: 'user_id,meta_campagne_id' })
   if (error) return { faites: 0, problemes: ['L’attribution n’a pas pu être enregistrée. Réessaie.'] }
@@ -1427,6 +1430,7 @@ export async function attribuerMetaInterne(formData: FormData) {
   if (!moi) redirect('/connexion')
   const meta = String(formData.get('meta') ?? '')
   if (!/^\d{1,32}$/.test(meta)) redirect('/media-buying')
+  if ((await campagnesDeLaLlc()).has(meta)) retourAttribuer(meta, 'Cette campagne est attribuée à un client de la LLC.')
   const { error } = await supabase.from('meta_internes').upsert({ meta_campagne_id: meta }, { onConflict: 'user_id,meta_campagne_id' })
   if (error) retourAttribuer(meta, 'L’attribution n’a pas pu être enregistrée. Réessaie.')
   await supabase.from('meta_clients').delete().eq('meta_campagne_id', meta)
@@ -1449,6 +1453,7 @@ export async function rattacherMetaClient(formData: FormData) {
   ])
   if (!m) redirect('/media-buying')
   if (deja) retourAttribuer(meta, 'Cette campagne est déjà attribuée à un bon de commande.')
+  if ((await campagnesDeLaLlc()).has(meta)) retourAttribuer(meta, 'Cette campagne est attribuée à un client de la LLC.')
   const { error } = await supabase.from('meta_clients').upsert({ meta_campagne_id: meta, client_id: client }, { onConflict: 'user_id,meta_campagne_id' })
   if (error) retourAttribuer(meta, 'Le rattachement n’a pas pu être enregistré. Réessaie.')
   await supabase.from('meta_internes').delete().eq('meta_campagne_id', meta)

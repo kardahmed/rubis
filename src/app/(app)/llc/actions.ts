@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
 import { estNombre, lireDecimal, lireEntier, saisies, texte } from '@/lib/format'
+import { lireClientLlc } from '@/lib/donnees-llc'
+import { listerChoixCampagnesLlc } from '@/lib/donnees-llc-campagnes'
 import { estDeviseLlc, estPaiementLlc } from '@/lib/llc'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
@@ -84,4 +86,35 @@ export async function modifierClientLlc(_: Etat, formData: FormData): Promise<Et
   if (error) return { erreur: 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
   revalidatePath('/llc', 'layout')
   redirect(`/llc/clients/${id}`)
+}
+
+// Les campagnes de Meta d'un client de la LLC (30/12/2026) : celles cochées sont à lui, celles décochées le quittent.
+// Une campagne n'appartient qu'à un seul client : attribuée ailleurs (client sans bon de commande, interne, autre client de la
+// LLC), elle est déplacée chez lui. Seulement les campagnes de 2026 ; celle d'un bon de commande ne se déplace pas d'ici.
+export async function attribuerCampagnesLlc(_: Etat, formData: FormData): Promise<Etat> {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return { erreur: SESSION }
+  const client = await lireClientLlc(String(formData.get('client_id') ?? ''))
+  if (!client) return { erreur: 'Ce client est introuvable.' }
+  const coches = new Set(formData.getAll('meta').map(String).filter((x) => /^\d{1,32}$/.test(x)))
+  const choix = await listerChoixCampagnesLlc(client.id)
+  const actuelles = new Set(choix.filter((c) => c.coche).map((c) => c.id))
+  const aAjouter = choix.filter((c) => !c.bloquee && !c.coche && coches.has(c.id)).map((c) => c.id)
+  const aRetirer = [...actuelles].filter((x) => !coches.has(x))
+  if (aAjouter.length) {
+    const { error } = await supabase.from('llc_meta_campagnes').upsert(
+      aAjouter.map((id) => ({ meta_campagne_id: id, client_id: client.id })),
+      { onConflict: 'user_id,meta_campagne_id' },
+    )
+    if (error) return { erreur: 'Les campagnes n’ont pas pu être attribuées. Réessaie.' }
+    // Elles sortent de l'auto-entreprise : plus rattachées à un client sans bon de commande, plus internes.
+    const [a, b] = await Promise.all([supabase.from('meta_clients').delete().in('meta_campagne_id', aAjouter), supabase.from('meta_internes').delete().in('meta_campagne_id', aAjouter)])
+    if (a.error || b.error) return { erreur: 'Les campagnes sont attribuées, mais elles n’ont pas pu quitter l’auto-entreprise. Réessaie.' }
+  }
+  if (aRetirer.length) {
+    const { error } = await supabase.from('llc_meta_campagnes').delete().eq('client_id', client.id).in('meta_campagne_id', aRetirer)
+    if (error) return { erreur: 'Les campagnes décochées n’ont pas pu être retirées. Réessaie.' }
+  }
+  revalidatePath('/', 'layout')
+  redirect(`/llc/clients/${client.id}?onglet=campagnes`)
 }
