@@ -22,6 +22,7 @@ import { appelerTiktok } from '@/lib/tiktok-api'
 import { lireEtatSurTiktok } from '@/lib/tiktok-envoi'
 import { rangerEtatTiktok } from '@/lib/piloter-tiktok'
 import { resultatTiktok, synchroniserCampagnesTiktok, type TotauxCampagneTiktok } from '@/lib/tiktok-liaison'
+import { estRetourGroupe } from '@/lib/missions'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Budget, Campagne, Etat, MediaMeta } from '@/lib/types'
 
@@ -312,10 +313,11 @@ export async function supprimerCampagne(formData: FormData) {
 // ---------- Ad sets et ads ----------
 
 const pageDetail = (b: Pick<Budget, 'id' | 'client_id'>) => `${pagePlan(b)}/detail`
-// Après l'enregistrement : l'éditeur du plan quand on y était (« apres »), sinon la page habituelle.
+// Après l'enregistrement : l'éditeur du plan quand on y était (« apres »), ou le planning d'un groupe (31/12/2026) ; sinon la
+// page habituelle.
 const suite = (formData: FormData, defaut: string) => {
   const a = String(formData.get('apres') ?? '')
-  return /^\/clients\/[0-9a-f-]{36}\/budgets\/[0-9a-f-]{36}\/editeur(\?[\w=&-]*)?$/.test(a) ? a : defaut
+  return /^\/clients\/[0-9a-f-]{36}\/budgets\/[0-9a-f-]{36}\/editeur(\?[\w=&-]*)?$/.test(a) || estRetourGroupe(a) ? a : defaut
 }
 
 // Recalcule le budget et l'objectif d'une campagne en ABO : le total de ses ad sets.

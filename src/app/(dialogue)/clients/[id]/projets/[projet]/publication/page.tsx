@@ -4,7 +4,7 @@ import { pubsDesElements } from '@/components/AdsProjet'
 import { FormPublication, type ContenuChoix } from '@/components/FormsMissions'
 import { TablePubs } from '@/components/Projets'
 import { lireJournal, lireMission } from '@/lib/donnees-missions'
-import { retourDepuis } from '@/lib/missions'
+import { estRetourGroupe, retourDepuis } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Publication' }
 
@@ -51,5 +51,5 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
       <TablePubs pubs={liees} compact />
     </section>
   ) : undefined
-  return <FormPublication m={m} page={page} publication={publication} contenus={contenus} contenu={contenu} retour={retourDepuis(id, m.id, page.id)} journal={journal} pubs={pubs} />
+  return <FormPublication m={m} page={page} publication={publication} contenus={contenus} contenu={contenu} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)} journal={journal} pubs={pubs} />
 }

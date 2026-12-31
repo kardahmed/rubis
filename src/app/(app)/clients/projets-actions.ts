@@ -21,6 +21,7 @@ import {
   PLATEFORMES,
   STATUTS_PUBLICATION,
   STATUTS_VISUEL,
+  estRetourGroupe,
   lienSur,
   nouvelId,
   type Bloc,
@@ -41,16 +42,19 @@ import type { Etat } from '@/lib/types'
 const SESSION = 'Ta session a expiré. Reconnecte-toi, puis réessaie.'
 const jour = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : '')
 const base = (clientId: string, missionId: string) => `/clients/${clientId}/projets/${missionId}`
-// Le retour après une fenêtre : une page de ce projet, l'onglet Projets de la fiche, le planning ; sinon le projet.
+// Le retour après une fenêtre : une page de ce projet, l'onglet Projets de la fiche, le planning, celui d'un groupe ; sinon
+// le projet.
 const retourDe = (formData: FormData, clientId: string, missionId: string) => {
   const r = String(formData.get('retour') ?? '')
   const b = base(clientId, missionId)
-  const permis = r === b || r.startsWith(`${b}?`) || r.startsWith(`${b}/visuel?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`)
+  const permis = r === b || r.startsWith(`${b}?`) || r.startsWith(`${b}/visuel?`) || r === '/planning' || r.startsWith(`/clients/${clientId}?onglet=projets`) || estRetourGroupe(r)
   return permis && !/[\s"'<>]/.test(r) ? r : b
 }
 const rafraichir = (clientId: string) => {
   revalidatePath(`/clients/${clientId}`, 'layout')
   revalidatePath('/planning')
+  // Le planning des groupes (31/12/2026) montre les mêmes éléments.
+  revalidatePath('/(app)/clients/groupe/[id]', 'page')
 }
 
 // Le projet visé par un formulaire, s'il est à moi.

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Ecart, Remarque, resultatsDe } from '@/components/plan'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, Tuiles, classeBouton, type Chiffre } from '@/components/ui'
-import { avancement, champsDemande } from '@/lib/ads'
+import { avancement, champsDemande, manqueCampagne } from '@/lib/ads'
 import { nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, jourDe } from '@/lib/calculs'
 import { ChoixDates } from '@/components/ChoixDates'
@@ -27,16 +27,7 @@ const VUES: [string, string][] = [
 ]
 
 // Ce qui manque à une campagne pour partir sur Meta ; vide : elle est prête.
-function manque(c: CampagneSuivie): string {
-  if (c.budget_usd <= 0) return 'Il manque le budget.'
-  if (c.adsets.length === 0) return 'Il manque un ad set.'
-  if (c.adsets.some((a) => a.ads.length === 0)) return 'Un ad set n’a pas d’ad.'
-  const ads = c.adsets.flatMap((a) => a.ads.map((x) => ({ ...x, adset: a.ordre })))
-  const sans = ads.find((x) => x.creatif !== 'valide' && !x.meta_media)
-  if (sans) return `Il manque le créatif validé de l’ad ${sans.adset}.${sans.ordre}.`
-  if (!c.debut) return 'Il manque la date de début.'
-  return ''
-}
+const manque = manqueCampagne
 
 // Où en est une campagne dans le parcours : préparer → brouillon sur Meta → publiée (suivie ici en gris).
 function etapeDe(c: CampagneSuivie): Etape {

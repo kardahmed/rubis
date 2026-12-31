@@ -355,3 +355,16 @@ export function champsDemande(texte: string): Record<string, string> {
 }
 // « 15/12/2026 » devient « 2026-12-15 ».
 export const jourDemande = (v?: string) => (v && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split('/').reverse().join('-') : '')
+
+// Ce qui manque à une campagne pour partir sur sa plateforme ; vide : elle est prête. Partagé par Media planning et par le
+// planning des projets (31/12/2026).
+export function manqueCampagne(c: { budget_usd: number; debut: string | null; adsets: { ordre: number; ads: { ordre: number; creatif: string; meta_media?: unknown }[] }[] }): string {
+  if (c.budget_usd <= 0) return 'Il manque le budget.'
+  if (c.adsets.length === 0) return 'Il manque un ad set.'
+  if (c.adsets.some((a) => a.ads.length === 0)) return 'Un ad set n’a pas d’ad.'
+  const ads = c.adsets.flatMap((a) => a.ads.map((x) => ({ ...x, adset: a.ordre })))
+  const sans = ads.find((x) => x.creatif !== 'valide' && !x.meta_media)
+  if (sans) return `Il manque le créatif validé de l’ad ${sans.adset}.${sans.ordre}.`
+  if (!c.debut) return 'Il manque la date de début.'
+  return ''
+}

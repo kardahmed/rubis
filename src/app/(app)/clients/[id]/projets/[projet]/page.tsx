@@ -32,7 +32,7 @@ import { aujourdhui, dateFr } from '@/lib/calculs'
 import { estIdentifiant, lireClient } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
-import { PLATEFORMES, avancement, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
+import { PLATEFORMES, avancement, avancementProjet, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
 import { construirePublications, pubsDatees, resumePublications, type Categorie } from '@/lib/publications'
 
 export const metadata: Metadata = { title: 'Projet' }
@@ -54,7 +54,8 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
   const surPlanning = demande === 'planning'
   const base = `/clients/${id}/projets/${m.id}`
   const depuis = page ? page.id : surPlanning ? 'planning' : ''
-  const a = avancement(m.taches)
+  // L'avancement du projet compte tout (31/12/2026) : ses tâches faites, ses vidéos publiées et ses visuels livrés.
+  const a = avancementProjet(m.taches, m.pages)
   const prochaine = prochaineEtape(m.taches)
 
   const tuileLien = liens.devis ? (
@@ -109,7 +110,7 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
           <div className="valeur">{a.pct}&nbsp;%</div>
           <div className="label">Avancement</div>
           <div className="petit">
-            {a.fait} sur {a.total} {a.total > 1 ? 'tâches' : 'tâche'}
+            {a.fait} sur {a.total} {a.total > 1 ? 'éléments' : 'élément'}
           </div>
           <div className={`rythme-jauge${a.total && a.fait === a.total ? ' fini' : ''}`} style={{ marginTop: 12 }}>
             <i style={{ width: `${a.pct}%` }} />

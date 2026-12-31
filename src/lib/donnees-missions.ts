@@ -1,13 +1,15 @@
 // Lectures des projets de mes clients (« missions » en base, voir lib/missions.ts). Toujours avec ma session : la base ne
 // rend que ce qui est à moi. Sans la table (migration pas encore passée), les lectures rendent du vide au lieu de casser.
 import { cache } from 'react'
-import { estIdentifiant } from './donnees'
+import { estIdentifiant, listerCampagnesDesBudgets } from './donnees'
 import { versEntreeJournal, versMission, versPage, versTache, type EntreeJournal, type Mission, type PageMission, type Tache } from './missions'
 import { createClient } from './supabase/server'
+import type { Campagne } from './types'
 
 const MISSION = 'id,client_id,nom,statut,debut,fin,devis_id,facture_id,budget_id,brief,brief_publie_le,objectifs,termine_le,created_at'
 const PAGE = 'id,mission_id,genre,titre,ordre,brief,echeance,blocs,videos,visuels,notes,publiee_le,partage,echeance_depart,suivi,suivi_le,vers,vient_de,publications'
-const PAGE_COURTE = 'id,mission_id,genre,titre,ordre,publiee_le,echeance,suivi'
+// Pour les cartes et le planning (31/12/2026) : tout ce qui se suit, sans les textes (brief, détails, notes).
+const PAGE_SUIVIE = 'id,mission_id,genre,titre,ordre,publiee_le,echeance,echeance_depart,suivi,suivi_le,vers,vient_de,videos,visuels,publications'
 const TACHE = 'id,mission_id,page_id,titre,date,responsable,etat,cle,fait_le,reponse,reponse_fichiers,faite_par_client'
 
 // La table n'existe pas encore : on fait comme s'il n'y avait rien.
@@ -20,7 +22,8 @@ export type LiensMission = {
   facture: { id: string; numero: string; date: string } | null
 }
 
-// Les projets d'un client, avec leurs pages (sans leur contenu) et leurs tâches : pour l'onglet Projets de sa fiche.
+// Les projets d'un client, avec leurs pages (leurs vidéos et leurs visuels, sans leurs textes) et leurs tâches : pour l'onglet
+// Projets de sa fiche. L'avancement d'un projet compte ses vidéos publiées et ses visuels livrés (31/12/2026).
 export async function listerMissions(clientId: string): Promise<MissionComplete[]> {
   if (!estIdentifiant(clientId)) return []
   const supabase = await createClient()
@@ -34,7 +37,7 @@ export async function listerMissions(clientId: string): Promise<MissionComplete[
   if (!missions.length) return []
   const ids = missions.map((m) => m.id)
   const [pages, taches] = await Promise.all([
-    supabase.from('mission_pages').select(PAGE_COURTE).in('mission_id', ids).order('ordre'),
+    supabase.from('mission_pages').select(PAGE_SUIVIE).in('mission_id', ids).order('ordre'),
     supabase.from('mission_taches').select(TACHE).in('mission_id', ids).order('date'),
   ])
   if (pages.error) throw new Error(`Lecture des pages : ${pages.error.message}`)
@@ -42,6 +45,63 @@ export async function listerMissions(clientId: string): Promise<MissionComplete[
   const lesPages = (pages.data as Record<string, unknown>[]).map(versPage)
   const lesTaches = (taches.data as Record<string, unknown>[]).map(versTache)
   return missions.map((m) => ({ ...m, pages: lesPages.filter((p) => p.mission_id === m.id), taches: lesTaches.filter((t) => t.mission_id === m.id) }))
+}
+
+// Les projets des sociétés d'un groupe, pour son onglet Planning (maquettes validées le 31/12/2026) : leurs pages (vidéos,
+// visuels, publications, échéance), leurs tâches, les campagnes de leur budget Ads, et le document auquel chacun est lié.
+export type CampagneProjet = Campagne & { budget_ouvert: boolean; client_id: string }
+export type ProjetPlanning = MissionComplete & { societe: string; campagnes: CampagneProjet[]; lie: string }
+export async function listerProjetsPlanning(societes: { id: string; nom: string }[]): Promise<ProjetPlanning[]> {
+  const clients = societes.filter((s) => estIdentifiant(s.id))
+  if (!clients.length) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('missions')
+    .select(MISSION)
+    .in('client_id', clients.map((s) => s.id))
+    .is('llc_client_id', null)
+    .order('debut', { ascending: false })
+  if (error) {
+    if (absente(error)) return []
+    throw new Error(`Lecture des projets : ${error.message}`)
+  }
+  const missions = (data as Record<string, unknown>[]).map(versMission)
+  if (!missions.length) return []
+  const ids = missions.map((m) => m.id)
+  const uniques = (liste: (string | null)[]) => Array.from(new Set(liste.filter((x): x is string => Boolean(x))))
+  const budgets = uniques(missions.map((m) => m.budget_id))
+  const devisIds = uniques(missions.map((m) => m.devis_id))
+  const factureIds = uniques(missions.map((m) => m.facture_id))
+  const vide = Promise.resolve({ data: [] as unknown[], error: null as { message: string } | null })
+  const [pages, taches, campagnes, etats, devis, factures] = await Promise.all([
+    supabase.from('mission_pages').select(PAGE_SUIVIE).in('mission_id', ids).order('ordre'),
+    supabase.from('mission_taches').select(TACHE).in('mission_id', ids).order('date'),
+    listerCampagnesDesBudgets(budgets),
+    budgets.length ? supabase.from('budgets').select('id,etat,client_id').in('id', budgets) : vide,
+    devisIds.length ? supabase.from('devis').select('id,numero').in('id', devisIds) : vide,
+    factureIds.length ? supabase.from('factures').select('id,numero').in('id', factureIds) : vide,
+  ])
+  if (pages.error) throw new Error(`Lecture des pages : ${pages.error.message}`)
+  if (taches.error) throw new Error(`Lecture des tâches : ${taches.error.message}`)
+  if (etats.error) throw new Error(`Lecture des budgets : ${etats.error.message}`)
+  if (devis.error) throw new Error(`Lecture des devis : ${devis.error.message}`)
+  if (factures.error) throw new Error(`Lecture des factures : ${factures.error.message}`)
+  const lesPages = (pages.data as Record<string, unknown>[]).map(versPage)
+  const lesTaches = (taches.data as Record<string, unknown>[]).map(versTache)
+  const budget = new Map((etats.data as { id: string; etat: string; client_id: string }[]).map((b) => [b.id, b]))
+  const numeroDevis = new Map((devis.data as { id: string; numero: string | null }[]).map((d) => [d.id, d.numero]))
+  const numeroFacture = new Map((factures.data as { id: string; numero: string | null }[]).map((f) => [f.id, f.numero]))
+  const nom = new Map(clients.map((s) => [s.id, s.nom]))
+  return missions.map((m) => ({
+    ...m,
+    societe: nom.get(m.client_id) ?? '',
+    pages: lesPages.filter((p) => p.mission_id === m.id),
+    taches: lesTaches.filter((t) => t.mission_id === m.id),
+    campagnes: m.budget_id
+      ? campagnes.filter((c) => c.budget_id === m.budget_id).map((c) => ({ ...c, budget_ouvert: budget.get(c.budget_id)?.etat === 'ouvert', client_id: budget.get(c.budget_id)?.client_id ?? m.client_id }))
+      : [],
+    lie: m.devis_id ? (numeroDevis.get(m.devis_id) ?? 'Devis') : m.facture_id ? (numeroFacture.get(m.facture_id) ?? 'Facture en brouillon') : '',
+  }))
 }
 
 // Un projet, ses pages avec leur contenu et ses tâches. Rien s'il n'est pas à moi, ou s'il n'est pas de ce client.

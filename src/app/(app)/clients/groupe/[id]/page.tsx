@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pastille, PastilleFacture } from "@/components/pastilles";
+import { PlanningGroupe } from "@/components/PlanningGroupe";
 import { Entete, LienBouton, Tuiles, Icone } from "@/components/ui";
 import { ETATS_BUDGET, nomBudget } from "@/lib/budgets";
 import { aujourdhui, dateFr, etatFacture } from "@/lib/calculs";
@@ -17,6 +18,7 @@ import {
   listerBudgetsAOuvrir,
   restesDesBudgets,
 } from "@/lib/donnees-budgets-ads";
+import { listerProjetsPlanning } from "@/lib/donnees-missions";
 import { da, taux, usd } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Groupe" };
@@ -27,12 +29,13 @@ const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 // Chaque facture reste au nom de sa société ; le groupe sert à retrouver et à totaliser.
 // Onglet Budget Ads (audit du 30/12/2026) : la vision du groupe d'abord (vrai budget, dépensé, reste à dépenser, budget client
 // restant, sur les budgets ouverts), puis par société, puis chaque budget avec les factures qui le paient.
+// Onglet Planning (maquettes validées le 31/12/2026) : tout ce qui se passe sur les projets de ses sociétés.
 export default async function FicheGroupe({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ onglet?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!estIdentifiant(id)) notFound();
@@ -41,8 +44,18 @@ export default async function FicheGroupe({
     listerClientsDuGroupe(id),
   ]);
   if (!groupe) notFound();
-  const onglet = sp.onglet === "ads" ? "ads" : "factures";
-  const brutes = await listerFactures({ clientIds: societes.map((s) => s.id) });
+  const onglet =
+    sp.onglet === "ads"
+      ? "ads"
+      : sp.onglet === "planning"
+        ? "planning"
+        : "factures";
+  const brutes =
+    onglet === "planning"
+      ? []
+      : await listerFactures({ clientIds: societes.map((s) => s.id) });
+  const projets =
+    onglet === "planning" ? await listerProjetsPlanning(societes) : [];
   const budgets =
     onglet === "ads"
       ? (await Promise.all(societes.map((s) => listerBudgets(s.id)))).flat()
@@ -137,7 +150,22 @@ export default async function FicheGroupe({
         >
           Budget Ads
         </Link>
+        <Link
+          href={`/clients/groupe/${groupe.id}?onglet=planning`}
+          aria-current={onglet === "planning" ? "true" : undefined}
+        >
+          Planning
+        </Link>
       </nav>
+      {onglet === "planning" && (
+        <PlanningGroupe
+          groupeId={groupe.id}
+          societes={societes}
+          projets={projets}
+          sp={sp}
+          jour={jour}
+        />
+      )}
       {onglet === "ads" && (
         <>
           <Tuiles

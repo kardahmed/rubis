@@ -6,7 +6,7 @@ import { SectionPubsLiees, formeMini } from '@/components/Projets'
 import { Icone } from '@/components/ui'
 import { formatDuFichier } from '@/lib/missions'
 import { lireJournal, lireMission } from '@/lib/donnees-missions'
-import { retourDepuis } from '@/lib/missions'
+import { estRetourGroupe, retourDepuis } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Visuel' }
 
@@ -68,7 +68,7 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
       m={m}
       page={page}
       visuel={visuel}
-      retour={retourDepuis(id, m.id, page.id)}
+      retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)}
       suivi={suivi}
       pubs={pubs ? <SectionPubsLiees pubs={pubs} lier={lier} /> : undefined}
       fichiers={fichiers}

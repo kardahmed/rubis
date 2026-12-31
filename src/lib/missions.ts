@@ -453,6 +453,17 @@ export const avancement = (taches: Pick<Tache, 'etat'>[]): Avancement => {
   return { fait, total, pct: total ? Math.round((100 * fait) / total) : 0 }
 }
 
+// L'avancement d'un projet (validé le 31/12/2026) compte tout : ses tâches faites, ses vidéos publiées et ses visuels livrés.
+// Une vidéo ou un visuel annulé, ou parti dans un autre projet, ne compte plus ; une page annulée ou partie non plus.
+export function avancementProjet(taches: Pick<Tache, 'etat'>[], pages: Pick<PageMission, 'suivi' | 'videos' | 'visuels'>[]): Avancement {
+  const gardees = pages.filter((p) => !p.suivi)
+  const videos = gardees.flatMap((p) => p.videos.filter((v) => !v.suivi))
+  const visuels = gardees.flatMap((p) => p.visuels.filter((v) => !v.suivi))
+  const fait = taches.filter((t) => t.etat === 'fait').length + videos.filter((v) => v.statut === 'publiee').length + visuels.filter((v) => v.statut === 'livre').length
+  const total = taches.length + videos.length + visuels.length
+  return { fait, total, pct: total ? Math.round((100 * fait) / total) : 0 }
+}
+
 // Une tâche bloque : elle attend le client, ou sa date est passée sans qu'elle soit faite.
 export const enAttente = (t: Pick<Tache, 'etat'>) => t.etat === 'attente'
 export const enRetard = (t: Pick<Tache, 'etat' | 'date'>, jour: string) => t.etat !== 'fait' && t.etat !== 'attente' && t.date < jour
@@ -601,9 +612,15 @@ export const lienSur = (url: string) => (/^https:\/\/[^\s<>"']+$/i.test(url) ? u
 // Un identifiant court pour un bloc, une vidéo ou un visuel.
 export const nouvelId = () => Math.random().toString(36).slice(2, 10)
 
+// Le planning d'un groupe (31/12/2026) : une fenêtre ouverte de là y revient, avec sa vue et ses filtres. L'adresse entière
+// voyage dans « depuis » ; seule cette forme est acceptée, rien d'autre ne peut s'y glisser.
+const RETOUR_GROUPE = /^\/clients\/groupe\/[0-9a-f-]{36}\?onglet=planning(&(vue|societe|projet|type|etat|mois|annee)=[\w-]{1,40})*$/
+export const estRetourGroupe = (v: string) => RETOUR_GROUPE.test(v)
+
 // D'où s'ouvre une fenêtre, et où elle revient : le brief (rien), une page (son id), le planning du projet, l'onglet
 // Projets de la fiche du client, ou le planning de tous les clients.
 export function retourDepuis(clientId: string, missionId: string, depuis: string) {
+  if (estRetourGroupe(depuis)) return depuis
   const base = `/clients/${clientId}/projets/${missionId}`
   if (depuis === 'fiche') return `/clients/${clientId}?onglet=projets`
   if (depuis === 'fiche-planning') return `/clients/${clientId}?onglet=projets&affichage=planning`

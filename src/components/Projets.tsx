@@ -7,7 +7,7 @@ import {
   BRIEF_CHAMPS,
   BRIEF_PAGE_CHAMPS,
   ICONE_PAGE,
-  avancement,
+  avancementProjet,
   decouper,
   enAttente,
   etiquette,
@@ -41,13 +41,13 @@ const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) => `${n} ${n > 
 
 // ---------- Petits morceaux ----------
 
-export function JaugeProjet({ fait, total, sansCompte }: { fait: number; total: number; sansCompte?: boolean }) {
+export function JaugeProjet({ fait, total, sansCompte, mot = 'tâche' }: { fait: number; total: number; sansCompte?: boolean; mot?: string }) {
   const pct = total ? Math.round((100 * fait) / total) : 0
   return (
     <div className="pj-jauge">
       <div className="haut">
         <span className="fort">{pct}&nbsp;%</span>
-        <span className="petit">{sansCompte ? 'Avancement' : `${fait} sur ${pluriel(total, 'tâche')}`}</span>
+        <span className="petit">{sansCompte ? 'Avancement' : `${fait} sur ${pluriel(total, mot)}`}</span>
       </div>
       <div className={`rythme-jauge${total && fait === total ? ' fini' : ''}`}>
         <i style={{ width: `${pct}%` }} />
@@ -214,7 +214,8 @@ export function CarteListe({ titre, compte, action, defile, children }: { titre:
 // ---------- Cartes des projets ----------
 
 export function CarteProjet({ m, href, pages, taches, jour, badge }: { m: Mission; href: string; pages: PageMission[]; taches: Tache[]; jour: string; badge?: ReactNode }) {
-  const a = avancement(taches)
+  // Tout compte (31/12/2026) : les tâches faites, les vidéos publiées et les visuels livrés.
+  const a = avancementProjet(taches, pages)
   const bloquees = taches.filter((t) => t.etat === 'attente' || (t.etat !== 'fait' && t.date < jour)).length
   return (
     <Link className="carte pj-carte" href={href}>
@@ -231,7 +232,7 @@ export function CarteProjet({ m, href, pages, taches, jour, badge }: { m: Missio
           {m.fin ? ` au ${dateFr(m.fin)}` : ''}
         </span>
       </div>
-      <JaugeProjet fait={a.fait} total={a.total} />
+      <JaugeProjet fait={a.fait} total={a.total} mot="élément" />
       {/* Sans les traces des pages parties dans un autre projet. */}
       <span className="petit">{pages.some((p) => p.suivi !== 'reattribuee') ? pages.filter((p) => p.suivi !== 'reattribuee').map((p) => p.titre).join(', ') : 'Aucune page'}</span>
       <div className="ligne entre pj-pied">

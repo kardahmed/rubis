@@ -929,6 +929,17 @@ export async function listerCampagnes(budgetId: string): Promise<Campagne[]> {
   return avecMeta((data as unknown as Campagne[]).map(versCampagne))
 }
 
+// Les campagnes de plusieurs budgets d'un coup, avec leurs ad sets et leurs ads, sans leurs chiffres Meta : pour le planning
+// des projets (31/12/2026), qui n'a besoin que de leur état, de leur date et de ce qui leur manque.
+export async function listerCampagnesDesBudgets(budgetIds: string[]): Promise<Campagne[]> {
+  const ids = Array.from(new Set(budgetIds.filter(estIdentifiant)))
+  if (!ids.length) return []
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('campagnes').select(CAMPAGNE).in('budget_id', ids).order('ordre')
+  if (error) throw new Error(`Lecture des campagnes : ${error.message}`)
+  return (data as unknown as Campagne[]).map(versCampagne)
+}
+
 // Les campagnes qui tournent (ou ont tourné) sur un compte pub.
 export async function listerCampagnesDuCompte(compteId: string): Promise<Campagne[]> {
   if (!estIdentifiant(compteId)) return []

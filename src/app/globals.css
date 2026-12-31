@@ -8245,6 +8245,95 @@ details.pj-repli .pj-liste {
   font-weight: 600;
   color: var(--gris);
 }
+
+/* Planning d'un groupe (maquettes validées le 31/12/2026) : la barre des vues et des filtres, la ligne d'un élément
+   (son type, où il est, sa société), et les faits d'une carte de projet. */
+.pj-barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pj-filtres {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pj-el-titre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pj-el-ou {
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pj-el-type {
+  font-weight: 600;
+  color: var(--encre);
+}
+.pj-el-etat {
+  min-width: 150px;
+}
+.pj-faits {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pj-faits .ligne {
+  flex-wrap: nowrap;
+  font-size: 14px;
+}
+.pj-faits .fort {
+  text-align: right;
+}
+/* Sur un téléphone : le titre sur toute la largeur, puis qui doit agir et l'état sur une deuxième ligne. */
+@media (max-width: 760px) {
+  .pj-liste > li.pj-el > a {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 12px 16px;
+  }
+  .pj-el .pj-ic {
+    display: none;
+  }
+  .pj-el .pj-flex {
+    flex: 1 1 calc(100% - 62px);
+  }
+  .pj-el-titre {
+    white-space: normal;
+  }
+  .pj-el-ou {
+    flex-wrap: wrap;
+    white-space: normal;
+    row-gap: 2px;
+  }
+  .pj-el .pj-resp {
+    margin-left: 62px;
+  }
+  .pj-el .pj-el-etat {
+    min-width: 0;
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    text-align: left;
+    padding-left: 62px;
+  }
+  .pj-el .pj-resp + .pj-el-etat {
+    flex: 0 1 auto;
+    padding-left: 0;
+  }
+  .pj-filtres,
+  .pj-filtres .choix {
+    width: 100% !important;
+  }
+}
 .pj-legende {
   display: flex;
   flex-wrap: wrap;
