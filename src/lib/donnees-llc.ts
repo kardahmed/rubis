@@ -137,3 +137,42 @@ export async function lireTresorerieLlc(): Promise<TresorerieLlc> {
 
 // Lu une seule fois par affichage de page.
 export const lireLlc = cache(lireLlcLu)
+
+// ---------- Encaissements de la LLC (30/12/2026) : chaque paiement reçu, avec son moyen, dans la devise de sa facture ----------
+
+export type EncaissementLlc = {
+  id: string
+  facture_id: string
+  facture_numero: string
+  client_id: string
+  client_nom: string
+  devise: 'USD' | 'EUR'
+  mode: 'stripe' | 'virement' | 'especes' | 'cheque'
+  date: string
+  montant: number
+  cheque_numero: string
+  cheque_banque: string
+  justificatif: string
+}
+type EncaissementBrut = Omit<EncaissementLlc, 'facture_numero' | 'client_id' | 'client_nom' | 'devise' | 'montant'> & {
+  montant: number | string
+  llc_factures: { numero: string | null; devise: 'USD' | 'EUR'; client_id: string; llc_clients: { nom: string } | null } | null
+}
+
+export async function listerEncaissementsLlc(): Promise<EncaissementLlc[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('llc_paiements')
+    .select('id,facture_id,mode,date,montant,cheque_numero,cheque_banque,justificatif,llc_factures(numero,devise,client_id,llc_clients(nom))')
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(`Lecture des encaissements de la LLC : ${error.message}`)
+  return ((data ?? []) as unknown as EncaissementBrut[]).map(({ llc_factures: f, ...p }) => ({
+    ...p,
+    montant: Number(p.montant),
+    facture_numero: f?.numero ?? '',
+    client_id: f?.client_id ?? '',
+    client_nom: f?.llc_clients?.nom ?? '',
+    devise: f?.devise ?? 'USD',
+  }))
+}

@@ -11,6 +11,7 @@ import { da } from '@/lib/format'
 import { paramsPeriode, periodeDe } from '@/lib/periodes'
 import { createClient } from '@/lib/supabase/server'
 import type { PaiementJournal } from '@/lib/types'
+import { MOYENS_AE, cartesMoyens } from '@/lib/encaissements'
 
 export const metadata: Metadata = { title: 'Paiements et chèques' }
 
@@ -49,7 +50,13 @@ export default async function Paiements({ searchParams }: { searchParams: Promis
     .filter((p) => !f.cheque || (p.mode === 'cheque' && p.cheque_statut === f.cheque))
     .filter((p) => !mot || [p.facture_numero, p.client_nom, p.cheque_numero].some((x) => (x ?? '').toLowerCase().includes(mot)))
   const somme = (l: PaiementJournal[]) => l.reduce((s, p) => s + p.montant, 0)
-  const encaisses = liste.filter((p) => p.cheque_statut !== 'rejete')
+  // Les cartes par moyen (30/12/2026) suivent la période, le client et la recherche, pas le moyen ni le statut du chèque :
+  // un clic sur une carte filtre la liste sur ce moyen, un second l'enlève. Un chèque rejeté n'est pas encaissé.
+  const sansMoyen = tous
+    .filter((p) => !f.client || (f.client.startsWith('g:') ? groupeDe.get(p.client_id) === f.client.slice(2) : p.client_id === f.client))
+    .filter((p) => !periode.depuis || (p.date >= periode.depuis && p.date <= periode.jusqua))
+    .filter((p) => !mot || [p.facture_numero, p.client_nom, p.cheque_numero].some((x) => (x ?? '').toLowerCase().includes(mot)))
+    .filter((p) => p.cheque_statut !== 'rejete')
   const recus = liste.filter((p) => p.mode === 'cheque' && p.cheque_statut === 'recu')
   const deposes = liste.filter((p) => p.mode === 'cheque' && p.cheque_statut === 'depose')
   const rejetes = liste.filter((p) => p.cheque_statut === 'rejete')
@@ -110,9 +117,9 @@ export default async function Paiements({ searchParams }: { searchParams: Promis
         )}
         <ChoixDates chemin="/factures/paiements" autres={new URL(adresse(), 'http://x').searchParams.toString()} cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />
       </div>
+      <Tuiles chiffres={cartesMoyens(sansMoyen, MOYENS_AE, da, (m) => adresse({ mode: f.mode === m ? '' : m, cheque: '' }), f.mode)} />
       <Tuiles
         chiffres={[
-          { label: 'Encaissé', valeur: da(somme(encaisses)), note: `${encaisses.length} paiement${encaisses.length > 1 ? 's' : ''}` },
           { label: 'Chèques reçus', valeur: da(somme(recus)), note: 'à déposer' },
           { label: 'Chèques déposés', valeur: da(somme(deposes)), note: 'en attente de la banque' },
           { label: 'Rejetés', valeur: da(somme(rejetes)), note: rejetes.length ? `${rejetes.length} chèque${rejetes.length > 1 ? 's' : ''}` : 'aucun', ...(rejetes.length ? { ton: 'alerte' as const, icone: 'alerte' as const } : {}) },
@@ -121,7 +128,7 @@ export default async function Paiements({ searchParams }: { searchParams: Promis
       {liste.length === 0 ? (
         <p className="sous">Aucun paiement ne correspond.</p>
       ) : (
-        <div className="tableau bloc">
+        <div className="tableau bloc pj-defile haut">
           <table style={{ minWidth: 820 }}>
             <thead>
               <tr>

@@ -14,7 +14,7 @@ const lundi = (jour: string) => decale(jour, -((new Date(`${jour}T00:00:00Z`).ge
 export const RACCOURCIS: { groupe: string; liste: string[] }[] = [
   { groupe: 'Utilisation récente', liste: ['auj-hier', ''] },
   { groupe: 'Populaires', liste: ['hier', 'auj', '7'] },
-  { groupe: '', liste: ['14', '28', '30', 'semaine', 'semaine-der', 'mois', 'mois-der', 'annee'] },
+  { groupe: '', liste: ['14', '28', '30', 'semaine', 'semaine-der', 'mois', 'mois-der', 'trimestre', 'annee'] },
 ]
 export const CLES = RACCOURCIS.flatMap((g) => g.liste)
 
@@ -45,6 +45,11 @@ export function periodeDe(cle: string, du?: string, au?: string, jour = aujourdh
     case 'mois-der': {
       const fin = decale(`${jour.slice(0, 8)}01`, -1)
       return { cle, label: 'Mois dernier', depuis: `${fin.slice(0, 8)}01`, jusqua: fin }
+    }
+    case 'trimestre': {
+      // Ce trimestre (encaissements, 30/12/2026) : du 1er jour de son premier mois à aujourd'hui.
+      const debut = Math.floor((Number(jour.slice(5, 7)) - 1) / 3) * 3 + 1
+      return { cle, label: 'Ce trimestre', depuis: `${jour.slice(0, 4)}-${String(debut).padStart(2, '0')}-01`, jusqua: jour }
     }
     case 'annee':
       // Toute l'année, jusqu'au 31 décembre : une facture rattachée à l'année y compte (14/12/2026).

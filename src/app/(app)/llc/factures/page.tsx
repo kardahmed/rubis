@@ -64,9 +64,14 @@ export default async function FacturesLlc({ searchParams }: { searchParams: Prom
         titre="Factures de la LLC"
         sous={liste.length ? `${pluriel(factures.length)}${brouillons ? `, ${brouillons} brouillon${brouillons > 1 ? 's' : ''}` : ''}, en dollars et en euros.` : 'Aucune facture pour l’instant.'}
         actions={
-          <LienBouton href="/llc/factures/nouvelle" genre="principal" icone="plus">
-            Nouvelle facture
-          </LienBouton>
+          <>
+            <LienBouton href="/llc/factures/paiements" icone="banque">
+              Encaissements
+            </LienBouton>
+            <LienBouton href="/llc/factures/nouvelle" genre="principal" icone="plus">
+              Nouvelle facture
+            </LienBouton>
+          </>
         }
       />
       {liste.length === 0 ? (

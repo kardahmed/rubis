@@ -2,6 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ParMode } from '@/components/Encaissements'
 import { listerBudgetsAOuvrir } from '@/lib/donnees-budgets-ads'
+import { ChoixDates } from '@/components/ChoixDates'
+import { listerEncaissementsAE } from '@/lib/donnees-encaissements'
+import { listerEncaissementsLlc } from '@/lib/donnees-llc'
+import { MOYENS_AE, MOYENS_LLC, cartesMoyens, dansPeriode } from '@/lib/encaissements'
+import { montantLlc } from '@/lib/llc'
+import { paramsPeriode, periodeDe } from '@/lib/periodes'
 import { Installer } from '@/components/Installer'
 import { PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, LienBouton, Tuiles, classeBouton } from '@/components/ui'
@@ -18,9 +24,16 @@ const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 // Valeur d'une barre, en milliers de DA : 254,5
 const milliers = (v: number) => String(Math.round(v / 100) / 10).replace('.', ',')
 
-export default async function TableauDeBord() {
-  const jour = await jourCourant()
+const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
+
+export default async function TableauDeBord({ searchParams }: { searchParams: Promise<{ periode?: string | string[]; du?: string | string[]; au?: string | string[] }> }) {
+  const [jour, sp] = await Promise.all([jourCourant(), searchParams])
   const annee = jour.slice(0, 4)
+  // Les encaissements par moyen (30/12/2026) : ce mois-ci sans choix ; « Maximum » s'écrit periode=max.
+  const periode = periodeDe(un(sp.periode) === 'max' ? '' : un(sp.periode) || (un(sp.du) ? '' : 'mois'), un(sp.du), un(sp.au), jour)
+  const [encAE, encLlc] = await Promise.all([listerEncaissementsAE().catch(() => []), listerEncaissementsLlc().catch(() => [])])
+  const llcPeriode = encLlc.filter((p) => dansPeriode(p.date, periode))
+  const devisesLlc = (['USD', 'EUR'] as const).filter((d) => d === 'USD' || llcPeriode.some((p) => p.devise === d))
   const [factures, paiements, abonnements, profil, caisse, clients, aOuvrir] = await Promise.all([
     listerFactures(),
     listerPaiements(`${annee}-01-01`, `${annee}-12-31`),
@@ -119,6 +132,35 @@ export default async function TableauDeBord() {
           { label: 'Capital de l’agence', valeur: da(caisse.capitalFin), note: 'Après ce que tu as pris pour toi' },
         ]}
       />
+
+      <section className="pile" style={{ gap: 12 }}>
+        <div className="ligne entre" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <h2>Encaissements</h2>
+          <ChoixDates chemin="/tableau-de-bord" autres="" cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} defaut />
+        </div>
+        <span className="fort">Auto-entreprise</span>
+        <Tuiles
+          chiffres={cartesMoyens(
+            encAE.filter((p) => dansPeriode(p.date, periode)),
+            MOYENS_AE,
+            da,
+            (m) => `/factures/paiements?mode=${m}${periode.cle ? `&${new URLSearchParams(paramsPeriode(periode)).toString()}` : ''}`,
+          )}
+        />
+        {devisesLlc.map((d) => (
+          <div key={d} className="pile" style={{ gap: 12 }}>
+            <span className="fort">LLC, {d === 'EUR' ? 'en euros' : 'en dollars'}</span>
+            <Tuiles
+              chiffres={cartesMoyens(
+                llcPeriode.filter((p) => p.devise === d),
+                MOYENS_LLC,
+                (n) => montantLlc(n, d),
+                (m) => `/llc/factures/paiements?mode=${m}&devise=${d}${periode.cle ? `&${new URLSearchParams(paramsPeriode(periode)).toString()}` : ''}`,
+              )}
+            />
+          </div>
+        ))}
+      </section>
 
       {cheques.length > 0 && (
         <section className="pile">

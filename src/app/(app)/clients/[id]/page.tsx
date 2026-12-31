@@ -15,6 +15,9 @@ import { OngletRapport } from '@/components/OngletRapport'
 import { OngletProjets } from '@/components/OngletProjets'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
 import { lienBudgetAOuvrir, listerBudgetsAOuvrir, restesDesBudgets } from '@/lib/donnees-budgets-ads'
+import { listerEncaissementsAE } from '@/lib/donnees-encaissements'
+import { MOYENS_AE, cartesMoyens, dansPeriode } from '@/lib/encaissements'
+import { paramsPeriode, periodeDe } from '@/lib/periodes'
 import { utilisateur } from '@/lib/supabase/server'
 import { Entete, Icone, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
@@ -34,6 +37,16 @@ const Ligne = ({ label, valeur }: { label: string; valeur: string }) => (
 )
 
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
+
+// Les encaissements du client par moyen (30/12/2026), sur la période choisie dans l'onglet Factures ; un clic ouvre la liste
+// des encaissements filtrée sur ce client et ce moyen.
+async function EncaissementsClient({ clientId, sp }: { clientId: string; sp: Record<string, string | string[] | undefined> }) {
+  const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
+  const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au))
+  const liste = (await listerEncaissementsAE(clientId)).filter((p) => dansPeriode(p.date, periode))
+  const suite = periode.cle ? `&${new URLSearchParams(paramsPeriode(periode)).toString()}` : ''
+  return <Tuiles chiffres={cartesMoyens(liste, MOYENS_AE, da, (m) => `/factures/paiements?client=${clientId}&mode=${m}${suite}`)} />
+}
 
 export default async function FicheClient({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<ParamsBuying> }) {
   const [{ id }, sp, { id: moi }] = await Promise.all([params, searchParams, utilisateur()])
@@ -481,7 +494,12 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           <CorpsMediaBuying sp={sp} client={client.id} />
         </>
       )}
-      {onglet === 'factures' && <CorpsFactures sp={sp} fiche={client.id} />}
+      {onglet === 'factures' && (
+        <>
+          <EncaissementsClient clientId={client.id} sp={sp} />
+          <CorpsFactures sp={sp} fiche={client.id} />
+        </>
+      )}
       {onglet === 'devis' && <CorpsDevis sp={sp} fiche={client.id} />}
       {onglet === 'abonnements' && <CorpsAbonnements sp={sp} fiche={client.id} />}
       {onglet === 'espace' && (

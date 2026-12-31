@@ -1,13 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { ChoixDates } from '@/components/ChoixDates'
 import { Diffusion } from '@/components/meta-campagnes'
-import { Entete, LienBouton } from '@/components/ui'
-import { dateFr } from '@/lib/calculs'
-import { lireClientLlc } from '@/lib/donnees-llc'
+import { Entete, LienBouton, Tuiles } from '@/components/ui'
+import { aujourdhui, dateFr } from '@/lib/calculs'
+import { lireClientLlc, listerEncaissementsLlc } from '@/lib/donnees-llc'
+import { MOYENS_LLC, cartesMoyens, dansPeriode } from '@/lib/encaissements'
+import { paramsPeriode, periodeDe } from '@/lib/periodes'
 import { dateCampagne, listerCampagnesClientLlc } from '@/lib/donnees-llc-campagnes'
 import { usd } from '@/lib/format'
-import { aFacturerLlc, nomDevise, nomPaiement } from '@/lib/llc'
+import { aFacturerLlc, montantLlc, nomDevise, nomPaiement } from '@/lib/llc'
 
 export const metadata: Metadata = { title: 'Fiche client de la LLC' }
 
@@ -21,11 +24,19 @@ const pct = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits:
 
 // La fiche d'un client de la LLC (30/12/2026), en deux onglets : ses informations (sa marge et ses frais de transaction, vus par
 // Ahmad seul) et ses campagnes de Meta, avec leur dépense réelle en dollars et ce qui lui est facturé dessus.
-export default async function FicheClientLlc({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ onglet?: string | string[] }> }) {
+const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
+
+export default async function FicheClientLlc({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams])
   const client = await lireClientLlc(id)
   if (!client) notFound()
   const onglet = sp.onglet === 'campagnes' ? 'campagnes' : 'infos'
+  // Ses encaissements par moyen (30/12/2026), sur la période choisie, dans chaque devise à part.
+  const jour = aujourdhui()
+  const periode = periodeDe(un(sp.periode), un(sp.du), un(sp.au), jour)
+  const encaissements = onglet === 'infos' ? (await listerEncaissementsLlc()).filter((p) => p.client_id === client.id && dansPeriode(p.date, periode)) : []
+  const devises = (['USD', 'EUR'] as const).filter((d) => d === client.devise || encaissements.some((p) => p.devise === d))
+  const suite = periode.cle ? `&${new URLSearchParams(paramsPeriode(periode)).toString()}` : ''
   const onglets: [string, string][] = [
     ['infos', 'Informations'],
     ['campagnes', 'Campagnes'],
@@ -63,6 +74,25 @@ export default async function FicheClientLlc({ params, searchParams }: { params:
           </Link>
         ))}
       </nav>
+      {onglet === 'infos' && (
+        <section className="pile" style={{ gap: 12 }}>
+          <div className="ligne entre" style={{ flexWrap: 'wrap', gap: 12 }}>
+            <h2>Encaissements</h2>
+            <ChoixDates chemin={`/llc/clients/${client.id}`} autres="" cle={periode.cle} du={periode.depuis} au={periode.jusqua} jour={jour} />
+          </div>
+          {devises.map((d) => (
+            <Tuiles
+              key={d}
+              chiffres={cartesMoyens(
+                encaissements.filter((p) => p.devise === d),
+                MOYENS_LLC,
+                (n) => montantLlc(n, d),
+                (m) => `/llc/factures/paiements?client=${client.id}&mode=${m}&devise=${d}${suite}`,
+              )}
+            />
+          ))}
+        </section>
+      )}
       {onglet === 'infos' && (
         <section className="pile">
           <dl className="coordonnees">
