@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ParMode } from '@/components/Encaissements'
+import { listerBudgetsAOuvrir } from '@/lib/donnees-budgets-ads'
 import { Installer } from '@/components/Installer'
 import { PastilleEcheance, PastilleFacture } from '@/components/pastilles'
 import { Entete, Icone, LienBouton, Tuiles, classeBouton } from '@/components/ui'
@@ -20,13 +21,15 @@ const milliers = (v: number) => String(Math.round(v / 100) / 10).replace('.', ',
 export default async function TableauDeBord() {
   const jour = await jourCourant()
   const annee = jour.slice(0, 4)
-  const [factures, paiements, abonnements, profil, caisse, clients] = await Promise.all([
+  const [factures, paiements, abonnements, profil, caisse, clients, aOuvrir] = await Promise.all([
     listerFactures(),
     listerPaiements(`${annee}-01-01`, `${annee}-12-31`),
     listerAbonnements(),
     lireProfil(),
     lireCaisse(jour.slice(0, 7)),
     listerClients(),
+    // Les budgets ads payés dans une facture et jamais ouverts (audit du 30/12/2026) : à ne pas oublier.
+    listerBudgetsAOuvrir().catch(() => []),
   ])
   const emails = new Map(clients.map((c) => [c.id, c.email]))
   const alerte = profil.alerte_jours
@@ -93,6 +96,18 @@ export default async function TableauDeBord() {
             valeur: da(aVenir.reduce((a, x) => a + x.prix, 0)),
             note: `${pluriel(new Set(aVenir.map((a) => a.client_id)).size, 'client')} dans les ${alerte} jours`,
           },
+          ...(aOuvrir.length
+            ? [
+                {
+                  label: 'Budgets ads à ouvrir',
+                  valeur: da(aOuvrir.reduce((t, a) => t + a.budget, 0)),
+                  note: [...new Set(aOuvrir.map((a) => a.client_nom))].join(', '),
+                  ton: 'alerte' as const,
+                  icone: 'alerte' as const,
+                  href: `/clients/${aOuvrir[0].client_id}`,
+                },
+              ]
+            : []),
         ]}
       />
 

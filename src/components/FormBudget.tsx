@@ -25,6 +25,8 @@ type Props = {
   // Depuis « Attribuer en lot » : le numéro du client, lu dans le nom de ses campagnes, et l'écran où revenir.
   numero?: string
   retour?: string
+  // Depuis l'alerte « Budget ads à ouvrir » (30/12/2026) : la facture, le budget et la commission lus dans le devis.
+  prerempli?: { facture: string; budget: number; commission: number | null }
 }
 
 // Nombre à virgule saisi (« 12,5 »), ou null s'il est vide ou illisible.
@@ -74,16 +76,18 @@ function Refus({ id }: { id: string }) {
   )
 }
 
-function Formulaire({ client, factures, combinaisons, defauts, aAccepter, numero, retour }: Props) {
+function Formulaire({ client, factures, combinaisons, defauts, aAccepter, numero, retour, prerempli }: Props) {
   const avance = !aAccepter && client.budget_ads === 'avance'
   const [etat, action, enCours] = useActionState(aAccepter ? accepterBudget : creerBudget, {})
   const [combos, setCombos] = useState(combinaisons)
-  const [budget, setBudget] = useState(aAccepter ? nombre(aAccepter.budget) : '')
-  const [commission, setCommission] = useState(combinaisons[0] ? ecrireTaux(combinaisons[0].commission_pct) : '')
+  const [budget, setBudget] = useState(aAccepter ? nombre(aAccepter.budget) : prerempli ? nombre(prerempli.budget) : '')
+  const [commission, setCommission] = useState(
+    prerempli?.commission !== null && prerempli?.commission !== undefined ? ecrireTaux(prerempli.commission) : combinaisons[0] ? ecrireTaux(combinaisons[0].commission_pct) : '',
+  )
   const [part, setPart] = useState(combinaisons[0] ? ecrireTaux(combinaisons[0].part_pct) : '')
   const [tauxDollar, setTauxDollar] = useState(defauts.taux ? ecrireTaux(defauts.taux) : '')
   const [transaction, setTransaction] = useState(ecrireTaux(defauts.transaction))
-  const [factureId, setFactureId] = useState(factures.length === 1 ? factures[0].id : '')
+  const [factureId, setFactureId] = useState(prerempli && factures.some((f) => f.id === prerempli.facture) ? prerempli.facture : factures.length === 1 ? factures[0].id : '')
   const [note, setNote] = useState<{ genre: 'ok' | 'erreur'; texte: string } | null>(null)
   const [enregistre, lancer] = useTransition()
 

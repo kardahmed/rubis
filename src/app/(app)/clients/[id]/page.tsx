@@ -14,8 +14,9 @@ import { CadreVueClient } from '@/components/CadreVueClient'
 import { OngletRapport } from '@/components/OngletRapport'
 import { OngletProjets } from '@/components/OngletProjets'
 import { lireConnexionGoogle } from '@/lib/donnees-drive'
+import { lienBudgetAOuvrir, listerBudgetsAOuvrir, restesDesBudgets } from '@/lib/donnees-budgets-ads'
 import { utilisateur } from '@/lib/supabase/server'
-import { Entete, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
+import { Entete, Icone, LienBouton, Tuiles, type Chiffre } from '@/components/ui'
 import { ETATS_BUDGET, calculerBudget, nomBudget } from '@/lib/budgets'
 import { aujourdhui, dateFr, etatFacture, jourDe, joursEntre } from '@/lib/calculs'
 import { INDICATEURS_CLIENT, lireCaches } from '@/lib/colonnes-client'
@@ -51,7 +52,12 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     listerAcces(id),
   ])
   if (!client) notFound()
-  const drive = moi ? await lireConnexionGoogle(moi) : null
+  // Budget Ads (audit du 30/12/2026) : les budgets payés dans une facture mais jamais ouverts, et ce qui reste à dépenser.
+  const [drive, aOuvrir, restes] = await Promise.all([
+    moi ? lireConnexionGoogle(moi) : Promise.resolve(null),
+    client.budget_ads === 'avance' ? listerBudgetsAOuvrir([client.id]) : Promise.resolve([]),
+    restesDesBudgets(budgets),
+  ])
   const groupe = groupes.find((g) => g.id === client.groupe_id)
   // Une agence partenaire : ses clients, rangés sous elle. Un client d'agence : son agence.
   const [clientsAgence, agence] = await Promise.all([
@@ -102,6 +108,20 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
         </LienBouton>
       )}
     </div>
+    {aOuvrir.map((a) => (
+      <div key={a.facture_id} className="remarque attention ligne entre" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <span className="ligne" style={{ gap: 8 }}>
+          <Icone nom="alerte" taille={16} />
+          <span>
+            Budget ads à ouvrir : {a.factures.join(' et ')}, devis {a.devis_numero}, {da(a.budget)}
+            {a.commission_pct !== null ? ` + commission ${taux(a.commission_pct)} %` : ''}
+          </span>
+        </span>
+        <LienBouton href={lienBudgetAOuvrir(a)} genre="principal" icone="plus">
+          Ouvrir le budget
+        </LienBouton>
+      </div>
+    ))}
     {client.budget_ads === 'compte_client' ? (
       <p className="sous">Ce client paie la pub sur son propre compte : pas de bon de commande ni de budget vendu.</p>
     ) : budgets.length === 0 ? (
@@ -112,7 +132,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
       </p>
     ) : (
       <div className="tableau bloc">
-        <table style={{ minWidth: 900 }}>
+        <table style={{ minWidth: 1020 }}>
           <thead>
             <tr>
               <th scope="col">Budget</th>
@@ -128,6 +148,9 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
               </th>
               <th scope="col" className="num">
                 Vrai budget pub
+              </th>
+              <th scope="col" className="num">
+                Reste à dépenser
               </th>
               <th scope="col">État</th>
               <th scope="col">Plan média</th>
@@ -177,6 +200,16 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
                           {da(c.vrai)}, à {taux(c.toutCompris)}&nbsp;DA
                         </span>
                       </div>
+                    )}
+                  </td>
+                  <td className="num">
+                    {restes.get(b.id) ? (
+                      <div className="deux-lignes">
+                        <span className="fort">{usd(restes.get(b.id)?.aDepenser ?? 0)}</span>
+                        <span className="petit">{usd(restes.get(b.id)?.depense ?? 0)} dépensés</span>
+                      </div>
+                    ) : (
+                      <span className="sous">—</span>
                     )}
                   </td>
                   <td>

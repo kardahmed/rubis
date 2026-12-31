@@ -39,6 +39,8 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const calcul = calculerBudget({ budget: budget.budget, commission_pct: budget.commission_pct, part_pct: budget.part_pct, taux: budget.taux, transaction_pct: budget.transaction_pct })
   const reparti = Math.round(campagnes.reduce((s, c) => s + c.budget_usd, 0) * 100) / 100
   const reste = Math.round((calcul.dollars - reparti) * 100) / 100
+  // Reste à dépenser (audit du 30/12/2026) : le vrai budget moins ce qui est vraiment dépensé ; un brouillon ne dépense rien.
+  const depenseTotale = Math.round(campagnes.reduce((s, c) => s + (c.etat === 'alancer' ? 0 : avancement(c).depense), 0) * 100) / 100
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
   const ouvert = budget.etat === 'ouvert'
   // Un budget se termine quand toutes ses campagnes sont arrêtées.
@@ -47,6 +49,7 @@ export default async function PlanMedia({ params }: { params: Promise<{ id: stri
   const chiffres: Chiffre[] = [
     { label: avance ? 'Budget payé d’avance' : 'Budget du bon de commande', valeur: da(budget.budget), note: `Commission ${taux(budget.commission_pct)} % en plus` },
     { label: 'Vrai budget pub', valeur: usd(calcul.dollars), note: `${da(calcul.vrai)}, au taux de ${taux(calcul.toutCompris)} DA` },
+    { label: 'Reste à dépenser', valeur: usd(Math.round((calcul.dollars - depenseTotale) * 100) / 100), note: `${usd(depenseTotale)} dépensés` },
     { label: 'Reste à répartir', valeur: usd(reste), note: campagnes.length ? `${usd(reparti)} déjà répartis sur ${pluriel(campagnes.length, 'campagne')}` : 'Aucune campagne pour l’instant' },
   ]
 

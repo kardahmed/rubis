@@ -402,22 +402,35 @@ export function BaseAbsente() {
 
 // Chiffres clés : une carte blanche par chiffre, la valeur en grand puis son libellé et sa précision.
 // « suite » : une deuxième note, sur sa ligne (« Vos résultats », 24/12/2026 : les abonnés et les visites du profil de TikTok).
-export type Chiffre = { label: string; valeur: string; note?: string; suite?: string; ton?: 'alerte' | 'vert'; icone?: NomIcone }
+// « href » : la carte est un lien (filtrer une liste, ouvrir ce qu'elle compte) ; « actif » : le filtre qu'elle pose est en cours.
+export type Chiffre = { label: string; valeur: string; note?: string; suite?: string; ton?: 'alerte' | 'vert'; icone?: NomIcone; href?: string; actif?: boolean }
 
 export function Tuiles({ chiffres }: { chiffres: Chiffre[] }) {
   return (
     <div className="tuiles">
-      {chiffres.map((c) => (
-        <div key={c.label} className={c.ton ? `tuile-chiffre ${c.ton}` : 'tuile-chiffre'}>
-          <div className="valeur">{c.valeur}</div>
-          <div className="label">
-            {c.icone && <Icone nom={c.icone} taille={15} />}
-            {c.label}
+      {chiffres.map((c) => {
+        const classe = `tuile-chiffre${c.ton ? ` ${c.ton}` : ''}${c.href ? ' lien' : ''}`
+        const contenu = (
+          <>
+            <div className="valeur">{c.valeur}</div>
+            <div className="label">
+              {c.icone && <Icone nom={c.icone} taille={15} />}
+              {c.label}
+            </div>
+            {c.note && <div className="petit">{c.note}</div>}
+            {c.suite && <div className="petit">{c.suite}</div>}
+          </>
+        )
+        return c.href ? (
+          <Link key={c.label} href={c.href} className={classe} aria-current={c.actif ? 'true' : undefined} scroll={false}>
+            {contenu}
+          </Link>
+        ) : (
+          <div key={c.label} className={classe}>
+            {contenu}
           </div>
-          {c.note && <div className="petit">{c.note}</div>}
-          {c.suite && <div className="petit">{c.suite}</div>}
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
