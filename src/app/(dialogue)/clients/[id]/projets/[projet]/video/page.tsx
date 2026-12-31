@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormVideo } from '@/components/FormsMissions'
+import { origineSite } from '@/lib/donnees-drive'
 import { lireMission } from '@/lib/donnees-missions'
 import { estRetourGroupe, retourDepuis } from '@/lib/missions'
 
@@ -18,5 +19,5 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
   const idVideo = un(sp.id)
   const video = idVideo ? (page.videos.find((v) => v.id === idVideo) ?? null) : null
   if (idVideo && !video) notFound()
-  return <FormVideo m={m} page={page} video={video} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) || /^pubn?\./.test(un(sp.depuis)) ? un(sp.depuis) : page.id)} />
+  return <FormVideo m={m} page={page} video={video} origine={await origineSite()} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) || /^pubn?\./.test(un(sp.depuis)) ? un(sp.depuis) : page.id)} />
 }

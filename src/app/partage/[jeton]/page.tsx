@@ -4,21 +4,26 @@ import { Suspense } from 'react'
 import { Copier } from '@/components/Copier'
 import { DeposerFichiers, MarquerPubliee } from '@/components/DepotDesigner'
 import { ChampsBriefPage, DetailsBlocs, EtatVisuel, FichiersVisuel } from '@/components/Projets'
+import { TableMonteur } from '@/components/TableMonteur'
 import { Icone, classeBouton } from '@/components/ui'
 import { dateFr } from '@/lib/calculs'
 import { depotOuvert } from '@/lib/depot-designer'
+import { driveDisponible } from '@/lib/donnees-drive'
 import { formatDuFichier, jourMois, nomPlateforme, versBlocs, versBriefPage, versVisuels, type Visuel } from '@/lib/missions'
+import { livrable, videosPartagees } from '@/lib/partage-monteur'
 import { publicationsPartagees, type PublicationCm } from '@/lib/partage-publications'
 import { createClient } from '@/lib/supabase/server'
 
-// Le titre de l'onglet : « Design » pour le designer, « Publications » pour le community manager.
+// Le titre de l'onglet : « Design » pour le designer, « Publications » pour le community manager, « Vidéos » pour le monteur.
 export async function generateMetadata({ params }: { params: Promise<{ jeton: string }> }): Promise<Metadata> {
   const { jeton } = await params
   let titre = 'Design'
   if (/^[A-Za-z0-9_-]{20,64}$/.test(jeton)) {
     const supabase = await createClient()
     const { data } = await supabase.rpc('projet_partage', { p_jeton: jeton })
-    if ((data as { genre?: string } | null)?.genre === 'publications') titre = 'Publications'
+    const genre = (data as { genre?: string } | null)?.genre
+    if (genre === 'publications') titre = 'Publications'
+    if (genre === 'creatives') titre = 'Vidéos'
   }
   return { title: titre, robots: { index: false, follow: false } }
 }
@@ -164,6 +169,37 @@ async function PublicationsCm({ jeton }: { jeton: string }) {
   )
 }
 
+// ---------- Le lien du monteur (proposition validée le 31/12/2026) ----------
+
+// La page Stratégie créatives d'un projet, partagée avec le monteur : ses vidéos, et pour chacune la vidéo finale à
+// déposer. Sans compte, par son lien ; jamais le brief, la stratégie, les notes ni les tâches.
+async function VideosMonteur({ jeton }: { jeton: string }) {
+  const lu = await videosPartagees(jeton)
+  if (!lu) notFound()
+  const ouvert = await driveDisponible(lu.page.user_id)
+  const videos = lu.page.videos
+  const nombre = videos.filter((v) => !v.suivi).length
+  return (
+    <div className="pile" style={{ gap: 24 }}>
+      <div className="deux-lignes" style={{ gap: 4 }}>
+        <h1 style={{ fontSize: 26 }}>Vidéos à monter</h1>
+        <span className="sous">
+          {lu.client}, {lu.mission.nom}
+        </span>
+      </div>
+      <section className="carte pile">
+        <div className="ligne entre">
+          <h2>Vidéos</h2>
+          <span className="pj-compte">
+            {nombre} {nombre > 1 ? 'vidéos' : 'vidéo'}
+          </span>
+        </div>
+        <TableMonteur videos={videos} jeton={jeton} ouvert={ouvert} prend={livrable} />
+      </section>
+    </div>
+  )
+}
+
 // ---------- Le lien du designer ----------
 
 // Les visuels à faire, côté designer, avec ses fichiers (dépôt : maquette validée le 22/12/2026) : il dépose ceux d'un
@@ -236,6 +272,7 @@ async function PageDesign({ params }: { params: Promise<{ jeton: string }> }) {
   const lu = data as { projet: string; client: string; titre: string; genre: string; brief: unknown; echeance: string | null; blocs: unknown; visuels: unknown } | null
   if (!lu) notFound()
   if (lu.genre === 'publications') return <PublicationsCm jeton={jeton} />
+  if (lu.genre === 'creatives') return <VideosMonteur jeton={jeton} />
   const brief = versBriefPage(lu.brief)
   const blocs = versBlocs(lu.blocs)
   const visuels = versVisuels(lu.visuels)

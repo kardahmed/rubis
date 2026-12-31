@@ -71,6 +71,7 @@ import { pageDeLEnvoi, verifierEnvoi, type ContexteEnvoi, type SaisieEnvoi, type
 import type { Etat } from '@/lib/types'
 import { ANeuf } from './ANeuf'
 import { ListeJournal } from './JournalSuivi'
+import { LienMonteur } from './LienMonteur'
 import { VideoFinale } from './VideoFinale'
 import { Champ, Icone, Message, Segment, classeBouton, type NomIcone } from './ui'
 
@@ -649,7 +650,8 @@ export function FormBloc({ m, page, bloc, genre, retour }: { m: Mission; page: P
 
 // ---------- Stratégie créatives : une vidéo ----------
 
-export function FormVideo({ m, page, video, retour }: { m: Mission; page: PageMission; video: Video | null; retour: string }) {
+// « origine » : l'adresse du site, pour écrire le lien du monteur.
+export function FormVideo({ m, page, video, retour, origine }: { m: Mission; page: PageMission; video: Video | null; retour: string; origine: string }) {
   const [etat, action, enCours] = useActionState(enregistrerVideo, {})
   const v = etat.valeurs
   const depart = video?.plans.length ? video.plans : [{ temps: '0–3 s', image: '', voix: '' }]
@@ -725,7 +727,12 @@ export function FormVideo({ m, page, video, retour }: { m: Mission; page: PageMi
           <Champ id="musique" label="Musique" defaultValue={v?.musique ?? video?.musique} maxLength={200} />
         </div>
         {/* La vidéo finale (maquette validée le 31/12/2026) : celle que Rubis publie. */}
-        {video && !video.suivi && <VideoFinale mission={m.id} page={page.id} video={video.id} fichier={video.fichier} />}
+        {video && !video.suivi && (
+          <VideoFinale mission={m.id} page={page.id} video={video.id} fichier={video.fichier}>
+            {/* Proposition validée le 31/12/2026 : le monteur la dépose par un lien, comme le designer. */}
+            {page.genre === 'creatives' && !page.suivi && <LienMonteur mission={m.id} page={page.id} jeton={page.partage} origine={origine} />}
+          </VideoFinale>
+        )}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={retour} label={video ? 'Enregistrer' : 'Ajouter la vidéo'} enCours={enCours} icone={video ? 'coche' : 'plus'} />
       </form>

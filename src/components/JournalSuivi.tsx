@@ -64,6 +64,8 @@ function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
         {envoi.raison && <blockquote className="citation">« {envoi.raison} »</blockquote>}
       </>
     )
+  // La vidéo finale déposée par le monteur, depuis son lien, porte la marque « monteur » (31/12/2026).
+  if (sujet === 'video' && e.quoi === 'statut' && e.texte === 'monteur') return <span className="fort">Vidéo finale déposée par le monteur</span>
   const titre = {
     ajout: `${sujet === 'publication' ? 'Créée' : `Ajouté${f}`}, ${statutEnMots(e.apres, sujet).toLowerCase()}`,
     statut: parLeCm ? `${statutEnMots(e.apres, sujet)} par le community manager` : statutEnMots(e.apres, sujet),

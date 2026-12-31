@@ -1208,6 +1208,23 @@ export async function partagerPage(formData: FormData) {
   rafraichir(m.client_id)
 }
 
+// « Partager avec le monteur » (proposition validée le 31/12/2026), depuis la fenêtre d'une vidéo : le lien sans compte de
+// la page Stratégie créatives, où le monteur dépose la vidéo finale de chaque vidéo. Appel direct : la fenêtre garde ce
+// qui y est saisi.
+export async function partagerAvecMonteur(d: { mission: string; page: string; retirer?: boolean }): Promise<{ jeton: string | null } | { erreur: string }> {
+  const rate = { erreur: d?.retirer ? 'Le lien n’a pas pu être retiré. Réessaie.' : 'Le lien n’a pas pu être créé. Réessaie.' }
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return rate
+  const m = estIdentifiant(String(d?.mission ?? '')) ? await lireMission(String(d.mission)) : null
+  const page = m?.pages.find((p) => p.id === d.page && p.genre === 'creatives' && !p.suivi)
+  if (!m || !page) return { erreur: 'Cette page est introuvable.' }
+  const jeton = d.retirer ? null : (page.partage ?? Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url'))
+  const { error } = await supabase.from('mission_pages').update({ partage: jeton }).eq('id', page.id)
+  if (error) return rate
+  rafraichir(m.client_id)
+  return { jeton }
+}
+
 // ---------- La vidéo finale (maquette validée le 31/12/2026) ----------
 
 // Je dépose la vidéo finale dans la fenêtre de la vidéo : le navigateur l'envoie lui-même au Drive (Clients Rubis / client /

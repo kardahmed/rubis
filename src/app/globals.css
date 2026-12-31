@@ -7786,6 +7786,10 @@ a.pj-puce-lien:hover {
 .pu-depot-video {
   min-height: 170px;
 }
+/* Sous la vidéo finale, dans la fenêtre d'une vidéo : « Partager avec le monteur », puis son lien (31/12/2026). */
+.pu-lien-monteur {
+  margin-top: 10px;
+}
 .pu-plateformes {
   display: flex;
   gap: 8px;

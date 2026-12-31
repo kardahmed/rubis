@@ -4,7 +4,7 @@
 // directement dans le Drive du projet (dossier Vidéos), et c'est elle que Rubis publie. Une seule vidéo : en déposer une
 // autre remplace la première (qui part à la corbeille du Drive).
 import { useRouter } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { enregistrerDepotVideo, ouvrirDepotVideo, retirerVideoFinale } from '@/app/(app)/clients/projets-actions'
 import { direDuree, direPoids } from '@/lib/envoi-publications'
 import { formatDuFichier, type FichierVideo } from '@/lib/missions'
@@ -13,7 +13,7 @@ import { Icone, classeBouton } from './ui'
 type Mesures = { largeur: number | null; hauteur: number | null; duree: number | null }
 
 // Les dimensions et la durée, lues dans le navigateur ; rien si elles ne se lisent pas.
-function mesurer(f: File): Promise<Mesures> {
+export function mesurer(f: File): Promise<Mesures> {
   const rien: Mesures = { largeur: null, hauteur: null, duree: null }
   const lire = new Promise<Mesures>((fin) => {
     const video = document.createElement('video')
@@ -35,9 +35,10 @@ function mesurer(f: File): Promise<Mesures> {
   return Promise.race([lire, new Promise<Mesures>((fin) => setTimeout(() => fin(rien), 8000))])
 }
 
-const FORMES = { story: '9:16', portrait: '4:5', carré: '1:1', paysage: '16:9' } as const
+export const FORMES = { story: '9:16', portrait: '4:5', carré: '1:1', paysage: '16:9' } as const
 
-export function VideoFinale({ mission, page, video, fichier }: { mission: string; page: string; video: string; fichier: FichierVideo | null }) {
+// « children » : ce qui se place sous la vidéo finale, dans le même cadre (le lien du monteur).
+export function VideoFinale({ mission, page, video, fichier, children }: { mission: string; page: string; video: string; fichier: FichierVideo | null; children?: ReactNode }) {
   const router = useRouter()
   const choix = useRef<HTMLInputElement>(null)
   const [envoi, setEnvoi] = useState<{ nom: string; fait: number } | null>(null)
@@ -164,6 +165,7 @@ export function VideoFinale({ mission, page, video, fichier }: { mission: string
           {erreur}
         </span>
       )}
+      {children}
     </fieldset>
   )
 }

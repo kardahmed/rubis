@@ -1,10 +1,11 @@
 'use server'
 
 import { aujourdhui } from '@/lib/calculs'
-import { deposable, dossierDesign, estDossierDesign, pagePartagee } from '@/lib/depot-designer'
+import { deposable, dossierDesign, dossierVideos, estDossierDesign, estDossierVideos, pagePartagee } from '@/lib/depot-designer'
 import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
 import { corbeilleDrive, infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
-import type { FichierDrive, Visuel } from '@/lib/missions'
+import type { FichierDrive, FichierVideo, Visuel } from '@/lib/missions'
+import { livrable, videosPartagees } from '@/lib/partage-monteur'
 import { publicationsPartagees } from '@/lib/partage-publications'
 import { adminClient } from '@/lib/supabase/admin'
 
@@ -97,4 +98,74 @@ export async function marquerPubliee(d: { jeton: string; publication: string; li
   if (error) return { erreur: 'La publication n’a pas pu être marquée. Réessayez.' }
   await admin.from('mission_journal').insert({ user_id: lu.page.user_id, mission_id: lu.page.mission_id, page_id: lu.page.id, element: p.id, quoi: 'statut', avant: p.statut, apres: 'publiee', texte: 'cm', le: new Date().toISOString() })
   return {}
+}
+
+// ---------- Le dépôt du monteur (proposition validée le 31/12/2026) ----------
+
+// Par le lien de la page Stratégie créatives, sans compte : il dépose la vidéo finale d'une vidéo. Le navigateur l'envoie
+// lui-même au Drive (Clients Rubis / client / projet / Vidéos), puis Rubis la note sur la vidéo. Une seule vidéo finale :
+// en déposer une autre remplace la première, qui part à la corbeille du Drive.
+const VIDEO_FINALE_MAX = 300 * 1024 * 1024
+const PLUS_ATTENDUE = 'Cette vidéo n’attend plus de fichier.'
+
+export async function ouvrirDepotVideoMonteur(d: { jeton: string; video: string; nom: string; type: string; taille: number }): Promise<{ session: string } | { erreur: string }> {
+  const lu = await videosPartagees(d?.jeton)
+  if (!lu) return { erreur: PLUS_ACTIF }
+  if (!livrable(lu.page.videos.find((v) => v.id === d.video))) return { erreur: PLUS_ATTENDUE }
+  const proprio = lu.page.user_id
+  if (!(await driveDisponible(proprio))) return { erreur: 'Le dépôt n’est pas ouvert pour l’instant. Réessayez plus tard.' }
+  const type = String(d.type ?? '')
+  const taille = Number(d.taille)
+  if (!/^video\/(mp4|quicktime)$/.test(type)) return { erreur: 'Déposez une vidéo en MP4 ou en MOV.' }
+  if (!Number.isFinite(taille) || taille <= 0) return { erreur: 'Ce fichier est vide.' }
+  if (taille > VIDEO_FINALE_MAX) return { erreur: 'La vidéo dépasse 300 Mo : Instagram la refuse.' }
+  try {
+    const dossier = await dossierVideos(proprio, lu.mission)
+    return { session: await sessionEnvoiDrive(proprio, { nom: String(d.nom ?? '').slice(0, 200) || 'video', type, taille, dossier }, await origineSite()) }
+  } catch (e) {
+    await noterErreurGoogle(proprio, e).catch(() => {})
+    return { erreur: 'Le dépôt n’a pas pu commencer. Réessayez.' }
+  }
+}
+
+// La vidéo arrivée dans le Drive, notée sur la vidéo si elle est bien dans le dossier Vidéos du projet. Le journal de la
+// vidéo le dit, de mon côté (la marque « monteur »).
+export async function enregistrerDepotVideoMonteur(d: { jeton: string; video: string; fichier: string; largeur: number | null; hauteur: number | null; duree: number | null }): Promise<{ erreur?: string }> {
+  const lu = await videosPartagees(d?.jeton)
+  if (!lu) return { erreur: PLUS_ACTIF }
+  const v = lu.page.videos.find((x) => x.id === d.video)
+  if (!livrable(v)) return { erreur: PLUS_ATTENDUE }
+  const id = typeof d.fichier === 'string' && /^[A-Za-z0-9_-]{10,120}$/.test(d.fichier) ? d.fichier : null
+  if (!id) return { erreur: 'Ce fichier est introuvable.' }
+  const proprio = lu.page.user_id
+  try {
+    const f = await infosDrive(proprio, id)
+    const parent = f.parents?.[0] ? await infosDrive(proprio, f.parents[0]).catch(() => null) : null
+    if (f.trashed || !parent || !estDossierVideos(parent, lu.mission.id) || !/^video\/(mp4|quicktime)$/.test(f.mimeType)) return { erreur: 'Ce fichier n’est pas dans le dossier du projet.' }
+    const entier = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 20000 ? n : null)
+    const taille = Number(f.size)
+    const fichier: FichierVideo = {
+      id: f.id,
+      nom: f.name.slice(0, 200),
+      type: f.mimeType.slice(0, 100),
+      le: aujourdhui(),
+      dossier: parent.id,
+      largeur: entier(d.largeur),
+      hauteur: entier(d.hauteur),
+      taille: Number.isFinite(taille) && taille > 0 ? taille : null,
+      duree: typeof d.duree === 'number' && Number.isFinite(d.duree) && d.duree > 0 && d.duree < 36000 ? Math.round(d.duree * 10) / 10 : null,
+    }
+    const admin = adminClient()
+    const { error } = await admin
+      .from('mission_pages')
+      .update({ videos: lu.page.videos.map((x) => (x.id === v.id ? { ...x, fichier } : x)) })
+      .eq('id', lu.page.id)
+    if (error) return { erreur: 'La vidéo est arrivée, mais n’a pas pu être notée. Réessayez.' }
+    if (v.fichier && v.fichier.id !== f.id) await corbeilleDrive(proprio, v.fichier.id).catch(() => null)
+    await admin.from('mission_journal').insert({ user_id: proprio, mission_id: lu.mission.id, page_id: lu.page.id, element: v.id, quoi: 'statut', avant: v.statut, apres: v.statut, texte: 'monteur', le: new Date().toISOString() })
+    return {}
+  } catch (e) {
+    await noterErreurGoogle(proprio, e).catch(() => {})
+    return { erreur: 'La vidéo n’a pas pu être notée. Réessayez.' }
+  }
 }

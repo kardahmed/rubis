@@ -1,5 +1,6 @@
 import { versPublications, versVideos, versVisuels, type FichierDrive, type Plateforme, type Publication, type StatutPublication } from './missions'
 import { pagePartagee } from './depot-designer'
+import { videosPartagees } from './partage-monteur'
 import { adminClient, adminPret } from './supabase/admin'
 
 // Le lien du community manager (maquette validée le 22/12/2026) : la page Publications d'un projet, sans compte. Il voit ce
@@ -78,12 +79,15 @@ export async function publicationsPartagees(jeton: unknown): Promise<PagePublica
   return { page: { id: page.id, user_id: page.user_id, mission_id: page.mission_id, publications }, projet: mission.nom, client, liste }
 }
 
-// Les fichiers Drive qu'un lien sans compte peut voir ou télécharger : ceux des visuels de la page Design (designer), ou
-// ceux des visuels livrés de ses publications (community manager).
+// Les fichiers Drive qu'un lien sans compte peut voir ou télécharger : ceux des visuels de la page Design (designer),
+// ceux des visuels livrés de ses publications (community manager), ou les vidéos finales de la page Stratégie créatives
+// (monteur, 31/12/2026).
 export async function fichiersDuLien(jeton: string): Promise<{ proprio: string; ids: Set<string> } | null> {
   const design = await pagePartagee(jeton)
   if (design) return { proprio: design.page.user_id, ids: new Set(design.page.visuels.flatMap((v) => v.fichiers.map((f) => f.id))) }
   const pub = await publicationsPartagees(jeton)
   if (pub) return { proprio: pub.page.user_id, ids: new Set(pub.liste.flatMap((x) => x.fichiers.map((f) => f.id))) }
+  const monteur = await videosPartagees(jeton)
+  if (monteur) return { proprio: monteur.page.user_id, ids: new Set(monteur.page.videos.flatMap((v) => (v.fichier && !v.suivi ? [v.fichier.id] : []))) }
   return null
 }
