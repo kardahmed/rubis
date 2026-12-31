@@ -92,7 +92,8 @@ export function FormInfosLlc({ llc }: { llc: Llc }) {
 
 function FormulaireClient({ client }: { client?: ClientLlc }) {
   const [etat, action, enCours] = useActionState(client ? modifierClientLlc : creerClientLlc, {})
-  const v = (cle: 'nom' | 'pays' | 'adresse' | 'email' | 'numero_fiscal' | 'devise' | 'paiement') => etat.valeurs?.[cle] ?? client?.[cle] ?? ''
+  const v = (cle: 'nom' | 'pays' | 'adresse' | 'email' | 'numero_fiscal' | 'devise' | 'paiement' | 'marge_pct' | 'frais_pct') => String(etat.valeurs?.[cle] ?? client?.[cle] ?? '')
+  const pct = (cle: 'marge_pct' | 'frais_pct') => (etat.valeurs?.[cle] ?? (client ? String(client[cle]).replace('.', ',') : '0'))
   return (
     <>
       <div className="pile" style={{ gap: 2 }}>
@@ -114,7 +115,11 @@ function FormulaireClient({ client }: { client?: ClientLlc }) {
         </div>
         <div className="rangee">
           <Segment nom="devise" label="Devise" options={DEVISES_LLC} valeur={v('devise') || 'USD'} />
-          <Segment nom="paiement" label="Payé par" options={PAIEMENTS_LLC} valeur={v('paiement') || 'stripe'} />
+          <Segment nom="paiement" label="Payé par" options={PAIEMENTS_LLC} valeur={v('paiement') || (client ? '' : 'stripe')} />
+        </div>
+        <div className="rangee">
+          <Champ id="marge_pct" label="Marge (%)" droite inputMode="decimal" maxLength={8} defaultValue={pct('marge_pct')} />
+          <Champ id="frais_pct" label="Frais de transaction (%)" droite inputMode="decimal" maxLength={8} defaultValue={pct('frais_pct')} />
         </div>
         <ListePays />
         <p className="remarque">
@@ -123,7 +128,7 @@ function FormulaireClient({ client }: { client?: ClientLlc }) {
         </p>
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <div className="actions">
-          <Link href="/llc/clients" className={classeBouton()}>
+          <Link href={client ? `/llc/clients/${client.id}` : '/llc/clients'} className={classeBouton()}>
             Annuler
           </Link>
           <button type="submit" className={classeBouton('principal')} disabled={enCours}>

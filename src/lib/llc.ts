@@ -30,9 +30,17 @@ export type ClientLlc = {
   email: string
   numero_fiscal: string
   devise: DeviseLlc
-  paiement: PaiementLlc
+  // Non renseigné tant qu'Ahmad ne l'a pas réglé dans la fiche.
+  paiement: PaiementLlc | null
+  // Sa marge et ses frais de transaction, en % (30/12/2026) : ce qui lui est facturé sur la dépense pub.
+  marge_pct: number
+  frais_pct: number
   created_at: string
 }
+
+// Ce qui est facturé au client sur une dépense pub : dépense × (1 + marge) × (1 + frais de transaction). Vu par Ahmad seul.
+export const aFacturerLlc = (depense: number, c: Pick<ClientLlc, 'marge_pct' | 'frais_pct'>) =>
+  Math.round(depense * (1 + Number(c.marge_pct || 0) / 100) * (1 + Number(c.frais_pct || 0) / 100) * 100) / 100
 
 export const DEVISES_LLC: [DeviseLlc, string][] = [
   ['USD', 'Dollars ($)'],
@@ -46,7 +54,7 @@ export const PAIEMENTS_LLC: [PaiementLlc, string][] = [
 export const estDeviseLlc = (v: string): v is DeviseLlc => DEVISES_LLC.some(([d]) => d === v)
 export const estPaiementLlc = (v: string): v is PaiementLlc => PAIEMENTS_LLC.some(([p]) => p === v)
 export const nomDevise = (d: DeviseLlc) => (d === 'EUR' ? 'Euros' : 'Dollars')
-export const nomPaiement = (p: PaiementLlc) => (p === 'virement' ? 'Virement' : p === 'especes' ? 'Espèces' : 'Stripe')
+export const nomPaiement = (p: PaiementLlc | null) => (p === 'virement' ? 'Virement' : p === 'especes' ? 'Espèces' : p === 'stripe' ? 'Stripe' : '')
 
 // Ce qui ne change pas : l'argent de la LLC reste à part de l'auto-entreprise.
 export const HORS_CA = 'Ce que la LLC encaisse ne compte pas dans ton chiffre d’affaires d’auto-entrepreneur, ni dans son plafond, ni dans « Fiscalité ».'

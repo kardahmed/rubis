@@ -72,7 +72,7 @@ export function EditeurFactureLlc({
     const c = clients.find((x) => x.id === id)
     if (c) {
       setDevise(c.devise)
-      setPaiement(c.paiement)
+      if (c.paiement) setPaiement(c.paiement)
     }
   }
   const [remise, setRemise] = useState(etat.valeurs?.remise ?? ecrireRemiseLlc(facture?.remise_type ?? null, facture?.remise_valeur ?? 0))

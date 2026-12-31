@@ -43,13 +43,13 @@ export default async function ClientsLlc() {
               {clients.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <Link href={`/llc/clients/${c.id}/modifier`} className="fort" style={{ color: 'inherit' }}>
+                    <Link href={`/llc/clients/${c.id}`} className="fort" style={{ color: 'inherit' }}>
                       {c.nom}
                     </Link>
                   </td>
                   <td>{c.pays || <span className="sous">—</span>}</td>
                   <td>{nomDevise(c.devise)}</td>
-                  <td>{nomPaiement(c.paiement)}</td>
+                  <td>{nomPaiement(c.paiement) || <span className="sous">—</span>}</td>
                   <td>{c.email || <span className="sous">—</span>}</td>
                 </tr>
               ))}

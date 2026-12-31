@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { estIdentifiant } from '@/lib/donnees'
-import { lireEntier, saisies, texte } from '@/lib/format'
+import { estNombre, lireDecimal, lireEntier, saisies, texte } from '@/lib/format'
 import { estDeviseLlc, estPaiementLlc } from '@/lib/llc'
 import { utilisateur } from '@/lib/supabase/server'
 import type { Etat } from '@/lib/types'
@@ -37,7 +37,8 @@ export async function enregistrerLlc(_: Etat, formData: FormData): Promise<Etat>
   return { ok: 'Informations de la LLC enregistrées.', valeurs }
 }
 
-// Un client de la LLC : son nom, son pays, sa devise et sa façon de payer par défaut.
+// Un client de la LLC : son nom, son pays, sa devise, sa façon de payer par défaut (elle peut rester non renseignée),
+// sa marge et ses frais de transaction en % (30/12/2026, 0 par défaut).
 function lireClient(formData: FormData) {
   const devise = String(formData.get('devise') ?? '')
   const paiement = String(formData.get('paiement') ?? '')
@@ -49,8 +50,11 @@ function lireClient(formData: FormData) {
     numero_fiscal: texte(formData.get('numero_fiscal'), 60),
     devise: estDeviseLlc(devise) ? devise : null,
     paiement: estPaiementLlc(paiement) ? paiement : null,
+    marge_pct: Math.round(lireDecimal(formData.get('marge_pct'), 0, 1000) * 100) / 100,
+    frais_pct: Math.round(lireDecimal(formData.get('frais_pct'), 0, 100) * 100) / 100,
   }
 }
+const pourcentagesLus = (formData: FormData) => estNombre(formData.get('marge_pct')) && estNombre(formData.get('frais_pct'))
 
 export async function creerClientLlc(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = saisies(formData)
@@ -58,7 +62,8 @@ export async function creerClientLlc(_: Etat, formData: FormData): Promise<Etat>
   if (!moi) return { erreur: SESSION, valeurs }
   const client = lireClient(formData)
   if (!client.nom) return { erreur: 'Donne le nom du client.', valeurs }
-  if (!client.devise || !client.paiement) return { erreur: 'Choisis sa devise et sa façon de payer.', valeurs }
+  if (!client.devise) return { erreur: 'Choisis sa devise.', valeurs }
+  if (!pourcentagesLus(formData)) return { erreur: 'Saisis la marge et les frais en chiffres, par exemple 6 ou 2,5.', valeurs }
   const { error } = await supabase.from('llc_clients').insert(client)
   if (error) return { erreur: 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
   revalidatePath('/llc/clients')
@@ -73,9 +78,10 @@ export async function modifierClientLlc(_: Etat, formData: FormData): Promise<Et
   if (!estIdentifiant(id)) return { erreur: 'Ce client est introuvable.', valeurs }
   const client = lireClient(formData)
   if (!client.nom) return { erreur: 'Donne le nom du client.', valeurs }
-  if (!client.devise || !client.paiement) return { erreur: 'Choisis sa devise et sa façon de payer.', valeurs }
+  if (!client.devise) return { erreur: 'Choisis sa devise.', valeurs }
+  if (!pourcentagesLus(formData)) return { erreur: 'Saisis la marge et les frais en chiffres, par exemple 6 ou 2,5.', valeurs }
   const { error } = await supabase.from('llc_clients').update(client).eq('id', id)
   if (error) return { erreur: 'Le client n’a pas pu être enregistré. Réessaie.', valeurs }
-  revalidatePath('/llc/clients')
-  redirect('/llc/clients')
+  revalidatePath('/llc', 'layout')
+  redirect(`/llc/clients/${id}`)
 }

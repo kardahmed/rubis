@@ -14,19 +14,23 @@ async function lireLlcLu(): Promise<Llc> {
   return data ? { ...(data as Llc), prochain: Number((data as Llc).prochain) } : LLC_VIDE
 }
 
+// Sa marge et ses frais (30/12/2026) : à 0 tant que la colonne n'est pas lue.
+const CHAMPS_CLIENT = 'id,nom,pays,adresse,email,numero_fiscal,devise,paiement,marge_pct,frais_pct,created_at'
+const versClientLlc = (c: Record<string, unknown>): ClientLlc => ({ ...(c as ClientLlc), marge_pct: Number(c.marge_pct ?? 0), frais_pct: Number(c.frais_pct ?? 0) })
+
 export async function listerClientsLlc(): Promise<ClientLlc[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('llc_clients').select('id,nom,pays,adresse,email,numero_fiscal,devise,paiement,created_at').order('nom')
+  const { data, error } = await supabase.from('llc_clients').select(CHAMPS_CLIENT).order('nom')
   if (error) throw new Error(`Lecture des clients de la LLC : ${error.message}`)
-  return (data ?? []) as ClientLlc[]
+  return ((data ?? []) as Record<string, unknown>[]).map(versClientLlc)
 }
 
 export async function lireClientLlc(id: string): Promise<ClientLlc | null> {
   if (!estIdentifiant(id)) return null
   const supabase = await createClient()
-  const { data, error } = await supabase.from('llc_clients').select('id,nom,pays,adresse,email,numero_fiscal,devise,paiement,created_at').eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from('llc_clients').select(CHAMPS_CLIENT).eq('id', id).maybeSingle()
   if (error) throw new Error(`Lecture du client de la LLC : ${error.message}`)
-  return (data as ClientLlc | null) ?? null
+  return data ? versClientLlc(data as Record<string, unknown>) : null
 }
 
 // ---------- Factures de la LLC (lot 2) ----------
