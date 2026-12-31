@@ -37,7 +37,7 @@ export type ReglementLlc = {
   facture_numero: string
   client_nom: string
   compte_id: string
-  mode: 'stripe' | 'virement'
+  mode: 'stripe' | 'virement' | 'especes' | 'cheque'
   date: string
   montant: number
   frais: number
@@ -171,7 +171,7 @@ export const lignesLlc = (comptes: CompteLlc[], mouvements: MouvementLlc[], regl
       id: r.id,
       date: r.date,
       cle: r.created_at,
-      titre: r.mode === 'stripe' ? 'Paiement par Stripe' : 'Paiement par virement',
+      titre: r.mode === 'stripe' ? 'Paiement par Stripe' : r.mode === 'cheque' ? 'Paiement par chèque' : r.mode === 'especes' ? 'Paiement en espèces' : 'Paiement par virement',
       detail: r.facture_numero,
       de: r.client_nom,
       vers: nom(r.compte_id),

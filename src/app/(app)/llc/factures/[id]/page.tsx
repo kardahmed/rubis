@@ -8,7 +8,7 @@ import { Entete, Icone, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr, joursEntre } from '@/lib/calculs'
 import { lireFactureLlc, lireLlc, listerClientsLlc, listerComptesLlc } from '@/lib/donnees-llc'
 import { listerProjets, projetOuAgence } from '@/lib/donnees-projets'
-import { HORS_CA, etatFactureLlc, montantLlc, nomDevise, nomPaiement, montantRemiseLlc, numeroSuivant, totalAPayer, totalFacture, totalLigne } from '@/lib/llc'
+import { HORS_CA, etatFactureLlc, montantLlc, nomDevise, nomEncaissementLlc, nomPaiement, montantRemiseLlc, numeroSuivant, totalAPayer, totalFacture, totalLigne } from '@/lib/llc'
 
 export const metadata: Metadata = { title: 'Facture de la LLC' }
 
@@ -190,7 +190,18 @@ export default async function FactureLlc({ params }: { params: Promise<{ id: str
                 {facture.paiements.map((p) => (
                   <tr key={p.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>{dateFr(p.date)}</td>
-                    <td>{nomPaiement(p.mode)}</td>
+                    <td>
+                      {nomEncaissementLlc(p)}
+                      {p.cheque_banque ? `, ${p.cheque_banque}` : ''}
+                      {p.justificatif ? (
+                        <>
+                          {', '}
+                          <a href={`/justificatifs/${p.id}?llc=1`} target="_blank" rel="noreferrer">
+                            photo
+                          </a>
+                        </>
+                      ) : null}
+                    </td>
                     <td>{comptes.get(p.compte_id) ?? <span className="sous">—</span>}</td>
                     <td className="num fort">{montantLlc(p.montant, facture.devise)}</td>
                     <td className="num">{p.frais ? `− ${montantLlc(p.frais, facture.devise)}` : <span className="sous">—</span>}</td>

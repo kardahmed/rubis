@@ -36,7 +36,7 @@ export async function lireClientLlc(id: string): Promise<ClientLlc | null> {
 // ---------- Factures de la LLC (lot 2) ----------
 
 const CHAMPS_FACTURE =
-  'id,client_id,statut,numero,date,echeance,devise,paiement,lien_stripe,objet,remise_type,remise_valeur,projet_id,created_at,llc_clients(nom,pays),llc_lignes(designation,detail,quantite,prix,position),llc_paiements(id,date,montant,frais,mode,compte_id,created_at)'
+  'id,client_id,statut,numero,date,echeance,devise,paiement,lien_stripe,objet,remise_type,remise_valeur,projet_id,created_at,llc_clients(nom,pays),llc_lignes(designation,detail,quantite,prix,position),llc_paiements(id,date,montant,frais,mode,compte_id,created_at,cheque_numero,cheque_banque,justificatif)'
 type LigneBrute = { designation: string; detail: string; quantite: number | string; prix: number | string; position: number }
 type PaiementBrut = Omit<PaiementFactureLlc, 'montant' | 'frais'> & { montant: number | string; frais: number | string }
 type FactureBrute = Omit<FactureLlc, 'lignes' | 'client_nom' | 'client_pays' | 'paiements' | 'paye'> & {

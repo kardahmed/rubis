@@ -7,6 +7,7 @@ import { estIdentifiant } from '@/lib/donnees'
 import { lireFactureLlc, listerComptesLlc } from '@/lib/donnees-llc'
 import { listerComptes } from '@/lib/donnees-tresorerie'
 import { listerProjets } from '@/lib/donnees-projets'
+import { estAMoi } from '@/lib/fichiers'
 import { lireCentimes, saisies, texte } from '@/lib/format'
 import { estDeviseLlc, etatFactureLlc } from '@/lib/llc'
 import { utilisateur } from '@/lib/supabase/server'
@@ -166,7 +167,14 @@ export async function enregistrerPaiementLlc(_: Etat, formData: FormData): Promi
   const facture = await lireFactureLlc(String(formData.get('facture_id') ?? ''))
   if (!facture || facture.statut !== 'validee') return { erreur: 'Cette facture est introuvable.', valeurs }
   const lu = formData.get('mode')
-  const mode = lu === 'virement' ? 'virement' : lu === 'especes' ? 'especes' : 'stripe'
+  const mode = lu === 'virement' ? 'virement' : lu === 'especes' ? 'especes' : lu === 'cheque' ? 'cheque' : 'stripe'
+  // Un chèque (30/12/2026) : son numéro et sa banque, et la photo prise par le scan (facultative, comme à l'auto-entreprise).
+  const cheque =
+    mode === 'cheque'
+      ? { cheque_numero: texte(formData.get('cheque_numero'), 40), cheque_banque: texte(formData.get('cheque_banque'), 80), justificatif: texte(formData.get('justificatif'), 300) }
+      : {}
+  if (mode === 'cheque' && (!cheque.cheque_numero || !cheque.cheque_banque)) return { erreur: 'Donne le numéro du chèque et sa banque.', valeurs }
+  if (cheque.justificatif && !estAMoi(cheque.justificatif, moi)) return { erreur: 'La photo du chèque est introuvable. Scanne-le à nouveau.', valeurs }
   const date = lireDate(formData.get('date'))
   const montant = lireCentimes(formData.get('montant'))
   const frais = mode === 'stripe' ? lireCentimes(formData.get('frais')) : 0
@@ -179,7 +187,7 @@ export async function enregistrerPaiementLlc(_: Etat, formData: FormData): Promi
   const compte = (await listerComptesLlc()).find((c) => c.id === compteId)
   if (!compte) return { erreur: 'Choisis le compte de la LLC où arrive le paiement.', valeurs }
   if (compte.devise !== facture.devise) return { erreur: 'Le compte doit être dans la devise de la facture.', valeurs }
-  const { error } = await supabase.from('llc_paiements').insert({ facture_id: facture.id, compte_id: compte.id, mode, date, montant, frais })
+  const { error } = await supabase.from('llc_paiements').insert({ facture_id: facture.id, compte_id: compte.id, mode, date, montant, frais, ...cheque })
   if (error) return { erreur: 'Le paiement n’a pas pu être enregistré. Réessaie.', valeurs }
   finir(`/llc/factures/${facture.id}`)
 }

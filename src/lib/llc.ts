@@ -89,7 +89,22 @@ export type FactureLlc = {
   paiements: PaiementFactureLlc[]
   paye: number
 }
-export type PaiementFactureLlc = { id: string; date: string; montant: number; frais: number; mode: PaiementLlc; compte_id: string; created_at: string }
+// Le moyen d'un encaissement (30/12/2026) : celui de la facture, ou un chèque, avec son numéro, sa banque et sa photo.
+export type ModeEncaissementLlc = PaiementLlc | 'cheque'
+export type PaiementFactureLlc = {
+  id: string
+  date: string
+  montant: number
+  frais: number
+  mode: ModeEncaissementLlc
+  compte_id: string
+  created_at: string
+  cheque_numero?: string
+  cheque_banque?: string
+  justificatif?: string
+}
+export const nomEncaissementLlc = (p: Pick<PaiementFactureLlc, 'mode' | 'cheque_numero'>) =>
+  p.mode === 'cheque' ? `Chèque${p.cheque_numero ? ` n° ${p.cheque_numero}` : ''}` : nomPaiement(p.mode)
 
 const centimes = (n: number) => Math.round(n * 100)
 export const totalLigne = (l: { quantite: number; prix: number }) => centimes(l.quantite * l.prix) / 100

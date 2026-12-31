@@ -4,6 +4,7 @@
 // le solde de la banque, un mouvement entre ses comptes, une dépense, « La LLC te verse », et le paiement d'une facture.
 import Link from 'next/link'
 import { useActionState, useState, type ReactNode } from 'react'
+import type { ResultatScan } from '@/actions/scan'
 import {
   ajouterCompteLlc,
   enregistrerDepenseLlc,
@@ -15,6 +16,8 @@ import {
 } from '@/app/(app)/llc/tresorerie/actions'
 import { dateFr } from '@/lib/calculs'
 import { lireCentimes } from '@/lib/format'
+import type { ChampsCheque } from '@/lib/lecture'
+import { SCANNER } from '@/lib/modes'
 import { montantLlc, type DeviseLlc } from '@/lib/llc'
 import type { Projet } from '@/lib/projets'
 import type { CompteLlc } from '@/lib/tresorerie-llc'
@@ -22,6 +25,7 @@ import { pourChamp } from '@/lib/tresorerie'
 import { ANeuf } from './ANeuf'
 import { ChoixProjet } from './FormsProjets'
 import { Champ, Icone, Message, Segment, classeBouton } from './ui'
+import { ZoneScan, type Joint } from './ZoneScan'
 
 const arrondi = (n: number) => Math.round(n * 100) / 100
 const UNITE: Record<DeviseLlc, string> = { USD: '$', EUR: '€' }
@@ -389,22 +393,38 @@ type PropsPaiement = {
   jour: string
 }
 
+type ModeLlc = 'stripe' | 'virement' | 'cheque' | 'especes'
+const lireMode = (x: string | undefined): ModeLlc | null => (x === 'stripe' || x === 'virement' || x === 'cheque' || x === 'especes' ? x : null)
+
 export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
   const [etat, action, enCours] = useActionState(enregistrerPaiementLlc, {})
   const v = etat.valeurs
   const dans = comptes.filter((c) => c.devise === facture.devise)
-  const defaut = (mode: 'stripe' | 'virement' | 'especes') => (dans.find((c) => c.genre === (mode === 'virement' ? 'banque' : mode)) ?? dans[0])?.id ?? ''
-  const [mode, setMode] = useState<'stripe' | 'virement' | 'especes'>(v?.mode === 'virement' ? 'virement' : v?.mode === 'stripe' ? 'stripe' : v?.mode === 'especes' ? 'especes' : facture.paiement)
+  // Un chèque, comme un virement, arrive sur un compte en banque.
+  const defaut = (mode: ModeLlc) => (dans.find((c) => c.genre === (mode === 'virement' || mode === 'cheque' ? 'banque' : mode)) ?? dans[0])?.id ?? ''
+  const [mode, setMode] = useState<ModeLlc>(lireMode(v?.mode) ?? facture.paiement)
   const [compte, setCompte] = useState(v?.compte_id ?? defaut(facture.paiement))
   const [montant, setMontant] = useState(v?.montant ?? pourChamp(facture.reste, facture.devise))
   const [frais, setFrais] = useState(v?.frais ?? '')
+  // Le chèque (30/12/2026) : son numéro, sa banque et sa photo, avec le scan de l'auto-entreprise.
+  const [numero, setNumero] = useState(v?.cheque_numero ?? '')
+  const [banque, setBanque] = useState(v?.cheque_banque ?? '')
+  const [justificatif, setJustificatif] = useState(v?.justificatif ?? '')
+  const [joint, setJoint] = useState<Joint | null>(null)
   const m = lireCentimes(montant)
   const f = mode === 'stripe' ? lireCentimes(frais) : 0
   const choisi = dans.find((c) => c.id === compte)
   const choisirMode = (x: string) => {
-    const nouveau = x === 'virement' ? 'virement' : x === 'especes' ? 'especes' : 'stripe'
+    const nouveau = lireMode(x) ?? 'stripe'
     setMode(nouveau)
     setCompte(defaut(nouveau))
+  }
+  function surScan(resultat: ResultatScan, nouveau: Joint) {
+    if (resultat.chemin) setJustificatif(resultat.chemin)
+    setJoint(nouveau)
+    const c = resultat.champs as ChampsCheque | undefined
+    if (c?.numero) setNumero(c.numero)
+    if (c?.banque) setBanque(c.banque)
   }
   const unite = UNITE[facture.devise]
   return (
@@ -412,6 +432,7 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
       <Titre titre="Enregistrer un paiement" sous={`Facture ${facture.numero}, ${facture.client_nom}`} />
       <form action={action}>
         <input type="hidden" name="facture_id" value={facture.id} />
+        <input type="hidden" name="justificatif" value={mode === 'cheque' ? justificatif : ''} />
         <div className="encart">
           <span className="fort">Reste à payer</span>
           <span className="montant">{montantLlc(facture.reste, facture.devise)}</span>
@@ -422,11 +443,32 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
           options={[
             ['stripe', 'Stripe'],
             ['virement', 'Virement'],
+            ['cheque', 'Chèque'],
             ['especes', 'Espèces'],
           ]}
           valeur={mode}
           surChoix={choisirMode}
         />
+        {mode === 'cheque' && (
+          <>
+            <ZoneScan
+              genre="cheque"
+              document="Chèque"
+              titre="Chèque scanné"
+              texte={() => ''}
+              bouton={SCANNER.cheque}
+              remplacer="Remplacer l’image"
+              facultatif
+              joint={joint}
+              ancien={justificatif}
+              surResultat={surScan}
+            />
+            <div className="rangee">
+              <Champ id="cheque_numero" label="Numéro du chèque" maxLength={40} value={numero} onChange={(e) => setNumero(e.target.value)} required />
+              <Champ id="cheque_banque" label="Banque" maxLength={80} value={banque} onChange={(e) => setBanque(e.target.value)} required />
+            </div>
+          </>
+        )}
         <div className="rangee">
           <Champ id="montant" label="Montant payé" droite inputMode="decimal" unite={unite} value={montant} onChange={(e) => setMontant(e.target.value)} required />
           <Champ id="date" label="Date du paiement" type="date" defaultValue={v?.date ?? jour} required />
@@ -454,6 +496,7 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
             ]}
           />
         )}
+        {mode !== 'cheque' && (
         <Remarque>
           {mode === 'stripe'
             ? 'Le paiement entre en entier sur Stripe, puis ses frais en sortent. Plus tard, avec Stripe relié, ce paiement se notera tout seul.'
@@ -461,6 +504,7 @@ export function FormPaiementLlc({ facture, comptes, jour }: PropsPaiement) {
               ? 'En espèces, le paiement arrive sur le compte Espèces de la LLC que tu choisis, dans la devise de la facture.'
               : 'Par virement, le paiement arrive sur le compte de la LLC que tu choisis, dans la devise de la facture.'}
         </Remarque>
+        )}
         {etat.erreur && <Message genre="erreur">{etat.erreur}</Message>}
         <Actions retour={`/llc/factures/${facture.id}`} label="Enregistrer le paiement" enCours={enCours || !dans.length} />
       </form>

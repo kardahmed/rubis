@@ -14,8 +14,11 @@ export async function GET(requete: Request, { params }: { params: Promise<{ id: 
   const demande = new URL(requete.url).searchParams.get('piece')
   const colonne = COLONNES[demande === 'depot' || demande === 'rejet' ? demande : 'paiement']
 
-  const { data } = await supabase.from('paiements').select(colonne).eq('id', id).maybeSingle()
-  const chemin = (data as Record<string, string> | null)?.[colonne] ?? ''
+  // La photo d'un chèque encaissé par la LLC (?llc=1, 30/12/2026).
+  const { data } = new URL(requete.url).searchParams.get('llc')
+    ? await supabase.from('llc_paiements').select('justificatif').eq('id', id).maybeSingle()
+    : await supabase.from('paiements').select(colonne).eq('id', id).maybeSingle()
+  const chemin = (data as Record<string, string> | null)?.[new URL(requete.url).searchParams.get('llc') ? 'justificatif' : colonne] ?? ''
   const fichier = chemin && estAMoi(chemin, moi) ? await telecharger(supabase, chemin) : null
   return fichier ? reponseFichier(fichier) : new Response('Justificatif introuvable', { status: 404 })
 }
