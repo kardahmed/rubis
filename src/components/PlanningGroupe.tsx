@@ -15,18 +15,17 @@ import { Icone, LienBouton, Tuiles, type Chiffre } from './ui'
 
 type Params = Record<string, string | string[] | undefined>
 type Vue = 'afaire' | 'calendrier' | 'projets'
-type Filtre = Partial<Record<'vue' | 'societe' | 'projet' | 'type' | 'etat' | 'mois' | 'annee', string>>
+type Filtre = Partial<Record<'vue' | 'projet' | 'type' | 'etat' | 'mois' | 'annee', string>>
 const un = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
-const CLES: (keyof Filtre)[] = ['vue', 'societe', 'projet', 'type', 'etat', 'mois', 'annee']
+const CLES: (keyof Filtre)[] = ['vue', 'projet', 'type', 'etat', 'mois', 'annee']
 
-export function PlanningGroupe({ groupeId, societes, projets, sp, jour }: { groupeId: string; societes: { id: string; nom: string }[]; projets: ProjetPlanning[]; sp: Params; jour: string }) {
+export function PlanningGroupe({ groupeId, projets, sp, jour }: { groupeId: string; projets: ProjetPlanning[]; sp: Params; jour: string }) {
   // L'adresse de l'onglet, avec ses filtres toujours dans le même ordre : une fenêtre ouverte d'ici y revient telle quelle.
   const adresse = (f: Filtre) => `/clients/groupe/${groupeId}?onglet=planning${CLES.map((k) => (f[k] ? `&${k}=${f[k]}` : '')).join('')}`
   const vue: Vue = un(sp.vue) === 'calendrier' ? 'calendrier' : un(sp.vue) === 'projets' ? 'projets' : 'afaire'
   const enCours = projets.filter((p) => p.statut === 'en_cours')
-  const societe = societes.some((s) => s.id === un(sp.societe)) ? un(sp.societe) : ''
-  const projet = vue !== 'projets' && enCours.some((p) => p.id === un(sp.projet) && (!societe || p.client_id === societe)) ? un(sp.projet) : ''
+  const projet = vue !== 'projets' && enCours.some((p) => p.id === un(sp.projet)) ? un(sp.projet) : ''
   const type = vue !== 'projets' && GENRES_ELEMENT.some((g) => g === un(sp.type)) ? (un(sp.type) as GenreElement) : ''
   const etat = vue === 'afaire' && (un(sp.etat) === 'retard' || un(sp.etat) === 'attente') ? un(sp.etat) : ''
   const moisCourant = jour.slice(0, 7)
@@ -36,7 +35,7 @@ export function PlanningGroupe({ groupeId, societes, projets, sp, jour }: { grou
   const annee = vue === 'projets' && annees.includes(un(sp.annee)) ? un(sp.annee) : courante
 
   // Où l'on est : la vue et ses filtres. C'est là que reviennent les fenêtres.
-  const ici: Filtre = { vue: vue === 'afaire' ? '' : vue, societe, projet, type, etat, mois: vue === 'calendrier' && mois !== moisCourant ? mois : '', annee: vue === 'projets' && annee !== courante ? annee : '' }
+  const ici: Filtre = { vue: vue === 'afaire' ? '' : vue, projet, type, etat, mois: vue === 'calendrier' && mois !== moisCourant ? mois : '', annee: vue === 'projets' && annee !== courante ? annee : '' }
   const retour = adresse(ici)
 
   // Tout ce qui se suit sur les projets en cours ; les chiffres du haut comptent tout le groupe, sans les filtres.
@@ -46,12 +45,10 @@ export function PlanningGroupe({ groupeId, societes, projets, sp, jour }: { grou
   const attentes = reste.filter((e) => e.attente)
   const sansDate = reste.filter((e) => !e.date).length
   const dates = (liste: ElementPlanning[]) => liste.flatMap((e) => (e.date ? [e.date] : [])).sort()
-  const societesEnCours = Array.from(new Set(enCours.map((p) => p.societe)))
   const chiffres: Chiffre[] = [
     {
       valeur: String(enCours.length),
       label: 'Projets en cours',
-      note: societesEnCours.length > 1 ? `dans ${societesEnCours.length} sociétés` : societesEnCours[0],
       href: projets.length ? adresse({ vue: 'projets' }) : undefined,
     },
     {
@@ -78,37 +75,34 @@ export function PlanningGroupe({ groupeId, societes, projets, sp, jour }: { grou
     },
   ]
 
-  const filtres = tous.filter((e) => (!societe || e.client_id === societe) && (!projet || e.mission_id === projet) && (!type || e.genre === type))
-  const deLaSociete = (liste: ProjetPlanning[]) => liste.filter((p) => !societe || p.client_id === societe)
+  const filtres = tous.filter((e) => (!projet || e.mission_id === projet) && (!type || e.genre === type))
 
   return (
     <>
       <Tuiles chiffres={chiffres} />
       <div className="pj-barre">
         <nav className="segment controle pj-segment" aria-label="Vue du planning" style={{ width: 340 }}>
-          <Link href={adresse({ societe, projet, type })} aria-current={vue === 'afaire' ? 'true' : undefined} scroll={false}>
+          <Link href={adresse({ projet, type })} aria-current={vue === 'afaire' ? 'true' : undefined} scroll={false}>
             À faire
           </Link>
-          <Link href={adresse({ vue: 'calendrier', societe, projet, type })} aria-current={vue === 'calendrier' ? 'true' : undefined} scroll={false}>
+          <Link href={adresse({ vue: 'calendrier', projet, type })} aria-current={vue === 'calendrier' ? 'true' : undefined} scroll={false}>
             Calendrier
           </Link>
-          <Link href={adresse({ vue: 'projets', societe })} aria-current={vue === 'projets' ? 'true' : undefined} scroll={false}>
+          <Link href={adresse({ vue: 'projets' })} aria-current={vue === 'projets' ? 'true' : undefined} scroll={false}>
             Projets
           </Link>
         </nav>
         <div className="pj-filtres">
           <FiltresPlanning
             base={adresse({ vue: ici.vue, etat: ici.etat, mois: ici.mois, annee: ici.annee })}
-            societes={societes.map((s) => [s.id, s.nom])}
-            projets={vue === 'projets' ? [] : enCours.map((p) => [p.id, p.nom, p.client_id])}
+            projets={vue === 'projets' ? [] : enCours.map((p) => [p.id, p.nom])}
             types={vue === 'projets' ? [] : GENRES_ELEMENT.map((g) => [g, TYPES_ELEMENT[g].pluriel])}
-            societe={societe}
             projet={projet}
             type={type}
           />
-          {vue === 'projets' && annees.length > 1 && <ChoixAnnee annees={annees} valeur={annee} lien={`${adresse({ vue: 'projets', societe })}&annee=`} />}
+          {vue === 'projets' && annees.length > 1 && <ChoixAnnee annees={annees} valeur={annee} lien={`${adresse({ vue: 'projets' })}&annee=`} />}
           {vue === 'projets' && (
-            <LienBouton href={`/groupes/${groupeId}/projet${societe ? `?societe=${societe}` : ''}`} genre="principal" icone="plus">
+            <LienBouton href={`/groupes/${groupeId}/projet`} genre="principal" icone="plus">
               Nouveau projet
             </LienBouton>
           )}
@@ -120,14 +114,14 @@ export function PlanningGroupe({ groupeId, societes, projets, sp, jour }: { grou
           elements={filtres}
           jour={jour}
           mois={mois}
-          lienMois={(m) => adresse({ vue: 'calendrier', societe, projet, type, mois: m === moisCourant ? '' : m })}
-          lienSansDate={adresse({ societe, projet, type })}
+          lienMois={(m) => adresse({ vue: 'calendrier', projet, type, mois: m === moisCourant ? '' : m })}
+          lienSansDate={adresse({ projet, type })}
         />
       )}
       {vue === 'projets' && (
         <Projets
           // Les projets de l'année : ceux dont la période touche l'année (un projet en cours sans fin continue).
-          projets={deLaSociete(projets).filter((p) => p.debut <= `${annee}-12-31` && (p.fin ?? (p.statut === 'en_cours' ? '9999-12-31' : p.debut)) >= `${annee}-01-01`)}
+          projets={projets.filter((p) => p.debut <= `${annee}-12-31` && (p.fin ?? (p.statut === 'en_cours' ? '9999-12-31' : p.debut)) >= `${annee}-01-01`)}
           jour={jour}
           retour={retour}
           annee={annee}
@@ -161,7 +155,6 @@ function LigneElement({ e }: { e: ElementPlanning }) {
             <span className="petit pj-el-type">{t.nom}</span>
             {e.page ? <Chemin page={e.page} projet={e.projet} /> : <span className="petit">{e.projet}</span>}
             {e.heure && <span className="petit">à {e.heure}</span>}
-            <span className="petit">· {e.societe}</span>
           </span>
         </div>
         {e.qui && (
@@ -329,7 +322,7 @@ function CarteProjetGroupe({ p, jour, retour }: { p: ProjetPlanning; jour: strin
       <div className="deux-lignes">
         <span className="pj-titre">{p.nom}</span>
         <span className="petit">
-          {p.societe} · {dateFr(p.debut)}
+          {dateFr(p.debut)}
         </span>
       </div>
       <JaugeProjet fait={a.fait} total={a.total} mot="élément" />

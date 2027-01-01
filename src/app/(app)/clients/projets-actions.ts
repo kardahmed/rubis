@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { aujourdhui, ajouterJours, joursEntre } from '@/lib/calculs'
-import { estIdentifiant } from '@/lib/donnees'
+import { estIdentifiant, societesDuGroupe } from '@/lib/donnees'
 import { dossierVideos, estDossierVideos } from '@/lib/depot-designer'
 import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
 import { contexteEnvoi } from '@/lib/donnees-envoi-publications'
@@ -115,6 +115,17 @@ function lireLien(v: FormDataEntryValue | null): { devis_id: string | null; fact
 
 // ---------- Le projet ----------
 
+// La société d'un projet de groupe (01/01/2027) : celle de son devis, de sa facture ou de son budget. Sans lien, elle ne change pas.
+// Elle doit être du même groupe ; un devis et un budget de deux sociétés différentes ne vont pas ensemble.
+async function societeDuProjet(supabase: Supabase, clientId: string, lien: { devis_id: string | null; facture_id: string | null }, budget: string): Promise<string | { erreur: string }> {
+  const lire = async (table: 'devis' | 'factures' | 'budgets', id: string | null) => (id ? ((await supabase.from(table).select('client_id').eq('id', id).maybeSingle()).data as { client_id: string } | null)?.client_id : undefined)
+  const trouvees = [...new Set((await Promise.all([lire('devis', lien.devis_id), lire('factures', lien.facture_id), lire('budgets', budget || null)])).filter((x): x is string => Boolean(x)))]
+  if (!trouvees.length) return clientId
+  if (trouvees.length > 1) return { erreur: 'Ce document et ce budget sont à deux sociétés différentes du groupe. Choisis-les de la même société.' }
+  if (trouvees[0] === clientId || (await societesDuGroupe(clientId)).some((s) => s.id === trouvees[0])) return trouvees[0]
+  return { erreur: 'Ce document n’est pas à ce client.' }
+}
+
 // Nouveau projet : son nom, ses dates, ce à quoi il se relie, et les pages de départ (la même architecture pour chaque projet).
 export async function creerMission(_: Etat, formData: FormData): Promise<Etat> {
   const valeurs = { ...saisies(formData), pages: formData.getAll('pages').map(String).join(',') }
@@ -132,10 +143,12 @@ export async function creerMission(_: Etat, formData: FormData): Promise<Etat> {
   if (!lien) return { erreur: 'Ce devis ou cette facture est introuvable.', valeurs }
   const budget = String(formData.get('budget_id') ?? '')
   if (budget && !estIdentifiant(budget)) return { erreur: 'Ce budget est introuvable.', valeurs }
+  const societe = await societeDuProjet(supabase, clientId, lien, budget)
+  if (typeof societe !== 'string') return { ...societe, valeurs }
   const genres = PAGES_TYPES.filter((p) => formData.getAll('pages').includes(p.genre))
   const { data, error } = await supabase
     .from('missions')
-    .insert({ client_id: clientId, nom, debut, fin: fin || null, ...lien, budget_id: budget || null })
+    .insert({ client_id: societe, nom, debut, fin: fin || null, ...lien, budget_id: budget || null })
     .select('id')
     .single()
   if (error && (error.code === '42P01' || /does not exist|schema cache/i.test(error.message))) return { erreur: 'La base des projets n’est pas encore prête. Réessaie un peu plus tard.', valeurs }
@@ -144,8 +157,8 @@ export async function creerMission(_: Etat, formData: FormData): Promise<Etat> {
     const { error: e } = await supabase.from('mission_pages').insert(genres.map((p, i) => ({ mission_id: data.id, genre: p.genre, titre: p.titre, ordre: i + 1 })))
     if (e) return { erreur: 'Le projet est créé, mais ses pages n’ont pas pu l’être. Ajoute-les depuis le projet.', valeurs }
   }
-  rafraichir(clientId)
-  redirect(base(clientId, data.id))
+  rafraichir(societe)
+  redirect(base(societe, data.id))
 }
 
 // Modifier un projet : nom, dates, statut, lien, budget Ads.
@@ -165,15 +178,18 @@ export async function modifierMission(_: Etat, formData: FormData): Promise<Etat
   if (!lien) return { erreur: 'Ce devis ou cette facture est introuvable.', valeurs }
   const budget = String(formData.get('budget_id') ?? '')
   if (budget && !estIdentifiant(budget)) return { erreur: 'Ce budget est introuvable.', valeurs }
+  const societe = await societeDuProjet(supabase, m.client_id, lien, budget)
+  if (typeof societe !== 'string') return { ...societe, valeurs }
   const statut = formData.get('statut') === 'termine' ? 'termine' : 'en_cours'
   const termine_le = statut === 'termine' ? (m.termine_le ?? aujourdhui()) : null
   const { error } = await supabase
     .from('missions')
-    .update({ nom, debut, fin: fin || null, ...lien, budget_id: budget || null, statut, termine_le })
+    .update({ client_id: societe, nom, debut, fin: fin || null, ...lien, budget_id: budget || null, statut, termine_le })
     .eq('id', m.id)
   if (error) return { erreur: 'Le projet n’a pas pu être modifié. Réessaie.', valeurs }
   rafraichir(m.client_id)
-  redirect(retourDe(formData, m.client_id, m.id))
+  if (societe !== m.client_id) rafraichir(societe)
+  redirect(retourDe(formData, societe, m.id))
 }
 
 // Supprimer un projet, ses pages et ses tâches.

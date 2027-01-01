@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
 import { AccesEtTracking } from '@/components/AccesClients'
@@ -75,6 +75,10 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     listerTransferts({ client: client.id }),
   ])
   const groupe = groupes.find((g) => g.id === client.groupe_id)
+  // Les projets et les accès d'un groupe sont au nom du groupe (demandé le 01/01/2027) : une de ses sociétés y renvoie.
+  if (groupe && !client.en_llc && ongletDemande === 'projets') redirect(`/clients/groupe/${groupe.id}${sp.affichage === 'planning' ? '?onglet=planning&vue=calendrier' : '?onglet=planning&vue=projets'}`)
+  if (groupe && !client.en_llc && ongletDemande === 'acces') redirect(`/clients/groupe/${groupe.id}?onglet=acces`)
+  const auGroupe = Boolean(groupe) && !client.en_llc
   // Une agence partenaire : ses clients, rangés sous elle. Un client d'agence : son agence.
   const [clientsAgence, agence] = await Promise.all([
     client.type === 'agence' ? listerClientsAgence(client.id) : Promise.resolve([]),
@@ -322,13 +326,13 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
   // Une agence a « Ses clients » à la place de « Ads ». Le retour de Google Drive ouvre « Informations », où est le dossier.
   // Projets (maquette validée le 18/12/2026) : le premier onglet ; la fiche s'ouvre toujours sur Ads.
   const onglets: [string, string][] = [
-    ...(client.type === 'agence' ? [] : [['projets', 'Projets'] as [string, string]]),
+    ...(client.type === 'agence' || auGroupe ? [] : [['projets', 'Projets'] as [string, string]]),
     client.type === 'agence' ? ['clients', 'Ses clients'] : ['ads', 'Ads'],
     ['factures', 'Factures'],
     ['devis', 'Devis'],
     ['abonnements', 'Abonnements'],
     // Ses accès, un par un (maquette validée le 01/01/2027) ; ceux des clients d'une agence sont chez eux.
-    ...(client.type === 'agence' ? [] : [['acces', 'Accès et tracking'] as [string, string]]),
+    ...(client.type === 'agence' || auGroupe ? [] : [['acces', 'Accès et tracking'] as [string, string]]),
     // Sans accès à la plateforme (17/12/2026) : ni espace, ni vue client.
     ...(client.acces === false ? [] : [['espace', 'Espace client'] as [string, string]]),
     // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).

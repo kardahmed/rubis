@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { partagerPage, publier } from '@/app/(app)/clients/projets-actions'
 import { Copier } from '@/components/Copier'
@@ -29,7 +29,7 @@ import { SuiviVideos, type VideoSuivie } from '@/components/SuiviVideos'
 import { Pastille } from '@/components/pastilles'
 import { Entete, Icone, LienBouton, classeBouton } from '@/components/ui'
 import { aujourdhui, dateFr } from '@/lib/calculs'
-import { estIdentifiant, lireClient } from '@/lib/donnees'
+import { estIdentifiant, lireClient, lireGroupe } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
 import { PLATEFORMES, avancement, avancementProjet, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
@@ -50,7 +50,15 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
   const [{ id, projet }, sp] = await Promise.all([params, searchParams])
   if (!estIdentifiant(id) || !estIdentifiant(projet)) notFound()
   const [client, m] = await Promise.all([lireClient(id), lireMission(projet, id)])
-  if (!client || !m) notFound()
+  if (!client) notFound()
+  // Un projet de groupe suit la société de son devis : une ancienne adresse y mène encore.
+  if (!m) {
+    const ailleurs = client.groupe_id ? await lireMission(projet) : null
+    const sien = ailleurs && (await lireClient(ailleurs.client_id))
+    if (ailleurs && sien?.groupe_id === client.groupe_id) redirect(`/clients/${ailleurs.client_id}/projets/${ailleurs.id}`)
+    notFound()
+  }
+  const groupe = client.groupe_id ? await lireGroupe(client.groupe_id) : null
   const liens = await lireLiensMission(m)
   const jour = aujourdhui()
   const demande = un(sp.page)
@@ -89,7 +97,7 @@ export default async function PageProjet({ params, searchParams }: { params: Pro
   return (
     <>
       <Entete
-        retour={{ href: `/clients/${id}?onglet=projets`, label: client.nom }}
+        retour={{ href: `/clients/${id}?onglet=projets`, label: groupe?.nom ?? client.nom }}
         titre={m.nom}
         etiquette={<PastilleStatut m={m} />}
         sous={`${dateFr(m.debut)}${m.fin ? ` au ${dateFr(m.fin)}` : ''}`}

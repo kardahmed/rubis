@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AccesEtTracking } from "@/components/AccesClients";
 import { Pastille, PastilleFacture } from "@/components/pastilles";
 import { PlanningGroupe } from "@/components/PlanningGroupe";
 import { Entete, LienBouton, Tuiles, Icone } from "@/components/ui";
@@ -18,6 +19,8 @@ import {
   listerBudgetsAOuvrir,
   restesDesBudgets,
 } from "@/lib/donnees-budgets-ads";
+import { ficheAcces } from "@/lib/donnees-acces";
+import { origineSite } from "@/lib/donnees-drive";
 import { listerProjetsPlanning } from "@/lib/donnees-missions";
 import { da, taux, usd } from "@/lib/format";
 
@@ -25,6 +28,8 @@ export const metadata: Metadata = { title: "Groupe" };
 
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
+// Tout le travail est au nom du groupe (demandé le 01/01/2027) : ses projets, leur stratégie, leur planning et ses accès.
+// Ses sociétés portent seulement les devis et les factures, pour le fisc.
 // Fiche d'un groupe : les totaux de toutes ses sociétés, puis leurs factures ensemble.
 // Chaque facture reste au nom de sa société ; le groupe sert à retrouver et à totaliser.
 // Onglet Budget Ads (audit du 30/12/2026) : la vision du groupe d'abord (vrai budget, dépensé, reste à dépenser, budget client
@@ -45,13 +50,11 @@ export default async function FicheGroupe({
   ]);
   if (!groupe) notFound();
   const onglet =
-    sp.onglet === "ads"
-      ? "ads"
-      : sp.onglet === "planning"
-        ? "planning"
-        : "factures";
+    sp.onglet === "ads" || sp.onglet === "factures" || sp.onglet === "acces"
+      ? sp.onglet
+      : "planning";
   const brutes =
-    onglet === "planning"
+    onglet === "planning" || onglet === "acces"
       ? []
       : await listerFactures({ clientIds: societes.map((s) => s.id) });
   const projets =
@@ -68,6 +71,9 @@ export default async function FicheGroupe({
         ])
       : [new Map(), []];
 
+  // Ses accès : un seul lien pour tout le groupe, porté par une de ses sociétés.
+  const fiche =
+    onglet === "acces" && societes[0] ? await ficheAcces(societes[0].id) : null;
   const jour = aujourdhui();
   const annee = jour.slice(0, 4);
   const factures = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }));
@@ -140,9 +146,15 @@ export default async function FicheGroupe({
       >
         <Link
           href={`/clients/groupe/${groupe.id}`}
-          aria-current={onglet === "factures" ? "true" : undefined}
+          aria-current={onglet === "planning" ? "true" : undefined}
         >
-          Factures
+          Projets et planning
+        </Link>
+        <Link
+          href={`/clients/groupe/${groupe.id}?onglet=acces`}
+          aria-current={onglet === "acces" ? "true" : undefined}
+        >
+          Accès et tracking
         </Link>
         <Link
           href={`/clients/groupe/${groupe.id}?onglet=ads`}
@@ -151,19 +163,30 @@ export default async function FicheGroupe({
           Budget Ads
         </Link>
         <Link
-          href={`/clients/groupe/${groupe.id}?onglet=planning`}
-          aria-current={onglet === "planning" ? "true" : undefined}
+          href={`/clients/groupe/${groupe.id}?onglet=factures`}
+          aria-current={onglet === "factures" ? "true" : undefined}
         >
-          Planning
+          Factures et sociétés
         </Link>
       </nav>
       {onglet === "planning" && (
         <PlanningGroupe
           groupeId={groupe.id}
-          societes={societes}
           projets={projets}
           sp={sp}
           jour={jour}
+        />
+      )}
+      {onglet === "acces" && fiche && (
+        <AccesEtTracking
+          client={{
+            ...fiche.client,
+            nom: fiche.nom,
+            contact: fiche.contact,
+            telephone: fiche.telephone,
+            email: fiche.email,
+          }}
+          origine={await origineSite()}
         />
       )}
       {onglet === "ads" && (

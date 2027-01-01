@@ -203,39 +203,17 @@ function ChampsProjet({ v, choix, budgets }: { v: Partial<Record<string, string>
   )
 }
 
-// « societes » : ouvert depuis un groupe (31/12/2026), la fenêtre demande la société ; ses devis, ses factures et ses budgets
-// suivent le choix.
-export type SocieteChoix = { id: string; nom: string; choix: ChoixLiens; budgets: ChoixBudget[] }
-function FormulaireNouveau({ clientId, clientNom, choix, budgets, societes, retour }: { clientId: string; clientNom: string; choix: ChoixLiens; budgets: ChoixBudget[]; societes?: SocieteChoix[]; retour?: string }) {
+function FormulaireNouveau({ clientId, clientNom, choix, budgets, retour }: { clientId: string; clientNom: string; choix: ChoixLiens; budgets: ChoixBudget[]; retour?: string }) {
   const [etat, action, enCours] = useActionState(creerMission, {})
   const v = etat.valeurs ?? {}
-  const [societe, setSociete] = useState(clientId)
-  const choisie = societes?.find((x) => x.id === societe)
   // Après une erreur, les pages cochées reviennent cochées (la liste est renvoyée en une ligne).
   const cochee = (g: string) => (etat.valeurs ? (etat.valeurs.pages ?? '').split(',').includes(g) : true)
   return (
     <>
       <Titre titre="Nouveau projet" sous={clientNom} />
       <form action={action}>
-        <input type="hidden" name="client_id" value={societes ? societe : clientId} />
-        {societes && (
-          <div className="rangee">
-            <div className="champ">
-              <label htmlFor="societe">Société</label>
-              <select id="societe" className="choix" value={societe} onChange={(e) => setSociete(e.target.value)} required>
-                <option value="" disabled>
-                  Choisir la société
-                </option>
-                {societes.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.nom}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-        <ChampsProjet v={v} choix={societes ? (choisie?.choix ?? { devis: [], factures: [] }) : choix} budgets={societes ? (choisie?.budgets ?? []) : budgets} />
+        <input type="hidden" name="client_id" value={clientId} />
+        <ChampsProjet v={v} choix={choix} budgets={budgets} />
         <fieldset className="champ">
           <legend>Pages du projet</legend>
           <div className="cases">
@@ -253,19 +231,11 @@ function FormulaireNouveau({ clientId, clientNom, choix, budgets, societes, reto
     </>
   )
 }
-export function FormNouvelleMission(props: { clientId: string; clientNom: string; choix: ChoixLiens; budgets: ChoixBudget[] }) {
+// « retour » : depuis la fiche d'un groupe, la fenêtre revient à ses projets.
+export function FormNouvelleMission(props: { clientId: string; clientNom: string; choix: ChoixLiens; budgets: ChoixBudget[]; retour?: string }) {
   return (
     <ANeuf>
       <FormulaireNouveau {...props} />
-    </ANeuf>
-  )
-}
-
-// Nouveau projet depuis la fiche d'un groupe : la même fenêtre, avec la société à choisir.
-export function FormNouveauProjetGroupe({ groupeNom, societes, defaut, retour }: { groupeNom: string; societes: SocieteChoix[]; defaut: string; retour: string }) {
-  return (
-    <ANeuf>
-      <FormulaireNouveau clientId={defaut} clientNom={groupeNom} choix={{ devis: [], factures: [] }} budgets={[]} societes={societes} retour={retour} />
     </ANeuf>
   )
 }

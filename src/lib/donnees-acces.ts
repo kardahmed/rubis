@@ -2,12 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Partenaires } from './acces'
 import { ELEMENTS, JETON, creneaux, fini, lirePage, type AgenceLien, type Element, type Lien } from './acces-clients'
 import { aujourdhui } from './calculs'
-import { estIdentifiant } from './donnees'
+import { estIdentifiant, lireClient, lireEspace, lireGroupe, listerClientsDuGroupe, listerGroupes } from './donnees'
 import { jetonMeta } from './donnees-meta'
 import { ErreurMeta, appelerMeta, lireComptesMeta, toutMeta } from './meta-api'
 import { metaPret } from './meta-cle'
 import { adminClient, adminPret } from './supabase/admin'
 import { createClient } from './supabase/server'
+import type { Client } from './types'
 
 // Accès des clients : lecture, écriture et vérification. Le lien du client n'a pas de compte : le serveur vérifie son
 // jeton, puis n'écrit que dans les lignes de ce client.
@@ -18,17 +19,44 @@ type Base = Pick<SupabaseClient, 'from'>
 
 export type AccesClient = { lien: Lien; elements: Element[]; client: { id: string; nom: string; contact: string; telephone: string; email: string } }
 
+// Les accès sont ceux du groupe, pas d'une de ses sociétés (demandé le 01/01/2027) : un seul lien pour toutes. Il est porté par
+// une société du groupe : celle qui a déjà le lien, sinon celle de son espace, sinon la première. Un client sans groupe : lui.
+// « nom » : le groupe ; le contact, le téléphone et l'e-mail viennent de la première société qui les a.
+export type FicheAcces = { client: Client; groupe: string | null; nom: string; contact: string; telephone: string; email: string }
+export async function ficheAcces(clientId: string): Promise<FicheAcces | null> {
+  const demande = await lireClient(clientId)
+  if (!demande) return null
+  const [groupe, societes] = demande.groupe_id ? await Promise.all([lireGroupe(demande.groupe_id), listerClientsDuGroupe(demande.groupe_id)]) : [null, []]
+  const miennes = societes.filter((s) => !s.agence_id && !s.en_llc)
+  if (!groupe || !miennes.length) return { client: demande, groupe: null, nom: demande.nom, contact: demande.contact, telephone: demande.telephone, email: demande.email }
+  const supabase = await createClient()
+  const [{ data }, espace] = await Promise.all([supabase.from('acces_liens').select('client_id').in('client_id', miennes.map((s) => s.id)).order('cree_le').limit(1), lireEspace(demande.id)])
+  const porte = (data?.[0] as { client_id: string } | undefined)?.client_id ?? espace?.client_id
+  const client = miennes.find((s) => s.id === porte) ?? miennes[0]
+  const premier = (cle: 'contact' | 'telephone' | 'email') => [client, ...miennes].map((s) => s[cle]).find(Boolean) ?? ''
+  return { client, groupe: groupe.id, nom: groupe.nom, contact: premier('contact'), telephone: premier('telephone'), email: premier('email') }
+}
+
 // Tous mes liens, du plus récent au plus ancien.
 export async function listerAccesClients(): Promise<AccesClient[]> {
   const supabase = await createClient()
-  const [l, e] = await Promise.all([
-    supabase.from('acces_liens').select(`${LIEN},clients(id,nom,contact,telephone,email)`).order('cree_le', { ascending: false }),
+  const [l, e, groupes, soeurs] = await Promise.all([
+    supabase.from('acces_liens').select(`${LIEN},clients(id,nom,contact,telephone,email,groupe_id)`).order('cree_le', { ascending: false }),
     supabase.from('acces_elements').select(ELEMENT),
+    listerGroupes(),
+    supabase.from('clients').select('groupe_id,contact,telephone,email').not('groupe_id', 'is', null).order('nom'),
   ])
   if (l.error) throw new Error(`Lecture des accès : ${l.error.message}`)
   if (e.error) throw new Error(`Lecture des accès : ${e.error.message}`)
   const elements = e.data as (Element & { client_id: string })[]
-  return (l.data as unknown as (Lien & { clients: AccesClient['client'] })[]).map(({ clients, ...lien }) => ({ lien, client: clients, elements: elements.filter((x) => x.client_id === lien.client_id) }))
+  const societes = (soeurs.data ?? []) as { groupe_id: string; contact: string; telephone: string; email: string }[]
+  const auGroupe = ({ groupe_id, ...c }: AccesClient['client'] & { groupe_id: string | null }): AccesClient['client'] => {
+    const g = groupes.find((x) => x.id === groupe_id)
+    if (!g) return c
+    const premier = (cle: 'contact' | 'telephone' | 'email') => c[cle] || (societes.find((s) => s.groupe_id === g.id && s[cle])?.[cle] ?? '')
+    return { id: c.id, nom: g.nom, contact: premier('contact'), telephone: premier('telephone'), email: premier('email') }
+  }
+  return (l.data as unknown as (Lien & { clients: AccesClient['client'] & { groupe_id: string | null } })[]).map(({ clients, ...lien }) => ({ lien, client: auGroupe(clients), elements: elements.filter((x) => x.client_id === lien.client_id) }))
 }
 
 export async function lireAccesClient(clientId: string): Promise<{ lien: Lien | null; elements: Element[]; journal: { le: string; texte: string }[] }> {
@@ -69,7 +97,7 @@ export async function ouvrirAcces(jeton: unknown): Promise<AccesOuvert | null> {
   return {
     lien,
     elements: e.data as Element[],
-    client: clients,
+    client: { ...clients, nom: lien.infos.nom || clients.nom },
     agence: { nom: profil.nom ?? '', telephone: profil.telephone ?? '', email: profil.email ?? '', partenaires: profil.partenaires ?? {} },
     espace: Boolean(s.data),
   }

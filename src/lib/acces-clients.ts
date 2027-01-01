@@ -93,8 +93,9 @@ export type Lien = {
   verifie_le: string | null
 }
 // envoyees : les demandes parties chez Meta. pixel_vu : le dernier événement que Meta a reçu de son pixel.
+// nom : le nom du groupe, quand le client a plusieurs sociétés (01/01/2027).
 // bm_nom : le nom de mon Business Manager, tel que Meta l'affiche dans ses demandes.
-export type InfosLien = { envoyees?: string[]; pixel_vu?: string; bm_nom?: string; agence?: AgenceLien }
+export type InfosLien = { envoyees?: string[]; pixel_vu?: string; bm_nom?: string; agence?: AgenceLien; nom?: string }
 // Mes coordonnées, gardées avec le lien : la page du client n'a pas accès à mon profil.
 export type AgenceLien = { nom: string; telephone: string; email: string; partenaires: Record<string, { id: string; etapes: string }> }
 

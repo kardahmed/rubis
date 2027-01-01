@@ -1,10 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { FormModifierMission } from '@/components/FormsMissions'
-import { nomBudget } from '@/lib/budgets'
-import { listerBudgets } from '@/lib/donnees'
-import { listerChoixLiens } from '@/lib/donnees-missions'
-import { lireMission } from '@/lib/donnees-missions'
+import { societesDuGroupe } from '@/lib/donnees'
+import { budgetsDuProjet, lireMission, listerChoixDuGroupe, listerChoixLiens } from '@/lib/donnees-missions'
 import { retourDepuis } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Modifier le projet' }
@@ -16,14 +14,15 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
   const [{ id, projet }, sp] = await Promise.all([params, searchParams])
   const m = await lireMission(projet, id)
   if (!m) notFound()
-  const [choix, budgets] = await Promise.all([listerChoixLiens(id), listerBudgets(id)])
-  const ETAT: Record<string, string> = { ouvert: 'ouvert', termine: 'terminé' }
+  // Un projet de groupe peut se relier au devis ou à la facture de n'importe laquelle de ses sociétés.
+  const societes = (await societesDuGroupe(id)).filter((s) => s.id === id || !s.en_llc)
+  const [choix, budgets] = await Promise.all([societes.length > 1 ? listerChoixDuGroupe(societes) : listerChoixLiens(id), budgetsDuProjet(societes, m.budget_id)])
   const retour = retourDepuis(id, m.id, un(sp.depuis))
   return (
     <FormModifierMission
       m={m}
       choix={choix}
-      budgets={budgets.filter((b) => b.etat === 'ouvert' || b.etat === 'termine' || b.id === m.budget_id).map((b) => ({ id: b.id, libelle: `${nomBudget(b)}, ${ETAT[b.etat] ?? b.etat}` }))}
+      budgets={budgets}
       retour={retour}
     />
   )

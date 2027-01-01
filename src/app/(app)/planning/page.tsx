@@ -15,10 +15,10 @@ export default async function Planning({ searchParams }: { searchParams: Promise
   const sp = await searchParams
   const jour = aujourdhui()
   const toutes = await listerTachesPlanning()
-  const clients = Array.from(new Map(toutes.map((t) => [t.client_id, t.client_nom])).entries()).sort((a, b) => a[1].localeCompare(b[1]))
+  const clients = Array.from(new Map(toutes.map((t) => [t.qui_id, t.client_nom])).entries()).sort((a, b) => a[1].localeCompare(b[1]))
   const choisi = typeof sp.client === 'string' && clients.some(([id]) => id === sp.client) ? sp.client : ''
   const mois = typeof sp.mois === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mois) ? sp.mois : jour.slice(0, 7)
-  const taches = choisi ? toutes.filter((t) => t.client_id === choisi) : toutes
+  const taches = choisi ? toutes.filter((t) => t.qui_id === choisi) : toutes
   const attente = taches.filter((t) => enAttente(t)).length
   const retard = taches.filter((t) => enRetard(t, jour)).length
   const parId = new Map(taches.map((t) => [t.id, t]))

@@ -1,7 +1,8 @@
 // Lectures des projets de mes clients (« missions » en base, voir lib/missions.ts). Toujours avec ma session : la base ne
 // rend que ce qui est à moi. Sans la table (migration pas encore passée), les lectures rendent du vide au lieu de casser.
 import { cache } from 'react'
-import { estIdentifiant, listerCampagnesDesBudgets } from './donnees'
+import { nomBudget } from './budgets'
+import { estIdentifiant, listerBudgets, listerCampagnesDesBudgets, listerGroupes } from './donnees'
 import { versEntreeJournal, versMission, versPage, versTache, type EntreeJournal, type Mission, type PageMission, type Tache } from './missions'
 import { createClient } from './supabase/server'
 import type { Campagne } from './types'
@@ -168,16 +169,36 @@ export async function listerChoixLiens(clientId: string): Promise<{ devis: Choix
   }
 }
 
+// Les mêmes choix pour toutes les sociétés d'un groupe, chacun avec le nom de la sienne : le projet est au groupe, le devis et la
+// facture sont à une société.
+export async function listerChoixDuGroupe(societes: { id: string; nom: string }[]): Promise<{ devis: ChoixLien[]; factures: ChoixLien[] }> {
+  const tous = await Promise.all(societes.map((s) => listerChoixLiens(s.id)))
+  const avec = (cle: 'devis' | 'factures') => tous.flatMap((c, i) => c[cle].map((x) => ({ ...x, detail: [societes[i].nom, x.detail].filter(Boolean).join(', ') }))).sort((a, b) => b.date.localeCompare(a.date))
+  return { devis: avec('devis'), factures: avec('factures') }
+}
+
+// Les budgets Ads qu'un projet peut suivre : ceux qui vivent ou sont terminés, et le sien. Un groupe : ceux de ses sociétés.
+export async function budgetsDuProjet(societes: { id: string; nom: string }[], sien: string | null): Promise<{ id: string; libelle: string }[]> {
+  const ETAT: Record<string, string> = { ouvert: 'ouvert', termine: 'terminé' }
+  const tous = await Promise.all(societes.map((s) => listerBudgets(s.id)))
+  return tous.flatMap((l, i) =>
+    l
+      .filter((b) => b.etat === 'ouvert' || b.etat === 'termine' || b.id === sien)
+      .map((b) => ({ id: b.id, libelle: `${nomBudget(b)}, ${ETAT[b.etat] ?? b.etat}${societes.length > 1 ? `, ${societes[i].nom}` : ''}` })),
+  )
+}
+
 // Toutes mes tâches de projets, avec le projet et le client : pour le planning de tous les clients.
-export type TachePlanning = Tache & { mission_nom: string; client_id: string; client_nom: string; page_titre: string }
+// Un projet de groupe est au nom du groupe (01/01/2027) : « qui_id » et « client_nom » sont alors ceux du groupe.
+export type TachePlanning = Tache & { mission_nom: string; client_id: string; qui_id: string; client_nom: string; page_titre: string }
 export async function listerTachesPlanning(): Promise<TachePlanning[]> {
   const supabase = await createClient()
-  const { data: missions, error } = await supabase.from('missions').select('id,nom,client_id,clients(nom)').eq('statut', 'en_cours')
+  const [{ data: missions, error }, groupes] = await Promise.all([supabase.from('missions').select('id,nom,client_id,clients(nom,groupe_id)').eq('statut', 'en_cours'), listerGroupes()])
   if (error) {
     if (absente(error)) return []
     throw new Error(`Lecture des projets : ${error.message}`)
   }
-  const lignes = missions as unknown as { id: string; nom: string; client_id: string; clients: { nom: string } | null }[]
+  const lignes = missions as unknown as { id: string; nom: string; client_id: string; clients: { nom: string; groupe_id: string | null } | null }[]
   if (!lignes.length) return []
   const ids = lignes.map((m) => m.id)
   const [taches, pages] = await Promise.all([
@@ -190,7 +211,8 @@ export async function listerTachesPlanning(): Promise<TachePlanning[]> {
   const titres = new Map((pages.data as { id: string; titre: string }[]).map((p) => [p.id, p.titre]))
   return (taches.data as Record<string, unknown>[]).map(versTache).map((t) => {
     const m = parMission.get(t.mission_id)
-    return { ...t, mission_nom: m?.nom ?? '', client_id: m?.client_id ?? '', client_nom: m?.clients?.nom ?? '', page_titre: t.page_id ? (titres.get(t.page_id) ?? '') : 'Brief' }
+    const g = groupes.find((x) => x.id === m?.clients?.groupe_id)
+    return { ...t, mission_nom: m?.nom ?? '', client_id: m?.client_id ?? '', qui_id: g?.id ?? m?.client_id ?? '', client_nom: g?.nom ?? m?.clients?.nom ?? '', page_titre: t.page_id ? (titres.get(t.page_id) ?? '') : 'Brief' }
   })
 }
 

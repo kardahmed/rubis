@@ -6,7 +6,7 @@ import { PLATEFORMES } from '@/lib/ads'
 import { ELEMENTS, nomElement } from '@/lib/acces-clients'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireClient, lireProfil, listerAcces } from '@/lib/donnees'
-import { agenceDe, lireAccesClient, majPlateformes, noterAcces, verifierClient } from '@/lib/donnees-acces'
+import { agenceDe, ficheAcces, lireAccesClient, majPlateformes, noterAcces, verifierClient } from '@/lib/donnees-acces'
 import { origineSite } from '@/lib/donnees-drive'
 import { emailAcces, emailPret, envoyerEmail } from '@/lib/email'
 import { utilisateur } from '@/lib/supabase/server'
@@ -21,17 +21,19 @@ export type Demande = { client: string; elements: string[]; message: string; can
 export async function demanderAcces(d: Demande): Promise<{ erreur: string } | { lien: string; envoye?: string }> {
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: SESSION }
-  const client = await lireClient(String(d?.client ?? ''))
-  if (!client || client.type === 'agence' || client.agence_id) return { erreur: 'Ce client est introuvable.' }
+  // Un groupe : ses accès sont demandés une seule fois, en son nom.
+  const fiche = await ficheAcces(String(d?.client ?? ''))
+  const client = fiche?.client
+  if (!fiche || !client || client.type === 'agence' || client.agence_id) return { erreur: 'Ce client est introuvable.' }
   const voulus = Object.entries(ELEMENTS).flatMap(([plateforme, l]) => l.filter(([e]) => Array.isArray(d.elements) && d.elements.includes(`${plateforme}/${e}`)).map(([element]) => ({ plateforme, element })))
   if (!voulus.length) return { erreur: 'Coche au moins un accès à demander.' }
   const message = String(d.message ?? '').trim().slice(0, 1500)
   if (!message) return { erreur: 'Écris le message qui accompagne le lien.' }
-  if (d.canal === 'email' && !client.email) return { erreur: 'Ce client n’a pas d’adresse e-mail dans sa fiche.' }
+  if (d.canal === 'email' && !fiche.email) return { erreur: 'Ce client n’a pas d’adresse e-mail dans sa fiche.' }
   if (d.canal === 'email' && !emailPret()) return { erreur: 'L’envoi d’e-mails n’est pas branché.' }
 
   const [avant, plateformes, profil] = await Promise.all([lireAccesClient(client.id), listerAcces(client.id), lireProfil()])
-  const infos = { ...avant.lien?.infos, agence: agenceDe(profil) }
+  const infos = { ...avant.lien?.infos, agence: agenceDe(profil), nom: fiche.nom }
   const jeton = avant.lien?.jeton ?? randomBytes(24).toString('base64url')
   const jour = aujourdhui()
   const { error } = avant.lien
@@ -56,13 +58,13 @@ export async function demanderAcces(d: Demande): Promise<{ erreur: string } | { 
   const lien = `${await origineSite()}/acces/${jeton}`
   if (d.canal === 'email') {
     const m = emailAcces(lien, profil.nom, message)
-    const echec = await envoyerEmail({ a: client.email, sujet: m.sujet, texte: m.texte, html: m.html, nom: profil.nom || undefined, repondreA: profil.email || undefined })
+    const echec = await envoyerEmail({ a: fiche.email, sujet: m.sujet, texte: m.texte, html: m.html, nom: profil.nom || undefined, repondreA: profil.email || undefined })
     if (echec) return { erreur: `L’e-mail n’est pas parti (${echec}). Copie le lien et envoie-le toi-même.` }
   }
   await supabase.from('acces_liens').update({ envoye_le: new Date().toISOString() }).eq('client_id', client.id)
-  await noterAcces(supabase, client.id, d.canal === 'email' ? `Lien envoyé par e-mail à ${client.email}` : d.canal === 'whatsapp' ? 'Lien ouvert dans WhatsApp, à envoyer' : 'Lien copié')
+  await noterAcces(supabase, client.id, d.canal === 'email' ? `Lien envoyé par e-mail à ${fiche.email}` : d.canal === 'whatsapp' ? 'Lien ouvert dans WhatsApp, à envoyer' : 'Lien copié')
   revalidatePath('/clients', 'layout')
-  return d.canal === 'email' ? { lien, envoye: client.email } : { lien }
+  return d.canal === 'email' ? { lien, envoye: fiche.email } : { lien }
 }
 
 // « Relancer » : le message s'ouvre dans WhatsApp ; la date de la relance se note.
