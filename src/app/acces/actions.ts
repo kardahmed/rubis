@@ -42,9 +42,9 @@ export async function avancer(d: { jeton: string; etape: string; bm?: 'oui' | 'n
 
 export type Retour = { erreur: string } | { elements: Vu[]; envoyees?: string[]; bmNom?: string }
 
-// Sa page et son compte pub : notés, puis demandés à Meta. « envoyees » : ce qu'il verra dans ses demandes ; le reste, il le
+// Sa page : notée, puis demandée à Meta. Le compte pub se partage : Meta ne laisse pas Rubis le demander (01/01/2027). « envoyees » : ce qu'il verra dans ses demandes ; le reste, il le
 // partage lui-même avec le numéro de l'agence.
-export async function donnerComptes(d: { jeton: string; page: string; compte: string }): Promise<Retour> {
+export async function donnerComptes(d: { jeton: string; page: string }): Promise<Retour> {
   const o = await ouvrirAcces(d?.jeton)
   if (!o) return { erreur: PLUS_ACTIF }
   const attend = (n: string) => o.elements.some((e) => e.plateforme === 'Meta' && e.element === n && !fini(e))
@@ -53,9 +53,7 @@ export async function donnerComptes(d: { jeton: string; page: string; compte: st
   const partage = besoinPage ? lienPartage(saisiePage) : null
   if (partage) saisiePage = (await suivrePartage(partage)) ?? ''
   const lue = lirePage(saisiePage)
-  const numero = lireNumero(String(d.compte ?? ''))
   if (besoinPage && !lue) return { erreur: partage ? 'Facebook ne dit pas quelle page c’est. Écrivez plutôt son adresse, par exemple facebook.com/votrepage.' : 'Collez le lien de votre page Facebook, par exemple facebook.com/votrepage.' }
-  if (attend('compte') && !numero) return { erreur: 'Le numéro du compte pub ne contient que des chiffres.' }
   if (await moiMeme(o)) return { erreur: 'Tu regardes ce lien avec ton compte Rubis : la demande n’est pas envoyée.' }
   const db = adminClient()
   const jour = aujourdhui()
@@ -71,18 +69,17 @@ export async function donnerComptes(d: { jeton: string; page: string; compte: st
     await garder('page', cle, '', false)
     await garder('instagram', cle, '', false)
   }
-  if (attend('compte')) await garder('compte', numero, '', false)
   // Ce que l'agence voit déjà est reçu tout de suite : rien à demander à Meta, ni au client (01/01/2027).
   await verifierClient(o.lien.client_id).catch(() => 0)
   const o2 = (await ouvrirAcces(d.jeton)) ?? o
-  const manque = o2.elements.some((e) => e.plateforme === 'Meta' && ['page', 'compte'].includes(e.element) && !fini(e))
+  const manque = o2.elements.some((e) => e.plateforme === 'Meta' && e.element === 'page' && !fini(e))
   // Un plafond de demandes par lien : un lien qui circule ne peut pas en envoyer sans fin.
-  const envoi = manque && o.lien.demandes < 10 ? await demanderChezMeta(o2, { page: saisiePage, compte: numero }) : { page: null, envoyees: [] as string[], bm_nom: '' }
+  const envoi = manque && o.lien.demandes < 10 ? await demanderChezMeta(o2, saisiePage) : { page: null, envoyees: [] as string[], bm_nom: '' }
   if (envoi.page) for (const e of ['page', 'instagram']) await garder(e, envoi.page.id, e === 'page' ? envoi.page.nom : '', false)
-  for (const e of envoi.envoyees) await garder(e, e === 'page' ? (envoi.page?.id ?? cle) : numero, '', true)
+  for (const e of envoi.envoyees) await garder(e, envoi.page?.id ?? cle, '', true)
   const envoyees = [...new Set([...(o.lien.infos.envoyees ?? []), ...envoi.envoyees])]
   await ecrire(o, { infos: { ...o2.lien.infos, envoyees, ...(envoi.bm_nom ? { bm_nom: envoi.bm_nom } : {}) }, demandes: o.lien.demandes + 1, vu_le: maintenant() })
-  await noterAcces(db, o.lien.client_id, envoi.envoyees.length ? `Demande envoyée chez Meta : ${envoi.envoyees.map((x) => nomElement('Meta', x)).join(', ')}` : 'Donne sa page et son compte pub')
+  await noterAcces(db, o.lien.client_id, envoi.envoyees.length ? `Demande envoyée chez Meta : ${envoi.envoyees.map((x) => nomElement('Meta', x)).join(', ')}` : 'Donne sa page')
   const apres = await ouvrirAcces(d.jeton)
   return { elements: vus(apres?.elements ?? o.elements), envoyees, bmNom: envoi.bm_nom }
 }
@@ -104,8 +101,9 @@ export async function verifierPartage(d: { jeton: string; plateforme: string; el
       .match({ client_id: o.lien.client_id, plateforme: e.plateforme, element: e.element })
   if (dits.length) await noterAcces(db, o.lien.client_id, `« C’est fait » : ${dits.map((e) => nomElement(e.plateforme, e.element)).join(', ')} (${d.plateforme})`)
   await ecrire(o, { vu_le: maintenant() })
-  // Pas plus d'une vérification toutes les quinze secondes pour un même lien.
-  if (!o.lien.verifie_le || Date.now() - Date.parse(o.lien.verifie_le) > 15_000) await verifierClient(o.lien.client_id).catch(() => 0)
+  // Pas plus d'une vérification toutes les quinze secondes pour un même lien, sauf s'il vient de donner son numéro.
+  const nouveau = !!numero && dits.some((e) => e.element === 'compte' && e.compte !== numero)
+  if (nouveau || !o.lien.verifie_le || Date.now() - Date.parse(o.lien.verifie_le) > 15_000) await verifierClient(o.lien.client_id).catch(() => 0)
   await majPlateformes(db, o.lien.client_id)
   const apres = await ouvrirAcces(d.jeton)
   return { elements: vus(apres?.elements ?? o.elements) }

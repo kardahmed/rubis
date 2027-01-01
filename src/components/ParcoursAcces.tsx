@@ -168,7 +168,9 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
     else if (p !== 'Meta') aller(etapeDe(p))
     else aller(depart.bm === 'oui' ? apresBm() : 'bm')
   }
-  const apresBm = () => (attend('page') || attend('instagram') || attend('compte') ? 'comptes' : 'partage')
+  // Meta ne laisse pas Rubis demander un compte pub (01/01/2027) : il se partage, comme le pixel. Seule la page se demande.
+  const avecPage = attend('page') || attend('instagram')
+  const apresBm = () => (avecPage ? 'comptes' : 'partage')
 
   const lancer = (f: () => Promise<Retour>, suite: (r: Exclude<Retour, { erreur: string }>) => void) => {
     setErreur('')
@@ -190,7 +192,7 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
   const verifierMeta = (noms: string[], apres: (l: Vu[]) => string) => lancer(() => verifierPartage({ jeton, plateforme: 'Meta', elements: noms }), (r) => aller(apres(r.elements)))
 
   const nomDe = (e: Vu) => nomElement(e.plateforme, e.element)
-  const pasMeta: Record<string, number> = { bm: 1, bm_voir: 1, bm_creer: 1, comptes: 2, compte_creer: 2, demandes: 3, partage: 4, bilan: 4 }
+  const pasMeta: Record<string, number> = { bm: 1, bm_voir: 1, bm_creer: 1, comptes: 2, compte_creer: 4, demandes: 3, partage: 4, bilan: 4 }
   const pas = aide ? undefined : pasMeta[etape]
 
   let titre = ''
@@ -374,10 +376,8 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
         <Gros surClic={() => aller(apresBm(), 'oui')}>C’est fait</Gros>
       </>
     )
-  } else if (etape === 'comptes') {
-    const avecPage = attend('page') || attend('instagram')
-    const avecCompte = attend('compte')
-    titre = avecPage && avecCompte ? 'Votre page et votre compte pub' : avecPage ? 'Votre page Facebook' : 'Votre compte pub'
+  } else if (etape === 'comptes' && avecPage) {
+    titre = 'Votre page Facebook'
     contenu = (
       <>
         {avecPage && (
@@ -386,6 +386,87 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
             <input id="page" className="saisie" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="facebook.com/votrepage" value={page} onChange={(e) => setPage(e.target.value)} />
           </div>
         )}
+      </>
+    )
+    bas = (
+      <Gros
+        principal
+        attente={enCours}
+        surClic={() =>
+          lancer(
+            () => donnerComptes({ jeton, page }),
+            (r) => {
+              const parties = r.envoyees ?? []
+              setEnvoyees(parties)
+              if (r.bmNom) setBmNom(r.bmNom)
+              aller(r.elements.some((e) => e.plateforme === 'Meta' && !fini(e) && parties.includes(e.element)) ? 'demandes' : 'partage')
+            },
+          )
+        }
+      >
+        {enCours ? 'Envoi…' : 'Envoyer la demande'}
+      </Gros>
+    )
+  } else if (etape === 'compte_creer') {
+    titre = 'Créons votre compte pub'
+    contenu = (
+      <>
+        <Etapes l={['Touchez « Ajouter », puis « Créer »', 'Donnez-lui le nom de votre entreprise', 'Choisissez la devise et le fuseau horaire']} />
+        <Carte titre="Devise" detail="Ne se change plus ensuite" fin={<b>Dollar</b>} />
+        <Carte titre="Fuseau horaire" fin={<b>Alger</b>} />
+      </>
+    )
+    bas = (
+      <>
+        <Gros principal href={COMPTES}>
+          Ouvrir Meta au bon endroit
+        </Gros>
+        <Gros surClic={() => aller('partage')}>C’est fait</Gros>
+      </>
+    )
+  } else if (etape === 'demandes' && demandees.length) {
+    titre = demandees.length > 1 ? `Acceptez les ${demandees.length} demandes` : 'Acceptez la demande'
+    contenu = (
+      <>
+        {demandees.map((e) => (
+          <Carte key={e.element} icone={e.element === 'page' ? 'image' : 'portefeuille'} titre={e.element === 'page' ? e.nom || 'Page Facebook' : nomDe(e)} detail={e.element === 'page' ? 'Publier, pub' : 'Créer les pubs'} fin={<Pastille genre="attention" icone="horloge">À faire</Pastille>} />
+        ))}
+        <Etapes l={['Ouvrez « Demandes »', `Touchez la demande de « ${bmNom || agence} »`, 'Touchez « Approuver »']} />
+      </>
+    )
+    bas = (
+      <>
+        <Gros principal href={DEMANDES}>
+          Ouvrir mes demandes
+        </Gros>
+        <Gros attente={enCours} surClic={() => verifierMeta(demandees.map((e) => e.element), (l) => (aPartager(l).length ? 'partage' : 'bilan'))}>
+          {enCours ? 'Vérification…' : 'C’est fait, vérifier'}
+        </Gros>
+      </>
+    )
+  } else if (['partage', 'demandes', 'comptes'].includes(etape) && aPartager().length) {
+    const a = aPartager()
+    const avecCompte = a.some((e) => e.element === 'compte')
+    const seulPixel = a.length === 1 && a[0].element === 'pixel'
+    titre = seulPixel ? 'Partagez votre pixel' : 'Partagez avec votre agence'
+    contenu = (
+      <>
+        {bm ? (
+          <div className="champ">
+            <label htmlFor="bm">Numéro de votre agence</label>
+            <div className="ac-rang plein">
+              <input id="bm" className="saisie" readOnly value={bm} onFocus={(e) => e.currentTarget.select()} />
+              <Copier texte={bm} label="Copier" bouton />
+            </div>
+          </div>
+        ) : null}
+        <Etapes
+          l={[
+            'Touchez « Ajouter », puis « Donner accès à vos ressources à un partenaire »',
+            'Collez le numéro',
+            seulPixel ? 'Cochez votre pixel, puis enregistrez' : `Cochez ${a.map((e) => ({ page: 'votre page', instagram: 'votre Instagram', compte: 'votre compte pub', pixel: 'votre pixel', chaine: 'votre chaîne' })[e.element]).join(', ')}, puis enregistrez`,
+          ]}
+        />
         {avecCompte && (
           <>
             <div className="champ">
@@ -414,86 +495,6 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
             )}
           </>
         )}
-      </>
-    )
-    bas = (
-      <Gros
-        principal
-        attente={enCours}
-        surClic={() =>
-          lancer(
-            () => donnerComptes({ jeton, page, compte }),
-            (r) => {
-              const parties = r.envoyees ?? []
-              setEnvoyees(parties)
-              if (r.bmNom) setBmNom(r.bmNom)
-              aller(r.elements.some((e) => e.plateforme === 'Meta' && !fini(e) && parties.includes(e.element)) ? 'demandes' : 'partage')
-            },
-          )
-        }
-      >
-        {enCours ? 'Envoi…' : 'Envoyer la demande'}
-      </Gros>
-    )
-  } else if (etape === 'compte_creer') {
-    titre = 'Créons votre compte pub'
-    contenu = (
-      <>
-        <Etapes l={['Touchez « Ajouter », puis « Créer »', 'Donnez-lui le nom de votre entreprise', 'Choisissez la devise et le fuseau horaire']} />
-        <Carte titre="Devise" detail="Ne se change plus ensuite" fin={<b>Dollar</b>} />
-        <Carte titre="Fuseau horaire" fin={<b>Alger</b>} />
-      </>
-    )
-    bas = (
-      <>
-        <Gros principal href={COMPTES}>
-          Ouvrir Meta au bon endroit
-        </Gros>
-        <Gros surClic={() => aller('comptes')}>C’est fait</Gros>
-      </>
-    )
-  } else if (etape === 'demandes' && demandees.length) {
-    titre = demandees.length > 1 ? `Acceptez les ${demandees.length} demandes` : 'Acceptez la demande'
-    contenu = (
-      <>
-        {demandees.map((e) => (
-          <Carte key={e.element} icone={e.element === 'page' ? 'image' : 'portefeuille'} titre={e.element === 'page' ? e.nom || 'Page Facebook' : nomDe(e)} detail={e.element === 'page' ? 'Publier, pub' : 'Créer les pubs'} fin={<Pastille genre="attention" icone="horloge">À faire</Pastille>} />
-        ))}
-        <Etapes l={['Ouvrez « Demandes »', `Touchez la demande de « ${bmNom || agence} »`, 'Touchez « Approuver »']} />
-      </>
-    )
-    bas = (
-      <>
-        <Gros principal href={DEMANDES}>
-          Ouvrir mes demandes
-        </Gros>
-        <Gros attente={enCours} surClic={() => verifierMeta(demandees.map((e) => e.element), (l) => (aPartager(l).length ? 'partage' : 'bilan'))}>
-          {enCours ? 'Vérification…' : 'C’est fait, vérifier'}
-        </Gros>
-      </>
-    )
-  } else if ((etape === 'partage' || etape === 'demandes') && aPartager().length) {
-    const a = aPartager()
-    const seulPixel = a.length === 1 && a[0].element === 'pixel'
-    titre = seulPixel ? 'Partagez votre pixel' : 'Partagez avec votre agence'
-    contenu = (
-      <>
-        {bm ? (
-          <div className="champ">
-            <label htmlFor="bm">Numéro de votre agence</label>
-            <div className="ac-rang plein">
-              <input id="bm" className="saisie" readOnly value={bm} onFocus={(e) => e.currentTarget.select()} />
-              <Copier texte={bm} label="Copier" bouton />
-            </div>
-          </div>
-        ) : null}
-        <Etapes
-          l={[
-            'Touchez « Ajouter », puis « Donner accès à vos ressources à un partenaire »',
-            'Collez le numéro',
-            seulPixel ? 'Cochez votre pixel, puis enregistrez' : `Cochez ${a.map((e) => ({ page: 'votre page', instagram: 'votre Instagram', compte: 'votre compte pub', pixel: 'votre pixel', chaine: 'votre chaîne' })[e.element]).join(', ')}, puis enregistrez`,
-          ]}
-        />
         {attend('pixel') && (
           <button
             type="button"
@@ -518,12 +519,15 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
         <Gros principal href={PARTENAIRES}>
           Ouvrir les partenaires
         </Gros>
-        <Gros attente={enCours} surClic={() => verifierMeta(a.map((e) => e.element), () => 'bilan')}>
+        <Gros attente={enCours} surClic={() => {
+            if (avecCompte && !compte.trim()) return setErreur('Écrivez le numéro de votre compte pub.')
+            lancer(() => verifierPartage({ jeton, plateforme: 'Meta', elements: a.map((e) => e.element), compte: avecCompte ? compte : undefined }), () => aller('bilan'))
+          }}>
           {enCours ? 'Vérification…' : 'C’est fait, vérifier'}
         </Gros>
       </>
     )
-  } else if (['bilan', 'partage', 'demandes'].includes(etape) && meta.length) {
+  } else if (['bilan', 'partage', 'demandes', 'comptes'].includes(etape) && meta.length) {
     const utiles = meta.filter((e) => !e.sans)
     const recus = utiles.filter((e) => e.recu_le).length
     const p = suivante('Meta')
@@ -537,7 +541,7 @@ export function ParcoursAcces({ jeton, agence, client, depart, depuis, bm, consi
           fini(e) ? (
             <Etat e={e} />
           ) : (
-            <button type="button" className={classeBouton('secondaire', 'petit')} onClick={() => aller(envoyees.includes(e.element) ? 'demandes' : !e.compte && e.element !== 'pixel' ? 'comptes' : 'partage')}>
+            <button type="button" className={classeBouton('secondaire', 'petit')} onClick={() => aller(envoyees.includes(e.element) ? 'demandes' : !e.compte && ['page', 'instagram'].includes(e.element) ? 'comptes' : 'partage')}>
               Reprendre
             </button>
           )

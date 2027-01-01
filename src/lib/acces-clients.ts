@@ -52,7 +52,7 @@ export const ETAPES: Record<string, string> = {
   bm: 'Le Business Manager',
   bm_voir: 'Cherche son Business Manager',
   bm_creer: 'Crée son Business Manager',
-  comptes: 'Sa page et son compte pub',
+  comptes: 'Sa page',
   compte_creer: 'Crée son compte pub',
   demandes: 'Les demandes à accepter',
   partage: 'Le partage chez Meta',

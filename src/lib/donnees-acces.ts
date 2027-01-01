@@ -296,16 +296,17 @@ export async function suivrePartage(chemin: string): Promise<string | null> {
 
 export type Envoi = { page: { id: string; nom: string } | null; envoyees: string[]; bm_nom: string }
 
-// Le client vient de donner sa page et son compte pub : Rubis demande l'accès à Meta, au nom de mon Business Manager.
+// Le client vient de donner sa page : Rubis demande l'accès à Meta, au nom de mon Business Manager. Le compte pub ne se
+// demande pas : Meta réserve « client_ad_accounts » aux apps qui s'en servaient déjà (refus constaté le 01/01/2027).
 // Meta peut refuser : rien n'est perdu, le client partage alors lui-même, avec le numéro de l'agence.
-export async function demanderChezMeta(o: AccesOuvert, saisie: { page: string; compte: string }): Promise<Envoi> {
+export async function demanderChezMeta(o: AccesOuvert, saisie: string): Promise<Envoi> {
   const rien: Envoi = { page: null, envoyees: [], bm_nom: '' }
   const bm = bmDe(o.agence.partenaires)
   if (!metaPret() || !bm) return rien
   const jeton = await jetonMeta(o.client.user_id).catch(() => null)
   if (!jeton) return rien
   const attend = (n: string) => o.elements.some((e) => e.plateforme === 'Meta' && e.element === n && !fini(e))
-  const lue = lirePage(saisie.page)
+  const lue = lirePage(saisie)
   let page: Envoi['page'] = null
   if (lue) {
     const p = await appelerMeta<{ id?: string; name?: string }>(lue.id ?? (lue.nom as string), { fields: 'id,name' }, { jeton, attente: 12000 }).catch(() => null)
@@ -326,7 +327,6 @@ export async function demanderChezMeta(o: AccesOuvert, saisie: { page: string; c
   }
   const idPage = page?.id ?? lue?.id
   if (idPage && (attend('page') || attend('instagram'))) await demander('page', 'client_pages', { page_id: idPage, permitted_tasks: JSON.stringify(['CREATE_CONTENT', 'ADVERTISE', 'ANALYZE']) })
-  if (saisie.compte && attend('compte')) await demander('compte', 'client_ad_accounts', { adaccount_id: `act_${saisie.compte}`, permitted_tasks: JSON.stringify(['ADVERTISE', 'ANALYZE']) })
   return { page, envoyees, bm_nom: String(mien?.name ?? '').slice(0, 120) }
 }
 
