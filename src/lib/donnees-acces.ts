@@ -3,7 +3,7 @@ import type { Partenaires } from './acces'
 import { ELEMENTS, JETON, creneaux, fini, lirePage, type AgenceLien, type Element, type Lien } from './acces-clients'
 import { aujourdhui } from './calculs'
 import { estIdentifiant, lireClient, lireEspace, lireGroupe, listerClientsDuGroupe, listerGroupes } from './donnees'
-import { jetonMeta } from './donnees-meta'
+import { jetonMeta, noterEchecMeta } from './donnees-meta'
 import { ErreurMeta, appelerMeta, lireComptesMeta, toutMeta } from './meta-api'
 import { metaPret } from './meta-cle'
 import { adminClient, adminPret } from './supabase/admin'
@@ -146,15 +146,21 @@ type Brut = Record<string, unknown> & { business?: { id?: unknown }; owner_busin
 
 async function voirMeta(jeton: string, bm: string): Promise<VuMeta> {
   // Une liste refusée reste vide ; un jeton mort ou une limite de Meta arrête tout.
+  const refusees = new Set<string>()
   const lire = (chemin: string, fields: string) =>
     toutMeta<Brut>(chemin, { fields, limit: 200 }, jeton, 2000, 20000).catch((e) => {
       if (e instanceof ErreurMeta && (e.genre === 'jeton' || e.genre === 'limite')) throw e
+      refusees.add(chemin)
       return [] as Brut[]
     })
-  const chemins = [...(bm ? [`${bm}/client_pages`, `${bm}/owned_pages`] : []), 'me/accounts']
+  // L'accès attendu est celui de mon Business Manager : ce que seul mon profil voit ne suffit pas (01/01/2027). Mon profil ne
+  // sert que si Meta refuse de lire les listes du Business Manager, ou s'il n'est pas renseigné.
+  const chemins = bm ? [`${bm}/client_pages`, `${bm}/owned_pages`] : ['me/accounts']
   const pages = new Map<string, VuMeta['pages'][number]>()
   for (const c of chemins) {
-    for (const p of await lire(c, 'id,name,username')) {
+    const lues = await lire(c, 'id,name,username')
+    if (bm && refusees.has(c) && !chemins.includes('me/accounts')) chemins.push('me/accounts')
+    for (const p of lues) {
       const id = s(p.id)
       if (/^\d+$/.test(id)) pages.set(id, { id, nom: s(p.name), adresse: s(p.username).toLowerCase(), instagram: pages.get(id)?.instagram ?? '' })
     }
@@ -165,8 +171,9 @@ async function voirMeta(jeton: string, bm: string): Promise<VuMeta> {
     }
   }
   const comptes = new Map<string, VuMeta['comptes'][number]>()
-  for (const c of await lireComptesMeta(jeton)) comptes.set(c.id, { id: c.id, nom: c.nom, bm: c.bm_id })
-  if (bm) for (const c of await lire(`${bm}/client_ad_accounts`, 'account_id,name,business')) if (s(c.account_id)) comptes.set(s(c.account_id), { id: s(c.account_id), nom: s(c.name), bm: s(c.business?.id) })
+  const aretes = bm ? [`${bm}/client_ad_accounts`, `${bm}/owned_ad_accounts`] : []
+  for (const arete of aretes) for (const c of await lire(arete, 'account_id,name,business')) if (s(c.account_id)) comptes.set(s(c.account_id), { id: s(c.account_id), nom: s(c.name), bm: s(c.business?.id) })
+  if (!bm || aretes.some((x) => refusees.has(x))) for (const c of await lireComptesMeta(jeton)) if (!comptes.has(c.id)) comptes.set(c.id, { id: c.id, nom: c.nom, bm: c.bm_id })
   const pixels = bm ? (await lire(`${bm}/client_pixels`, 'id,name,last_fired_time,owner_business')).map((x) => ({ id: s(x.id), nom: s(x.name), bm: s(x.owner_business?.id), vu: s(x.last_fired_time) })) : []
   return { pages: [...pages.values()], comptes: [...comptes.values()], pixels }
 }
@@ -309,7 +316,11 @@ export async function demanderChezMeta(o: AccesOuvert, saisie: { page: string; c
   const demander = async (quoi: string, arete: string, params: Record<string, string>) => {
     const parti = await appelerMeta(`${bm}/${arete}`, params, { jeton, methode: 'POST', corps: true, attente: 15000 }).then(
       () => true,
-      () => false,
+      async (e) => {
+        // La raison de Meta se garde dans le journal des lectures : le client, lui, passe au partage manuel.
+        await noterEchecMeta(o.client.user_id, `demande_${quoi}`, e)
+        return false
+      },
     )
     if (parti) envoyees.push(quoi)
   }

@@ -406,6 +406,8 @@ function nomEtape(quoi: string) {
     connexion: 'Connexion à Meta',
     taux: 'Taux du jour des devises',
     liste: 'Liste des comptes et des pages',
+    demande_page: 'Demande d’accès à une page',
+    demande_compte: 'Demande d’accès à un compte pub',
     structure: 'Campagnes, ad sets et pubs',
     recent: 'Chiffres des trois derniers jours',
     semaine: 'Chiffres de la semaine d’avant',
