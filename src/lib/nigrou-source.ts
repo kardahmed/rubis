@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import type { Preuve } from './connaissances'
-import { ADRESSE_IA, cleIA, entetesIA, refusIA } from './ia'
+import { ADRESSE_IA, PAYS_IA, cleIA, entetesIA, refusIA } from './ia'
 
 // Nigrou analyste, lot 3 : « Ajouter une source » (maquette validée le 16/12/2026). Ahmad donne un lien ou un texte,
 // Nigrou le lit et propose ce qu'il en garde, avec ce que la source ne dit pas. Tout arrive « À valider ».
@@ -166,7 +166,7 @@ export async function lireSourceIA(source: { texte: string; titre: string; url: 
     r = await fetch(ADRESSE_IA, {
       method: 'POST',
       headers: entetesIA(cle),
-      body: JSON.stringify({ model: modele, max_tokens: 3500, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
+      body: JSON.stringify({ ...PAYS_IA, model: modele, max_tokens: 3500, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
       signal: AbortSignal.timeout(90_000),
     })
   } catch {

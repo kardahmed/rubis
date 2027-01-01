@@ -2,7 +2,7 @@
 // La base calcule le dossier (nigrou_dossier), l'IA écrit ce qu'elle y lit, et Rubis revérifie chaque nombre :
 // un nombre écrit par l'IA est soit dans le dossier, soit la valeur d'un calcul déclaré dont la formule se refait avec le dossier.
 // Ce fichier ne lit rien dans la base : il sert à l'action « Analyser » et, plus tard, aux analyses programmées.
-import { ADRESSE_IA, cleIA, entetesIA, refusIA } from './ia'
+import { ADRESSE_IA, PAYS_IA, TARIF_PAYS_IA, cleIA, entetesIA, refusIA } from './ia'
 
 export type Calcul = { valeur: number; formule: string }
 export type Ou = 'campagnes' | 'ensembles' | 'pubs' | 'colonnes' | 'qui_repond' | 'resultats_reels' | 'reperes'
@@ -48,7 +48,7 @@ export const modeleAnalyse = () => process.env.ANTHROPIC_MODEL_ANALYSE || 'claud
 const PRIX: Record<string, [number, number]> = { 'claude-fable-5-2': [8, 40], 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] }
 export const coutUsd = (modele: string, entree: number, sortie: number): number | null => {
   const p = PRIX[modele]
-  return p ? Math.round(((entree * p[0] + sortie * p[1]) / 1_000_000) * 10000) / 10000 : null
+  return p ? Math.round(((entree * p[0] + sortie * p[1]) * TARIF_PAYS_IA / 1_000_000) * 10000) / 10000 : null
 }
 
 const texte = { type: 'string' }
@@ -134,7 +134,7 @@ export async function demanderAnalyse(titre: string, dossier: Dossier, plus: str
     r = await fetch(ADRESSE_IA, {
       method: 'POST',
       headers: entetesIA(cle),
-      body: JSON.stringify({ model: modele, max_tokens: 12000, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
+      body: JSON.stringify({ ...PAYS_IA, model: modele, max_tokens: 12000, system: CONSIGNE, messages: [{ role: 'user', content: message }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }),
       signal: AbortSignal.timeout(240_000),
     })
   } catch {

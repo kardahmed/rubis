@@ -1,5 +1,5 @@
 import { aujourdhui } from './calculs'
-import { ADRESSE_IA, cleIA, entetesIA, iaActive } from './ia'
+import { ADRESSE_IA, PAYS_IA, cleIA, entetesIA, iaActive } from './ia'
 import { appelerMeta } from './meta-api'
 import { versUnitesMeta } from './meta-envoi'
 
@@ -111,7 +111,7 @@ async function demanderIA(systeme: string, message: string, schema?: unknown, ma
     const r = await fetch(ADRESSE_IA, {
       method: 'POST',
       headers: entetesIA(cle),
-      body: JSON.stringify({ model: MODELE_IA, max_tokens: max, system: systeme, messages: [{ role: 'user', content: message }], ...(schema ? { output_config: { format: { type: 'json_schema', schema } } } : {}) }),
+      body: JSON.stringify({ ...PAYS_IA, model: MODELE_IA, max_tokens: max, system: systeme, messages: [{ role: 'user', content: message }], ...(schema ? { output_config: { format: { type: 'json_schema', schema } } } : {}) }),
       signal: AbortSignal.timeout(40_000),
     })
     if (!r.ok) return null

@@ -1,7 +1,7 @@
 // Rapport : l'analyse et les recommandations (maquette validée par Ahmad le 27/12/2026). Nigrou écrit le brouillon à partir
 // des chiffres du rapport du client, Rubis revérifie chaque nombre, Ahmad corrige et valide dans l'onglet « Rapport » ; le
 // client ne voit que le texte validé. Ce fichier ne lit rien dans la base.
-import { ADRESSE_IA, cleIA, entetesIA, refusIA } from './ia'
+import { ADRESSE_IA, PAYS_IA, cleIA, entetesIA, refusIA } from './ia'
 import { INTERDIT, modeleAnalyse, soigner, verificateur, type Dossier } from './nigrou-analyse'
 import { CLES, lireTexte, type ClePartie, type TexteAnalyse } from './rapport-analyse-base'
 
@@ -72,6 +72,7 @@ export async function demanderAnalyseRapport(titre: string, dossier: Dossier): P
       method: 'POST',
       headers: entetesIA(cle),
       body: JSON.stringify({
+        ...PAYS_IA,
         model: modele,
         max_tokens: 10000,
         system: CONSIGNE,

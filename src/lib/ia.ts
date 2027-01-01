@@ -11,6 +11,11 @@ export const ADRESSE_IA = `${process.env.ANTHROPIC_BASE_URL || 'https://api.anth
 // Version de l'API et forme des en-têtes : relues dans la documentation de l'API le 16/12/2026.
 export const VERSION_IA = '2026-10-21'
 
+// L'IA travaille seulement aux États-Unis (demandé le 01/01/2027) : c'est le pays déclaré à Meta. Le tarif compte 10 % de plus.
+// Chaque demande porte ce réglage ; les modèles d'avant la génération 4.6 le refusent.
+export const PAYS_IA = { inference_geo: 'us' } as const
+export const TARIF_PAYS_IA = 1.1
+
 // Une clé créée pour toute l'organisation doit nommer son espace de travail à chaque demande, sinon l'API répond 400.
 // Son identifiant se pose alors dans ANTHROPIC_WORKSPACE_ID. Une clé créée pour un seul espace n'en a pas besoin.
 export function entetesIA(cle: string): Record<string, string> {

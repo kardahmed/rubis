@@ -3,7 +3,7 @@
 // Sans cette clé, l'application fonctionne normalement : les images se joignent, les champs se remplissent à la main.
 import { connection } from 'next/server'
 import { estDate } from './calculs'
-import { ADRESSE_IA, cleIA, entetesIA } from './ia'
+import { ADRESSE_IA, PAYS_IA, cleIA, entetesIA } from './ia'
 
 export type GenreLecture = 'cheque' | 'client' | 'carte'
 
@@ -191,6 +191,7 @@ async function demander(consigne: string, schema: unknown, octets: Uint8Array, t
       method: 'POST',
       headers: entetesIA(cle),
       body: JSON.stringify({
+        ...PAYS_IA,
         model: MODELE,
         max_tokens: 2000,
         messages: [{ role: 'user', content: [type === 'application/pdf' ? { type: 'document', source } : { type: 'image', source }, { type: 'text', text: consigne }] }],
