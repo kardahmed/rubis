@@ -10,7 +10,7 @@ import { SUPABASE_KEY, SUPABASE_URL, basePrete } from '@/lib/supabase/config'
 // « /api/demandes-site » : les demandes envoyées par le serveur d'ahmatkard.com, avec sa clé (27/12/2026).
 // « /api/publications/media » : le fichier d'une publication, lu par Meta à l'envoi, par une adresse signée (31/12/2026).
 // « /robots.txt » : lu par le robot de Meta avant de venir chercher ce fichier (31/12/2026).
-const LIBRES = ['/connexion', '/confidentialite', '/mot-de-passe-oublie', '/auth', '/invitation', '/sante', '/api/meta/lecture', '/api/demandes-site', '/api/publications/media', '/manifest.webmanifest', '/robots.txt', '/r', '/partage', '/acces']
+const LIBRES = ['/connexion', '/confidentialite', '/suppression-des-donnees', '/mot-de-passe-oublie', '/auth', '/invitation', '/sante', '/api/meta/lecture', '/api/demandes-site', '/api/publications/media', '/manifest.webmanifest', '/robots.txt', '/r', '/partage', '/acces']
 // Pages d'un compte client : son espace, et le choix de son mot de passe.
 const DU_CLIENT = ['/espace', '/bienvenue', '/nouveau-mot-de-passe']
 
