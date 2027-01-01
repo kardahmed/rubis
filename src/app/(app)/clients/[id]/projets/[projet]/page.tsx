@@ -33,7 +33,7 @@ import { estIdentifiant, lireClient } from '@/lib/donnees'
 import { origineSite } from '@/lib/donnees-drive'
 import { lireJournal, lireLiensMission, lireMission, type MissionComplete } from '@/lib/donnees-missions'
 import { PLATEFORMES, avancement, avancementProjet, bloque, jourMois, pageReportee, parDate, prochaineEtape, resumeVideos, resumeVisuels, type EntreeJournal, type PageMission, type Tache } from '@/lib/missions'
-import { construirePublications, pubsDatees, resumePublications, type Categorie } from '@/lib/publications'
+import { construirePublications, lignePublication, parDatePublication, pubsDatees, resumePublications, type Categorie } from '@/lib/publications'
 import { partSeule } from '@/lib/envoi-publications'
 import { lireConnexionMeta } from '@/lib/donnees-meta'
 import { lireEnvois } from '@/lib/donnees-envoi-publications'
@@ -506,11 +506,20 @@ async function OngletPage({ m, page, jour, base, sp }: { m: MissionComplete; pag
     const pubs = m.budget_id ? await pubsDesElements(m.budget_id, page.videos) : null
     const projet = (missionId: string, pageId: string) => `/clients/${m.client_id}/projets/${missionId}?page=${pageId}`
     const fenetre = (quoi: string, videoId: string) => `${base}/suivi?quoi=${quoi}&page=${page.id}&id=${videoId}`
+    // Ses publications (audit du 31/12/2026), et d'où en planifier une : la page Publications du projet.
+    const pagesPub = m.pages.filter((p) => p.genre === 'publications' && !p.suivi)
+    const envois = (await Promise.all(pagesPub.filter((p) => p.publications.some((x) => x.envoi === 'auto')).map((p) => lireEnvois(p.id)))).flat()
+    const publicationsDe = (v: string) =>
+      pagesPub
+        .flatMap((p) => p.publications.filter((x) => x.contenu?.genre === 'video' && x.contenu.page === page.id && x.contenu.id === v).map((x) => lignePublication(x, undefined, `${base}/publication?page=${p.id}&id=${x.id}&depuis=${page.id}`, envois)))
+        .sort(parDatePublication)
     const videos: VideoSuivie[] = page.videos.map((v) => ({
       video: v,
       journal: journal.filter((e) => e.element === v.id),
       pubs: pubs?.get(v.id) ?? [],
+      publications: publicationsDe(v.id),
       liens: {
+        planifier: pagesPub[0] && !page.suivi ? `${base}/publication?page=${pagesPub[0].id}&contenu=video:${page.id}:${v.id}&depuis=${page.id}` : null,
         modifier: `${base}/video?page=${page.id}&id=${v.id}`,
         lier: m.budget_id ? `${base}/pubs?page=${page.id}&id=${v.id}` : null,
         reporter: fenetre('reporter', v.id),
@@ -522,7 +531,8 @@ async function OngletPage({ m, page, jour, base, sp }: { m: MissionComplete; pag
     }))
     return (
       <>
-        <EntetePage m={m} page={page} base={base} journal={journalPage} />
+        <EntetePage m={m} page={page} base={base} journal={journalPage} enPlus={page.partage || page.suivi ? null : <BoutonPartage m={m} page={page} />} />
+        {page.partage && <LienPartage m={m} page={page} jeton={page.partage} />}
         <section className="pile">
           <div className="ligne entre">
             <h2>Scripts des vidéos</h2>
@@ -639,7 +649,7 @@ async function OngletPage({ m, page, jour, base, sp }: { m: MissionComplete; pag
 // ---------- Partager la page Design avec le designer (proposition 3) ----------
 
 // Le lien sans compte d'une page : pour le designer (Design) ou le community manager (Publications).
-const pourQui = (page: PageMission) => (page.genre === 'publications' ? 'le community manager' : 'le designer')
+const pourQui = (page: PageMission) => (page.genre === 'publications' ? 'le community manager' : page.genre === 'creatives' ? 'le monteur' : 'le designer')
 function BoutonPartage({ m, page }: { m: MissionComplete; page: PageMission }) {
   return (
     <form action={partagerPage}>

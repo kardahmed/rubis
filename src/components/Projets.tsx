@@ -19,6 +19,7 @@ import {
   libelleStatutVisuel,
   lienSur,
   nomStatut,
+  planEcrit,
   parDate,
   parMois,
   type Bloc,
@@ -368,10 +369,12 @@ export type PubLiee = { id: string; nom: string; campagne: string; depense: stri
 
 // Le script d'une vidéo, plan par plan, avec son appel à l'action et sa musique.
 export function PlansVideo({ v }: { v: Video }) {
-  if (!v.plans.length && !v.cta && !v.musique) return <p className="sous">Pas encore de script.</p>
+  // Des temps sans rien d'écrit à côté ne font pas un script.
+  const ecrit = v.plans.some(planEcrit)
+  if (!ecrit && !v.cta && !v.musique) return <p className="sous">Pas encore de script.</p>
   return (
     <>
-      {v.plans.length > 0 && (
+      {ecrit && (
         <table className="pj-plans">
           <thead>
             <tr>

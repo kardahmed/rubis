@@ -39,7 +39,7 @@ export function TableMonteur({ videos, jeton, ouvert, prend }: { videos: Video[]
                   <EtatVideo v={v} client />
                 </span>
               </td>
-              <td>{v.suivi ? <span className="sous">—</span> : <DeposerVideoMonteur jeton={jeton} video={v.id} fichier={v.fichier} ouvert={ouvert && prend(v)} />}</td>
+              <td>{v.suivi ? <span className="sous">—</span> : <DeposerVideoMonteur jeton={jeton} video={v.id} format={v.format} fichier={v.fichier} ouvert={ouvert && prend(v)} />}</td>
             </tr>
           ))}
         </tbody>

@@ -8,7 +8,7 @@ import { Icone, Message, classeBouton } from '@/components/ui'
 import { contexteEnvoi, lireEnvois } from '@/lib/donnees-envoi-publications'
 import { direEchec, etatEnvoi } from '@/lib/envoi-publications'
 import { lireJournal, lireMission } from '@/lib/donnees-missions'
-import { estRetourGroupe, nomPlateforme, retourDepuis } from '@/lib/missions'
+import { estRetourGroupe, formatPublicationVideo, nomPlateforme, retourDepuis } from '@/lib/missions'
 
 export const metadata: Metadata = { title: 'Publication' }
 
@@ -32,12 +32,12 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
     if (p.suivi) continue
     if (p.genre === 'creatives')
       for (const v of p.videos.filter((x) => !x.suivi))
-        contenus.push({ valeur: `video:${p.id}:${v.id}`, titre: v.titre, sous: [v.format, v.duree ? `${v.duree} s` : '', p.titre].filter(Boolean).join(' · '), genre: 'video' })
+        contenus.push({ valeur: `video:${p.id}:${v.id}`, titre: v.titre, sous: [v.format, v.duree ? `${v.duree} s` : '', p.titre].filter(Boolean).join(' · '), genre: 'video', format: formatPublicationVideo(v.format), prevue: v.prevue, vignette: v.fichier ? `/api/drive/vignette?id=${v.fichier.id}` : undefined })
     if (p.genre === 'design')
       p.visuels.forEach((v, i) => {
         if (v.suivi) return
         const debut = v.texte.length > 44 ? `${v.texte.slice(0, 40).trimEnd()} …` : v.texte
-        contenus.push({ valeur: `visuel:${p.id}:${v.id}`, titre: `Visuel ${i + 1} : « ${debut} »`, sous: [v.format, p.titre].filter(Boolean).join(' · '), genre: 'visuel' })
+        contenus.push({ valeur: `visuel:${p.id}:${v.id}`, titre: `Visuel ${i + 1} : « ${debut} »`, sous: [v.format, p.titre].filter(Boolean).join(' · '), genre: 'visuel', format: v.fichiers.length > 1 ? 'Carrousel' : v.format === 'Story' ? 'Story' : 'Post', prevue: v.date, vignette: v.fichiers[0] ? `/api/drive/vignette?id=${v.fichiers[0].id}` : undefined })
       })
   }
   const demande = un(sp.contenu)
@@ -97,5 +97,5 @@ export default async function Fenetre({ params, searchParams }: { params: Promis
       <TablePubs pubs={liees} compact />
     </section>
   ) : undefined
-  return <FormPublication m={m} page={page} publication={publication} contenus={contenus} contenu={contenu} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) ? un(sp.depuis) : page.id)} journal={journal} pubs={pubs} envoi={envoi} haut={haut} />
+  return <FormPublication m={m} page={page} publication={publication} contenus={contenus} contenu={contenu} retour={retourDepuis(id, m.id, estRetourGroupe(un(sp.depuis)) || m.pages.some((p) => p.id === un(sp.depuis)) ? un(sp.depuis) : page.id)} journal={journal} pubs={pubs} envoi={envoi} haut={haut} />
 }

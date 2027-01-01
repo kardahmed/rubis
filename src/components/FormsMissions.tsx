@@ -654,8 +654,8 @@ export function FormBloc({ m, page, bloc, genre, retour }: { m: Mission; page: P
 export function FormVideo({ m, page, video, retour, origine }: { m: Mission; page: PageMission; video: Video | null; retour: string; origine: string }) {
   const [etat, action, enCours] = useActionState(enregistrerVideo, {})
   const v = etat.valeurs
-  const depart = video?.plans.length ? video.plans : [{ temps: '0–3 s', image: '', voix: '' }]
-  const [nb, setNb] = useState(Math.min(20, depart.length + 1))
+  const depart = video?.plans.length ? video.plans : []
+  const [nb, setNb] = useState(Math.min(20, Math.max(2, depart.length + 1)))
   return (
     <>
       <Titre titre={video ? 'Modifier la vidéo' : 'Ajouter une vidéo'} sous={`${m.nom} : ${page.titre}`} />
@@ -708,7 +708,7 @@ export function FormVideo({ m, page, video, retour, origine }: { m: Mission; pag
               const p = depart[i]
               return (
                 <div key={i} className="pj-plan-ligne">
-                  <input name={`temps_${i}`} className="saisie" aria-label={`Temps du plan ${i + 1}`} placeholder="3–12 s" maxLength={20} defaultValue={v?.[`temps_${i}`] ?? p?.temps ?? ''} />
+                  <input name={`temps_${i}`} className="saisie" aria-label={`Temps du plan ${i + 1}`} placeholder={i === 0 ? '0–3 s' : '3–12 s'} maxLength={20} defaultValue={v?.[`temps_${i}`] ?? p?.temps ?? ''} />
                   <input name={`image_${i}`} className="saisie" aria-label={`Image du plan ${i + 1}`} placeholder="À l’image" maxLength={400} defaultValue={v?.[`image_${i}`] ?? p?.image ?? ''} />
                   <input name={`voix_${i}`} className="saisie" aria-label={`Voix off et texte du plan ${i + 1}`} placeholder="Voix off et texte" maxLength={400} defaultValue={v?.[`voix_${i}`] ?? p?.voix ?? ''} />
                 </div>
@@ -728,7 +728,7 @@ export function FormVideo({ m, page, video, retour, origine }: { m: Mission; pag
         </div>
         {/* La vidéo finale (maquette validée le 31/12/2026) : celle que Rubis publie. */}
         {video && !video.suivi && (
-          <VideoFinale mission={m.id} page={page.id} video={video.id} fichier={video.fichier}>
+          <VideoFinale mission={m.id} page={page.id} video={video.id} fichier={video.fichier} format={video.format}>
             {/* Proposition validée le 31/12/2026 : le monteur la dépose par un lien, comme le designer. */}
             {page.genre === 'creatives' && !page.suivi && <LienMonteur mission={m.id} page={page.id} jeton={page.partage} origine={origine} />}
           </VideoFinale>
@@ -1458,13 +1458,13 @@ export function FiltresPublications({ adresse, pf, st, plateformes, statuts }: {
 }
 
 // Un contenu du projet qu'on peut publier : « video:<page>:<id> » ou « visuel:<page>:<id> ».
-export type ContenuChoix = { valeur: string; titre: string; sous: string; genre: 'video' | 'visuel' }
+export type ContenuChoix = { valeur: string; titre: string; sous: string; genre: 'video' | 'visuel'; format?: string; prevue?: string | null; vignette?: string }
 
 function CarteContenu({ c, changer }: { c: ContenuChoix; changer: () => void }) {
   return (
     <div className="pu-contenu">
-      <span className="pu-vignette" aria-hidden="true">
-        {c.genre === 'video' ? (
+      <span className="pu-vignette" style={c.vignette ? { backgroundImage: `url("${c.vignette}")` } : undefined} aria-hidden="true">
+        {c.vignette ? null : c.genre === 'video' ? (
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
             <path d="M8 5.5v13l10.5-6.5z" />
           </svg>
@@ -1548,6 +1548,14 @@ export function FormPublication({
   const [choisi, setChoisi] = useState(v?.contenu ?? contenu)
   const [changer, setChanger] = useState(!contenu)
   const carte = contenus.find((c) => c.valeur === choisi)
+  // Une nouvelle publication prend le format et la date prévus de son contenu.
+  const neuf = publication ? undefined : contenus.find((c) => c.valeur === contenu)
+  const choixFormat = useRef<HTMLSelectElement>(null)
+  const choisir = (valeur: string) => {
+    setChoisi(valeur)
+    const format = contenus.find((c) => c.valeur === valeur)?.format
+    if (!publication && format && choixFormat.current) choixFormat.current.value = format
+  }
   const plateformes = v ? (v.plateformes ?? '').split(',') : (publication?.plateformes ?? [])
   // Ce qui est saisi, relu à chaque changement : les vérifications de l'envoi suivent la saisie.
   const formulaire = useRef<HTMLFormElement>(null)
@@ -1555,8 +1563,8 @@ export function FormPublication({
     contenu: v?.contenu ?? contenu,
     diffusion: (v?.diffusion ?? publication?.diffusion) === 'pub' ? 'pub' : 'organique',
     plateformes: PLATEFORMES.map(([k]) => k).filter((k) => plateformes.includes(k)),
-    format: v?.format ?? publication?.format ?? FORMATS_PUBLICATION[0],
-    date: (v?.date ?? publication?.date) || null,
+    format: v?.format ?? publication?.format ?? neuf?.format ?? FORMATS_PUBLICATION[0],
+    date: (v?.date ?? publication?.date ?? neuf?.prevue) || null,
     heure: v?.heure ?? publication?.heure ?? '',
     legende: v?.legende ?? publication?.legende ?? '',
     hashtags: v?.hashtags ?? publication?.hashtags ?? '',
@@ -1603,7 +1611,7 @@ export function FormPublication({
               <CarteContenu c={carte} changer={() => setChanger(true)} />
             </>
           ) : (
-            <select id="contenu" name="contenu" className="choix" value={choisi} onChange={(e) => setChoisi(e.target.value)}>
+            <select id="contenu" name="contenu" className="choix" value={choisi} onChange={(e) => choisir(e.target.value)}>
               <option value="">Sans contenu du projet</option>
               {(['video', 'visuel'] as const).map((g) =>
                 contenus.some((c) => c.genre === g) ? (
@@ -1644,13 +1652,13 @@ export function FormPublication({
         <div className="rangee en-ligne">
           <div className="champ">
             <label htmlFor="format">Format</label>
-            <select id="format" name="format" className="choix" defaultValue={v?.format ?? publication?.format ?? FORMATS_PUBLICATION[0]}>
+            <select id="format" name="format" ref={choixFormat} className="choix" defaultValue={depart.format}>
               {FORMATS_PUBLICATION.map((f) => (
                 <option key={f}>{f}</option>
               ))}
             </select>
           </div>
-          <Champ id="date" label="Date" type="date" taille="court" defaultValue={v?.date ?? publication?.date ?? ''} />
+          <Champ id="date" label="Date" type="date" taille="court" defaultValue={depart.date ?? ''} />
           <Champ id="heure" label="Heure" type="time" taille="court" defaultValue={v?.heure ?? publication?.heure ?? ''} />
         </div>
         {/* L'envoi (maquette validée le 31/12/2026) : automatique, Rubis publie à la date et à l'heure ; à la main, le

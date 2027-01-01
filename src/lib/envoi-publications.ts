@@ -1,4 +1,4 @@
-import { formatDuFichier, type EnvoiPublication, type FichierDrive, type FichierVideo, type Plateforme, type Publication } from './missions'
+import { FORMATS_PUBLICATION, formatDuFichier, formeDuFormat, type EnvoiPublication, type FichierDrive, type FichierVideo, type Plateforme, type Publication } from './missions'
 
 // L'envoi automatique des publications (maquette validée le 31/12/2026) : ce que Rubis vérifie avant de programmer, dit
 // comme dans la fenêtre. Rien ici ne lit la base ni Meta : les mêmes règles servent à la fenêtre (dans le navigateur), à
@@ -59,6 +59,17 @@ export function direFichier(f: FichierDrive | FichierVideo, separateur = ' · ')
   return [f.nom, forme ? (video ? FORMES_VIDEO[forme] : FORMES_IMAGE[forme]) : '', duree, separateur === ' · ' ? poids : ''].filter(Boolean).join(separateur)
 }
 
+// Ce qui cloche entre une vidéo et le fichier déposé pour elle (audit du 31/12/2026), dit dès le dépôt, sur la vidéo, dans
+// sa fenêtre et au monteur : une forme qui n'est pas celle prévue, ou moins de 3 s (Meta la refuse).
+export function ecartsFichier(format: string, f: Pick<FichierVideo, 'largeur' | 'hauteur' | 'duree'>): string[] {
+  const ecarts: string[] = []
+  const forme = formatDuFichier(f)
+  const prevue = formeDuFormat(format)
+  if (forme && prevue && forme !== prevue) ecarts.push(`Fichier en ${FORMES_VIDEO[forme]}, vidéo prévue en ${FORMES_VIDEO[prevue]}`)
+  if (f.duree !== null && f.duree < 3) ecarts.push(`${direDuree(f.duree)} : Meta refuse moins de 3 s`)
+  return ecarts
+}
+
 // Les fichiers qu'une publication enverrait : la vidéo finale, ou les fichiers du visuel livré.
 export function fichiersDuContenu(c: ContenuEnvoi | undefined): (FichierDrive | FichierVideo)[] {
   if (!c) return []
@@ -82,11 +93,14 @@ export function refusFormat(format: string, plateformes: Plateforme[], fichiers:
     if (taille !== null && taille > poids * MO) return `${poids} Mo au plus, la vidéo fait ${direPoids(taille)}`
     return null
   }
+  // Facebook, en Reel et en Story : 540 pixels au moins sur le petit côté (« Resolution too low »).
+  const petit = un.largeur && un.hauteur ? Math.min(un.largeur, un.hauteur) : null
+  const tropPetite = () => (fb && petit !== null && petit < 540 ? `Facebook : 540 pixels de large au moins, la vidéo en fait ${petit}` : null)
   if (format === 'Reel') {
     if (fichiers.length > 1 || !estVideo(un)) return 'Un Reel prend une vidéo'
     // Instagram : de 3 s à 15 min, 300 Mo. Facebook : de 3 à 90 s.
     if (fb && duree !== null && duree > 90) return `Reel Facebook : 90 s au plus, la vidéo fait ${direDuree(duree)}`
-    return video(900, 300)
+    return video(900, 300) ?? tropPetite()
   }
   if (format === 'Vidéo') {
     if (fichiers.length > 1 || !estVideo(un)) return 'Ce format prend une vidéo'
@@ -94,7 +108,7 @@ export function refusFormat(format: string, plateformes: Plateforme[], fichiers:
   }
   if (format === 'Story') {
     if (fichiers.length > 1) return 'Une story prend un seul fichier'
-    if (estVideo(un)) return video(60, ig ? 100 : 300)
+    if (estVideo(un)) return video(60, ig ? 100 : 300) ?? tropPetite()
     return estImage(un) ? null : 'Une story prend une image ou une vidéo'
   }
   if (format === 'Post') {
@@ -154,7 +168,9 @@ export function verifierEnvoi(ctx: ContexteEnvoi, s: SaisieEnvoi): { verifs: Ver
   else verifs.push({ cle: 'fichier', ok: true, quoi: 'Fichier', detail: fichiers.length > 1 ? `${fichiers.length} fichiers` : direFichier(fichiers[0]) })
   if (fichiers.length) {
     const refus = refusFormat(s.format, meta, fichiers)
-    verifs.push(refus ? { cle: 'format', ok: false, quoi: 'Format', detail: refus } : { cle: 'format', ok: true, quoi: 'Format', detail: `${s.format} : accepté` })
+    // Aucun format ne prendrait ce fichier : c'est lui qu'il faut changer, et le lien y mène.
+    const changer = refus && c?.lien && FORMATS_PUBLICATION.every((f) => refusFormat(f, meta, fichiers)) ? { action: { label: c.genre === 'video' ? 'Remplacer la vidéo' : 'Ouvrir le visuel', href: c.lien } } : {}
+    verifs.push(refus ? { cle: 'format', ok: false, quoi: 'Format', detail: refus, ...changer } : { cle: 'format', ok: true, quoi: 'Format', detail: `${s.format} : accepté` })
   }
   // Ce que l'API de Meta ne sait pas poser : le lien d'une story.
   if (s.format === 'Story' && s.lien.trim()) verifs.push({ cle: 'lien', ok: false, quoi: 'Story avec lien', detail: 'Le lien ne se pose qu’à la main' })

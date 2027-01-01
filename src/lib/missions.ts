@@ -368,6 +368,12 @@ export function formatDuFichier(f: Pick<FichierDrive, 'largeur' | 'hauteur'>): '
   if (r <= 1.03) return 'carré'
   return 'paysage'
 }
+// La forme prévue d'une vidéo, d'après son format (« Reel 9:16 », « Story 9:16 », « Carré 1:1 », « Paysage 16:9 »).
+export const formeDuFormat = (format: string): '' | 'story' | 'carré' | 'paysage' => (format.includes('9:16') ? 'story' : format.includes('1:1') ? 'carré' : format.includes('16:9') ? 'paysage' : '')
+// Le format de publication d'une vidéo, d'après le sien : un Reel, une Story, sinon une Vidéo.
+export const formatPublicationVideo = (format: string) => (format.startsWith('Reel') ? 'Reel' : format.startsWith('Story') ? 'Story' : 'Vidéo')
+// Un plan de script qui dit quelque chose : une image ou une voix (un temps seul ne dit rien).
+export const planEcrit = (p: PlanVideo) => Boolean(p.image.trim() || p.voix.trim())
 export const versFichiers = (v: unknown): FichierReponse[] =>
   liste(v)
     .map((x) => {

@@ -10,7 +10,7 @@ import { estIdentifiant } from '@/lib/donnees'
 import { dossierVideos, estDossierVideos } from '@/lib/depot-designer'
 import { driveDisponible, noterErreurGoogle, origineSite } from '@/lib/donnees-drive'
 import { contexteEnvoi } from '@/lib/donnees-envoi-publications'
-import { lireMission } from '@/lib/donnees-missions'
+import { lireMission, type MissionComplete } from '@/lib/donnees-missions'
 import { estEnvoi, instantPrevu, partSeule, verifierEnvoi } from '@/lib/envoi-publications'
 import { ErreurGoogle, corbeilleDrive, infosDrive, sessionEnvoiDrive } from '@/lib/google-api'
 import { saisies, texte } from '@/lib/format'
@@ -529,16 +529,61 @@ export async function enregistrerVideo(_: Etat, formData: FormData): Promise<Eta
   redirect(retourDe(formData, m.client_id, m.id))
 }
 
+// Une publication programmée avec cette vidéo : la supprimer, l'annuler ou la déplacer la ferait échouer à son heure.
+function programmeeAvec(m: MissionComplete, pageId: string, videoId: string, autoSeulement = false): string | null {
+  const p = m.pages
+    .filter((x) => x.genre === 'publications' && !x.suivi)
+    .flatMap((x) => x.publications)
+    .find((x) => x.statut === 'programmee' && x.contenu?.genre === 'video' && x.contenu.page === pageId && x.contenu.id === videoId && (!autoSeulement || partSeule(x)))
+  return p ? `Une publication est programmée${p.date ? ` le ${p.date.slice(8, 10)}/${p.date.slice(5, 7)}` : ''} avec cette vidéo : supprime-la ou repasse-la en « Prête » d’abord.` : null
+}
+
+// Dupliquer : le même script, à côté, pour faire une variante. Sans date, sans pubs et sans vidéo finale.
+export async function dupliquerVideo(formData: FormData) {
+  const { supabase, id: moi } = await utilisateur()
+  if (!moi) return
+  const cible = await videoDe(formData)
+  if (!cible || cible.video.suivi === 'reattribuee') return
+  const { m, page, video } = cible
+  const copie: Video = {
+    ...video,
+    id: nouvelId(),
+    titre: `${video.titre.slice(0, 112)} (copie)`,
+    statut: 'script',
+    pubs: [],
+    prevue: null,
+    prevue_depart: null,
+    publiee_le: null,
+    suivi: null,
+    suivi_le: null,
+    vers: null,
+    vient_de: null,
+    fichier: null,
+  }
+  const { error } = await supabase
+    .from('mission_pages')
+    .update({ videos: page.videos.flatMap((v) => (v.id === video.id ? [v, copie] : [v])) })
+    .eq('id', page.id)
+  if (error) return
+  await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: copie.id, quoi: 'ajout', apres: 'script' }])
+  rafraichir(m.client_id)
+}
+
 export async function supprimerVideo(_: Etat, formData: FormData): Promise<Etat> {
   const { supabase, id: moi } = await utilisateur()
   if (!moi) return { erreur: SESSION }
   const m = await missionDe(formData)
   const page = m?.pages.find((p) => p.id === formData.get('page_id'))
   const id = String(formData.get('id') ?? '')
-  if (!m || !page || !page.videos.some((v) => v.id === id)) return { erreur: 'Cette vidéo est introuvable.' }
+  const video = page?.videos.find((v) => v.id === id)
+  if (!m || !page || !video) return { erreur: 'Cette vidéo est introuvable.' }
+  const prise = programmeeAvec(m, page.id, id)
+  if (prise) return { erreur: prise }
   const { error } = await supabase.from('mission_pages').update({ videos: page.videos.filter((v) => v.id !== id) }).eq('id', page.id)
   if (error) return { erreur: 'La vidéo n’a pas pu être supprimée. Réessaie.' }
   await supabase.from('mission_journal').delete().eq('page_id', page.id).eq('element', id)
+  // Sa vidéo finale part à la corbeille du Drive (30 jours). Partie dans un autre projet, le fichier sert là-bas : on le garde.
+  if (video.fichier && video.suivi !== 'reattribuee') await corbeilleDrive(moi, video.fichier.id).catch(() => null)
   rafraichir(m.client_id)
   redirect(retourDe(formData, m.client_id, m.id))
 }
@@ -607,6 +652,8 @@ export async function reattribuerVideo(_: Etat, formData: FormData): Promise<Eta
   const { m, page, video } = cible
   const deja = dejaSuivie(video)
   if (deja) return { erreur: deja, valeurs }
+  const prise = programmeeAvec(m, page.id, video.id)
+  if (prise) return { erreur: prise, valeurs }
   const versMission = String(formData.get('vers_mission') ?? '')
   const autre = estIdentifiant(versMission) && versMission !== m.id ? await lireMission(versMission, m.client_id) : null
   const versPage = autre?.pages.find((p) => p.id === formData.get('vers_page') && p.genre === 'creatives' && !p.suivi)
@@ -665,6 +712,8 @@ export async function annulerVideo(_: Etat, formData: FormData): Promise<Etat> {
   if (deja) return { erreur: deja, valeurs }
   const raison = texte(formData.get('raison'), 2000)
   if (!raison) return { erreur: 'Écris la raison de l’annulation.', valeurs, champ: 'raison' }
+  const prise = programmeeAvec(m, page.id, video.id)
+  if (prise) return { erreur: prise, valeurs }
   const videos = page.videos.map((v) => (v.id === video.id ? { ...v, suivi: 'annulee' as const, suivi_le: aujourdhui() } : v))
   const r = await noterPuis(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'annulation', texte: raison }], () =>
     supabase.from('mission_pages').update({ videos }).eq('id', page.id),
@@ -1291,6 +1340,7 @@ export async function enregistrerDepotVideo(d: { mission: string; page: string; 
       .update({ videos: page.videos.map((v) => (v.id === video.id ? { ...v, fichier } : v)) })
       .eq('id', page.id)
     if (error) return { erreur: 'La vidéo est arrivée, mais n’a pas pu être notée. Réessaie.' }
+    await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'statut', avant: video.statut, apres: video.statut, texte: video.fichier ? 'remplace' : 'depot' }])
     if (video.fichier && video.fichier.id !== f.id) await corbeilleDrive(moi, video.fichier.id).catch(() => null)
     rafraichir(m.client_id)
     return {}
@@ -1306,6 +1356,8 @@ export async function retirerVideoFinale(d: { mission: string; page: string; vid
   if (!cible) return { erreur: 'Cette vidéo est introuvable.' }
   const { moi, m, page, video } = cible
   if (!video.fichier) return {}
+  const prise = programmeeAvec(m, page.id, video.id, true)
+  if (prise) return { erreur: prise }
   if (!(await driveDisponible(moi))) return { erreur: 'Drive n’est pas connecté : la vidéo n’a pas pu être retirée.' }
   try {
     await corbeilleDrive(moi, video.fichier.id)
@@ -1321,6 +1373,7 @@ export async function retirerVideoFinale(d: { mission: string; page: string; vid
     .update({ videos: page.videos.map((v) => (v.id === video.id ? { ...v, fichier: null } : v)) })
     .eq('id', page.id)
   if (error) return { erreur: 'La vidéo est à la corbeille, mais n’a pas pu être retirée ici. Réessaie.' }
+  await noter(supabase, [{ mission_id: m.id, page_id: page.id, element: video.id, quoi: 'statut', avant: video.statut, apres: video.statut, texte: 'retrait' }])
   rafraichir(m.client_id)
   return {}
 }

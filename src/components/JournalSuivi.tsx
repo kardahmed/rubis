@@ -52,6 +52,13 @@ function envoiEnMots(e: EntreeJournal): { titre: string; raison: string } | null
   return null
 }
 
+const FICHIER_EN_MOTS: Record<string, string> = {
+  monteur: 'Vidéo finale déposée par le monteur',
+  depot: 'Vidéo finale déposée',
+  remplace: 'Vidéo finale remplacée',
+  retrait: 'Vidéo finale retirée',
+}
+
 function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
   const f = sujet === 'visuel' ? '' : 'e'
   // Une publication marquée publiée depuis le lien du community manager porte la marque « cm » (22/12/2026).
@@ -64,8 +71,9 @@ function Entree({ e, sujet }: { e: EntreeJournal; sujet: SujetJournal }) {
         {envoi.raison && <blockquote className="citation">« {envoi.raison} »</blockquote>}
       </>
     )
-  // La vidéo finale déposée par le monteur, depuis son lien, porte la marque « monteur » (31/12/2026).
-  if (sujet === 'video' && e.quoi === 'statut' && e.texte === 'monteur') return <span className="fort">Vidéo finale déposée par le monteur</span>
+  // La vidéo finale déposée par le monteur, depuis son lien, ou par moi, remplacée ou retirée (31/12/2026).
+  const fichier = sujet === 'video' && e.quoi === 'statut' && e.avant === e.apres ? FICHIER_EN_MOTS[e.texte] : undefined
+  if (fichier) return <span className="fort">{fichier}</span>
   const titre = {
     ajout: `${sujet === 'publication' ? 'Créée' : `Ajouté${f}`}, ${statutEnMots(e.apres, sujet).toLowerCase()}`,
     statut: parLeCm ? `${statutEnMots(e.apres, sujet)} par le community manager` : statutEnMots(e.apres, sujet),

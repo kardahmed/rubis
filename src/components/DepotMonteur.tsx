@@ -8,10 +8,10 @@ import { useRef, useState } from 'react'
 import { enregistrerDepotVideoMonteur, ouvrirDepotVideoMonteur } from '@/app/partage/actions'
 import { direDuree, direPoids } from '@/lib/envoi-publications'
 import { formatDuFichier, type FichierVideo } from '@/lib/missions'
-import { FORMES, mesurer } from './VideoFinale'
+import { EcartsFichier, FORMES, mesurer } from './VideoFinale'
 import { Icone, classeBouton } from './ui'
 
-export function DeposerVideoMonteur({ jeton, video, fichier, ouvert }: { jeton: string; video: string; fichier: FichierVideo | null; ouvert: boolean }) {
+export function DeposerVideoMonteur({ jeton, video, format, fichier, ouvert }: { jeton: string; video: string; format: string; fichier: FichierVideo | null; ouvert: boolean }) {
   const router = useRouter()
   const choix = useRef<HTMLInputElement>(null)
   const [envoi, setEnvoi] = useState<{ nom: string; fait: number } | null>(null)
@@ -68,6 +68,7 @@ export function DeposerVideoMonteur({ jeton, video, fichier, ouvert }: { jeton: 
           <span className="deux-lignes" style={{ minWidth: 0 }}>
             <span className="fort pj-depot-nom">{fichier.nom}</span>
             <span className="petit">{detail}</span>
+            <EcartsFichier format={format} fichier={fichier} />
           </span>
         </span>
       )}

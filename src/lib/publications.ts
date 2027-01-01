@@ -1,7 +1,7 @@
 import { jourDe } from './calculs'
 import { listerCampagnes } from './donnees'
 import { direEchec, etatEnvoi, raisonALaMain, type EnvoiVu } from './envoi-publications'
-import { libelleStatutVideo, libelleStatutVisuel, nomPlateforme, videoReportee, type EnvoiPublication, type PageMission, type Plateforme, type Publication } from './missions'
+import { formatPublicationVideo, libelleStatutVideo, libelleStatutVisuel, nomPlateforme, videoReportee, type EnvoiPublication, type PageMission, type Plateforme, type Publication } from './missions'
 import { createClient } from './supabase/server'
 
 // La page Publications d'un projet (maquette validée le 22/12/2026), comme Meta Business Suite : ses publications à elle
@@ -92,7 +92,7 @@ export function contenusDuProjet(pages: PageMission[]): Contenu[] {
           id: v.id,
           titre: v.titre,
           trace: '',
-          format: v.format.startsWith('Reel') ? 'Reel' : v.format.startsWith('Story') ? 'Story' : 'Vidéo',
+          format: formatPublicationVideo(v.format),
           pubs: v.pubs,
           // Rien à planifier pour une vidéo annulée, partie ailleurs ou déjà publiée.
           libre: !v.suivi && v.statut !== 'publiee',

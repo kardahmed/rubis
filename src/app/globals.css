@@ -7902,6 +7902,45 @@ a.pj-puce-lien:hover {
 .pj-video.sv-annulee .sv-nom > .fort {
   color: var(--gris);
 }
+/* La vidéo finale dans la carte d'une vidéo (audit du 31/12/2026) : elle se regarde sur place, à sa forme. */
+.sv-lecteur {
+  display: block;
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  margin-bottom: 10px;
+  border-radius: 16px;
+  background: #2b2b33;
+}
+.sv-lecteur.story {
+  height: 380px;
+  aspect-ratio: 9 / 16;
+}
+.sv-lecteur.portrait {
+  height: 360px;
+  aspect-ratio: 4 / 5;
+}
+.sv-lecteur.carré {
+  height: 320px;
+  aspect-ratio: 1;
+}
+.sv-lecteur.paysage {
+  width: 520px;
+  aspect-ratio: 16 / 9;
+}
+.sv-fichier li {
+  flex-wrap: wrap;
+}
+.sv-fichier li > .deux-lignes {
+  flex: 1 1 260px;
+}
+.sv-actions-fichier {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pj-video summary {
+  flex-wrap: wrap;
+}
 .sv-onglets {
   align-self: flex-start;
 }
