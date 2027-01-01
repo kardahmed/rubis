@@ -1231,7 +1231,8 @@ textarea[aria-invalid='true'],
   gap: 18px;
 }
 /* Un champ posé seul dans la fenêtre (choix du type, du mode, du rythme) garde sa hauteur naturelle. */
-.dialogue form > .champ {
+.dialogue form > .champ,
+.dialogue > .champ {
   flex: none;
 }
 .dialogue .actions {
@@ -8995,6 +8996,9 @@ label.ac-carte {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 14px;
+}
+.acces-choix > div:first-child {
+  grid-row: span 2;
 }
 .acces-choix > div {
   display: grid;

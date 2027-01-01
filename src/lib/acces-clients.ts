@@ -94,7 +94,9 @@ export type Lien = {
 }
 // envoyees : les demandes parties chez Meta. pixel_vu : le dernier événement que Meta a reçu de son pixel.
 // bm_nom : le nom de mon Business Manager, tel que Meta l'affiche dans ses demandes.
-export type InfosLien = { envoyees?: string[]; pixel_vu?: string; bm_nom?: string }
+export type InfosLien = { envoyees?: string[]; pixel_vu?: string; bm_nom?: string; agence?: AgenceLien }
+// Mes coordonnées, gardées avec le lien : la page du client n'a pas accès à mon profil.
+export type AgenceLien = { nom: string; telephone: string; email: string; partenaires: Record<string, { id: string; etapes: string }> }
 
 export type EtatLien = 'pret' | 'bloque' | 'envoye' | 'encours'
 export const etatLien = (l: Pick<Lien, 'blocage' | 'ouvert_le'>, elements: Element[]): EtatLien =>

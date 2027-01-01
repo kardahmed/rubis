@@ -6,6 +6,8 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { dossierAuDepart } from '@/lib/donnees-drive'
+import type { AgenceLien } from '@/lib/acces-clients'
+import { agenceDe, majAgence } from '@/lib/donnees-acces'
 import { PLATEFORMES } from '@/lib/ads'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireClient, lireEspace, lireProfil } from '@/lib/donnees'
@@ -145,6 +147,8 @@ export async function enregistrerPartenaires(_: Etat, formData: FormData): Promi
   })
   const { error } = await supabase.from('profil').upsert({ user_id: moi, partenaires }, { onConflict: 'user_id' })
   if (error) return { erreur: 'Tes réglages n’ont pas pu être enregistrés. Réessaie.', valeurs }
+  const { data: profil } = await supabase.from('profil').select('nom,telephone,email,partenaires').maybeSingle()
+  if (profil) await majAgence(supabase, agenceDe(profil as AgenceLien))
   revalidatePath('/mes-informations', 'layout')
   return { ok: 'Réglages enregistrés.' }
 }

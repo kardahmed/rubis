@@ -6,7 +6,7 @@ import { PLATEFORMES } from '@/lib/ads'
 import { ELEMENTS, nomElement } from '@/lib/acces-clients'
 import { aujourdhui } from '@/lib/calculs'
 import { estIdentifiant, lireClient, lireProfil, listerAcces } from '@/lib/donnees'
-import { lireAccesClient, majPlateformes, noterAcces, verifierClient } from '@/lib/donnees-acces'
+import { agenceDe, lireAccesClient, majPlateformes, noterAcces, verifierClient } from '@/lib/donnees-acces'
 import { origineSite } from '@/lib/donnees-drive'
 import { emailAcces, emailPret, envoyerEmail } from '@/lib/email'
 import { utilisateur } from '@/lib/supabase/server'
@@ -30,12 +30,13 @@ export async function demanderAcces(d: Demande): Promise<{ erreur: string } | { 
   if (d.canal === 'email' && !client.email) return { erreur: 'Ce client n’a pas d’adresse e-mail dans sa fiche.' }
   if (d.canal === 'email' && !emailPret()) return { erreur: 'L’envoi d’e-mails n’est pas branché.' }
 
-  const [avant, plateformes] = await Promise.all([lireAccesClient(client.id), listerAcces(client.id)])
+  const [avant, plateformes, profil] = await Promise.all([lireAccesClient(client.id), listerAcces(client.id), lireProfil()])
+  const infos = { ...avant.lien?.infos, agence: agenceDe(profil) }
   const jeton = avant.lien?.jeton ?? randomBytes(24).toString('base64url')
   const jour = aujourdhui()
   const { error } = avant.lien
-    ? await supabase.from('acces_liens').update({ message }).eq('client_id', client.id)
-    : await supabase.from('acces_liens').insert({ client_id: client.id, jeton, message })
+    ? await supabase.from('acces_liens').update({ message, infos }).eq('client_id', client.id)
+    : await supabase.from('acces_liens').insert({ client_id: client.id, jeton, message, infos })
   if (error) return { erreur: ECHEC }
 
   const neufs = voulus.filter((v) => !avant.elements.some((e) => e.plateforme === v.plateforme && e.element === v.element))
@@ -54,7 +55,6 @@ export async function demanderAcces(d: Demande): Promise<{ erreur: string } | { 
 
   const lien = `${await origineSite()}/acces/${jeton}`
   if (d.canal === 'email') {
-    const profil = await lireProfil()
     const m = emailAcces(lien, profil.nom, message)
     const echec = await envoyerEmail({ a: client.email, sujet: m.sujet, texte: m.texte, html: m.html, nom: profil.nom || undefined, repondreA: profil.email || undefined })
     if (echec) return { erreur: `L’e-mail n’est pas parti (${echec}). Copie le lien et envoie-le toi-même.` }

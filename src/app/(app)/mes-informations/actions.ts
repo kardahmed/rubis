@@ -1,5 +1,7 @@
 'use server'
 
+import type { AgenceLien } from '@/lib/acces-clients'
+import { agenceDe, majAgence } from '@/lib/donnees-acces'
 import { revalidatePath } from 'next/cache'
 import { deposer, lireEnvoi, retirer } from '@/lib/fichiers'
 import { lireDecimal, lireEntier, lireMontant, saisies, texte } from '@/lib/format'
@@ -71,6 +73,8 @@ export async function enregistrerInfos(_: Etat, formData: FormData): Promise<Eta
 
   const { error } = await supabase.from('profil').upsert(fiche, { onConflict: 'user_id' })
   if (error) return { erreur: 'Tes informations n’ont pas pu être enregistrées. Réessaie.', valeurs }
+  const { data: profil } = await supabase.from('profil').select('nom,telephone,email,partenaires').maybeSingle()
+  if (profil) await majAgence(supabase, agenceDe(profil as AgenceLien))
 
   revalidatePath('/mes-informations')
   revalidatePath('/fiscalite')

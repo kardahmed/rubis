@@ -106,7 +106,7 @@ export function DemanderAcces({ clients, client, coches, plateformes, message: d
           </div>
           <div className="champ">
             <label htmlFor="message">Message</label>
-            <textarea id="message" rows={3} maxLength={1500} value={message} onChange={(e) => setMessage(e.target.value)} />
+            <textarea id="message" className="saisie" rows={3} maxLength={1500} value={message} onChange={(e) => setMessage(e.target.value)} />
           </div>
           {lien && (
             <div className="champ">

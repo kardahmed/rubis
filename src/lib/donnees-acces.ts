@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Partenaires } from './acces'
-import { ELEMENTS, JETON, creneaux, fini, lirePage, type Element, type Lien } from './acces-clients'
+import { ELEMENTS, JETON, creneaux, fini, lirePage, type AgenceLien, type Element, type Lien } from './acces-clients'
 import { aujourdhui } from './calculs'
 import { estIdentifiant } from './donnees'
 import { jetonMeta } from './donnees-meta'
@@ -60,13 +60,12 @@ export async function ouvrirAcces(jeton: unknown): Promise<AccesOuvert | null> {
   const { data } = await db.from('acces_liens').select(`${LIEN},demandes,clients(id,nom,user_id,contact)`).eq('jeton', jeton).maybeSingle()
   if (!data) return null
   const { clients, ...lien } = data as unknown as Lien & { demandes: number; clients: AccesOuvert['client'] }
-  const [e, p, s] = await Promise.all([
+  const [e, s] = await Promise.all([
     db.from('acces_elements').select(ELEMENT).eq('client_id', lien.client_id),
-    db.from('profil').select('nom,telephone,email,partenaires').eq('user_id', clients.user_id).maybeSingle(),
     db.from('espaces').select('client_id').eq('client_id', lien.client_id).maybeSingle(),
   ])
   if (e.error) return null
-  const profil = (p.data ?? {}) as Partial<AccesOuvert['agence']>
+  const profil: Partial<AccesOuvert['agence']> = lien.infos.agence ?? {}
   return {
     lien,
     elements: e.data as Element[],
@@ -98,6 +97,13 @@ export async function majPlateformes(db: Base, clientId: string) {
     await db.from('acces_plateformes').upsert({ client_id: clientId, plateforme, fait_le, recu_le }, { onConflict: 'client_id,plateforme' })
   }
 }
+
+// Mes coordonnées changent dans « Mes informations » : les liens déjà envoyés les suivent.
+export async function majAgence(db: Base, agence: AgenceLien) {
+  const { data } = await db.from('acces_liens').select('client_id,infos')
+  for (const l of (data ?? []) as Pick<Lien, 'client_id' | 'infos'>[]) await db.from('acces_liens').update({ infos: { ...l.infos, agence } }).eq('client_id', l.client_id)
+}
+export const agenceDe = (p: AgenceLien): AgenceLien => ({ nom: p.nom, telephone: p.telephone, email: p.email, partenaires: p.partenaires })
 
 // ---------- La vérification ----------
 
@@ -203,18 +209,14 @@ async function aVerifier(db: Base, filtre: { client?: string }): Promise<AVerifi
   const { data, error } = await q
   if (error || !data?.length) return []
   const liens = data as unknown as { client_id: string; infos: Lien['infos']; clients: { user_id: string } }[]
-  const [e, p] = await Promise.all([
-    db.from('acces_elements').select(ELEMENT).in('client_id', liens.map((l) => l.client_id)),
-    db.from('profil').select('user_id,partenaires').in('user_id', [...new Set(liens.map((l) => l.clients.user_id))]),
-  ])
+  const e = await db.from('acces_elements').select(ELEMENT).in('client_id', liens.map((l) => l.client_id))
   if (e.error) return []
   const elements = e.data as (Element & { client_id: string })[]
-  const profils = (p.data ?? []) as { user_id: string; partenaires: Partenaires | null }[]
   return liens.map((l) => ({
     client_id: l.client_id,
     user_id: l.clients.user_id,
     infos: l.infos,
-    bm: bmDe(profils.find((x) => x.user_id === l.clients.user_id)?.partenaires),
+    bm: bmDe(l.infos.agence?.partenaires),
     elements: elements.filter((x) => x.client_id === l.client_id),
   }))
 }
