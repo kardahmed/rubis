@@ -58,10 +58,8 @@ export async function donnerComptes(d: { jeton: string; page: string; compte: st
   if (attend('compte') && !numero) return { erreur: 'Le numéro du compte pub ne contient que des chiffres.' }
   if (await moiMeme(o)) return { erreur: 'Tu regardes ce lien avec ton compte Rubis : la demande n’est pas envoyée.' }
   const db = adminClient()
-  // Un plafond de demandes par lien : un lien qui circule ne peut pas en envoyer sans fin.
-  const envoi = o.lien.demandes < 10 ? await demanderChezMeta(o, { page: saisiePage, compte: numero }) : { page: null, envoyees: [] as string[], bm_nom: '' }
   const jour = aujourdhui()
-  const cle = envoi.page?.id ?? lue?.id ?? lue?.nom ?? ''
+  const cle = lue?.id ?? lue?.nom ?? ''
   const garder = async (element: string, compte: string, nom: string, fait: boolean) => {
     await db
       .from('acces_elements')
@@ -70,12 +68,20 @@ export async function donnerComptes(d: { jeton: string; page: string; compte: st
       .is('recu_le', null)
   }
   if (besoinPage && cle) {
-    await garder('page', cle, envoi.page?.nom ?? '', envoi.envoyees.includes('page'))
+    await garder('page', cle, '', false)
     await garder('instagram', cle, '', false)
   }
-  if (attend('compte')) await garder('compte', numero, '', envoi.envoyees.includes('compte'))
+  if (attend('compte')) await garder('compte', numero, '', false)
+  // Ce que l'agence voit déjà est reçu tout de suite : rien à demander à Meta, ni au client (01/01/2027).
+  await verifierClient(o.lien.client_id).catch(() => 0)
+  const o2 = (await ouvrirAcces(d.jeton)) ?? o
+  const manque = o2.elements.some((e) => e.plateforme === 'Meta' && ['page', 'compte'].includes(e.element) && !fini(e))
+  // Un plafond de demandes par lien : un lien qui circule ne peut pas en envoyer sans fin.
+  const envoi = manque && o.lien.demandes < 10 ? await demanderChezMeta(o2, { page: saisiePage, compte: numero }) : { page: null, envoyees: [] as string[], bm_nom: '' }
+  if (envoi.page) for (const e of ['page', 'instagram']) await garder(e, envoi.page.id, e === 'page' ? envoi.page.nom : '', false)
+  for (const e of envoi.envoyees) await garder(e, e === 'page' ? (envoi.page?.id ?? cle) : numero, '', true)
   const envoyees = [...new Set([...(o.lien.infos.envoyees ?? []), ...envoi.envoyees])]
-  await ecrire(o, { infos: { ...o.lien.infos, envoyees, ...(envoi.bm_nom ? { bm_nom: envoi.bm_nom } : {}) }, demandes: o.lien.demandes + 1, vu_le: maintenant() })
+  await ecrire(o, { infos: { ...o2.lien.infos, envoyees, ...(envoi.bm_nom ? { bm_nom: envoi.bm_nom } : {}) }, demandes: o.lien.demandes + 1, vu_le: maintenant() })
   await noterAcces(db, o.lien.client_id, envoi.envoyees.length ? `Demande envoyée chez Meta : ${envoi.envoyees.map((x) => nomElement('Meta', x)).join(', ')}` : 'Donne sa page et son compte pub')
   const apres = await ouvrirAcces(d.jeton)
   return { elements: vus(apres?.elements ?? o.elements), envoyees, bmNom: envoi.bm_nom }
