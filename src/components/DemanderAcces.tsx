@@ -15,12 +15,13 @@ type Props = {
   plateformes: string[]
   message: string
   whatsapp: string | null
-  manqueBm: boolean
+  // Les plateformes dont mon numéro de partenaire manque dans « Mes informations ».
+  manquent: string[]
   retour: string
 }
 
 // La fenêtre « Demander un accès » (maquette validée le 01/01/2027) : ce que je demande, mon message, et l'envoi.
-export function DemanderAcces({ clients, client, coches, plateformes, message: depart, whatsapp, manqueBm, retour }: Props) {
+export function DemanderAcces({ clients, client, coches, plateformes, message: depart, whatsapp, manquent, retour }: Props) {
   const router = useRouter()
   const [choix, setChoix] = useState(coches)
   const [message, setMessage] = useState(depart)
@@ -28,6 +29,8 @@ export function DemanderAcces({ clients, client, coches, plateformes, message: d
   const [fait, setFait] = useState('')
   const [lien, setLien] = useState('')
   const [enCours, demarrer] = useTransition()
+
+  const demandeesSansNumero = manquent.filter((p) => choix.some((c) => c.startsWith(`${p}/`)))
 
   const envoyer = (canal: Demande['canal']) => {
     if (!client) return
@@ -49,12 +52,9 @@ export function DemanderAcces({ clients, client, coches, plateformes, message: d
         else window.location.href = cible
         return
       }
-      try {
-        await navigator.clipboard.writeText(r.lien)
-        setFait('Lien copié.')
-      } catch {
-        setFait('Lien prêt, à copier ci-dessous.')
-      }
+      // Le navigateur peut laisser la copie en suspens (onglet en arrière-plan) : la fenêtre n'attend pas.
+      const copie = await Promise.race([navigator.clipboard.writeText(r.lien).then(() => true, () => false), new Promise<boolean>((fin) => setTimeout(() => fin(false), 1500))])
+      setFait(copie ? 'Lien copié.' : 'Lien prêt, à copier ci-dessous.')
     })
   }
   return (
@@ -79,7 +79,7 @@ export function DemanderAcces({ clients, client, coches, plateformes, message: d
         </div>
       ) : (
         <>
-          {manqueBm && <Message genre="erreur">Il manque ton numéro de Business Manager dans « Mes informations ».</Message>}
+          {demandeesSansNumero.length > 0 && <Message genre="erreur">{`Il manque ton numéro de partenaire ${demandeesSansNumero.join(' et ')} dans « Mes informations » : le client en a besoin.`}</Message>}
           <div className="acces-choix">
             {plateformes.map((p) => {
               const siens = ELEMENTS[p].map(([e]) => `${p}/${e}`)

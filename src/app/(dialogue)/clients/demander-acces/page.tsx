@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { DemanderAcces } from '@/components/DemanderAcces'
+import { partenaireDe } from '@/lib/acces'
 import { ELEMENTS, messageAcces } from '@/lib/acces-clients'
 import { lireClient, lireProfil, listerClients } from '@/lib/donnees'
 import { bmDe, lireAccesClient } from '@/lib/donnees-acces'
@@ -26,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       plateformes={plateformes}
       message={acces?.lien?.message || messageAcces(client?.contact ?? '')}
       whatsapp={lienWhatsApp(client?.telephone)}
-      manqueBm={!bmDe(profil.partenaires)}
+      manquent={plateformes.filter((p) => (p === 'Meta' ? !bmDe(profil.partenaires) : !partenaireDe(profil.partenaires, p).id))}
       retour={client ? `/clients/${client.id}?onglet=acces` : '/clients?onglet=acces'}
     />
   )
