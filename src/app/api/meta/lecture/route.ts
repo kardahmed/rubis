@@ -1,4 +1,5 @@
 import { after, connection } from 'next/server'
+import { verifierTousLesAcces } from '@/lib/donnees-acces'
 import { metaPret } from '@/lib/meta-cle'
 import { lireToutMeta } from '@/lib/meta-lecture'
 import { envoyerPublications } from '@/lib/moteur-publications'
@@ -44,7 +45,7 @@ export async function GET() {
   }
   // L'envoi automatique des publications (maquette validée le 31/12/2026) : à chaque passage de la tâche planifiée, en même
   // temps que la lecture et sans l'attendre, ce qui doit partir dans les minutes qui viennent est préparé, puis publié à
-  // l'heure.
-  after(() => Promise.all([lire(), envoyerPublications().catch(() => undefined)]))
+  // l'heure. Les accès que les clients donnent par leur lien se vérifient aussi, toutes les dix minutes (01/01/2027).
+  after(() => Promise.all([lire(), envoyerPublications().catch(() => undefined), verifierTousLesAcces().catch(() => undefined)]))
   return Response.json({ ok: true }, { headers: sans })
 }

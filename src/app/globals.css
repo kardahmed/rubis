@@ -8789,3 +8789,242 @@ details.pj-repli .pj-liste {
     white-space: nowrap;
   }
 }
+
+/* ---------- Le lien d'accès du client, sur son téléphone (01/01/2027) ---------- */
+.ac-fond {
+  min-height: 100dvh;
+}
+.ac-ecran {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 460px;
+  min-height: 100dvh;
+  margin: 0 auto;
+}
+.ac-tel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ac-haut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(16px + env(safe-area-inset-top)) 18px 12px;
+}
+.ac-haut img {
+  flex: none;
+  border-radius: 9px;
+}
+.ac-texte {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ac-aide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--encre);
+  cursor: pointer;
+}
+.ac-pas {
+  display: flex;
+  gap: 6px;
+  padding: 0 18px 4px;
+}
+.ac-pas i {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--filet);
+}
+.ac-pas i.fait {
+  background: var(--rouge);
+}
+.ac-corps {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 16px 18px;
+}
+.ac-corps h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.ac-corps .champ {
+  flex: none;
+}
+.ac-corps .saisie {
+  font-size: 16px;
+}
+.ac-carte {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
+  font: inherit;
+  font-size: 15px;
+  color: inherit;
+}
+button.ac-carte,
+label.ac-carte {
+  cursor: pointer;
+}
+.ac-carte input[type='radio'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--rouge);
+}
+.ac-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--rouge-clair);
+  color: var(--rouge-profond);
+}
+.ac-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vert);
+}
+.ac-schema {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 18px 16px 36px;
+  border-radius: 20px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.ac-rang {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ac-rang.plein {
+  flex-wrap: nowrap;
+}
+.ac-rang.plein .saisie {
+  flex: 1;
+  min-width: 0;
+}
+.ac-petit {
+  align-self: flex-start;
+}
+.ac-bas {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 18px calc(20px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--fond) 82%, transparent);
+}
+.ac-gros {
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+  justify-content: center;
+}
+.ac-fini {
+  display: grid;
+  place-items: center;
+  padding: 14px 0;
+}
+.ac-fini span {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: var(--vert);
+  color: #fff;
+}
+/* De mon côté : un point par accès demandé. */
+.acces-points {
+  display: inline-flex;
+  gap: 5px;
+}
+.acces-points i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--bord);
+}
+.acces-points i.recu {
+  background: var(--vert);
+}
+.acces-points i.attente {
+  background: #e0a030;
+}
+.acces-points i.sans {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--bord);
+}
+.acces-choix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+.acces-choix > div {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.acces-choix .coches {
+  padding-left: 4px;
+}
+.acces-parcours {
+  display: grid;
+  gap: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+}
+.acces-parcours div {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 10px;
+  font-size: 14px;
+}
+.acces-parcours dt {
+  color: var(--gris);
+}
+.acces-parcours dd {
+  margin: 0;
+}
+.acces-deux {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}

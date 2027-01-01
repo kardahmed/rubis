@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Pastille } from '@/components/pastilles'
 import { Remarque } from '@/components/plan'
+import { AccesEtTracking } from '@/components/AccesClients'
 import { EspaceClient } from '@/components/EspaceClient'
 import { TableEquipe } from '@/components/Equipe'
 import { DossierDriveClient } from '@/components/DossierDriveClient'
@@ -13,7 +14,7 @@ import { CorpsFactures } from '@/app/(app)/factures/corps'
 import { CadreVueClient } from '@/components/CadreVueClient'
 import { OngletRapport } from '@/components/OngletRapport'
 import { OngletProjets } from '@/components/OngletProjets'
-import { lireConnexionGoogle } from '@/lib/donnees-drive'
+import { lireConnexionGoogle, origineSite } from '@/lib/donnees-drive'
 import { listerTransferts } from '@/lib/donnees-transferts'
 import { lienBudgetAOuvrir, listerBudgetsAOuvrir, restesDesBudgets } from '@/lib/donnees-budgets-ads'
 import { listerEncaissementsAE } from '@/lib/donnees-encaissements'
@@ -326,6 +327,8 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     ['factures', 'Factures'],
     ['devis', 'Devis'],
     ['abonnements', 'Abonnements'],
+    // Ses accès, un par un (maquette validée le 01/01/2027) ; ceux des clients d'une agence sont chez eux.
+    ...(client.type === 'agence' ? [] : [['acces', 'Accès et tracking'] as [string, string]]),
     // Sans accès à la plateforme (17/12/2026) : ni espace, ni vue client.
     ...(client.acces === false ? [] : [['espace', 'Espace client'] as [string, string]]),
     // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).
@@ -520,6 +523,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
       )}
       {onglet === 'devis' && <CorpsDevis sp={sp} fiche={client.id} />}
       {onglet === 'abonnements' && <CorpsAbonnements sp={sp} fiche={client.id} />}
+      {onglet === 'acces' && <AccesEtTracking client={client} origine={await origineSite()} />}
       {onglet === 'espace' && (
         <>
         <section className="pile">
@@ -549,7 +553,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           </dl>
         </section>
           {/* Une agence partenaire a son propre espace, avec ses clients dedans : ici, son invitation seulement. */}
-        <EspaceClient client={client} espace={espace} acces={acces} invitationSeule={client.type === 'agence'} />
+        <EspaceClient client={client} espace={espace} acces={acces} invitationSeule />
           {/* Son équipe (maquette validée le 27/12/2026) : elle se rattache à son espace, une fois l'agence invitée. */}
           {client.type === 'agence' && espace && equipe && (
             <section className="pile">
@@ -611,8 +615,6 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           </dl>
         </section>
         <DossierDriveClient client={client} connecte={Boolean(drive)} etat={etatDrive} />
-        {/* Sans accès, pas d'onglet « Espace client » : les plateformes et le suivi des accès sont ici. */}
-        {client.acces === false && client.type !== 'agence' && <EspaceClient client={client} espace={null} acces={acces} sansInvitation />}
         </>
       )}
     </>

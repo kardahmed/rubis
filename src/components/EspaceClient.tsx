@@ -10,16 +10,15 @@ import { Icone, LienBouton, classeBouton } from './ui'
 // De mon côté, sur la fiche du client : son invitation, les plateformes que je lui demande,
 // puis où en est le partage des accès. Le client dit « C'est fait », je confirme « Accès reçu », et je teste le tracking.
 // Pour le client d'une agence (`agence`), pas d'invitation : il ne voit pas Rubis, c'est son agence qui partage ses accès.
-// Pour une agence (`invitationSeule`), l'invitation seulement : les accès se partagent client par client.
-// Pour un client sans accès à la plateforme (`sansInvitation`, 17/12/2026) : les plateformes et le suivi des accès seulement.
-export function EspaceClient({ client, espace, acces, agence, invitationSeule, sansInvitation }: { client: Client; espace: Espace | null; acces: AccesPlateforme[]; agence?: string; invitationSeule?: boolean; sansInvitation?: boolean }) {
+// `invitationSeule` : l'invitation seulement. Les accès d'un client sont dans « Accès et tracking » (01/01/2027).
+export function EspaceClient({ client, espace, acces, agence, invitationSeule }: { client: Client; espace: Espace | null; acces: AccesPlateforme[]; agence?: string; invitationSeule?: boolean }) {
   const demandees = plateformesDemandees(client.plateformes)
   const de = (p: string) => acces.find((a) => a.plateforme === p)
   const recus = demandees.filter((p) => de(p)?.recu_le).length
   const pret = demandees.length > 0 && recus === demandees.length && Boolean(client.tracking_ok_le)
   return (
     <>
-      {!agence && !sansInvitation && (
+      {!agence && (
         <section className="pile">
           <div className="ligne entre">
             <h2>Invitation</h2>
@@ -66,7 +65,7 @@ export function EspaceClient({ client, espace, acces, agence, invitationSeule, s
                 </button>
               </div>
             </form>
-            {!sansInvitation && <Remarque>{agence ? `${agence} voit seulement les plateformes cochées, pour ce client.` : 'Le client voit seulement les plateformes cochées.'}</Remarque>}
+            <Remarque>{agence ? `${agence} voit seulement les plateformes cochées, pour ce client.` : 'Le client voit seulement les plateformes cochées.'}</Remarque>
           </section>
 
           <section className="pile">

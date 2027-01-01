@@ -159,3 +159,27 @@ export function emailRapport(lien: string, agence: string, periode: string) {
   })
   return { sujet, texte, html }
 }
+
+// Le lien d'accès envoyé au client (maquette validée le 01/01/2027) : mon message, tel que je l'ai écrit, et le lien.
+export function emailAcces(lien: string, agence: string, message: string) {
+  const sujet = 'L’accès à vos comptes, pour lancer vos campagnes'
+  const texte = `${message}\n\n${lien}${agence ? `\n\n${agence}` : ''}`
+  const html = cadre({
+    lien,
+    titre: 'Donnez l’accès à votre agence',
+    apercu: message.slice(0, 140),
+    corps: echapper(message).replace(/\n/g, '<br>'),
+    bouton: 'Commencer',
+    note: 'Vous restez propriétaire de vos comptes. Aucun mot de passe ne vous est demandé.',
+    signature: agence || undefined,
+  })
+  return { sujet, texte, html }
+}
+
+// À moi : un client est bloqué dans le partage de ses accès, ou demande un appel.
+export function emailBlocage(lien: string, client: string, quoi: string, detail: string) {
+  const sujet = `${client} : ${quoi}`
+  const texte = `${client} : ${quoi}.${detail ? `\n${detail}` : ''}\n\n${lien}`
+  const html = cadre({ lien, titre: quoi, apercu: sujet, corps: `<strong style="${GRAS}">${echapper(client)}</strong>${detail ? `<br>${echapper(detail)}` : ''}`, bouton: 'Ouvrir ses accès' })
+  return { sujet, texte, html }
+}
