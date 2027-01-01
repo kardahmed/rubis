@@ -4,6 +4,7 @@ import { confirmerAcces } from '@/app/(app)/clients/espace-actions'
 import { aRelancer, BLOCAGES, etatElement, etatLien, fini, messageRelance, nomElement, ouIlEnEst, quandCourt, ranger, type Element, type EtatLien } from '@/lib/acces-clients'
 import { dateFr } from '@/lib/calculs'
 import { lireAccesClient, type AccesClient } from '@/lib/donnees-acces'
+import { listerAcces } from '@/lib/donnees'
 import { lienWhatsApp } from '@/lib/espace'
 import type { Client } from '@/lib/types'
 import { Copier } from './Copier'
@@ -159,7 +160,7 @@ export function SuiviAcces({ liste, filtre, recherche, maintenant, origine }: { 
 
 // L'onglet « Accès et tracking » de la fiche d'un client : chaque accès, son parcours, et le tracking.
 export async function AccesEtTracking({ client, origine }: { client: Client; origine: string }) {
-  const { lien, elements, journal } = await lireAccesClient(client.id)
+  const [{ lien, elements, journal }, plateformes] = await Promise.all([lireAccesClient(client.id), listerAcces(client.id)])
   const tracking = (
     <div className="bloc pile" style={{ padding: 20 }}>
       <div className="ligne entre">
@@ -185,12 +186,14 @@ export async function AccesEtTracking({ client, origine }: { client: Client; ori
       </dl>
     </div>
   )
+  const dejaRecus = plateformes.filter((p) => p.recu_le).map((p) => p.plateforme)
+  const attendus = client.plateformes.filter((p) => !dejaRecus.includes(p))
   if (!lien)
     return (
       <>
         <div className="bloc vide">
-          <p>{client.plateformes.length ? `Demandé dans sa fiche : ${client.plateformes.join(', ')}. Aucun lien envoyé.` : 'Aucun accès demandé à ce client.'}</p>
-          <LienBouton href={`/clients/demander-acces?client=${client.id}`} genre="principal" icone="envoi">
+          <p>{dejaRecus.length ? `Déjà reçus : ${dejaRecus.join(', ')}.${attendus.length ? ` Pas encore : ${attendus.join(', ')}.` : ''}` : attendus.length ? `Pas encore reçus : ${attendus.join(', ')}.` : 'Aucun accès demandé à ce client.'}</p>
+          <LienBouton href={`/clients/demander-acces?client=${client.id}`} genre={dejaRecus.length && !attendus.length ? undefined : 'principal'} icone="envoi">
             Demander un accès
           </LienBouton>
         </div>

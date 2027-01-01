@@ -79,6 +79,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
   if (groupe && !client.en_llc && ongletDemande === 'projets') redirect(`/clients/groupe/${groupe.id}${sp.affichage === 'planning' ? '?onglet=planning&vue=calendrier' : '?onglet=planning&vue=projets'}`)
   if (groupe && !client.en_llc && ongletDemande === 'acces') redirect(`/clients/groupe/${groupe.id}?onglet=acces`)
   const auGroupe = Boolean(groupe) && !client.en_llc
+  if (groupe && auGroupe && ongletDemande === 'vue') redirect(`/clients/groupe/${groupe.id}?onglet=vue${typeof sp.cadre === 'string' ? `&cadre=${encodeURIComponent(sp.cadre)}` : ''}`)
   // Une agence partenaire : ses clients, rangés sous elle. Un client d'agence : son agence.
   const [clientsAgence, agence] = await Promise.all([
     client.type === 'agence' ? listerClientsAgence(client.id) : Promise.resolve([]),
@@ -336,7 +337,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
     // Sans accès à la plateforme (17/12/2026) : ni espace, ni vue client.
     ...(client.acces === false ? [] : [['espace', 'Espace client'] as [string, string]]),
     // Son espace tel qu'il le voit (pas pour une agence : son espace est celui de ses clients).
-    ...(client.type === 'agence' || client.acces === false ? [] : [['vue', 'Vue client'] as [string, string]]),
+    ...(client.type === 'agence' || client.acces === false || auGroupe ? [] : [['vue', 'Vue client'] as [string, string]]),
     // Son rapport, à lui envoyer (maquette validée le 17/12/2026) ; avec l'analyse que je valide, il vaut aussi pour un client
     // qui a son espace (maquette validée le 27/12/2026). Pas pour une agence : ses rapports sont ceux de ses clients.
     ...(client.type !== 'agence' ? [['rapport', 'Rapport'] as [string, string]] : []),
@@ -557,7 +558,7 @@ export default async function FicheClient({ params, searchParams }: { params: Pr
           </dl>
         </section>
           {/* Une agence partenaire a son propre espace, avec ses clients dedans : ici, son invitation seulement. */}
-        <EspaceClient client={client} espace={espace} acces={acces} invitationSeule />
+        {!auGroupe && <EspaceClient client={client} espace={espace} acces={acces} invitationSeule />}
           {/* Son équipe (maquette validée le 27/12/2026) : elle se rattache à son espace, une fois l'agence invitée. */}
           {client.type === 'agence' && espace && equipe && (
             <section className="pile">

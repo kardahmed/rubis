@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccesEtTracking } from "@/components/AccesClients";
+import { CadreVueClient } from "@/components/CadreVueClient";
+import { EspaceClient } from "@/components/EspaceClient";
 import { Pastille, PastilleFacture } from "@/components/pastilles";
 import { PlanningGroupe } from "@/components/PlanningGroupe";
 import { Entete, LienBouton, Tuiles, Icone } from "@/components/ui";
@@ -9,6 +11,7 @@ import { ETATS_BUDGET, nomBudget } from "@/lib/budgets";
 import { aujourdhui, dateFr, etatFacture } from "@/lib/calculs";
 import {
   estIdentifiant,
+  lireEspace,
   lireGroupe,
   listerBudgets,
   listerClientsDuGroupe,
@@ -50,11 +53,15 @@ export default async function FicheGroupe({
   ]);
   if (!groupe) notFound();
   const onglet =
-    sp.onglet === "ads" || sp.onglet === "factures" || sp.onglet === "acces"
+    sp.onglet === "ads" ||
+    sp.onglet === "factures" ||
+    sp.onglet === "acces" ||
+    sp.onglet === "espace" ||
+    sp.onglet === "vue"
       ? sp.onglet
       : "planning";
   const brutes =
-    onglet === "planning" || onglet === "acces"
+    onglet !== "factures" && onglet !== "ads"
       ? []
       : await listerFactures({ clientIds: societes.map((s) => s.id) });
   const projets =
@@ -72,8 +79,11 @@ export default async function FicheGroupe({
       : [new Map(), []];
 
   // Ses accès : un seul lien pour tout le groupe, porté par une de ses sociétés.
-  const fiche =
-    onglet === "acces" && societes[0] ? await ficheAcces(societes[0].id) : null;
+  // Son espace client aussi : un seul pour le groupe (21/12/2026), ouvert depuis l'une ou l'autre.
+  const fiche = societes[0] ? await ficheAcces(societes[0].id) : null;
+  const espace =
+    onglet === "espace" && fiche ? await lireEspace(fiche.client.id) : null;
+  const avecEspace = Boolean(fiche && fiche.client.acces !== false);
   const jour = aujourdhui();
   const annee = jour.slice(0, 4);
   const factures = brutes.map((f) => ({ ...f, ...etatFacture(f, jour) }));
@@ -156,6 +166,22 @@ export default async function FicheGroupe({
         >
           Accès et tracking
         </Link>
+        {avecEspace && (
+          <>
+            <Link
+              href={`/clients/groupe/${groupe.id}?onglet=espace`}
+              aria-current={onglet === "espace" ? "true" : undefined}
+            >
+              Espace client
+            </Link>
+            <Link
+              href={`/clients/groupe/${groupe.id}?onglet=vue`}
+              aria-current={onglet === "vue" ? "true" : undefined}
+            >
+              Vue client
+            </Link>
+          </>
+        )}
         <Link
           href={`/clients/groupe/${groupe.id}?onglet=ads`}
           aria-current={onglet === "ads" ? "true" : undefined}
@@ -187,6 +213,21 @@ export default async function FicheGroupe({
             email: fiche.email,
           }}
           origine={await origineSite()}
+        />
+      )}
+      {onglet === "espace" && fiche && avecEspace && (
+        <EspaceClient
+          client={fiche.client}
+          espace={espace}
+          acces={[]}
+          invitationSeule
+        />
+      )}
+      {onglet === "vue" && fiche && avecEspace && (
+        // « cadre » : une rubrique de son espace à ouvrir dans la vue (le bouton « Vue client » d'un projet).
+        <CadreVueClient
+          src={`/apercu/${fiche.client.id}/${typeof sp.cadre === "string" && /^projets(\/[0-9a-f-]{36})?$/i.test(sp.cadre) ? sp.cadre : "ads"}`}
+          titre={`Espace de ${groupe.nom}`}
         />
       )}
       {onglet === "ads" && (
