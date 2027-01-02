@@ -46,14 +46,16 @@ export async function proxy(request: NextRequest) {
     return redirection
   }
 
-  if (!connecte && !libre) return vers('/connexion')
+  // L'adresse nue : la page publique pour un visiteur, son espace pour une personne connectée (01/01/2027).
+  const accueil = chemin === '/'
+  if (!connecte && !libre && !accueil) return vers('/connexion')
   // Le compte d'un client porte la marque « client » : il n'entre que dans son espace, et moi je n'y entre pas.
   const client = (data?.claims?.app_metadata as { rubis?: string } | undefined)?.rubis === 'client'
   const chezLeClient = DU_CLIENT.some((p) => chemin === p || chemin.startsWith(`${p}/`))
   if (connecte && client && !chezLeClient && !libre) return vers('/espace')
   if (connecte && client && chemin === '/connexion') return vers('/espace')
   if (connecte && !client && (chemin === '/bienvenue' || chemin === '/espace' || chemin.startsWith('/espace/'))) return vers('/tableau-de-bord')
-  if (connecte && chemin === '/connexion') return vers('/tableau-de-bord')
+  if (connecte && (accueil || chemin === '/connexion')) return vers('/tableau-de-bord')
   return response
 }
 

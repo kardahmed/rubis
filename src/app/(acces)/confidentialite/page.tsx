@@ -30,7 +30,7 @@ export default function Confidentialite() {
         </p>
         <p>
           <b>Contact.</b> Pour toute question : <a href="mailto:contact@ahmatkard.com">contact@ahmatkard.com</a>. Pour faire supprimer vos données :{' '}
-          <Link href="/suppression-des-donnees" className="lien">
+          <Link href="/suppression-des-donnees" className="lien-rouge" style={{ fontSize: 'inherit' }}>
             Suppression des données
           </Link>
           .

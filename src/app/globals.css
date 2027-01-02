@@ -9032,3 +9032,152 @@ label.ac-carte {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 16px;
 }
+
+/* ---------- Page publique (maquette validée le 01/01/2027) : ce que fait Rubis, pour un visiteur sans compte ---------- */
+
+.pr {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.pr-tete {
+  padding: 28px 64px;
+}
+.pr-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.pr-corps {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 56px;
+  padding: 0 64px;
+}
+.pr-texte {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 24px;
+}
+.pr-texte h1 {
+  max-width: 520px;
+  font-size: 44px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.pr-texte p {
+  max-width: 480px;
+  font-size: 17px;
+  color: var(--gris);
+}
+.pr-btn {
+  height: 52px;
+  padding: 0 28px;
+}
+.pr-vue {
+  flex: 1.15 1 480px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px;
+  border-radius: 24px;
+  background: radial-gradient(70% 60% at 70% 20%, rgba(252, 233, 233, 0.95), rgba(252, 233, 233, 0) 70%), var(--surface-2);
+}
+.pr-bloc {
+  display: flex;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: var(--rayon-carte);
+  background: var(--surface);
+  box-shadow: var(--ombre-carte);
+}
+.pr-ic {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 20px;
+  padding-top: 2px;
+  color: var(--rouge-profond);
+}
+.pr-bloc h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.pr-bloc p {
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--gris);
+}
+.pr-pied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 28px 64px;
+  font-size: 13px;
+  color: var(--gris);
+}
+.pr-pied span {
+  margin-right: auto;
+}
+.pr-pied a {
+  color: inherit;
+}
+@media (max-width: 980px) {
+  .pr-tete {
+    padding: 20px;
+  }
+  .pr-logo img {
+    width: 40px;
+    height: 40px;
+  }
+  .pr-corps {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 32px;
+    padding: 16px 20px 0;
+  }
+  .pr-texte,
+  .pr-vue {
+    flex: none;
+  }
+  .pr-texte h1 {
+    font-size: 34px;
+  }
+  .pr-texte p {
+    font-size: 16px;
+  }
+  .pr-texte .pr-btn {
+    width: 100%;
+  }
+  .pr-vue {
+    padding: 14px;
+  }
+  .pr-bloc {
+    padding: 16px;
+  }
+  .pr-pied {
+    gap: 6px 20px;
+    padding: 24px 20px;
+  }
+  .pr-pied span {
+    width: 100%;
+  }
+}
